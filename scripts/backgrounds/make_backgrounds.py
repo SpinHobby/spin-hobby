@@ -45,12 +45,16 @@ def table_plane(im, rotate=False):
     big = tiled(im, 3, 2)
     w, h = big.size
     depth = SIZE - HORIZON
-    # near edge spans the picture, the far edge (at the wall) is narrower: a table seen from a little above
-    dst = [(-700, HORIZON), (SIZE + 700, HORIZON), (SIZE + 250, SIZE), (-250, SIZE)]
+    # the far edge (at the wall) is the narrower one, so the grain runs together towards the wall and the boards are bigger up close
+    # (these were once the other way round, which tipped the table towards the camera)
+    dst = [(-250, HORIZON), (SIZE + 250, HORIZON), (SIZE + 700, SIZE), (-700, SIZE)]
     srcpts = [(0, 0), (w, 0), (w, h), (0, h)]
     plane = big.transform((SIZE, SIZE), Image.PERSPECTIVE, perspective_coeffs(dst, srcpts), Image.BICUBIC)
     # further away is softer (depth of field)
-    soft = plane.filter(ImageFilter.GaussianBlur(7))
+    # blurred with the far edge's own colours carried up above it: blurring the empty (black) rows into the table drew a dark line at the wall
+    a = np.asarray(plane).copy()
+    a[HORIZON - 24:HORIZON] = a[HORIZON]
+    soft = Image.fromarray(a).filter(ImageFilter.GaussianBlur(7))
     ramp = np.clip((np.arange(SIZE) - HORIZON) / depth, 0, 1)[:, None]
     mask = Image.fromarray(np.repeat((255 * (1 - ramp) ** 1.6).astype(np.uint8), SIZE, axis=1))
     return Image.composite(soft, plane, mask)
