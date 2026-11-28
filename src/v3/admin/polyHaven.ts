@@ -306,12 +306,14 @@ export function tablePlane(tex: Px, rotate: boolean, size: number, horizon: numb
   const k = size / 2000;
   const bw = t.w * 3;
   const bh = t.h * 2;
+  // the far edge (at the wall) is the narrower one, so the grain runs together towards the wall and the boards are bigger up close
+  // (these were once the other way round, which tipped the table towards the camera)
   const h = homography(
     [
-      [-700 * k, horizon],
-      [size + 700 * k, horizon],
-      [size + 250 * k, size],
-      [-250 * k, size],
+      [-250 * k, horizon],
+      [size + 250 * k, horizon],
+      [size + 700 * k, size],
+      [-700 * k, size],
     ],
     [
       [0, 0],
@@ -326,7 +328,14 @@ export function tablePlane(tex: Px, rotate: boolean, size: number, horizon: numb
       const w = h[6] * x + h[7] * y + 1;
       sampleWrap(t, (h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w, out.d, (y * size + x) * 4);
     }
-  const soft = blur(out, 7 * k);
+  // blurred with the far edge's own colours carried up above it: blurring the empty (black) rows into the table drew a dark line at the wall
+  const sigma = 7 * k;
+  const padded = px(size, size);
+  padded.d.set(out.d);
+  const reach = Math.min(horizon, Math.ceil(3 * sigma) + 1);
+  const edgeRow = out.d.subarray(horizon * size * 4, (horizon + 1) * size * 4);
+  for (let y = horizon - reach; y < horizon; y++) padded.d.set(edgeRow, y * size * 4);
+  const soft = blur(padded, sigma);
   const depth = size - horizon;
   for (let y = horizon; y < size; y++) {
     const keepSoft = (1 - Math.min(1, (y - horizon) / depth)) ** 1.6;
@@ -335,6 +344,17 @@ export function tablePlane(tex: Px, rotate: boolean, size: number, horizon: numb
       for (let c = 0; c < 3; c++) out.d[i + c] = soft.d[i + c] * keepSoft + out.d[i + c] * (1 - keepSoft);
     }
   }
+  return out;
+}
+
+/** The middle square of a picture: a wall texture that is not square is cropped, not stretched, to fill the square. */
+function middleSquare(p: Px): Px {
+  const side = Math.min(p.w, p.h);
+  if (p.w === side && p.h === side) return p;
+  const x0 = (p.w - side) >> 1;
+  const y0 = (p.h - side) >> 1;
+  const out = px(side, side);
+  for (let y = 0; y < side; y++) out.d.set(p.d.subarray(((y0 + y) * p.w + x0) * 4, ((y0 + y) * p.w + x0 + side) * 4), y * side * 4);
   return out;
 }
 
@@ -434,7 +454,7 @@ export function compose(r: Recipe, size: number): Px {
     contactShadow(img, horizon, r.table ? 0.12 : 0);
     light(img, 0.12, 0.05);
   } else {
-    img = blur(scaled(adjust(r.wall, 0.6, r.brightness * 1.04, 0.6), size, size), r.blur * k);
+    img = blur(scaled(middleSquare(adjust(r.wall, 0.6, r.brightness * 1.04, 0.6)), size, size), r.blur * k);
     underTable(img, table(r.table), horizon);
     contactShadow(img, horizon, 0.16);
     light(img, 0.22, 0.1);
