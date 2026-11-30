@@ -32,6 +32,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+      # The unit tests (Vitest, jsdom): prices, the cart and the product cards.
+      - run: npm test
       # The app only. `npm run build` also writes the search-engine pages (scripts/generate-seo.mjs), which reads the
       # live API: Netlify does that on a real deploy, and a check shouldn't depend on another service being up.
       - run: npx vite build
