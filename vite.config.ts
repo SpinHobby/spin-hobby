@@ -1,4 +1,4 @@
-import { defineConfig, type Alias, type Plugin } from "vite";
+import { defineConfig, type Alias, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { existsSync } from "fs";
 import { resolve } from "path";
@@ -108,6 +108,12 @@ export default defineConfig(({ mode, command }) => {
       port: 3000,
       open: true,
       ...(live ? { fs: { allow: [__dirname, live.dir] } } : {}),
+    },
+    // Tests: `npm test`. Specs sit next to the code they cover, as in the server repo.
+    test: {
+      environment: "jsdom",
+      include: ["src/**/*.spec.{ts,tsx}"],
+      restoreMocks: true,
     },
   };
 });
