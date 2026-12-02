@@ -5133,3 +5133,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     column-gap: 14px;
   }
 }
+// the assistant's button steps aside while a drawer is open: it sat over the cart's last line
+body:has(.sh-drawer) .sa-button {
+  display: none;
+}

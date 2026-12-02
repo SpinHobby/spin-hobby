@@ -3,7 +3,7 @@ import "./events.scss";
 import { DISCORD_URL, INSTAGRAM_URL } from "../links";
 import { useDocumentHead } from "../seo";
 import { EVENTS, type EventInfo } from "./data";
-import { eventDateLabel, eventDateShort, eventPlace, isPastEvent } from "./dates";
+import { eventCounts, eventDateLabel, eventDateShort, eventPlace, isPastEvent } from "./dates";
 
 /** The month and the day (or days) of an event, for the date block at the start of its row. */
 function dateBlock(e: EventInfo) {
@@ -31,13 +31,6 @@ function EventRow({ e, past }: { e: EventInfo; past?: boolean }) {
       </a>
     </li>
   );
-}
-
-/** How many events, cities and provinces: the page's proof that the shop is a real convention seller, counted from the list itself. */
-export function eventCounts(events: EventInfo[]) {
-  const cities = new Set(events.map((e) => e.city));
-  const provinces = new Set(events.map((e) => e.city.split(",").pop()?.trim()).filter(Boolean));
-  return { events: events.length, cities: cities.size, provinces: provinces.size };
 }
 
 export default function Events() {

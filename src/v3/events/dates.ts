@@ -36,3 +36,10 @@ export const isPastEvent = (e: Pick<EventInfo, "start" | "end">, today = todayIS
 
 /** "Genesis Centre · Calgary, AB", whichever parts exist. */
 export const eventPlace = (e: Pick<EventInfo, "venue" | "city">) => [e.venue, e.city].filter(Boolean).join(" · ");
+
+/** How many events, cities and provinces: the page's proof that the shop is a real convention seller, counted from the list itself. */
+export function eventCounts(events: EventInfo[]) {
+  const cities = new Set(events.map((e) => e.city));
+  const provinces = new Set(events.map((e) => e.city.split(",").pop()?.trim()).filter(Boolean));
+  return { events: events.length, cities: cities.size, provinces: provinces.size };
+}
