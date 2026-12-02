@@ -44,7 +44,7 @@ import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
 import { CategoryNav } from "./CategoryNav";
 import { ShopPlaylistNav } from "./ShopPlaylist";
-import { buildTree, indentLabel } from "../categoryTree";
+import { buildTree } from "../categoryTree";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "../links";
 import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from "./ProductViews";
 import { RecentlyViewed } from "./RecentlyViewed";
@@ -562,14 +562,6 @@ export default function Storefront() {
               >
                 Compact
               </button>
-              <button
-                type="button"
-                className={view === "list" ? "is-active" : ""}
-                aria-pressed={view === "list"}
-                onClick={() => setView("list")}
-              >
-                List
-              </button>
             </div>
           </div>
         </div>
@@ -802,29 +794,6 @@ export default function Storefront() {
             <ShopLogo />
           </a>
           <form ref={searchRef} className="sf-search" role="search" onSubmit={submitSearch}>
-            <label className="sh-visually-hidden" htmlFor="sf-cat">
-              Category
-            </label>
-            <select
-              id="sf-cat"
-              value={filters.categoryId ? `id:${filters.categoryId}` : filters.category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value={ALL}>{ALL}</option>
-              {hasTree
-                ? tree.flat
-                    .filter((n) => categoryTotals.get(n.id))
-                    .map((n) => (
-                      <option key={n.id} value={`id:${n.id}`}>
-                        {indentLabel(n)}
-                      </option>
-                    ))
-                : categories.map(([c]) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-            </select>
             <label className="sh-visually-hidden" htmlFor="sf-q">
               Search
             </label>
@@ -842,7 +811,21 @@ export default function Storefront() {
               onSeries={(name) => go(seriesPath(name))}
               onCategory={(id) => go(categoryPath(tree, id))}
             />
-            <button type="submit">Search</button>
+            <button type="submit" aria-label="Search">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.6-3.6" />
+              </svg>
+            </button>
           </form>
           <div className="sf-header__actions">
             <button type="button" className="sh-icon-btn" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle dark mode">
