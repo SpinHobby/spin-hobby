@@ -4732,3 +4732,408 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     transform: translateY(22px);
   }
 }
+
+// ==== Modern pass (2026-12): one slim glass bar, the design's header ====
+// The category dropdown left the search box (the menu and the category panel already do that job), the Search button is a round icon
+// inside the pill, and from 1280 px the logo, the sections, the search and the buttons sit in one row.
+.sf-utility {
+  font-size: 12px;
+  &__inner {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+}
+.sf-header {
+  border-bottom: 0;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+  &__row {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    gap: 16px;
+    flex-wrap: nowrap;
+  }
+}
+.sf-logo img {
+  height: 40px;
+}
+.sf .sf-search {
+  flex: 1 1 320px;
+  max-width: 560px;
+  min-width: 0;
+  margin-inline: auto;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    box-shadow 0.2s;
+  &:focus-within {
+    border-color: var(--primary);
+    background: var(--surface);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  input {
+    padding: 9px 4px 9px 18px;
+    font-size: 14px;
+    background: transparent;
+  }
+  > button {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    margin: 3px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+}
+.sf-header__actions {
+  gap: 2px;
+  flex: none;
+}
+.sf-navrow {
+  padding-bottom: 2px;
+}
+.sf-nav {
+  font-size: 13.5px;
+  a,
+  button {
+    padding: 8px 12px;
+  }
+}
+@media (min-width: 1360px) {
+  .sf-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(200px, 260px) auto auto;
+    align-items: center;
+    column-gap: 18px;
+    padding-inline: max(20px, calc((100vw - 1400px) / 2 + 20px));
+    min-height: 60px;
+    > .sf-wrap {
+      display: contents;
+    }
+  }
+  .sf[data-width="wide"] .sf-header {
+    padding-inline: max(20px, calc((100vw - 1680px) / 2 + 20px));
+  }
+  .sf[data-width="full"] .sf-header {
+    padding-inline: 20px;
+  }
+  .sf-logo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .sf-navrow .sf-nav {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    align-items: center;
+  }
+  .sf .sf-search {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    max-width: none;
+  }
+  .sf-header__actions {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  // the music button has its own place between the search and the other round buttons
+  .sf-navrow > .sf-music-btn,
+  .sf-navrow > .sf-music-nav {
+    grid-column: 4;
+    grid-row: 1;
+    margin: 0;
+  }
+}
+@media (max-width: 640px) {
+  .sf-header__row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .sf-logo img {
+    height: 34px;
+  }
+  .sf .sf-search {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .sf-header__actions {
+    margin-left: auto;
+  }
+  .sf-nav a,
+  .sf-nav button {
+    padding: 7px 10px;
+  }
+}
+// the section menu drops "Home" in the one-row header: the logo is the way home, and "Sale" must stay in sight
+@media (min-width: 1360px) {
+  .sf-header .sf-nav > a:first-of-type {
+    display: none;
+  }
+  .sf-header .sf-nav {
+    font-size: 13px;
+  }
+  .sf-header .sf-nav a,
+  .sf-header .sf-nav button {
+    padding: 8px 9px;
+  }
+}
+
+// ==== Modern pass: surfaces without outlines ====
+// Space and a soft fill carry the layout; the hairlines round every panel, card and list are gone.
+.sf .sf-panel,
+.sf .sf-list-card {
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: 20px;
+}
+.sf-sidebar .sf-panel {
+  background: transparent;
+  padding: 2px 0 14px;
+  border-radius: 0;
+}
+.sf-sidebar .sf-panel + .sf-panel {
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  padding-top: 16px;
+}
+.sf-tree,
+.sf-cats {
+  font-size: 13.5px;
+}
+
+// product cards: the photo is the card; the words sit under it on the page itself
+.sf .sf-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 18px;
+  padding: 0;
+  overflow: visible;
+  &:hover {
+    box-shadow: none;
+    transform: none;
+  }
+}
+.sf .sf-card__media {
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.25s;
+}
+@media (hover: hover) {
+  .sf .sf-card:hover .sf-card__media {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-card);
+  }
+}
+.sf .sf-card__body {
+  padding: 10px 4px 0;
+}
+.sf .sf-card__status {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf .sf-card__foot {
+  padding: 10px 4px 2px;
+}
+// the buy button on a card: a slim amber pill (it was a grey outline that only took its colour on hover)
+.sf .sf-buy--card {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 0;
+  font-size: 13.5px;
+  &:not(.is-added):not(.is-out) {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &:hover:not(.is-added):not(.is-out) {
+    filter: brightness(1.07);
+  }
+}
+// the Discord card in the side panel is a quiet block, not a slab of amber
+.sf .sf-discord {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  border: 0;
+  strong,
+  span {
+    color: inherit;
+  }
+}
+// pre-order cards in the row at the top
+.sf .sf-pre {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.sf .sf-pre__media {
+  border-radius: 18px;
+  overflow: hidden;
+}
+.sf .sf-pre__body {
+  padding: 10px 4px 0;
+}
+// the email line under the pre-orders: one slim band across, the words on the left and the box on the right
+.sf .sf-digest {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 6px;
+  padding: 16px 22px;
+  .sf-follow__title {
+    margin: 0;
+  }
+  .sf-follow__row {
+    margin: 0;
+  }
+  .sf-follow__small {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .sf .sf-digest {
+    grid-template-columns: 1fr;
+  }
+}
+.sf-section-head h2,
+.sf-shop__head h2 {
+  letter-spacing: -0.01em;
+}
+
+// ==== Modern pass: the phone ====
+// Less before the first product: the top strip is one line, the banner is shorter, the two lists show their top three, and the
+// series are one row to swipe.
+@media (max-width: 640px) {
+  .sf-utility__links {
+    display: none;
+  }
+  .sf-utility__ship {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sf-hero__banner {
+    min-height: 0;
+  }
+  .sf-hero__copy {
+    padding: 18px 18px 16px;
+  }
+  .sf-hero__text {
+    font-size: clamp(22px, 7vw, 28px);
+    line-height: 1.12;
+  }
+  .sf-duo .sf-mini:nth-of-type(n + 5) {
+    display: none;
+  }
+  .sf .sf-series {
+    padding: 16px 0 16px 16px;
+  }
+  .sf .sf-series__list {
+    display: flex;
+    grid-template-columns: none;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-right: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    li {
+      flex: 0 0 42%;
+      scroll-snap-align: start;
+    }
+    li:nth-child(n + 7) {
+      display: block;
+    }
+  }
+  // two cards a row, each with room for its name
+  .sf .sf-card__name {
+    font-size: 13.5px;
+  }
+  .sf .sf-buy--card {
+    padding: 9px 0;
+  }
+}
+// the assistant's round button is smaller on a phone, where it sat over a card's price
+@media (max-width: 640px) {
+  .sa-button {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// ==== Modern pass: the product page ====
+// The same idea as the shop: fills and space, no outlines. The buy box is the one thing that stands out.
+.sf .sf-pp__notice {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 16px;
+}
+.sf .sf-pp__qty {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.sf .sf-pp__cta,
+.sf .sf-pp__now {
+  border-radius: 999px;
+}
+.sf .sf-pp__ghost {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.sf .sf-pp__perks li {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  &.is-good {
+    background: color-mix(in srgb, var(--teal) 12%, transparent);
+  }
+}
+.sf .sf-pp__details {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.sf .sf-pp__specs {
+  border: 0;
+  border-radius: 14px;
+}
+// "You may also like" is one row: a second row of two looked like leftovers
+@media (min-width: 901px) {
+  .sf-pp__related-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+    > :nth-child(n + 7) {
+      display: none;
+    }
+  }
+}
+// the one-row header keeps "Sale" in sight when the music button is there too
+@media (min-width: 1360px) {
+  .sf-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(170px, 230px) auto auto;
+    column-gap: 14px;
+  }
+}
+// the assistant's button steps aside while a drawer is open: it sat over the cart's last line
+body:has(.sh-drawer) .sa-button {
+  display: none;
+}

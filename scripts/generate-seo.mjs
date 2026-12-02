@@ -267,7 +267,12 @@ async function main() {
   const freeShipping = `$${Number.isInteger(freeShippingCents / 100) ? freeShippingCents / 100 : (freeShippingCents / 100).toFixed(2)}`;
   const fill = (text) => text.replace(/\{freeShipping\}/g, freeShipping);
 
-  if (IS_STAGING) await writeFile(join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n", "utf8");
+  if (IS_STAGING) {
+    await writeFile(join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n", "utf8");
+    // and a header on every response: robots.txt only asks crawlers not to read the pages, and a page linked from elsewhere can still be
+    // listed by its address. "noindex" in the response says never to list it, whatever kind of file it is (pages, the sitemap, pictures).
+    await writeFile(join(DIST, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n", "utf8");
+  }
 
   const urls = []; // for the sitemap
   const sell = (list) => [
