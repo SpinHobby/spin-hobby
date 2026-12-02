@@ -5015,3 +5015,121 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 .sf-shop__head h2 {
   letter-spacing: -0.01em;
 }
+
+// ==== Modern pass: the phone ====
+// Less before the first product: the top strip is one line, the banner is shorter, the two lists show their top three, and the
+// series are one row to swipe.
+@media (max-width: 640px) {
+  .sf-utility__links {
+    display: none;
+  }
+  .sf-utility__ship {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sf-hero__banner {
+    min-height: 0;
+  }
+  .sf-hero__copy {
+    padding: 18px 18px 16px;
+  }
+  .sf-hero__text {
+    font-size: clamp(22px, 7vw, 28px);
+    line-height: 1.12;
+  }
+  .sf-duo .sf-mini:nth-of-type(n + 5) {
+    display: none;
+  }
+  .sf .sf-series {
+    padding: 16px 0 16px 16px;
+  }
+  .sf .sf-series__list {
+    display: flex;
+    grid-template-columns: none;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-right: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    li {
+      flex: 0 0 42%;
+      scroll-snap-align: start;
+    }
+    li:nth-child(n + 7) {
+      display: block;
+    }
+  }
+  // two cards a row, each with room for its name
+  .sf .sf-card__name {
+    font-size: 13.5px;
+  }
+  .sf .sf-buy--card {
+    padding: 9px 0;
+  }
+}
+// the assistant's round button is smaller on a phone, where it sat over a card's price
+@media (max-width: 640px) {
+  .sa-button {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// ==== Modern pass: the product page ====
+// The same idea as the shop: fills and space, no outlines. The buy box is the one thing that stands out.
+.sf .sf-pp__notice {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 16px;
+}
+.sf .sf-pp__qty {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.sf .sf-pp__cta,
+.sf .sf-pp__now {
+  border-radius: 999px;
+}
+.sf .sf-pp__ghost {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.sf .sf-pp__perks li {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  &.is-good {
+    background: color-mix(in srgb, var(--teal) 12%, transparent);
+  }
+}
+.sf .sf-pp__details {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.sf .sf-pp__specs {
+  border: 0;
+  border-radius: 14px;
+}
+// "You may also like" is one row: a second row of two looked like leftovers
+@media (min-width: 901px) {
+  .sf-pp__related-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+    > :nth-child(n + 7) {
+      display: none;
+    }
+  }
+}
+// the one-row header keeps "Sale" in sight when the music button is there too
+@media (min-width: 1360px) {
+  .sf-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(170px, 230px) auto auto;
+    column-gap: 14px;
+  }
+}
