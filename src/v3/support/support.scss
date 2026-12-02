@@ -275,3 +275,42 @@
     grid-template-columns: 1fr;
   }
 }
+
+// ==== Modern pass (2026-12): fills and space instead of outlines, a larger title, a little more room ====
+.sp-wrap {
+  max-width: 820px;
+  padding-top: 40px;
+
+  h1 {
+    font-size: clamp(30px, 6vw, 42px);
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+}
+// the header has the ways back now
+.sp-back {
+  display: none;
+}
+.sp-card {
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.sp-chip {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  transition: background 0.2s;
+  &:hover {
+    background: color-mix(in srgb, var(--cta) 30%, transparent);
+  }
+}
+.sp-faq details {
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  &[open] {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+}

@@ -3,24 +3,41 @@ import "./events.scss";
 import { DISCORD_URL, INSTAGRAM_URL } from "../links";
 import { useDocumentHead } from "../seo";
 import { EVENTS, type EventInfo } from "./data";
-import { eventDateLabel, eventPlace, isPastEvent } from "./dates";
+import { eventDateLabel, eventDateShort, eventPlace, isPastEvent } from "./dates";
 
-function EventCard({ e, past }: { e: EventInfo; past?: boolean }) {
+/** The month and the day (or days) of an event, for the date block at the start of its row. */
+function dateBlock(e: EventInfo) {
+  const [month, ...days] = eventDateShort(e.start, e.end).split(" ");
+  return { month, days: days.join(" ") };
+}
+
+function EventRow({ e, past }: { e: EventInfo; past?: boolean }) {
   const place = eventPlace(e);
+  const d = dateBlock(e);
   return (
-    <li className={`ev-card ${past ? "is-past" : ""}`}>
-      <div className="ev-date">{eventDateLabel(e.start, e.end)}</div>
-      <h3>{e.name}</h3>
-      {place && (
-        <div className="ev-place">
-          <span aria-hidden>📍</span> {place}
-        </div>
-      )}
-      <a className="ev-link" href={e.link} target="_blank" rel="noopener noreferrer">
-        Learn more →
+    <li>
+      <a className={`ev-row ${past ? "is-past" : ""}`} href={e.link} target="_blank" rel="noopener noreferrer">
+        <time className="ev-day" dateTime={e.start} title={eventDateLabel(e.start, e.end)}>
+          <span className="ev-day__m">{d.month}</span>
+          <span className="ev-day__d">{d.days}</span>
+        </time>
+        <span className="ev-row__main">
+          <span className="ev-row__name">{e.name}</span>
+          {place && <span className="ev-row__place">{place}</span>}
+        </span>
+        <span className="ev-row__go" aria-hidden>
+          ↗
+        </span>
       </a>
     </li>
   );
+}
+
+/** How many events, cities and provinces: the page's proof that the shop is a real convention seller, counted from the list itself. */
+export function eventCounts(events: EventInfo[]) {
+  const cities = new Set(events.map((e) => e.city));
+  const provinces = new Set(events.map((e) => e.city.split(",").pop()?.trim()).filter(Boolean));
+  return { events: events.length, cities: cities.size, provinces: provinces.size };
 }
 
 export default function Events() {
@@ -34,23 +51,43 @@ export default function Events() {
 
   const upcoming = EVENTS.filter((e) => !isPastEvent(e));
   const past = EVENTS.filter((e) => isPastEvent(e)).reverse(); // most recent first
+  const counts = eventCounts(past);
 
   return (
     <main className="ev-wrap">
-      <a href="/" className="ev-back">
-        ← Back to the store
-      </a>
-      <h1>Events</h1>
-      <p className="ev-lead">Find us at these conventions and community events across Canada.</p>
+      <header className="ev-hero">
+        <p className="ev-eyebrow">Conventions and community events</p>
+        <h1>Meet us at the booth</h1>
+        <p className="ev-lead">
+          We bring the shop to anime conventions and festivals across Western Canada. Come and see the figures in person.
+        </p>
+        {past.length > 0 && (
+          // the numbers are counted from the list below, so they are never out of date
+          <dl className="ev-stats">
+            <div>
+              <dt>{counts.events}</dt>
+              <dd>events so far</dd>
+            </div>
+            <div>
+              <dt>{counts.cities}</dt>
+              <dd>cities</dd>
+            </div>
+            <div>
+              <dt>{counts.provinces}</dt>
+              <dd>provinces</dd>
+            </div>
+          </dl>
+        )}
+      </header>
 
       <section aria-labelledby="ev-upcoming">
         <h2 id="ev-upcoming" className="ev-h2">
-          Upcoming
+          Coming up
         </h2>
         {upcoming.length ? (
-          <ul className="ev-list">
+          <ul className="ev-list ev-list--next">
             {upcoming.map((e) => (
-              <EventCard key={e.name + e.start} e={e} />
+              <EventRow key={e.name + e.start} e={e} />
             ))}
           </ul>
         ) : (
@@ -71,15 +108,19 @@ export default function Events() {
       {past.length > 0 && (
         <section aria-labelledby="ev-past">
           <h2 id="ev-past" className="ev-h2">
-            Past events
+            Where we have been
           </h2>
           <ul className="ev-list">
             {past.map((e) => (
-              <EventCard key={e.name + e.start} e={e} past />
+              <EventRow key={e.name + e.start} e={e} past />
             ))}
           </ul>
         </section>
       )}
+
+      <p className="ev-cta">
+        Can't make it to an event? <a href="/">Everything we bring is in the shop →</a>
+      </p>
     </main>
   );
 }
