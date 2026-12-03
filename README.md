@@ -25,13 +25,25 @@ In development the website calls the API at `http://localhost:8080`; set `VITE_A
 | `npm run build` | Typecheck, build to `dist/`, and write the pages search engines read (`scripts/generate-seo.mjs`) |
 | `npm run lint` | ESLint; must pass with no warnings |
 | `npm run format` / `npm run format:check` | Prettier: fix / check the formatting of every file |
+| `npm test` / `npm run test:watch` | Vitest: run the tests once, or rerun them as you edit |
 | `npm run preview` | Serve the built `dist/` locally |
 
-Before pushing: `npm run lint && npm run format:check && npx tsc --noEmit`.
+Before pushing: `npm run lint && npm run format:check && npx tsc --noEmit && npm test`.
 
 Open this folder itself in VS Code (or the workspace file one level up) so its settings apply: Prettier formats a file when you save it, and every file
 is already formatted, so a save changes only what you typed. The commit that formatted everything is listed in `.git-blame-ignore-revs`; run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips it.
+
+## Tests
+
+`npm test` runs the suite once (Vitest, in a browser-like `jsdom` environment); `npm run test:watch` reruns it as
+you edit. A new test goes in a `*.spec.ts` (or `.spec.tsx` for one that renders a component) file next to the
+code it covers — `src/v3/format.spec.ts` sits beside `src/v3/format.ts`, the same layout as `spin-hobby-server`.
+`jsdom` gives the tests a `document` and `localStorage`, so hooks that read `localStorage` (like the cart) need
+no extra setup beyond clearing it in `beforeEach`.
+
+What's covered today: prices (`src/v3/format.spec.ts`), the cart (`src/v3/storefront/data.spec.ts`), and a
+product card's buttons (`src/components/shop/ProductCards.spec.tsx`).
 
 ## Where things are
 
