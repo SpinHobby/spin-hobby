@@ -103,7 +103,8 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
     const url = form.url.trim();
     if (!url) return "Paste the model file's web address.";
     const label = form.label.trim();
-    if (label.length < 10 || label.length > 300) return "Write the sentence shoppers see with the model (10 to 300 characters).";
+    const chars = [...label].length; // characters, as the server and database count them (an emoji is one)
+    if (chars < 10 || chars > 300) return "Write the sentence shoppers see with the model (10 to 300 characters).";
     const heightMm = heightMmOf(form.heightCm);
     if (heightMm === undefined) return "Give the real height in cm (0.5 to 300), or leave it blank.";
     return { url, kind: form.kind, label, heightMm, posterUrl: form.posterUrl.trim() || null };
@@ -192,7 +193,7 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
       </label>
       <label className="ad-field">
         <span className="ad-field__top">
-          Sentence shown to shoppers with the model <small className="ad-muted">{form.label.trim().length}/300</small>
+          Sentence shown to shoppers with the model <small className="ad-muted">{[...form.label.trim()].length}/300</small>
         </span>
         <textarea className="sh-input" rows={2} maxLength={300} value={form.label} onChange={(e) => set({ label: e.target.value })} />
       </label>
