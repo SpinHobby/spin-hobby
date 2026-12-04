@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { ModelDialog } from "../storefront/ModelDialog";
 import type { ProductModel } from "../types";
+import { heightMmOf } from "./modelJobs";
+import { ModelJobPanel } from "./ModelJobPanel";
 import type { Ctx } from "./Screens";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -55,17 +57,11 @@ const formOf = (m: StaffModel | null): Form =>
       }
     : { url: "", kind: "box", label: suggestionOf("box"), heightCm: "", posterUrl: "", hidden: false };
 
-/** The height typed in cm as whole millimetres; null when blank; undefined when it is not a height from 0.5 to 300 cm. */
-function heightMmOf(cm: string): number | null | undefined {
-  if (!cm.trim()) return null;
-  const n = Number(cm.replace(",", "."));
-  if (!Number.isFinite(n) || n < 0.5 || n > 300) return undefined;
-  return Math.round(n * 10);
-}
-
 /**
  * A product's 3D model, in its admin page below the photos: the web address of the model file (kept outside the shop), what it is, the
  * sentence shoppers see with it, the item's real height, and "Hide from the website". Preview opens the same full-screen view shoppers get.
+ * Where the website shows 3D models (features.ts product3d), the section starts with "Start 3D" (ModelJobPanel.tsx: the photo computer
+ * finds photos from different sides and makes the model), and these fields sit under "Set it by hand".
  *
  * Developers: GET/PUT/DELETE /admin/products/:id/model (server AdminProductModelsController). PUT replaces the whole model, so every field
  * is sent each time (`hidden` included). The server checks the address (https, path ending in .glb) and never fetches the file.
@@ -91,6 +87,15 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
     return () => {
       current = false;
     };
+  }, [base]);
+  // a 3D job has just made a model: the server wrote it as this product's model (hidden), so read it again
+  const reload = useCallback(() => {
+    api<{ model: StaffModel | null }>(base)
+      .then((r) => {
+        setSaved(r.model);
+        setForm(formOf(r.model));
+      })
+      .catch((e) => setError(errMsg(e)));
   }, [base]);
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
@@ -127,6 +132,27 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
     }
   };
 
+  /** Show (hidden false) or hide the saved model on the website: the same PUT as Save, with the saved fields as they are. */
+  const showSaved = async (hidden: boolean) => {
+    if (!saved) return;
+    setBusy(hidden ? "Hiding the 3D model…" : "Showing the 3D model on the website…");
+    setError("");
+    try {
+      const { url, kind, label, heightMm, posterUrl } = saved;
+      const r = await api<{ model: StaffModel }>(base, {
+        method: "PUT",
+        body: JSON.stringify({ url, kind, label, heightMm, posterUrl, hidden }),
+      });
+      setSaved(r.model);
+      setForm(formOf(r.model));
+      ctx.flash(r.model.hidden ? "3D model hidden from the website" : "3D model shown on the website");
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
   const remove = async () => {
     setConfirmRemove(false);
     setBusy("Removing the 3D model…");
@@ -150,6 +176,8 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
     setPreview(model);
   };
 
+  const jobs = isOn("product3d"); // Start 3D, where the website shows 3D models
+
   if (saved === undefined)
     return (
       <section className="ad-model3d" aria-label="3D model">
@@ -160,11 +188,9 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
       </section>
     );
 
-  return (
-    <section className="ad-model3d" aria-label="3D model">
-      <span className="ad-label" style={{ margin: 0 }}>
-        3D model {saved && <span className="sh-chip">{saved.hidden ? "Hidden from the website" : "On the website"}</span>}
-      </span>
+  // the fields that existed before Start 3D: under "Set it by hand" where Start 3D is shown
+  const byHand = (
+    <>
       <span className="ad-muted ad-sm">
         A 3D model shoppers can turn round on the product page; with its real height they can also see it on their own shelf in AR. Paste
         the web address of the model file: a .glb file at an https:// address. The shop keeps only the address, never the file.
@@ -255,6 +281,33 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
       </div>
       {confirmRemove && (
         <span className="ad-muted ad-sm">Removing forgets the address here; the model file itself, kept elsewhere, is not touched.</span>
+      )}
+    </>
+  );
+
+  return (
+    <section className="ad-model3d" aria-label="3D model">
+      <span className="ad-label" style={{ margin: 0 }}>
+        3D model {saved && <span className="sh-chip">{saved.hidden ? "Hidden from the website" : "On the website"}</span>}
+      </span>
+      {jobs && (
+        <ModelJobPanel
+          productId={productId}
+          name={name}
+          saved={saved}
+          onMade={reload}
+          onShow={showSaved}
+          onRemove={remove}
+          savingModel={!!busy}
+        />
+      )}
+      {jobs ? (
+        <details className="ad-model3d__byhand">
+          <summary className="ad-sm">Set it by hand</summary>
+          {byHand}
+        </details>
+      ) : (
+        byHand
       )}
       {busy && (
         <span className="ad-muted ad-sm" role="status">

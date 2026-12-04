@@ -3063,6 +3063,165 @@
     grid-template-columns: 1fr;
   }
 }
+// "Start 3D" (ModelJobPanel.tsx): the photo computer's 3D job for this product, above the fields set by hand
+.ad-model3d__byhand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  &[open] > summary {
+    margin-bottom: 4px;
+  }
+}
+.ad-modeljob {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .sh-btn,
+  .ad-link {
+    min-height: 44px;
+  }
+  .ad-row-gap {
+    align-items: center;
+  }
+}
+.ad-modeljob__head {
+  margin: 0;
+  font-size: 15px;
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+// the line for "Asking the photo computer…" keeps its height, so nothing below it jumps when it comes and goes
+.ad-modeljob__busy {
+  min-height: 1.4em;
+}
+.ad-modeljob__verdict {
+  margin: 0;
+  font-weight: 600;
+}
+.ad-modeljob__notes {
+  margin: 0;
+  padding-left: 18px;
+}
+.ad-modeljob__say {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--surface2);
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+.ad-modeljob__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    margin-bottom: 6px;
+  }
+}
+.ad-modeljob__photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  > img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--ph1);
+    border-radius: 6px;
+  }
+  &.is-on {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  &.is-unusable > img {
+    opacity: 0.55;
+  }
+}
+.ad-modeljob__order {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.ad-modeljob__line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ad-modeljob__tick,
+.ad-modeljob__engine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  > input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--muted);
+  }
+}
+.ad-modeljob__engines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    padding: 0;
+    font-weight: 600;
+  }
+}
+.ad-modeljob__height {
+  max-width: 420px;
+}
+.ad-modeljob__sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ad-modeljob__danger {
+  color: var(--red);
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
