@@ -5260,6 +5260,11 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     color: var(--on-red);
   }
 }
+// Water Glass and Manga draw a frame round each card (themes.scss): there the words keep clear of the frame
+html[data-shop-theme="water-glass"] .sf .sf-card__body,
+html[data-shop-theme="manga"] .sf .sf-card__body {
+  padding: 10px 10px 10px;
+}
 // Compact view: the same card, smaller
 .sf .sf-grid--compact {
   gap: 18px 10px;
@@ -5295,6 +5300,10 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .sf .sf-card__name {
     font-size: 13.5px;
+  }
+  // three small cards across: the price keeps its room beside the button without the currency code (the page says CAD elsewhere)
+  .sf .sf-grid--compact .sf-card__price .sf-price__code {
+    display: none;
   }
   // a thumb needs a bigger target than a mouse
   .sf .sf-grid:not(.sf-grid--compact) .sf-buy--dot {
@@ -5694,6 +5703,15 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     padding-left: 11px;
     padding-right: 11px;
   }
+}
+
+// ---- Water Glass theme: the cart and filter drawers
+// The theme's see-through white let the whole page show through a drawer, sharp, so the cart could not be read over the banner.
+// A drawer is frosted like the theme's other panels, and denser, because it lies over a busy page.
+html[data-shop-theme="water-glass"] .sh .sh-drawer {
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
 }
 
 // ---- phone: the assistant's round button
