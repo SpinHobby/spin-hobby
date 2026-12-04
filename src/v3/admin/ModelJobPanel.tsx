@@ -202,15 +202,34 @@ export function ModelJobPanel({
   const focusInside = useRef(false);
   const onFocusIn = () => (focusInside.current = true);
   const onFocusOut = (e: FocusEvent) => {
-    // focus moving to another element outside; a focused button removed from the page gives no element, and keeps the flag
-    if (e.relatedTarget && !panelRef.current?.contains(e.relatedTarget as Node)) focusInside.current = false;
+    const left = e.target as HTMLElement;
+    if (e.relatedTarget) {
+      // focus moving to another element: outside the section clears the flag
+      if (!panelRef.current?.contains(e.relatedTarget as Node)) focusInside.current = false;
+    } else if (left.isConnected && !(left as HTMLButtonElement).disabled) {
+      // no element gets focus and the old one is still there (not removed, not just disabled): staff clicked plain page, so polling
+      // must not pull focus back here later
+      focusInside.current = false;
+    }
   };
+  /** A button here was pressed: when it goes away with the old state, focus goes to the new heading. */
+  const pressed = () => (focusInside.current = true);
   useEffect(() => {
     const active = document.activeElement;
     if (focusInside.current && (!active || active === document.body)) headRef.current?.focus();
   }, [job?.status, job?.id, saved?.hidden, saved?.url, busy, savingModel]);
+  // "Remove" swaps itself for "Remove the 3D model?" and "Keep it": focus goes to the question, and back to Remove after Keep it
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  const wasConfirm = useRef(false);
+  useEffect(() => {
+    if (wasConfirm.current === confirmRemove) return; // only when the question opens or closes, never on opening the product
+    wasConfirm.current = confirmRemove;
+    (confirmRemove ? confirmRef : removeRef).current?.focus({ preventScroll: true });
+  }, [confirmRemove]);
 
   const act = async (what: string, path: string, body?: unknown) => {
+    pressed();
     setBusy(what);
     setError("");
     ++seq.current; // a read already waiting started before this press: its answer is ignored
@@ -351,11 +370,11 @@ export function ModelJobPanel({
           </button>
           {current &&
             (current.hidden ? (
-              <button type="button" className="sh-btn" onClick={() => void onShow(false)} disabled={locked}>
+              <button type="button" className="sh-btn" onClick={() => (pressed(), void onShow(false))} disabled={locked}>
                 Show on the website
               </button>
             ) : (
-              <button type="button" className="sh-btn sh-btn--ghost" onClick={() => void onShow(true)} disabled={locked}>
+              <button type="button" className="sh-btn sh-btn--ghost" onClick={() => (pressed(), void onShow(true))} disabled={locked}>
                 Hide from the website
               </button>
             ))}
@@ -363,10 +382,12 @@ export function ModelJobPanel({
             (confirmRemove ? (
               <>
                 <button
+                  ref={confirmRef}
                   type="button"
                   className="ad-link ad-modeljob__danger"
                   disabled={locked}
                   onClick={() => {
+                    pressed();
                     setConfirmRemove(false);
                     void onRemove();
                   }}
@@ -378,7 +399,7 @@ export function ModelJobPanel({
                 </button>
               </>
             ) : (
-              <button type="button" className="ad-link" onClick={() => setConfirmRemove(true)} disabled={locked}>
+              <button ref={removeRef} type="button" className="ad-link" onClick={() => setConfirmRemove(true)} disabled={locked}>
                 Remove
               </button>
             ))}
