@@ -179,7 +179,11 @@ export function ProductPage({
     staleTime: 0,
   });
   const fromCard = sameId(initial, id) ? initial : null;
-  const p = useMemo<Product | null>(() => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data } : fromCard), [fromCard, loaded.data]);
+  // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
+  const p = useMemo<Product | null>(
+    () => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data, model: loaded.data.model } : fromCard),
+    [fromCard, loaded.data],
+  );
   const missing = loaded.isError && !loaded.data;
 
   // one anonymous "product viewed" per product opened (src/lib/analytics.ts)
