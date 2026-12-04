@@ -31,7 +31,7 @@ const LABELS: Record<"clean" | "studio" | "background" | "cropped" | "original" 
  * box, or a base photo someone added on the draft. The same values from a manual push and from the photo computer's listing jobs.
  */
 export type CleanFrom = "redraw" | "maker" | "shop" | "own" | "base";
-/** The clean photo when it is real pixels, not a drawing: it must not be called AI. */
+/** The clean photo when the product in it is not drawn: it must not be called AI-drawn (what was touched up is said in each hint). */
 const REAL_CLEAN: Record<Exclude<CleanFrom, "redraw">, { title: string; hint: string }> = {
   maker: {
     title: "Maker's photo",
@@ -43,7 +43,7 @@ const REAL_CLEAN: Record<Exclude<CleanFrom, "redraw">, { title: string; hint: st
   },
   own: {
     title: "Your box photo, cleaned",
-    hint: "your own photo of the box: background and price stickers off, colours made more vivid. Real pixels, nothing drawn by AI",
+    hint: "your own photo of the box, the product not redrawn: background off, colours made more vivid, and any price stickers it found painted over by the photo computer (AI fills those spots) and the photo may be enlarged. Check where stickers were",
   },
   base: {
     title: "Base photo, cut out",
@@ -60,7 +60,8 @@ const labelOf = (key: PhotoKey, cleanFrom: CleanFrom | null) => {
   const n = /^official(\d+)$/.exec(key)?.[1];
   if (n) return { title: `Official photo ${n}`, hint: "" };
   if (key === "clean" && !cleanFrom) return UNKNOWN_CLEAN;
-  if (key === "clean" && cleanFrom && cleanFrom !== "redraw") return REAL_CLEAN[cleanFrom];
+  // a source this website does not know yet (a newer Gleamshelf or server): not known, never AI nor real
+  if (key === "clean" && cleanFrom && cleanFrom !== "redraw") return REAL_CLEAN[cleanFrom as keyof typeof REAL_CLEAN] ?? UNKNOWN_CLEAN;
   return LABELS[key as keyof typeof LABELS];
 };
 
