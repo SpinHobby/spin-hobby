@@ -13,6 +13,12 @@ export interface SavedModel extends ProductModel {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status;
+/** A server without the model-job routes: its catch-all answers 404 "Route not found." (or nothing), unlike a 404 a route sends itself. */
+const routesMissing = (e: unknown) => {
+  const said = (e as { payload?: { error?: unknown } } | null)?.payload?.error;
+  return statusOf(e) === 404 && (said === undefined || said === "Route not found.");
+};
+const NO_ROUTES = "The shop's server cannot make 3D models yet (it has no 3D jobs).";
 
 /** How often the section asks for news while the photo computer works (only from the window being used: see inUse.ts). */
 const LOOK_EVERY_MS = 15_000;
@@ -117,6 +123,7 @@ export function ModelJobPanel({
   const [error, setError] = useState("");
   // a failed read of the job (kept apart from a refused button press, so the next good read clears it and nothing else)
   const [readError, setReadError] = useState("");
+  const [noRoutes, setNoRoutes] = useState(false);
   const [preview, setPreview] = useState<ProductModel | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -154,12 +161,14 @@ export function ModelJobPanel({
         const r = await api<{ job: ModelJob | null }>(base);
         if (n !== seq.current) return;
         setReadError("");
+        setNoRoutes(false);
         update(r.job);
       } catch (e) {
         if (n !== seq.current) return;
-        // a server without the model-job routes yet answers 404: say so plainly, and the by-hand fields still work
+        // a server without the model-job routes yet: say so plainly, with no buttons, and the by-hand fields still work
+        if (routesMissing(e)) return setNoRoutes(true);
         // (a first read that fails leaves the job unknown: never shown as "no job", whose Start 3D would replace a job staff never saw)
-        setReadError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
+        setReadError(errMsg(e));
       } finally {
         reading.current--;
       }
@@ -207,6 +216,7 @@ export function ModelJobPanel({
       ++seq.current; // and so is one that started while the press was waiting
       update(r.job);
     } catch (e) {
+      if (routesMissing(e)) return setNoRoutes(true);
       setError(errMsg(e));
       // refused (often because the job changed in another window: replaced, cancelled, already retried): read it again, so the screen
       // shows the job as it is now instead of the old state with buttons the server keeps refusing
@@ -247,7 +257,8 @@ export function ModelJobPanel({
   );
 
   let body: ReactNode;
-  if (job === undefined && readError)
+  if (noRoutes) body = <span className="ad-muted ad-sm">{NO_ROUTES}</span>;
+  else if (job === undefined && readError)
     body = (
       <>
         {head("Could not read this product's 3D job")}
