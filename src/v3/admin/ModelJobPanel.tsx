@@ -115,6 +115,8 @@ export function ModelJobPanel({
   const [job, setJob] = useState<ModelJob | null | undefined>(undefined);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  // a failed read of the job (kept apart from a refused button press, so the next good read clears it and nothing else)
+  const [readError, setReadError] = useState("");
   const [preview, setPreview] = useState<ProductModel | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -142,10 +144,11 @@ export function ModelJobPanel({
   const load = useCallback(async () => {
     try {
       const r = await api<{ job: ModelJob | null }>(base);
+      setReadError("");
       update(r.job);
     } catch (e) {
       // a server without the model-job routes yet answers 404: say so plainly, and the by-hand fields still work
-      setError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
+      setReadError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
       if (jobRef.current === undefined) update(null);
     }
   }, [base, update]);
@@ -209,6 +212,11 @@ export function ModelJobPanel({
       {error && (
         <span className="ad-error" role="alert">
           {error}
+        </span>
+      )}
+      {readError && readError !== error && (
+        <span className="ad-error" role="alert">
+          {readError}
         </span>
       )}
     </>
