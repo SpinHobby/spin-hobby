@@ -5671,6 +5671,31 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
+// ---- phone: the tools above the products are one row (Filters, the sort order, Grid or Compact), not two
+@media (max-width: 640px) {
+  .sf .sf-shop__tools {
+    display: flex;
+    flex-wrap: wrap; // a very narrow phone (320) lets Grid / Compact drop to a second row
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+  .sf .sf-shop__tools .sf-select {
+    flex: 1 1 0;
+    min-width: 108px;
+    width: auto;
+    font-size: 14px;
+  }
+  .sf .sf-shop__tools .sf-filter-btn,
+  .sf .sf-shop__tools .sf-seg {
+    flex: none;
+  }
+  .sf .sf-shop__tools .sf-seg button {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+}
+
 // ---- phone: the assistant's round button
 // It floats over the bottom right corner, where a card's price and add button are. While the shopper scrolls down (reading), it
 // slides out of the way with the logo row (headerTuck.ts sets is-tucked on the header); scrolling up brings both back.
