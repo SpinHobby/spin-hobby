@@ -48,6 +48,7 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
+import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
@@ -444,6 +445,18 @@ function Gallery({ p }: { p: Product }) {
   const [zoom, setZoom] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => setI(0), [p.id]);
+  // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
+  const model = isOn("product3d") ? p.model : undefined;
+  const [turning, setTurning] = useState(false);
+  const turn = model && (
+    <>
+      <button type="button" className="sf-pp__3d" aria-haspopup="dialog" onClick={() => setTurning(true)}>
+        <b>3D</b>
+        <small>Turn it round</small>
+      </button>
+      {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
+    </>
+  );
   const go = (n: number) => setI((n + images.length) % images.length);
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
@@ -477,6 +490,7 @@ function Gallery({ p }: { p: Product }) {
               {meta.badge}
             </span>
           )}
+          {turn}
         </div>
       </div>
     );
@@ -551,6 +565,7 @@ function Gallery({ p }: { p: Product }) {
         <span className="sf-pp__zoomhint" aria-hidden>
           {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
         </span>
+        {turn}
       </div>
       {zoom && (
         <Lightbox

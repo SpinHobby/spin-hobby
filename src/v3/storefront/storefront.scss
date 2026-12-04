@@ -2415,6 +2415,164 @@ h1.sf-hero__eyebrow {
   }
 }
 
+// a product's 3D model (features.ts product3d): the "3D" button over the photos (top right, the corner nothing else uses), and the
+// full-screen view it opens (ModelDialog.tsx, also the admin's Preview). Colours are tokens only.
+.sf-pp__3d {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+  font: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  b {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  small {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text2);
+  }
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.sf-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface2);
+  color: var(--text);
+  animation: sh-fade 0.15s;
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  &__name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__kind {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  &__close {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  &__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  &__viewer {
+    display: block;
+    width: 100%;
+    height: 100%;
+    // dragging turns the model, it never scrolls or zooms the page
+    touch-action: none;
+    background: var(--surface2);
+    --poster-color: var(--surface2);
+    --progress-bar-color: var(--primary);
+  }
+  &__status {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    p {
+      margin: 0;
+    }
+    .sh-btn {
+      min-height: 44px;
+    }
+  }
+  &__info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    p {
+      margin: 0;
+      max-width: 70ch;
+    }
+  }
+  &__label {
+    font-size: 14px;
+    color: var(--text2);
+  }
+  &__size {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  &__ar {
+    min-height: 44px;
+  }
+  &__note {
+    font-size: 13px;
+    color: var(--muted);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-3d {
+    animation: none;
+  }
+}
+
 // buy box
 .sf-pp__buy {
   display: flex;
