@@ -192,6 +192,9 @@ export function ModelJobPanel({
       update(r.job);
     } catch (e) {
       setError(errMsg(e));
+      // refused (often because the job changed in another window: replaced, cancelled, already retried): read it again, so the screen
+      // shows the job as it is now instead of the old state with buttons the server keeps refusing
+      void load();
     } finally {
       setBusy("");
     }
