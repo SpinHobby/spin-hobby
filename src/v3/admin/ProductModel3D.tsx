@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { ModelDialog } from "../storefront/ModelDialog";
@@ -88,14 +88,30 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
       current = false;
     };
   }, [base]);
-  // a 3D job has just made a model: the server wrote it as this product's model (hidden), so read it again
+  // a 3D job has just made a model: the server wrote it as this product's model (hidden), so read it again; the 3D job section says
+  // "Reading…" meanwhile, and offers to read it again if this fails (until then it cannot show, hide or remove the model)
+  const [modelRead, setModelRead] = useState<"" | "reading" | "failed">("");
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const reload = useCallback(() => {
+    setModelRead("reading");
     api<{ model: StaffModel | null }>(base)
       .then((r) => {
+        if (!alive.current) return;
         setSaved(r.model);
         setForm(formOf(r.model));
+        setModelRead("");
       })
-      .catch((e) => setError(errMsg(e)));
+      .catch((e) => {
+        if (!alive.current) return;
+        setError(errMsg(e));
+        setModelRead("failed");
+      });
   }, [base]);
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
@@ -296,6 +312,7 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
           name={name}
           saved={saved}
           onMade={reload}
+          modelRead={modelRead}
           onShow={showSaved}
           onRemove={remove}
           savingModel={!!busy}

@@ -102,6 +102,7 @@ export function ModelJobPanel({
   name,
   saved,
   onMade,
+  modelRead,
   onShow,
   onRemove,
   savingModel,
@@ -111,6 +112,8 @@ export function ModelJobPanel({
   saved: SavedModel | null;
   /** The job reached `made`: the server wrote the product's model, so the section reads it again. */
   onMade: () => void;
+  /** The section is reading the product's model again after `onMade`, or that read failed (then `onMade` reads it again). */
+  modelRead: "" | "reading" | "failed";
   /** Show (false) or hide (true) the product's model on the website. */
   onShow: (hidden: boolean) => Promise<void>;
   onRemove: () => Promise<void>;
@@ -327,6 +330,15 @@ export function ModelJobPanel({
             {current.hidden
               ? "Hidden from shoppers until you show it. Preview it first."
               : "On the website: shoppers can open it from the product's photos."}
+          </span>
+        ) : modelRead === "reading" ? (
+          <span className="ad-muted ad-sm">Reading the product's model…</span>
+        ) : modelRead === "failed" ? (
+          <span className="ad-sm">
+            Could not read the product's model, so it cannot be shown or hidden here yet.{" "}
+            <button type="button" className="ad-link" onClick={onMade} disabled={locked}>
+              Read it again
+            </button>
           </span>
         ) : (
           <span className="ad-muted ad-sm">
