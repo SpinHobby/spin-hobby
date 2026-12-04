@@ -583,13 +583,11 @@ function Found({
             <span className="ad-field__top">
               Real height in cm <small className="ad-muted">(optional; without it there is no view on the shopper's shelf)</small>
             </span>
+            {/* text, not number: a number field reports "18,5" or "18cm" as blank, which would send no height without a word */}
             <input
               className="sh-input"
-              type="number"
+              type="text"
               inputMode="decimal"
-              min={0.5}
-              max={300}
-              step={0.1}
               value={heightCm}
               disabled={busy}
               onChange={(e) => setHeightCm(e.target.value)}
