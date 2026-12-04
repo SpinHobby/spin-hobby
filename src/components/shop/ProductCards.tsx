@@ -49,6 +49,11 @@ export interface CardActions {
   onNotify: (p: Product) => void;
   onWish: (p: Product) => void;
   onOpen: (p: Product) => void;
+  /**
+   * Shows the cart. With it, the round button of a product that is already in the cart opens the cart; without it, that button
+   * adds another one, as before. Most items are one of a kind, so a second tap should not quietly add a second.
+   */
+  onViewCart?: (p: Product) => void;
 }
 
 /** A real link to the product page (so new-tab and copy-link work); plain clicks stay in the app. */
@@ -155,7 +160,9 @@ function buttonState(p: Product, a: CardActions): { label: string; cls: string; 
   if (s === "out") return { label: "Notify me", cls: "is-out", icon: "bell", onClick: () => a.onNotify(p) };
   if (noPrice(p)) return { label: "Ask us", cls: "is-out", icon: "chat", onClick: () => window.location.assign(askHref(p)) };
   if (a.inCart(p)) return { label: "Added ✓", cls: "is-added", icon: "check", onClick: () => a.onAdd(p) };
-  return { label: s === "pre" ? "Pre-order" : "Add to cart", cls: "", icon: "cartAdd", onClick: () => a.onAdd(p) };
+  // a pre-order is a place held for a date, so its button shows a calendar, not the cart
+  if (s === "pre") return { label: "Pre-order", cls: "", icon: "calendar", onClick: () => a.onAdd(p) };
+  return { label: "Add to cart", cls: "", icon: "cartAdd", onClick: () => a.onAdd(p) };
 }
 
 /** "Buy now" (like Amazon's): checkout for this one item. Not for sold-out items, or where the page gives no `onBuyNow`. */
@@ -195,7 +202,8 @@ export function ProductCard(props: ProductCardProps) {
 /**
  * The grid card: the photo, then series and name, then the price with a small round button that adds to the cart. A status line
  * shows only when it says something a shopper must know (a pre-order's dates, sold out): "in stock" is what a shop is expected
- * to be, so those cards stay quiet (storefront.scss hides the line by `data-status`).
+ * to be, so those cards stay quiet (storefront.scss hides the line by `data-status`). Once the product is in the cart the button
+ * turns green with a tick, and pressing it again shows the cart (where the page gives `onViewCart`).
  */
 function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
   const s = normalizeStatus(p.status);
@@ -203,6 +211,8 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
   const off = discountPct(p);
   const btn = buttonState(p, a);
   const wished = a.wished(p);
+  const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
+  const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
   return (
     <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s}>
       <div className="sf-card__media">
@@ -241,9 +251,9 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
           <button
             type="button"
             className={`sf-buy sf-buy--card sf-buy--dot ${btn.cls}`}
-            onClick={btn.onClick}
-            title={btn.label.replace(" ✓", "")}
-            aria-label={`${btn.label.replace(" ✓", "")}: ${p.name}`}
+            onClick={viewCart ? () => viewCart(p) : btn.onClick}
+            title={dotLabel}
+            aria-label={viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`}
           >
             <ShopIcon name={btn.icon} size={18} />
           </button>
@@ -458,8 +468,8 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
         <button
           type="button"
           className={`sf-mini__add ${added ? "is-added" : ""}`}
-          onClick={() => a.onAdd(p)}
-          aria-label={added ? `${p.name} is in your cart` : `Add ${p.name} to cart`}
+          onClick={() => (added && a.onViewCart ? a.onViewCart(p) : a.onAdd(p))}
+          aria-label={added ? `${p.name} is in your cart${a.onViewCart ? ". View cart" : ""}` : `Add ${p.name} to cart`}
         >
           {price(p.priceCents, a.currency)}
           <span className="sf-mini__dot">

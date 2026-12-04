@@ -381,6 +381,7 @@ export default function Storefront() {
       );
     },
     onBuyNow: (p) => buyNow(p),
+    onViewCart: () => setCartOpen(true),
     onNotify: setNotify,
     onWish: wishlist.toggle,
     onOpen: openProduct,
@@ -443,7 +444,7 @@ export default function Storefront() {
     trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
       // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
-      <section className="sf-preorders" data-few={preorders.length <= 3 || undefined} aria-labelledby="pre-title">
+      <section className="sf-preorders" data-few={preorders.length <= 3 ? preorders.length : undefined} aria-labelledby="pre-title">
         <div className="sf-section-head">
           <h2 id="pre-title" className="sh-display">
             New pre-orders <span className="sf-jp">予約受付中</span>
@@ -457,6 +458,26 @@ export default function Storefront() {
             <PreorderCard key={p.id} p={p} a={actions} />
           ))}
         </ScrollRow>
+        {/* one or two pre-orders leave room beside them: what a pre-order means here, in the shop's own words elsewhere
+            (the product page, Support), and the way to the rest */}
+        {preorders.length <= 2 && (
+          <div className="sf-preorders__how">
+            <b>How pre-orders work</b>
+            <ol>
+              <li>Reserve it today. You are charged when you check out.</li>
+              <li>The maker sets the release date, and it can move.</li>
+              <li>It ships the day it reaches us, and we email you when it is on its way.</li>
+            </ol>
+            <div className="sf-preorders__links">
+              <button type="button" className="sf-link" onClick={() => setNav("Pre-Orders")}>
+                See all pre-orders →
+              </button>
+              <Link to="/support#preorders" className="sf-link">
+                Pre-order policy →
+              </Link>
+            </div>
+          </div>
+        )}
         <PreorderDigestBox email={auth.email} />
       </section>
     ),
@@ -553,8 +574,10 @@ export default function Storefront() {
                 className={view === "grid" ? "is-active" : ""}
                 aria-pressed={view === "grid"}
                 onClick={() => setView("grid")}
+                title="Larger cards"
               >
-                Grid
+                <ShopIcon name="grid" size={18} />
+                <span className="sf-seg__label">Grid</span>
               </button>
               <button
                 type="button"
@@ -563,11 +586,19 @@ export default function Storefront() {
                 onClick={() => setView("compact")}
                 title="Smaller cards, more products per screen"
               >
-                Compact
+                <ShopIcon name="gridDense" size={18} />
+                <span className="sf-seg__label">Compact</span>
               </button>
             </div>
           </div>
         </div>
+        {/* how soon an order leaves the shop: said once for the whole list (the cards no longer repeat it), not on the home page,
+            where the row under the banner says it */}
+        {!isHome && results.items.length > 0 && (
+          <p className="sf-shop__ships">
+            <ShopIcon name="truck" size={15} /> Items in stock ship in {handlingLabel()}.
+          </p>
+        )}
 
         {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
           <div className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`} aria-busy="true" aria-label="Loading products">
@@ -740,6 +771,8 @@ export default function Storefront() {
     <div
       className="sh sf"
       data-view={view}
+      // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
+      data-currency={currency}
       data-ready={config ? "" : undefined}
       // the owner's sidebar choice (Admin > Homepage > Page layout) applies to every shop page, the homepage included: without
       // the category bar the homepage looked lopsided (user, 2026-11-14)

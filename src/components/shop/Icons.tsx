@@ -86,6 +86,11 @@ const PATHS = {
     </>
   ),
   arrow: <path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5" />,
+  // four tiles and nine tiles: the Grid and Compact views of a product list
+  grid: <path d="M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z" />,
+  gridDense: (
+    <path d="M4 4h3.6v3.6H4zM10.2 4h3.6v3.6h-3.6zM16.4 4H20v3.6h-3.6zM4 10.2h3.6v3.6H4zM10.2 10.2h3.6v3.6h-3.6zM16.4 10.2H20v3.6h-3.6zM4 16.4h3.6V20H4zM10.2 16.4h3.6V20h-3.6zM16.4 16.4H20V20h-3.6z" />
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type ShopIconName = keyof typeof PATHS;

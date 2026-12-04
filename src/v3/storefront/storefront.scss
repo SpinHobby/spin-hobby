@@ -5204,7 +5204,21 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   border-radius: 50%;
   display: grid;
   place-items: center;
+  position: relative;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 14%, transparent);
+  // the circle is drawn at 36 px; a finger gets 44 by 44 (the area reaches 4 px past the circle on every side)
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+  }
+  // keyboard focus: a ring in the text colour, which stands out from the page in every theme (the shop's gold ring round a
+  // gold dot was close to invisible on the classic theme's white)
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
   &:not(.is-added):not(.is-out) {
     background: var(--cta);
     color: var(--on-cta);
@@ -5242,6 +5256,17 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color: var(--text2);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 16%, transparent);
+  // 32 px drawn, 44 to touch: the area reaches the card's own corner and no further, well clear of the add button below
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
   &.is-on {
     color: var(--red);
   }
@@ -5288,10 +5313,16 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
   .sf-buy--dot {
     width: 30px;
     height: 30px;
+    &::before {
+      inset: -7px; // 30 drawn, 44 to touch
+    }
     .sh-icon {
       width: 15px;
       height: 15px;
     }
+  }
+  .sf-card__wish::before {
+    inset: -4px -4px -14px -14px; // 26 drawn, 44 to touch: the photo's corner cuts it off above and to the right, so it grows inward
   }
 }
 @media (max-width: 640px) {
@@ -5301,14 +5332,21 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
   .sf .sf-card__name {
     font-size: 13.5px;
   }
-  // three small cards across: the price keeps its room beside the button without the currency code (the page says CAD elsewhere)
-  .sf .sf-grid--compact .sf-card__price .sf-price__code {
+  // three small cards across: the price keeps its room beside the button without "CAD" (the shop's own currency, said in the
+  // footer and at checkout). A shopper who picked USD keeps "USD": that price is an estimate and must say so; it may take two lines.
+  .sf[data-currency="CAD"] .sf-grid--compact .sf-card__price .sf-price__code {
     display: none;
+  }
+  .sf .sf-grid--compact .sf-card__price strong {
+    white-space: normal;
   }
   // a thumb needs a bigger target than a mouse
   .sf .sf-grid:not(.sf-grid--compact) .sf-buy--dot {
     width: 38px;
     height: 38px;
+    &::before {
+      inset: -3px;
+    }
   }
 }
 
@@ -5450,6 +5488,18 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
   font-weight: 700;
   font-size: 14px;
   white-space: nowrap;
+  position: relative;
+  border-radius: 999px;
+  // the row's button is the price and the dot together: wide enough, and 44 px tall to touch (the dot is drawn at 30)
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
+  }
   .sf-mini__dot {
     width: 30px;
     height: 30px;
@@ -5466,6 +5516,17 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
   }
   &:hover .sf-mini__dot {
     transform: scale(1.08);
+  }
+}
+
+// on a phone a row's name may take two lines: the price and the dot together are wider than the old pill, and the names were cut
+@media (max-width: 640px) {
+  .sf .sf-duo .sf-mini__name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
   }
 }
 
@@ -5514,8 +5575,9 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
 @media (min-width: 901px) {
   .sf .sf-preorders[data-few] {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 18px;
+    // the cards, then how pre-orders work (with one or two cards), then the email box at the width of its own content
+    grid-template-columns: auto minmax(0, 1fr) minmax(300px, 372px);
+    column-gap: 22px;
     align-items: stretch;
     > .sf-section-head {
       grid-column: 1 / -1;
@@ -5528,9 +5590,9 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
       display: flex;
       flex-direction: column;
       justify-content: center;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 28px clamp(24px, 4vw, 48px);
+      align-items: stretch;
+      gap: 10px;
+      padding: 22px 24px;
       border-radius: 20px;
       // a soft panel, not a third navy block between the banner and the series band
       background: color-mix(in srgb, var(--text) 5%, transparent);
@@ -5543,17 +5605,72 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
       }
       .sf-follow__title {
         font-family: var(--font-display);
-        font-size: 24px;
+        font-size: 20px;
         line-height: 1.2;
         color: var(--text);
       }
-      .sf-follow__row {
-        width: min(100%, 460px);
-      }
-      .sf-follow__small {
-        max-width: 46ch;
+    }
+  }
+  // three cards: no room for the explainer, and the email box takes what is left
+  .sf .sf-preorders[data-few="3"] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+// "How pre-orders work": three short steps and the two ways on, beside one or two pre-order cards (a computer only: on a phone
+// the cards and the email box already fill the screen)
+.sf .sf-preorders__how {
+  display: none;
+}
+@media (min-width: 901px) {
+  .sf .sf-preorders__how {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 4px 4px 6px;
+    font-size: 14px;
+    color: var(--text2);
+    b {
+      font-family: var(--font-display);
+      font-size: 18px;
+      color: var(--text);
+    }
+    ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: how;
+      display: grid;
+      gap: 8px;
+    }
+    li {
+      counter-increment: how;
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      line-height: 1.45;
+      &::before {
+        content: counter(how);
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 10%, transparent);
       }
     }
+  }
+  .sf .sf-preorders__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 2px;
+    font-weight: 700;
   }
 }
 
@@ -5570,6 +5687,19 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
 }
 .sf .sf-main {
   gap: 36px;
+}
+// how soon orders leave the shop, once, under the count of a category, series or search (Storefront.tsx)
+.sf .sf-shop__ships {
+  margin: -4px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+  .sh-icon {
+    margin-right: 4px;
+  }
+}
+// Grid / Compact: words where there is room, the two small pictures on a phone (the words stay for screen readers)
+.sf .sf-seg .sh-icon {
+  display: none;
 }
 .sf .sf-noresults__title {
   font-family: var(--font-display);
@@ -5681,27 +5811,45 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
 }
 
 // ---- phone: the tools above the products are one row (Filters, the sort order, Grid or Compact), not two
+// Grid and Compact are two small pictures here, so the sort order keeps the room its longest name needs ("Price: low to high")
+// from 360 px up. Narrower than that (a 320 px phone), the sort order's name is cut short but the row still holds.
 @media (max-width: 640px) {
   .sf .sf-shop__tools {
     display: flex;
-    flex-wrap: wrap; // a very narrow phone (320) lets Grid / Compact drop to a second row
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 8px;
     width: 100%;
   }
   .sf .sf-shop__tools .sf-select {
     flex: 1 1 0;
-    min-width: 108px;
+    min-width: 0;
     width: auto;
     font-size: 14px;
+    padding-left: 8px;
+    padding-right: 4px;
+    text-overflow: ellipsis;
   }
   .sf .sf-shop__tools .sf-filter-btn,
   .sf .sf-shop__tools .sf-seg {
     flex: none;
   }
   .sf .sf-shop__tools .sf-seg button {
-    padding-left: 11px;
-    padding-right: 11px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+  }
+  .sf .sf-seg .sh-icon {
+    display: block;
+  }
+  .sf .sf-seg__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }
 
@@ -5718,15 +5866,23 @@ html[data-shop-theme="water-glass"] .sh .sh-drawer {
 // It floats over the bottom right corner, where a card's price and add button are. While the shopper scrolls down (reading), it
 // slides out of the way with the logo row (headerTuck.ts sets is-tucked on the header); scrolling up brings both back.
 @media (max-width: 640px) {
+  // hidden for the keyboard and for screen readers too while it is out of sight (visibility), and never while it has
+  // keyboard focus: a focused button stays where it can be seen
   .sa-button {
     transition:
       transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
-      opacity 0.25s;
+      opacity 0.25s,
+      visibility 0s;
   }
-  body:has(.sf-header.is-tucked) .sa-button[aria-expanded="false"] {
+  body:has(.sf-header.is-tucked) .sa-button[aria-expanded="false"]:not(:focus-visible) {
     transform: translateY(160%);
     opacity: 0;
     pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.25s,
+      visibility 0s 0.25s;
   }
 }
 
