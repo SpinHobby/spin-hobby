@@ -33,8 +33,9 @@ worker) does the work through a model job; the shop server only passes messages 
 | `failed`, `cancelled` | The error in plain words | **Try again** (`POST /admin/model-jobs/:jobId/retry`, failed only), **Start again** |
 
 A made model is written by the server as the product's model with `kind` 'ai' and **hidden**: nothing reaches shoppers until someone
-previews it and presses Show on the website. Starting again replaces the old job but leaves a published model alone until a new one is
-made and shown.
+previews it and presses Show on the website. Starting again replaces the old job but leaves the product's model alone while the new
+job looks and makes; when the new model is made it replaces the old one, hidden, so a model that was on the website is off it until
+someone shows the new one (the server writes the made model over the product's model, as the contract's made step says).
 
 **Waiting for news.** The admin has no waiting route for model jobs (Imports waits at `/admin/imports/changes`; nothing like it exists
 here), so while a job is `queued`, `finding`, `make_queued` or `making` the section asks `GET /admin/products/:id/model-job` every 15 s,

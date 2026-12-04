@@ -386,7 +386,10 @@ export function ModelJobPanel({
             Start again
           </button>
         </div>
-        <span className="ad-muted ad-sm">Start again looks for photos once more; this model stays as it is until a new one is made.</span>
+        <span className="ad-muted ad-sm">
+          Start again looks for photos once more. This model stays as it is until a new one is made; the new one then replaces it, hidden
+          from shoppers until you show it.
+        </span>
       </>
     );
   } else {
