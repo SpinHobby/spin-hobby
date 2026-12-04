@@ -947,6 +947,7 @@ function Details({ p, currency }: { p: Product; currency: Currency }) {
     ["Character", p.character ?? ""],
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
+    ["Type", p.productType ?? ""],
     ["Category", p.category ?? ""],
     ["Maker", p.manufacturer ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
