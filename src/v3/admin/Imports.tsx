@@ -55,7 +55,7 @@ interface Draft {
     line?: string | null;
     /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
     productType?: string | null;
-    /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, or a shop's photo (null: not said). */
+    /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
     cleanFrom?: CleanFrom | null;
   };
 }
