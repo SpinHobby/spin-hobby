@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import "../events/events.scss";
 import "./sold.scss";
 import { api } from "../../lib/api";
+import { shortName } from "../../components/shop/productName";
 import { productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
 import { productPath } from "../storefront/data";
@@ -59,7 +60,10 @@ function Group({ g }: { g: (typeof GROUPS)[number] }) {
                 <span className="sold-tag">Sold</span>
               </Link>
               {p.series && <span className="sold-series">{p.series}</span>}
-              <span className="sold-name">{p.name}</span>
+              {/* the short name under the series, as on every card: the full name starts with the series again */}
+              <span className="sold-name" title={p.name}>
+                {shortName(p)}
+              </span>
             </li>
           ))}
         </ul>

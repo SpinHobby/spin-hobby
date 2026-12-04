@@ -68,8 +68,8 @@ export function CleanPolishOptions({
         </label>
       ))}
       <p className="ad-muted ad-sm">
-        The green cloth behind our photos is never kept. Every clean photo is drawn by AI: check the face, colours and small parts against
-        the real figure before using it.
+        The green cloth behind our photos is never kept. A printed box&apos;s clean photo is drawn by AI: check the face, colours and small
+        parts against the real one before using it. A window box, bag or blister gets a real photo instead (the maker&apos;s, or your own).
       </p>
     </div>
   );
