@@ -5303,6 +5303,202 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
+// a photo on a white background keeps its edge on a pale page: a hairline inside the photo's own corners
+.sf .sf-card__media::after,
+.sf .sf-pre__media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  pointer-events: none;
+}
+.sf .sf-pre__media {
+  position: relative;
+  border-radius: 16px;
+}
+
+// ---- home: who the shop is, under the banner
+// Four facts in one row, each with a line icon in a soft tile: where the shop is, the events it has been at, authentic, shipping.
+// The first two are links to the pages that back them up. A phone shows two by two, headlines only.
+.sf .sf-trust {
+  gap: 0;
+  padding: 6px 0 2px;
+  li {
+    padding: 0 16px;
+    gap: 12px;
+    align-items: center;
+    border-left: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  li:first-child {
+    border-left: 0;
+    padding-left: 2px;
+  }
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: inherit;
+    border-radius: 12px;
+    &:hover b {
+      color: var(--blue);
+    }
+  }
+  &__icon {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: inherit;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  b {
+    font-size: 14px;
+    transition: color 0.2s;
+  }
+  div span {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 900px) {
+  .sf .sf-trust {
+    row-gap: 12px;
+    li:nth-child(odd) {
+      border-left: 0;
+      padding-left: 2px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf .sf-trust {
+    row-gap: 10px;
+    li {
+      padding: 0 0 0 10px;
+      gap: 9px;
+    }
+    &__link {
+      gap: 9px;
+    }
+    &__icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      .sh-icon {
+        width: 17px;
+        height: 17px;
+      }
+    }
+    b {
+      font-size: 12.5px;
+      line-height: 1.25;
+    }
+  }
+  // the mascot banner: the words keep clear of the mascot's circle
+  .sf-ads[data-back="mascot"] .sf-hero__copy {
+    max-width: 62%;
+  }
+  .sf-ads[data-back="mascot"] .sf-hero__sun {
+    width: 150px;
+    height: 150px;
+    right: -34px;
+  }
+  .sf-ads[data-back="mascot"] .sf-hero__mascot {
+    width: 132px;
+    right: -16px;
+  }
+}
+
+// ---- home: "Weekly ranking" and "Just arrived"
+// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns.
+@media (min-width: 901px) {
+  .sf .sf-duo > .sf-list-card:only-child {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 28px;
+    .sf-list-card__head {
+      grid-column: 1 / -1;
+    }
+    .sf-mini:nth-of-type(n + 7) {
+      display: none;
+    }
+  }
+}
+// a row's quick-add: the price, then the same round button as a card (it was a grey pill reading "$70.00 CAD +")
+.sf .sf-mini__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  .sf-mini__dot {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--cta);
+    color: var(--on-cta);
+    transition: transform 0.2s;
+  }
+  &.is-added .sf-mini__dot {
+    background: var(--teal);
+    color: var(--on-primary);
+  }
+  &:hover .sf-mini__dot {
+    transform: scale(1.08);
+  }
+}
+
+// ---- product page: the promises under the buy box
+// A short list with line icons (shipping, packing, authentic) in place of two boxes with emoji.
+.sf .sf-pp__perks {
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: 6px;
+  li,
+  li.is-good {
+    align-items: center;
+    gap: 12px;
+    padding: 11px 2px;
+    border-radius: 0;
+    background: transparent;
+    border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  li:first-child {
+    border-top: 0;
+  }
+  li > .sh-icon {
+    color: var(--primary);
+  }
+  li.is-good > .sh-icon,
+  li.is-good b {
+    color: var(--teal);
+  }
+}
+.sf .sf-pp__closing .sh-icon {
+  vertical-align: -0.2em;
+}
+.sf .sf-pp__ghost .sf-red {
+  display: inline-grid;
+  vertical-align: -0.2em;
+}
+
+// ---- cart: the checkout button's lock is a line icon
+.sf .sf-cart-foot__cta .sh-icon {
+  margin-right: 4px;
+}
+
 // the assistant's button steps aside while a drawer is open: it sat over the cart's last line
 body:has(.sh-drawer) .sa-button {
   display: none;

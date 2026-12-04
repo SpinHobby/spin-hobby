@@ -1,4 +1,5 @@
 import { AskToFind } from "../../components/shop/AskToFind";
+import { ShopIcon } from "../../components/shop/Icons";
 import { track } from "../../lib/analytics";
 import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
@@ -781,7 +782,11 @@ function BuyBox({
               </div>
             )}
           </div>
-          {closing && <div className="sf-pp__closing">⏳ {closing}. Pre-orders close on the order-by date and may not reopen.</div>}
+          {closing && (
+            <div className="sf-pp__closing">
+              <ShopIcon name="clock" size={15} /> {closing}. Pre-orders close on the order-by date and may not reopen.
+            </div>
+          )}
           <p>Charged now, shipped the day it arrives. The maker sets the release date and it can move.</p>
         </div>
       )}
@@ -853,7 +858,10 @@ function BuyBox({
 
       <div className="sf-pp__secondary">
         <button type="button" className={`sf-pp__ghost ${wished ? "is-on" : ""}`} onClick={() => a.onWish(p)} aria-pressed={wished}>
-          <span className="sf-red">{wished ? "♥" : "♡"}</span> {wished ? "In your wishlist" : "Add to wishlist"}
+          <span className="sf-red">
+            <ShopIcon name="heart" size={16} filled={wished} />
+          </span>{" "}
+          {wished ? "In your wishlist" : "Add to wishlist"}
         </button>
         <button type="button" className="sf-pp__ghost" onClick={share}>
           ↗ Share
@@ -862,7 +870,7 @@ function BuyBox({
 
       <ul className="sf-pp__perks">
         <li className={gapWith === 0 ? "is-good" : ""}>
-          <span aria-hidden>🚚</span>
+          <ShopIcon name="truck" size={20} />
           <div>
             {gapWith === 0 ? (
               <>
@@ -885,10 +893,18 @@ function BuyBox({
           </div>
         </li>
         <li>
-          <span aria-hidden>📦</span>
+          <ShopIcon name="box" size={20} />
           <div>
             <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
             <span>Carefully packed for collectors</span>
+          </div>
+        </li>
+        {/* the promise a collector checks for before buying from a shop they do not know yet */}
+        <li>
+          <ShopIcon name="genuine" size={20} />
+          <div>
+            <b>100% authentic</b>
+            <span>Officially licensed. No bootlegs, ever.</span>
           </div>
         </li>
       </ul>

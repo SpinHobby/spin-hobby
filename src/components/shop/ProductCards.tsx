@@ -459,9 +459,12 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
           type="button"
           className={`sf-mini__add ${added ? "is-added" : ""}`}
           onClick={() => a.onAdd(p)}
-          aria-label={`Add ${p.name} to cart`}
+          aria-label={added ? `${p.name} is in your cart` : `Add ${p.name} to cart`}
         >
-          {added ? "Added ✓" : `${price(p.priceCents, a.currency)} +`}
+          {price(p.priceCents, a.currency)}
+          <span className="sf-mini__dot">
+            <ShopIcon name={added ? "check" : "cartAdd"} size={15} />
+          </span>
         </button>
       ) : (
         <span className="sf-mini__price">{noPrice(p) ? "Ask for price" : price(p.priceCents, a.currency)}</span>

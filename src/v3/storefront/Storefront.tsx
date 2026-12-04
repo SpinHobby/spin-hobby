@@ -4,7 +4,7 @@ import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
-import { handlingLabel, paymentLabel, price, normalizeStatus, type Currency } from "../format";
+import { handlingLabel, price, normalizeStatus, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
@@ -14,6 +14,7 @@ import { ScrollRow } from "../../components/layout/ScrollRow";
 import { useDocumentHead } from "../seo";
 import type { Product } from "../types";
 import { BannerAds } from "../../components/shop/BannerAds";
+import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import type { BannerAd } from "../../components/shop/adRules";
@@ -438,7 +439,7 @@ export default function Storefront() {
         onSale={() => setNav("Sale")}
       />
     ),
-    trust: homeReady && <TrustStrip />,
+    trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
       <section aria-labelledby="pre-title">
         <div className="sf-section-head">
@@ -1102,25 +1103,51 @@ export default function Storefront() {
   );
 }
 
-/** Four reasons to buy here, right under the hero: what a first-time visitor wants to know before trusting a shop. */
-function TrustStrip() {
-  const items = [
-    { icon: "✦", title: "100% authentic", text: "Officially licensed goods only" },
-    { icon: "🚚", title: `Free shipping over ${freeShippingLabel()}`, text: "Tracked, Canada & US" },
-    { icon: "📦", title: `Ships in ${handlingLabel()}`, text: "Packed with care for collectors" },
-    { icon: "🔒", title: "Secure checkout", text: `Pay by ${paymentLabel()}` },
+/**
+ * Who the shop is, right under the banner: what a first-time visitor wants to know before trusting a shop they have not heard of.
+ * A real place and real events come first (any shop can write "authentic"), then the two promises. The first two lead to the
+ * pages that back them up. `events` is how many events the shop has been at this year (events/data.ts).
+ */
+function TrustStrip({ events, year }: { events: number; year: string }) {
+  const items: { icon: ShopIconName; title: string; text: string; to?: string }[] = [
+    { icon: "pin", title: "Based in Calgary, Alberta", text: "From fans, for fans, since 2022", to: "/about" },
+    events > 0
+      ? {
+          icon: "booth",
+          title: `At ${events} event${events === 1 ? "" : "s"} in ${year}`,
+          text: "Conventions across Western Canada",
+          to: "/events",
+        }
+      : { icon: "booth", title: "Meet us in person", text: "Conventions across Western Canada", to: "/events" },
+    { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
+    { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
   ];
   return (
-    <ul className="sf-trust" aria-label="Why shop with us">
-      {items.map((t) => (
-        <li key={t.title}>
-          <span aria-hidden>{t.icon}</span>
-          <div>
-            <b>{t.title}</b>
-            <span>{t.text}</span>
-          </div>
-        </li>
-      ))}
+    <ul className="sf-trust" aria-label="About the shop">
+      {items.map((t) => {
+        const inner = (
+          <>
+            <span className="sf-trust__icon">
+              <ShopIcon name={t.icon} size={20} />
+            </span>
+            <div>
+              <b>{t.title}</b>
+              <span>{t.text}</span>
+            </div>
+          </>
+        );
+        return (
+          <li key={t.title}>
+            {t.to ? (
+              <Link to={t.to} className="sf-trust__link">
+                {inner}
+              </Link>
+            ) : (
+              inner
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
