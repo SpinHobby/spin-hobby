@@ -448,7 +448,8 @@ function Found({
 }) {
   const ids = useId();
   const byId = useMemo(() => new Map(sources.photos.map((p) => [p.id, p])), [sources.photos]);
-  const firstReady = sources.engines.find((e) => e.ready);
+  // a ready engine that takes several photos first (it can use Gleamshelf's choice as it is), else the first ready one
+  const firstReady = sources.engines.find((e) => e.ready && e.photos >= 2) ?? sources.engines.find((e) => e.ready);
   const [engineId, setEngineId] = useState(firstReady?.id ?? "");
   const engine = sources.engines.find((e) => e.id === engineId && e.ready);
   const onePhoto = engine?.photos === 1;
@@ -460,7 +461,10 @@ function Found({
   const max = maxFor(engine);
   const min = onePhoto ? 1 : 2;
   const sendIds = ordered(picked, byId);
+  // wouldSay is written for Gleamshelf's chosen photos: it is the model's sentence only when exactly those are sent
   const asChosen = sendIds.join() === ordered(sources.chosen, byId).join();
+  // whether staff changed the ticks, or only the engine took fewer photos than Gleamshelf chose
+  const staffChanged = sendIds.join() !== defaultPicks(sources, engine, byId).join();
 
   const pickEngine = (id: string) => {
     const next = sources.engines.find((e) => e.id === id);
@@ -600,11 +604,25 @@ function Found({
             )}
           </label>
           <div className="ad-modeljob__sentence">
-            <span className="ad-sm">The model will carry this sentence:</span>
-            <p className="ad-modeljob__say">{sources.wouldSay ?? "Made by AI from photos of this item. No part of it is a photograph."}</p>
-            {!asChosen && (
-              <span className="ad-muted ad-sm">
-                You changed the photos: the photo computer writes the final sentence from the ones you tick.
+            {sources.wouldSay && asChosen ? (
+              <>
+                <span className="ad-sm">The model will carry this sentence:</span>
+                <p className="ad-modeljob__say">{sources.wouldSay}</p>
+              </>
+            ) : sources.wouldSay ? (
+              <>
+                <span className="ad-sm">With the photos Gleamshelf chose, the sentence would be:</span>
+                <p className="ad-modeljob__say">{sources.wouldSay}</p>
+                <span className="ad-sm">
+                  {staffChanged
+                    ? "You changed the photos, so the model's sentence will differ: the photo computer writes it from the photos sent."
+                    : "This engine uses fewer photos than Gleamshelf chose, so the model's sentence will differ: the photo computer writes it from the photos sent."}
+                </span>
+              </>
+            ) : (
+              <span className="ad-sm">
+                The photo computer writes the model's sentence from the photos sent: it says the model was made by AI, from how many photos
+                and where they came from, and that no part of it is a photograph.
               </span>
             )}
             {onePhoto && (
