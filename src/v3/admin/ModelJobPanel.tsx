@@ -158,8 +158,8 @@ export function ModelJobPanel({
       } catch (e) {
         if (n !== seq.current) return;
         // a server without the model-job routes yet answers 404: say so plainly, and the by-hand fields still work
+        // (a first read that fails leaves the job unknown: never shown as "no job", whose Start 3D would replace a job staff never saw)
         setReadError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
-        if (jobRef.current === undefined) update(null);
       } finally {
         reading.current--;
       }
@@ -247,7 +247,18 @@ export function ModelJobPanel({
   );
 
   let body: ReactNode;
-  if (job === undefined) body = <span className="ad-muted ad-sm">Loading…</span>;
+  if (job === undefined && readError)
+    body = (
+      <>
+        {head("Could not read this product's 3D job")}
+        <div className="ad-row-gap">
+          <button type="button" className="sh-btn" disabled={locked} onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      </>
+    );
+  else if (job === undefined) body = <span className="ad-muted ad-sm">Loading…</span>;
   else if (!job)
     body = (
       <>
