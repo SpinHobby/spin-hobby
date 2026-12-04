@@ -5,7 +5,7 @@ import { inUse } from "./inUse";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import type { ShopCategory } from "../types";
-import { DraftPhotos } from "./DraftPhotos";
+import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
@@ -55,6 +55,8 @@ interface Draft {
     line?: string | null;
     /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
     productType?: string | null;
+    /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, or a shop's photo (null: not said). */
+    cleanFrom?: CleanFrom | null;
   };
 }
 interface ProductMatch {
@@ -641,6 +643,7 @@ function DraftCard({
             onPicks={setPicks}
             shopBackground={shopBackground}
             official={official ? { pageUrl: official.pageUrl, site: official.site } : null}
+            cleanFrom={draft.details.cleanFrom ?? null}
             title={draft.title}
             busy={busy}
           />
