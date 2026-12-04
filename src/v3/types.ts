@@ -35,6 +35,8 @@ export interface Product {
   orderByDate: string | null;
   rank: number | null;
   maxPerCustomer: number | null;
+  /** Its 3D model, only when it has one shown on the website (the server leaves the key out otherwise). */
+  model?: ProductModel;
   /** Added: Square's date when Square knows the product, else when it reached our database (the admin list shows this one). */
   createdAt?: string | null;
   /** Admin list: the day the product was added in Square (null for a product entered here and not moved to Square yet). */
@@ -70,6 +72,21 @@ export interface Product {
   variations?: ProductVariation[];
   updatedAt?: string | null;
   syncedAt?: string | null;
+}
+
+/**
+ * A product's 3D model (GET /square/catalog/:id `item.model`, GET /products `items[].model`): the address of its .glb file, kept outside the
+ * shop, and what it is. `label` is the model's own sentence about itself, always shown with it. `heightMm` is the item's real height (null:
+ * not known, so no AR view is offered). The shop's model files are written in metres at real size, so the viewer never rescales them.
+ */
+export interface ProductModel {
+  url: string;
+  /** box: built from photos of the box's faces; scan: measured from many photos; ai: made by AI from photos. */
+  kind: "box" | "scan" | "ai";
+  label: string;
+  heightMm: number | null;
+  /** An optional still picture of the model, shown while it loads. */
+  posterUrl: string | null;
 }
 
 /** What an admin sees an item as: the storefront status, or why shoppers can't see/buy it. */
