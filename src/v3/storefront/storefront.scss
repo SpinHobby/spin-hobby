@@ -2463,6 +2463,7 @@ h1.sf-hero__eyebrow {
   background: var(--surface2);
   color: var(--text);
   animation: sh-fade 0.15s;
+  outline: none; // focusable only so focus stays inside; its buttons show their own focus ring
   &__bar {
     display: flex;
     align-items: center;

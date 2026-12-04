@@ -103,6 +103,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
     setShown("loading");
     setArFailed(false);
     setAttempt((n) => n + 1);
+    closeRef.current?.focus(); // Try again is about to go: keep focus (and Escape and Tab) inside the view
   };
   // model-viewer keeps a failed load under its address and would fail again at once: a retry adds a #fragment, which makes it a new
   // address to model-viewer but is never sent to the server, so the same file is fetched again
@@ -120,7 +121,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
@@ -133,7 +134,8 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
   // drawn at the top of the site's own root (where the colour tokens are), not inside the sticky photo column, so the page header cannot
   // sit over it
   return createPortal(
-    <div className="sf-3d" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef} onKeyDown={onKey}>
+    // tabIndex -1: a click on its text keeps focus in the view rather than dropping it to the page, so Escape still closes only this
+    <div className="sf-3d" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef} tabIndex={-1} onKeyDown={onKey}>
       <div className="sf-3d__bar">
         <h2 id={titleId} className="sf-3d__name">
           {name} <span className="sf-3d__kind">3D model</span>
