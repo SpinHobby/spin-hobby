@@ -49,6 +49,7 @@ import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
+import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PageLayoutCard } from "./PageLayout";
 import { ThemePicker } from "./ThemePicker";
@@ -1229,6 +1230,7 @@ function ProductDrawer({
           {!manual && p.state !== "retired" && <SquarePhotos ctx={ctx} p={p} onChanged={(urls) => onSaved({ images: urls })} />}
           {!manual && p.state !== "retired" && <EbayListing ctx={ctx} productId={p.id} />}
           {manual && <ProductBackgroundSection ctx={ctx} itemId={p.id} images={p.images} cutouts={p.cutouts ?? []} />}
+          {p.state !== "retired" && <ProductModel3D ctx={ctx} productId={p.id} name={p.name} />}
           <section className="ad-where" aria-label="Where this product lives">
             <div className="ad-where__row">
               <span className="ad-label" style={{ margin: 0 }}>

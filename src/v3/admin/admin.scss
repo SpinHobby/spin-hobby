@@ -3046,6 +3046,23 @@
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+// a product's 3D model (ProductModel3D.tsx), below its photos
+.ad-model3d {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ad-model3d__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
