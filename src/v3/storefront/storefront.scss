@@ -5499,6 +5499,166 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   margin-right: 4px;
 }
 
+// ---- home: new pre-orders
+// With one to three pre-orders the row was mostly empty and the email box sat under the gap. Now the box stands beside the cards
+// at their height, so the section is one full band. With more pre-orders the row scrolls as before and the box goes under it.
+@media (min-width: 901px) {
+  .sf .sf-preorders[data-few] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 18px;
+    align-items: stretch;
+    > .sf-section-head {
+      grid-column: 1 / -1;
+    }
+    > .ui-scrollrow {
+      min-width: 0;
+    }
+    > .sf-digest {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 28px clamp(24px, 4vw, 48px);
+      border-radius: 20px;
+      // a soft panel, not a third navy block between the banner and the series band
+      background: color-mix(in srgb, var(--text) 5%, transparent);
+      color: var(--text);
+      box-shadow: none;
+      .sf-follow__small,
+      .sf-muted,
+      p {
+        color: var(--muted);
+      }
+      .sf-follow__title {
+        font-family: var(--font-display);
+        font-size: 24px;
+        line-height: 1.2;
+        color: var(--text);
+      }
+      .sf-follow__row {
+        width: min(100%, 460px);
+      }
+      .sf-follow__small {
+        max-width: 46ch;
+      }
+    }
+  }
+}
+
+// ---- one rhythm for the page
+// Every section title is the same size (24, 20 on a phone) and sections stand the same distance apart, so the page reads as one
+// column of chapters, not boxes of different makes.
+.sf .sf-section-head h2,
+.sf .sf-list-card__head h2,
+.sf .sf-events__head h2,
+.sf .sf-shop__head h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.sf .sf-main {
+  gap: 36px;
+}
+.sf .sf-noresults__title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .sf .sf-section-head h2,
+  .sf .sf-list-card__head h2,
+  .sf .sf-events__head h2,
+  .sf .sf-shop__head h2,
+  .sf .sf-about h2 {
+    font-size: 20px;
+  }
+  .sf .sf-main {
+    gap: 28px;
+  }
+}
+
+// ---- home: the "Your Canadian shop" band
+// Its words were white on a pale panel and could not be read: the Modern pass gave every panel a soft fill, and this band kept
+// the white text of the navy block it used to be. It is a soft panel with dark text now, like the lists above it; the navy is
+// kept for the banner, the series band and the footer.
+.sf .sf-about {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  h2 {
+    color: var(--text);
+  }
+  p {
+    color: var(--text2);
+    max-width: 78ch;
+  }
+  .sh-eyebrow {
+    color: var(--muted);
+  }
+}
+.sf .sf-about__links a {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+  &:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+}
+
+// ---- phone: a shorter home page
+// The products are the page. What comes after them takes one screen each, not three: recently sold is one row to swipe, the
+// events band shows the latest six (the Events page has them all), and the footer's links sit in two columns.
+@media (max-width: 640px) {
+  .sf .sf-sold__list {
+    display: flex;
+    grid-template-columns: none;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    margin-right: -16px;
+    padding-right: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .sf .sf-sold__item {
+    flex: 0 0 42%;
+    scroll-snap-align: start;
+  }
+  .sf .sf-events__list .sf-event.is-past:nth-child(n + 7) {
+    display: none;
+  }
+  .sf .sf-footer__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 16px;
+    padding-top: 28px;
+  }
+  .sf .sf-footer__brand {
+    grid-column: 1 / -1;
+  }
+}
+
+// ---- phone: the assistant's round button
+// It floats over the bottom right corner, where a card's price and add button are. While the shopper scrolls down (reading), it
+// slides out of the way with the logo row (headerTuck.ts sets is-tucked on the header); scrolling up brings both back.
+@media (max-width: 640px) {
+  .sa-button {
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.25s;
+  }
+  body:has(.sf-header.is-tucked) .sa-button[aria-expanded="false"] {
+    transform: translateY(160%);
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 // the assistant's button steps aside while a drawer is open: it sat over the cart's last line
 body:has(.sh-drawer) .sa-button {
   display: none;

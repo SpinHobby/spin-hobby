@@ -441,7 +441,8 @@ export default function Storefront() {
     ),
     trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
-      <section aria-labelledby="pre-title">
+      // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
+      <section className="sf-preorders" data-few={preorders.length <= 3 || undefined} aria-labelledby="pre-title">
         <div className="sf-section-head">
           <h2 id="pre-title" className="sh-display">
             New pre-orders <span className="sf-jp">予約受付中</span>
@@ -1115,10 +1116,10 @@ function TrustStrip({ events, year }: { events: number; year: string }) {
       ? {
           icon: "booth",
           title: `At ${events} event${events === 1 ? "" : "s"} in ${year}`,
-          text: "Conventions across Western Canada",
+          text: "Across Western Canada",
           to: "/events",
         }
-      : { icon: "booth", title: "Meet us in person", text: "Conventions across Western Canada", to: "/events" },
+      : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
     { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
     { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
   ];
