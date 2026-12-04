@@ -5133,6 +5133,176 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     column-gap: 14px;
   }
 }
+// ==== Client design pass (2026-12): the shop a collector browses ====
+// One section for this pass; later rules win over the passes above. Colours only from the tokens (tokens.scss, themes.scss).
+// The idea: photos and prices carry the page. Buttons, labels and lines are there when they are needed and quiet otherwise.
+
+// ---- shared pieces
+// a line icon sits on the text's baseline and takes the text's colour (components/shop/Icons.tsx)
+.sh-icon {
+  flex: none;
+  vertical-align: -0.18em;
+}
+
+// ---- product cards (home, a category, a series, search, the wishlist, "You may also like")
+// The photo, the name, then one row: the price on the left and a small round button that adds to the cart on the right. A page
+// of products was a wall of amber bars; now the amber is a dot beside each price and the photos lead.
+.sf .sf-grid:not(.sf-grid--compact) {
+  gap: 26px 16px;
+}
+.sf .sf-card__media {
+  border-radius: 16px;
+}
+.sf .sf-card__body {
+  padding: 10px 2px 0;
+  gap: 2px;
+}
+.sf .sf-card__series {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf .sf-card__name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.32;
+  min-height: calc(2 * 1.32em);
+}
+.sf .sf-card__buyrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 36px;
+}
+.sf .sf-card__price {
+  margin-top: 0;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 0;
+  min-width: 0;
+  strong {
+    font-size: 17px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  s {
+    font-size: 12px;
+  }
+}
+// the round button: amber for "add to cart", green once added, a quiet ring for "notify me" and "ask us"
+.sf .sf-buy--dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 14%, transparent);
+  &:not(.is-added):not(.is-out) {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &.is-added {
+    background: var(--teal);
+    color: var(--on-primary);
+  }
+  &.is-out {
+    background: transparent;
+    color: var(--text2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+  }
+}
+@media (hover: hover) {
+  .sf .sf-buy--dot:hover {
+    transform: scale(1.08);
+    filter: none;
+  }
+  .sf .sf-buy--dot.is-out:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+// "in stock, ships in 2-3 days" on every card said nothing new thirty times; the line stays for what a shopper must know
+.sf .sf-card[data-status="in"] .sf-card__status,
+.sf .sf-card[data-status="low"] .sf-card__status {
+  display: none;
+}
+.sf .sf-card__status {
+  margin-top: 2px;
+  font-weight: 600;
+}
+// the heart: an outline on the photo's corner, solid red once saved
+.sf .sf-card__wish {
+  color: var(--text2);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 16%, transparent);
+  &.is-on {
+    color: var(--red);
+  }
+}
+// the small labels on a photo: one shape, one size
+.sf .sf-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 14%, transparent);
+  .sh-icon {
+    vertical-align: 0;
+  }
+  &--closing {
+    color: var(--on-red);
+  }
+}
+// Compact view: the same card, smaller
+.sf .sf-grid--compact {
+  gap: 18px 10px;
+  .sf-card__media {
+    border-radius: 12px;
+  }
+  .sf-card__body {
+    padding: 6px 1px 0;
+  }
+  .sf-card__name {
+    font-size: 12.5px;
+    min-height: calc(2 * 1.32em);
+  }
+  .sf-card__buyrow {
+    margin-top: 3px;
+    min-height: 30px;
+  }
+  .sf-card__price strong {
+    font-size: 14.5px;
+  }
+  .sf-buy--dot {
+    width: 30px;
+    height: 30px;
+    .sh-icon {
+      width: 15px;
+      height: 15px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf .sf-grid:not(.sf-grid--compact) {
+    gap: 22px 12px;
+  }
+  .sf .sf-card__name {
+    font-size: 13.5px;
+  }
+  // a thumb needs a bigger target than a mouse
+  .sf .sf-grid:not(.sf-grid--compact) .sf-buy--dot {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 // the assistant's button steps aside while a drawer is open: it sat over the cart's last line
 body:has(.sh-drawer) .sa-button {
   display: none;
