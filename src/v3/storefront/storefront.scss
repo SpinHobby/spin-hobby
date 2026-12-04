@@ -5609,6 +5609,34 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
+// ---- a page that does not exist
+// The shop still opens under it; the notice is now something a shopper sees (the mascot, a clear line), not a thin grey strip.
+.sf .sf-notfound {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  img {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+  }
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  b {
+    font-family: var(--font-display);
+    font-size: 18px;
+    color: var(--text);
+  }
+}
+
 // ---- phone: a shorter home page
 // The products are the page. What comes after them takes one screen each, not three: recently sold is one row to swipe, the
 // events band shows the latest six (the Events page has them all), and the footer's links sit in two columns.

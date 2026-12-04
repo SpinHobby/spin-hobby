@@ -14,6 +14,7 @@ import { ScrollRow } from "../../components/layout/ScrollRow";
 import { useDocumentHead } from "../seo";
 import type { Product } from "../types";
 import { BannerAds } from "../../components/shop/BannerAds";
+import { MASCOTS } from "../mascots";
 import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
@@ -1012,7 +1013,11 @@ export default function Storefront() {
 
               {notFound && (
                 <div className="sf-notfound" role="status">
-                  <b>We couldn't find that page.</b> It may have moved, or the link has a typo. Here's the shop instead.
+                  <img src={MASCOTS.clover} alt="" width={64} height={64} />
+                  <div>
+                    <b>We couldn't find that page.</b>
+                    <span>It may have moved, or the link has a typo. Here's the shop instead: search above, or pick a section.</span>
+                  </div>
                 </div>
               )}
               {page && !wishOnly && (
