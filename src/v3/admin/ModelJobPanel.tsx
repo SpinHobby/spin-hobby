@@ -141,17 +141,31 @@ export function ModelJobPanel({
     [onMade],
   );
 
-  const load = useCallback(async () => {
-    try {
-      const r = await api<{ job: ModelJob | null }>(base);
-      setReadError("");
-      update(r.job);
-    } catch (e) {
-      // a server without the model-job routes yet answers 404: say so plainly, and the by-hand fields still work
-      setReadError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
-      if (jobRef.current === undefined) update(null);
-    }
-  }, [base, update]);
+  // Every read and button press takes a number; a read's answer counts only if nothing started after it, so a slow poll never undoes a
+  // Cancel or moves the state backwards. A timer or focus tick is skipped while a read is still waiting (a sleeping server holds reads).
+  const seq = useRef(0);
+  const reading = useRef(0);
+  const load = useCallback(
+    async (tick = false) => {
+      if (tick && reading.current > 0) return;
+      const n = ++seq.current;
+      reading.current++;
+      try {
+        const r = await api<{ job: ModelJob | null }>(base);
+        if (n !== seq.current) return;
+        setReadError("");
+        update(r.job);
+      } catch (e) {
+        if (n !== seq.current) return;
+        // a server without the model-job routes yet answers 404: say so plainly, and the by-hand fields still work
+        setReadError(statusOf(e) === 404 ? "The shop's server cannot make 3D models yet (it has no 3D jobs)." : errMsg(e));
+        if (jobRef.current === undefined) update(null);
+      } finally {
+        reading.current--;
+      }
+    },
+    [base, update],
+  );
   useEffect(() => {
     void load();
   }, [load]);
@@ -160,8 +174,8 @@ export function ModelJobPanel({
   const working = !!job && WORKING.includes(job.status);
   useEffect(() => {
     if (!working) return;
-    const t = window.setInterval(() => inUse() && void load(), LOOK_EVERY_MS);
-    const back = () => inUse() && void load();
+    const t = window.setInterval(() => inUse() && void load(true), LOOK_EVERY_MS);
+    const back = () => inUse() && void load(true);
     document.addEventListener("visibilitychange", back);
     window.addEventListener("focus", back);
     return () => {
@@ -187,8 +201,10 @@ export function ModelJobPanel({
   const act = async (what: string, path: string, body?: unknown) => {
     setBusy(what);
     setError("");
+    ++seq.current; // a read already waiting started before this press: its answer is ignored
     try {
       const r = await api<{ job: ModelJob }>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+      ++seq.current; // and so is one that started while the press was waiting
       update(r.job);
     } catch (e) {
       setError(errMsg(e));
