@@ -5,8 +5,10 @@
  *
  * Compressed models: model-viewer fetches its Draco and KTX2 decoders from Google's servers (www.gstatic.com) unless told otherwise, and
  * only when a model needs them. The shop's models are plain .glb files with JPEG pictures and need neither, so they are pointed at this
- * site's own /model-decoders/ folder, which the shop does not host: a Draco- or KTX2-compressed model then fails to load (the 3D view
- * says so and offers Try again) instead of fetching code from another site. Host the decoders there before using compressed models.
+ * site's own /model-decoders/ folder, which the shop does not host, so no code is fetched from another site. A Draco- or KTX2-compressed
+ * model then never finishes loading (the site answers that folder with its page, and three's decoder worker dies without an error event),
+ * so ModelDialog.tsx calls a load with no progress for 30 s failed and offers Try again. Host the decoders there before using compressed
+ * models.
  */
 const DECODERS = "/model-decoders/";
 

@@ -11,6 +11,9 @@ function heightLabel(mm: number) {
   return `${Number.isInteger(cm) ? cm : cm.toFixed(1)} cm`;
 }
 
+/** How long a model may load with no progress before the view says it could not load. */
+const QUIET_MS = 30_000;
+
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, model-viewer, [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -64,19 +67,32 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
   useEffect(() => {
     const el = viewerRef.current;
     if (code !== "ready" || !el) return;
+    const failed = () => setShown("failed");
+    // a load that goes quiet never ends by itself (a compressed model whose decoder is not hosted: three's worker dies without an error
+    // event), so 30 s with no progress counts as failed; a slow but moving download keeps resetting it
+    let done = false;
+    let quiet = window.setTimeout(failed, QUIET_MS);
+    const progress = () => {
+      window.clearTimeout(quiet);
+      if (!done) quiet = window.setTimeout(failed, QUIET_MS);
+    };
     const loaded = () => {
+      done = true;
+      window.clearTimeout(quiet);
       setShown("loaded");
       setCanAR(el.canActivateAR);
     };
-    const failed = () => setShown("failed");
     const arStatus = (e: Event) => {
       setCanAR(el.canActivateAR);
       if ((e as CustomEvent<{ status?: string }>).detail?.status === "failed") setArFailed(true);
     };
     el.addEventListener("load", loaded);
     el.addEventListener("error", failed);
+    el.addEventListener("progress", progress);
     el.addEventListener("ar-status", arStatus);
     return () => {
+      window.clearTimeout(quiet);
+      el.removeEventListener("progress", progress);
       el.removeEventListener("load", loaded);
       el.removeEventListener("error", failed);
       el.removeEventListener("ar-status", arStatus);
