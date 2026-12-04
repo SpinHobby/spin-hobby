@@ -949,7 +949,6 @@ function Details({ p, currency }: { p: Product; currency: Currency }) {
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],
     ["Category", p.category ?? ""],
-    ["Maker", p.manufacturer ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
     ["Order by", normalizeStatus(p.status) === "pre" && p.orderByDate ? dayLabel(p.orderByDate) : ""],
     ["JAN code", p.janCode ?? ""],

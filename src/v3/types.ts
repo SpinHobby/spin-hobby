@@ -14,7 +14,7 @@ export interface Product {
   name: string;
   series: string | null;
   character: string | null;
-  /** The version its box names ("Flower Dress") and what kind of product it is ("Prize Figure", "Plush"), when the shop knows them. */
+  /** The version its box names ("Flower Dress") and what kind of product it is ("Prize Figure", "Plush", "Keychain"), when the shop knows them. */
   version?: string | null;
   productType?: string | null;
   category: string | null;
@@ -62,8 +62,6 @@ export interface Product {
   manufacturer?: string | null;
   /** The product line ("Relax Time", "Luminasta"). */
   productLine?: string | null;
-  /** What kind of product it is ("Prize Figure", "Plush", "Keychain"). */
-  productType?: string | null;
   isActive?: boolean;
   isVisible?: boolean;
   sellable?: boolean;
