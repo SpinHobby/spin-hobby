@@ -2,9 +2,9 @@
  * "Will it fit?" in a product's 3D view: the maths and the words, with no React in it so it can be checked by reading.
  *
  * Every length here is in millimetres. The rules:
- * - The 3D file is used only when its height is within 3% of the real height the shop set (`heightMm`); otherwise the file is not at real
+ * - The 3D file is used only when its height is within 3% (PROVISIONAL, see HEIGHT_TOLERANCE) of the real height the shop set (`heightMm`); otherwise the file is not at real
  *   size and nothing is worked out from it (never guess). When it is within 3%, the item is the file's shape at the shop's height (width
- *   and depth scaled by the same tiny factor), so the height said here always matches "Real size" above it.
+ *   and depth scaled by the same tiny factor), so the height said here always matches the size line above it.
  * - A verdict is decided on the exact numbers, never on rounded ones. Room to spare is rounded DOWN to 0.1 of the unit shown; how much
  *   something is too big by is rounded UP to 0.1 (never shows 0.0). So a rounded number never turns "does not fit" into "fits".
  * - Inches are exactly 25.4 mm.
@@ -20,7 +20,11 @@ export interface Size {
   d: number;
 }
 
-/** How far the 3D file's height may be from the shop's real height before the file is treated as not at real size. */
+/**
+ * How far the 3D file's height may be from the shop's real height before the file is treated as not at real size.
+ * PROVISIONAL: not measured on real model files; it rests only on the reasoning that a file made at real size should land well within 3%.
+ * Check it against real box, scan and AI files before relying on it.
+ */
 export const HEIGHT_TOLERANCE = 0.03;
 
 /** The biggest space anyone may type: 10 m (anything larger is a typing slip, and the drawing would be meaningless). */
@@ -75,7 +79,8 @@ export function parseLength(text: string, unit: Unit): Typed {
   let t = text.normalize("NFKC").trim().toLowerCase();
   if (!t) return { state: "empty" };
   // a unit typed after the number: the chosen one is fine, the other one is a mix-up worth saying
-  const typedUnit = /\s*(cm|in|inch|inches|"|″)$/.exec(t);
+  // ″ (double prime) is not in the list because NFKC above has already turned it into ′′ (two primes)
+  const typedUnit = /\s*(cm|in|inch|inches|"|′′)$/.exec(t);
   if (typedUnit) {
     const said: Unit = typedUnit[1] === "cm" ? "cm" : "in";
     if (said !== unit)
@@ -99,13 +104,22 @@ export function parseLength(text: string, unit: Unit): Typed {
 }
 
 /**
- * A typed number moved to the other unit when the shopper switches, rounded DOWN to 0.1 (a smaller space is the safe side). Text that is
- * empty or not a number is left as typed.
+ * A typed number moved to the other unit when the shopper switches, rounded DOWN to 0.1 (a smaller space is the safe side). A small
+ * value that would round down to 0 (refused as a space) keeps just enough decimals to stay above 0, still rounded down: 0.2 cm becomes
+ * 0.07 in. Text that is empty or not a number is left as typed.
  */
 export function convertTyped(text: string, from: Unit, to: Unit): string {
   const p = parseLength(text, from);
   if (p.state !== "ok" || from === to) return text;
   const s = amount(p.mm, to, "down");
+  if (s === "0.0") {
+    const n = p.mm / MM_PER[to];
+    for (let places = 2; places <= 8; places++) {
+      const fine = Math.floor(n * 10 ** places + 1e-9);
+      if (fine > 0) return (fine / 10 ** places).toFixed(places);
+    }
+    return text;
+  }
   return s.endsWith(".0") ? s.slice(0, -2) : s;
 }
 

@@ -169,12 +169,12 @@ function Fit({ item, kind }: { item: Size; kind: ProductModel["kind"] }) {
   return (
     <>
       <p className="sf-3d__size">
-        {kind === "box" ? "Real size, in its box" : "Real size"}: {sizeLine(item, "cm")}
+        {kind === "box" ? "Real size, in its box" : kind === "ai" ? "Approximate size" : "Real size"}: {sizeLine(item, "cm")}
       </p>
       {unit === "in" && <p className="sf-3d__note">In inches: {sizeLine(item, "in")}</p>}
       <p className="sf-3d__note">
         Height from the size the shop set for this item; width and depth from its 3D model at that height.
-        {kind === "ai" && " The 3D model was made by AI from photos, so its width and depth may be a little off."}
+        {kind === "ai" && " The 3D model was made by AI from photos, so its width and depth are estimates and may be off."}
       </p>
       <button
         type="button"
