@@ -14,6 +14,15 @@ function heightLabel(mm: number) {
 /** How long a model may load with no progress before the view says it could not load. */
 const QUIET_MS = 30_000;
 
+/**
+ * The viewer's light, turned down from its default of 1. A product's model is covered with photographs, which already hold the light
+ * they were taken in; at the default the viewer lit them a second time and showed them lighter than the photos themselves.
+ * PROVISIONAL: measured on 2026-12-04 on the first two models made from the admin, in the viewer's own pixels: the average colour was
+ * 18 to 26 levels (of 255) above the maker's front photo at 1, and within 3 at 0.7. Not seen on a phone, and it does not change the
+ * view on the shopper's shelf, which uses the phone's own light.
+ */
+const PHOTO_EXPOSURE = 0.7;
+
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, model-viewer, [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -158,6 +167,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
             touch-action="none"
             // no hand showing how to drag when the device asks for less motion; the model never turns by itself
             interaction-prompt={still ? "none" : "auto"}
+            exposure={PHOTO_EXPOSURE}
             ar={realSize}
             ar-modes="webxr scene-viewer quick-look"
             ar-scale="fixed"

@@ -3092,6 +3092,10 @@
   .ad-row-gap {
     align-items: center;
   }
+  // the progress bar is made for a row, where its 240px is a width: in this column that basis became a height and left a tall gap
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+  }
 }
 .ad-modeljob__head {
   margin: 0;

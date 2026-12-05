@@ -17,6 +17,8 @@ interface ModelViewerAttributes {
   alt?: string;
   poster?: string;
   "camera-controls"?: boolean;
+  /** How bright the viewer's own light is (1 is its default). */
+  exposure?: number;
   "touch-action"?: "none" | "pan-x" | "pan-y";
   "interaction-prompt"?: "auto" | "none";
   ar?: boolean;

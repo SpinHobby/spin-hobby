@@ -371,7 +371,7 @@ export function ModelJobPanel({
         <p className="ad-modeljob__say">{m.label}</p>
         <span className="ad-muted ad-sm">
           {m.heightMm != null ? `Real size: ${cmOf(m.heightMm)} cm tall` : "No real height: shoppers get no view on their own shelf."}
-          {` · made in ${Math.max(1, Math.round(m.seconds / 60))} min`}
+          {` · made in ${m.seconds < 90 ? `${Math.max(1, Math.round(m.seconds))} seconds` : `${Math.round(m.seconds / 60)} min`}`}
           {/* with photos laid over the shape the server's sentence says what came from where: nothing of ours is added */}
           {!m.laid && ` from ${m.photoIds.length} photo${m.photoIds.length === 1 ? "" : "s"}`}
         </span>
