@@ -42,7 +42,8 @@ export function sizeFromViewer(dim: { x: number; y: number; z: number } | null |
  */
 export function itemSize(file: Size | null, statedMm: number | null): Size | null {
   if (!file || statedMm == null || !Number.isFinite(statedMm) || statedMm <= 0) return null;
-  if (Math.abs(file.h - statedMm) > statedMm * HEIGHT_TOLERANCE) return null;
+  // snapped on both sides: exactly 3% off must count as within, whatever the floating-point dust says
+  if (snap(Math.abs(file.h - statedMm)) > snap(statedMm * HEIGHT_TOLERANCE)) return null;
   const k = statedMm / file.h;
   return { w: snap(file.w * k), h: snap(statedMm), d: snap(file.d * k) };
 }
@@ -68,17 +69,32 @@ export type Typed = { state: "empty" } | { state: "ok"; mm: number } | { state: 
 
 /**
  * One typed measurement. Accepts "30", "30.5", "30,5", ".5" and full-width digits (a Japanese keyboard); refuses text, signs, exponents,
- * zero and anything over 10 m.
+ * zero and anything over 10 m. A trailing unit is allowed when it is the chosen one; "1,000" is refused rather than read as 1.
  */
 export function parseLength(text: string, unit: Unit): Typed {
-  const t = text.normalize("NFKC").trim().replace(",", ".");
+  let t = text.normalize("NFKC").trim().toLowerCase();
   if (!t) return { state: "empty" };
+  // a unit typed after the number: the chosen one is fine, the other one is a mix-up worth saying
+  const typedUnit = /\s*(cm|in|inch|inches|"|″)$/.exec(t);
+  if (typedUnit) {
+    const said: Unit = typedUnit[1] === "cm" ? "cm" : "in";
+    if (said !== unit)
+      return {
+        state: "bad",
+        message: `That is in ${said === "cm" ? "centimetres" : "inches"}: choose ${said === "cm" ? "Centimetres" : "Inches"} above.`,
+      };
+    t = t.slice(0, typedUnit.index);
+  }
+  // "1,000" is a thousands comma, not 1.000
+  if (/^\d{1,3}(,\d{3})+$/.test(t)) return { state: "bad", message: "Type the number without a comma, like 1000." };
+  t = t.replace(",", ".");
   if (/^[-−]/.test(t)) return { state: "bad", message: "Type a number above 0." };
   if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return { state: "bad", message: "Type a number, like 30 or 30.5." };
   const n = Number(t);
   if (!(n > 0)) return { state: "bad", message: "Type a number above 0." };
   const mm = snap(n * MM_PER[unit]);
-  if (mm > MAX_MM) return { state: "bad", message: `Type up to ${unit === "cm" ? "1000 cm" : "393 in"} (10 m).` };
+  if (!(mm > 0)) return { state: "bad", message: "Type a number above 0." };
+  if (mm > MAX_MM) return { state: "bad", message: `Type up to ${unit === "cm" ? "1000 cm" : "393.7 in"} (10 m).` };
   return { state: "ok", mm };
 }
 
@@ -141,7 +157,7 @@ export function checkFit(item: Size, space: { h: number; w: number | null; d: nu
 }
 
 /** Room to spare in words, rounded down: "4.0 cm", "less than 0.1 cm", or null for none at all. */
-function spareWords(mm: number, unit: Unit): string | null {
+export function spareWords(mm: number, unit: Unit): string | null {
   if (mm <= 0) return null;
   const s = amount(mm, unit, "down");
   return s === "0.0" ? `less than 0.1 ${unit}` : `${s} ${unit}`;
@@ -184,12 +200,13 @@ export function summary(r: FitResult): string {
   const why = [!r.height.fits && "too tall", r.width && !r.width.fits && "too wide", r.depth && !r.depth.fits && "too deep"].filter(
     Boolean,
   );
-  return `It does not fit the numbers you typed: ${why.join(" and ")}.`;
+  const list = why.length > 1 ? `${why.slice(0, -1).join(", ")} and ${why[why.length - 1]}` : why[0];
+  return `It does not fit the numbers you typed: ${list}.`;
 }
 
 /** The fact when it only fits turned sideways, or null. */
 export function sidewaysTip(item: Size, r: FitResult, unit: Unit): string | null {
   if (!r.sideways) return null;
   const typed = r.width && r.depth ? "the width and depth you typed" : r.width ? "the width you typed" : "the depth you typed";
-  return `Turned sideways (width and depth swapped) it is ${length(item.d, unit)} wide and ${length(item.w, unit)} deep, which is within ${typed}.`;
+  return `Turned sideways (width and depth swapped) it is ${length(item.d, unit)} wide and ${length(item.w, unit)} deep, which is within ${typed}.${r.height.fits ? "" : " It is still too tall."}`;
 }

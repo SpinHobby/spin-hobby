@@ -3,6 +3,7 @@
 
 // with the panel open, the info area scrolls instead of pushing the model out of view
 .sf-3d__info:has(.sf-fit) {
+  max-height: 60vh;
   max-height: 60dvh;
   overflow-y: auto;
 }
@@ -57,7 +58,7 @@
     &:has(input:checked) {
       border: 2px solid var(--primary);
       span::before {
-        content: "✓ ";
+        content: "✓ " / "";
       }
     }
     &:has(input:focus-visible) {

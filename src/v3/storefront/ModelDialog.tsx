@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { prefersReducedMotion, useEscape } from "../../components/hooks";
 import type { ProductModel } from "../types";
@@ -12,8 +12,9 @@ function heightLabel(mm: number) {
 }
 
 // "Will it fit?" (the item's full real size, a shelf-space check and a drawing to scale): fetched only once a model with a real size has
-// loaded, never in the shop's first download
-const ShelfFit = lazy(() => import("./ShelfFit"));
+// loaded, never in the shop's first download. If its code cannot be fetched (offline, or a release replaced the files while the page was
+// open), the view keeps its usual "Real size" line instead of failing
+const ShelfFit = lazy(() => import("./ShelfFit").catch(() => ({ default: ({ stated }: { stated: ReactNode }) => <>{stated}</> })));
 
 /** How long a model may load with no progress before the view says it could not load. */
 const QUIET_MS = 30_000;
@@ -23,7 +24,8 @@ const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, mode
 /**
  * A product's 3D model, full screen (the product page's "3D" button, and Preview in the admin): drag to turn it round, the model's own
  * sentence about what it is always beneath it, and, only when the item's real height is known, that size and "See it on your shelf" (AR at
- * that fixed size, on a floor or a flat surface such as a shelf or a table). Never turns by itself. The viewer's code is fetched when this
+ * that fixed size, on a floor or a flat surface such as a shelf or a table), and then, once the model has loaded at that size, its full size
+ * and "Will it fit?" (ShelfFit.tsx, fetched on demand). Never turns by itself. The viewer's code is fetched when this
  * opens (modelViewerChunk.ts); if it or the model cannot load, a plain line and Try again, and the page around it carries on.
  *
  * Developers: the shop's model files are written in metres at real size, so nothing here rescales them; `heightMm` is only said. Focus
@@ -200,7 +202,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
           (shown === "loaded" && dims ? (
             // the full size and "Will it fit?" replace this line only when the file is at real size; otherwise ShelfFit shows it unchanged
             <Suspense fallback={statedSize}>
-              <ShelfFit dims={dims} heightMm={model.heightMm!} stated={statedSize} />
+              <ShelfFit dims={dims} heightMm={model.heightMm!} kind={model.kind} stated={statedSize} />
             </Suspense>
           ) : (
             statedSize
