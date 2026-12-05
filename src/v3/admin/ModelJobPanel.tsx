@@ -57,12 +57,16 @@ function ordered(ids: string[], byId: Map<string, ModelSourcePhoto>) {
   return front ? [front, ...ids.filter((id) => id !== front)] : ids;
 }
 
-/** The photos ticked at first for an engine: Gleamshelf's choice (usable ones only), or just its first front for a one-photo engine. */
+/**
+ * The photos ticked at first for an engine: Gleamshelf's choice (usable ones only); for a one-photo engine its front (or the first usable
+ * front), followed by its back when Gleamshelf chose a usable one (laid over the shape: amendment A3).
+ */
 function defaultPicks(sources: ModelSources, engine: ModelEngine | undefined, byId: Map<string, ModelSourcePhoto>) {
   const chosen = sources.chosen.filter((id) => byId.get(id)?.usable);
   if (engine?.photos === 1) {
     const front = chosen.find((id) => byId.get(id)?.side === "front") ?? sources.photos.find((p) => p.usable && p.side === "front")?.id;
-    return front ? [front] : [];
+    const back = chosen.find((id) => byId.get(id)?.side === "back");
+    return front ? (back ? [front, back] : [front]) : [];
   }
   return ordered(chosen, byId).slice(0, maxFor(engine));
 }
@@ -490,6 +494,15 @@ export function ModelJobPanel({
   );
 }
 
+/** The words on a photo's box: what ticking it does, or why it cannot be ticked. */
+function tickLabel(p: ModelSourcePhoto, on: boolean, onePhoto: boolean) {
+  if (!p.usable) return "Cannot be used";
+  if (!onePhoto) return "Use it";
+  if (p.side === "front") return on ? "The front: always used" : "Use this front instead";
+  if (p.side === "back") return "Lay it over the back";
+  return "Not for this engine";
+}
+
 /** Status `found`: the photos with where each is from and what it shows, the verdict, and (when there is enough) Generate. */
 function Found({
   job,
@@ -526,30 +539,50 @@ function Found({
   const max = maxFor(engine);
   const min = onePhoto ? 1 : 2;
   const sendIds = ordered(picked, byId);
-  // wouldSay is written for Gleamshelf's chosen photos: it is the model's sentence only when exactly those are sent
-  const asChosen = sendIds.join() === ordered(sources.chosen, byId).join();
+  // one-photo engine: the shape comes from the front; a ticked back photo is laid over it with the front (amendment A3)
+  const backTicked = onePhoto && sendIds.some((id) => byId.get(id)?.side === "back");
+  const anyBack = sources.photos.some((p) => p.usable && p.side === "back");
+  // the sentence shown before Generate: the engine's own when it has one, else the several-photo one (never for a one-photo engine)
+  const engineSay = engine?.wouldSay ?? null;
+  const say = engineSay ?? (onePhoto ? null : sources.wouldSay);
+  // each sentence is written for Gleamshelf's own choice of photos: it is the model's sentence only when exactly those are sent
+  const sayFor = engineSay ? defaultPicks(sources, engine, byId) : ordered(sources.chosen, byId);
+  const asChosen = sendIds.join() === sayFor.join();
   // whether staff changed the ticks, or only the engine took fewer photos than Gleamshelf chose
   const staffChanged = sendIds.join() !== defaultPicks(sources, engine, byId).join();
 
   const pickEngine = (id: string) => {
     const next = sources.engines.find((e) => e.id === id);
     setEngineId(id);
-    // a one-photo engine takes exactly the front; going back to a many-photo engine restores Gleamshelf's choice
+    // a one-photo engine takes the front (and one back); going back to a many-photo engine restores Gleamshelf's choice
     if ((next?.photos === 1) !== onePhoto) setPicked(defaultPicks(sources, next, byId));
     setProblem("");
   };
   const toggle = (p: ModelSourcePhoto, on: boolean) => {
     setProblem("");
-    if (onePhoto) return setPicked(on ? [p.id] : []);
+    if (onePhoto) {
+      const fronts = picked.filter((id) => byId.get(id)?.side === "front");
+      const backs = picked.filter((id) => byId.get(id)?.side === "back");
+      // the front cannot be unticked (ticking another front swaps it); one back at most (ticking another back swaps it)
+      if (p.side === "front") return on && setPicked([p.id, ...backs]);
+      if (p.side === "back") return setPicked(on ? [...fronts.slice(0, 1), p.id] : fronts.slice(0, 1));
+      return;
+    }
     if (on && picked.length >= max) return setProblem(`At most ${max} photos: untick one first.`);
     setPicked(on ? [...picked, p.id] : picked.filter((id) => id !== p.id));
   };
 
   const generate = () => {
     if (!engine) return setProblem("Pick an engine that is ready.");
-    if (sendIds.length < min || sendIds.length > max)
-      return setProblem(onePhoto ? "Tick one photo of the front." : `Tick ${min} to ${max} photos.`);
-    if (byId.get(sendIds[0])?.side !== "front") return setProblem("Tick a photo of the front: the model is made front first.");
+    if (onePhoto) {
+      const [front, back, ...more] = sendIds;
+      if (!front || byId.get(front)?.side !== "front") return setProblem("Tick a photo of the front: the shape is made from it.");
+      if (more.length || (back && byId.get(back)?.side !== "back"))
+        return setProblem("With this engine, tick the front and at most one photo of the back.");
+    } else {
+      if (sendIds.length < min || sendIds.length > max) return setProblem(`Tick ${min} to ${max} photos.`);
+      if (byId.get(sendIds[0])?.side !== "front") return setProblem("Tick a photo of the front: the model is made front first.");
+    }
     const heightMm = heightMmOf(heightCm);
     if (heightMm === undefined) return setProblem("Give the real height in cm (0.5 to 300), or leave it blank.");
     if (waitsForTick) return setProblem("Tick the box first if these photos show this exact product.");
@@ -584,13 +617,14 @@ function Found({
           <legend className="ad-sm">
             {sources.ready
               ? onePhoto
-                ? "The photo to make it from (this engine uses one front photo)"
+                ? "The front photo the shape is made from, and one back photo to lay over it if you like"
                 : `Photos to make it from (${min} to ${max}; the first ticked front goes first)`
               : "What was found"}
           </legend>
           {sources.photos.map((p) => {
             const on = picked.includes(p.id);
-            const canTick = sources.ready && p.usable && (!onePhoto || p.side === "front");
+            // a one-photo engine: the ticked front stays ticked, another front swaps it, one back may be added, nothing else
+            const canTick = sources.ready && p.usable && (!onePhoto || (p.side === "front" && !on) || p.side === "back");
             const order = on ? sendIds.indexOf(p.id) + 1 : 0;
             const lineId = `${ids}-${p.id}`;
             return (
@@ -615,7 +649,7 @@ function Found({
                       aria-describedby={lineId}
                       onChange={(e) => toggle(p, e.target.checked)}
                     />
-                    {p.usable ? (onePhoto && p.side !== "front" ? "Not a front" : "Use it") : "Cannot be used"}
+                    {tickLabel(p, on, onePhoto)}
                   </label>
                 )}
                 {p.address && (
@@ -627,6 +661,13 @@ function Found({
             );
           })}
         </fieldset>
+      )}
+      {sources.ready && onePhoto && (backTicked || anyBack) && (
+        <span className="ad-sm">
+          {backTicked
+            ? "The back photo is laid over the shape, so the back is not a guess."
+            : "Tick a photo of the back too and it is laid over the shape, so the back is not a guess."}
+        </span>
       )}
 
       {sources.ready ? (
@@ -650,7 +691,10 @@ function Found({
                 <span>
                   {e.name}{" "}
                   <span className="ad-muted">
-                    · {e.photos === 1 ? "one front photo" : `up to ${Math.min(MAX_PHOTOS, e.photos)} photos`}
+                    ·{" "}
+                    {e.photos === 1
+                      ? "shape from one front photo, a back photo may be laid over it"
+                      : `up to ${Math.min(MAX_PHOTOS, e.photos)} photos`}
                   </span>
                   {!e.ready && <span className="ad-muted"> · {e.why ?? "not ready on this computer"}</span>}
                 </span>
@@ -675,28 +719,39 @@ function Found({
             )}
           </label>
           <div className="ad-modeljob__sentence">
-            {sources.wouldSay && asChosen ? (
+            {say && asChosen ? (
               <>
                 <span className="ad-sm">The model will carry this sentence:</span>
-                <p className="ad-modeljob__say">{sources.wouldSay}</p>
+                <p className="ad-modeljob__say">{say}</p>
               </>
-            ) : sources.wouldSay ? (
+            ) : say ? (
               <>
                 <span className="ad-sm">With the photos Gleamshelf chose, the sentence would be:</span>
-                <p className="ad-modeljob__say">{sources.wouldSay}</p>
+                <p className="ad-modeljob__say">{say}</p>
                 <span className="ad-sm">
                   {staffChanged
                     ? "You changed the photos, so the model's sentence will differ: the photo computer writes it from the photos sent."
                     : "This engine uses fewer photos than Gleamshelf chose, so the model's sentence will differ: the photo computer writes it from the photos sent."}
                 </span>
               </>
+            ) : backTicked ? (
+              <span className="ad-sm">
+                The photo computer makes the shape by AI from the front photo, then lays the front and back photos over it; the sides are
+                the AI's guess. It writes the model's sentence from what it did.
+              </span>
+            ) : onePhoto ? (
+              <span className="ad-sm">
+                The photo computer writes the model's sentence from the photo sent: it says the model was made by AI, from how many photos
+                and where they came from.
+              </span>
             ) : (
               <span className="ad-sm">
                 The photo computer writes the model's sentence from the photos sent: it says the model was made by AI, from how many photos
                 and where they came from, and that no part of it is a photograph.
               </span>
             )}
-            {onePhoto && (
+            {/* the engine's own sentence, when it is the model's, already says what is guessed */}
+            {onePhoto && !backTicked && !(say && asChosen) && (
               <span className="ad-sm">
                 <b>This engine uses one front photo:</b> the back and sides of the model will be the AI's guess, and the sentence will say
                 so.
