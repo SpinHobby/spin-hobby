@@ -27,15 +27,39 @@ worker) does the work through a model job; the shop server only passes messages 
 | no job | One line on what will happen | **Start 3D** (`POST /admin/products/:id/model-job`). With no photo computer paired, the server's own message is shown. |
 | `queued`, `finding` | "Looking for photos of this item", the photo computer's step and percentage, time since it started | **Cancel** (`POST /admin/model-jobs/:jobId/cancel`) |
 | `found`, not ready | Every photo found (small copy, where it is from: "Maker's photo · site", "From the web · site" or "Your photo"; what it shows; why it does not count), "Not enough yet: …" from `missing`, the notes | **Look again** (a new job) after adding photos |
-| `found`, ready | The same, plus "Enough to make a 3D model: a front, a back and 2 more.", ticks on the photos Gleamshelf chose (numbered in the order they are sent), the engines (ones not ready greyed with why), the real height in cm read from the maker's page (and the text it came from), the sentence the model will carry (only when exactly Gleamshelf's photos are sent; otherwise the sentence they would give, labelled so, and a line that the photo computer writes the final one; a ready engine that takes several photos is picked first), "runs on the shop's own photo computer and costs nothing" | Tick 2 to 6 usable photos (the first ticked front goes first; a one-photo engine takes exactly one front and says the back and sides will be the AI's guess), change the height, **Generate 3D model** (`POST /admin/model-jobs/:jobId/generate`), **Look again** |
+| `found`, ready | The same, plus "Enough to make a 3D model: a front, a back and 2 more.", ticks on the photos Gleamshelf chose (numbered in the order they are sent), the engines (ones not ready greyed with why), the real height in cm read from the maker's page (and the text it came from), the sentence the model will carry (see "The sentence before Generate" below), "runs on the shop's own photo computer and costs nothing", and, when `sources.confirm` is set, that sentence with a box that is not pre-ticked | Tick 2 to 6 usable photos (the first ticked front goes first); for a one-photo engine, the front and at most one back (below); change the height; tick "Yes, these photos show this exact product" when asked; **Generate 3D model** (`POST /admin/model-jobs/:jobId/generate`), **Look again** |
 | `make_queued`, `making` | "Making the 3D model", step and percentage | **Cancel** |
-| `made` | The model's sentence and real size; whether it is hidden or on the website | **Preview** (the shoppers' 3D view), **Show on the website** / **Hide from the website** (the same `PUT /admin/products/:id/model`, `hidden` false or true), **Remove** (asks first), **Start again** |
+| `made` | The model's sentence exactly as the server returns it, and real size; whether it is the product's model (hidden or on the website), or kept with the job while the product shows another model ("Another 3D model is on the website for this product now. It stays there until you show this new one.") or has none | **Preview** (always this job's model, the shoppers' 3D view), **Show on the website** or **Show this one instead** (`POST /admin/model-jobs/:jobId/use`, body `{ hidden: false }`, then the product's model is read again), **Hide from the website** (`PUT /admin/products/:id/model`, `hidden` true) and **Remove** (asks first) once it is the product's model, **Start again** |
 | `failed`, `cancelled` | The error in plain words | **Try again** (`POST /admin/model-jobs/:jobId/retry`, failed only), **Start again** |
 
-A made model is written by the server as the product's model with `kind` 'ai' and **hidden**: nothing reaches shoppers until someone
-previews it and presses Show on the website. Starting again replaces the old job but leaves the product's model alone while the new
-job looks and makes; when the new model is made it replaces the old one, hidden, so a model that was on the website is off it until
-someone shows the new one (the server writes the made model over the product's model, as the contract's made step says).
+A made model is written by the server as the product's model with `kind` 'ai' and **hidden**, but only when the product has no model
+or a hidden one: nothing reaches shoppers until someone previews it and shows it. When the product's model is on the website, the
+server leaves it exactly as it is and keeps the new model with the job (`model.onProduct` false); the made screen says so and its
+button reads **Show this one instead**. Show on the website always goes through `POST /admin/model-jobs/:jobId/use`, which writes THIS
+job's model as the product's, replacing whatever is there; the section then reads `GET /admin/products/:id/model` again, and from then
+on the usual Hide and Remove apply. Which case applies is decided by the product's model as last read (`saved.url === model.url`),
+which is fresher than the job's `onProduct` after a hide or remove here. A server from before `/use` (its catch-all 404 "Route not
+found.") falls back to the old `PUT` show when the model is already the product's, and otherwise says one plain line ("The shop's
+server is too old to show this model from here…").
+
+**The sentence before Generate.** It is the chosen engine's `wouldSay` when it has one, else `sources.wouldSay` for a several-photo
+engine. Each is written for Gleamshelf's own choice of photos, so it is introduced as "The model will carry this sentence" only when
+exactly those photos are ticked; otherwise as "With the photos Gleamshelf chose, the sentence would be", with a line that the photo
+computer writes the final one. With no sentence, a plain line says how the photo computer writes it. On the made screen the model's
+`label` is shown as the server returns it; when `model.laid` is given the screen adds no photo count of its own.
+
+**One-photo engines (`photos` 1).** The engine makes the shape from the front; the photo computer then lays the real front photo, and
+a back photo when one is sent, over the shape. The ticked front cannot be unticked (ticking another front swaps it); ONE usable back
+may be ticked too, prefilled when `sources.chosen` holds a usable back, with the line "The back photo is laid over the shape, so the
+back is not a guess."; other photos cannot be ticked. `photoIds` is `[front]` or `[front, back]`. With no back ticked and no
+sentence of the engine's own being the model's, the screen warns that the back and sides will be the AI's guess.
+
+**Photos matched by a shop page's title (`sources.confirm`).** The sentence is shown above Generate with a box, never pre-ticked:
+"Yes, these photos show this exact product". Generate stays disabled, with "Generate waits for your tick…" linked to it, until the box
+is ticked; the request then carries `confirmed: true`. Photos from the web are marked "From the web · site" as before.
+
+The fields added by the contract's evening amendments (`model.onProduct`, `model.laid`, `sources.confirm`, each engine's `wouldSay`,
+`request.confirmed`) are optional in `modelJobs.ts`, so an older server or photo computer that leaves them out still works.
 
 **Waiting for news.** The admin has no waiting route for model jobs (Imports waits at `/admin/imports/changes`; nothing like it exists
 here), so while a job is `queued`, `finding`, `make_queued` or `making` the section asks `GET /admin/products/:id/model-job` every 15 s,
