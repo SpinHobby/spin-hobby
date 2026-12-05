@@ -27,13 +27,21 @@ export interface ModelSourcePhoto {
   why: string | null;
 }
 
-/** An engine the product's photo computer can run; `photos` 1 means it makes a model from one front photo. */
+/**
+ * An engine the product's photo computer can run; `photos` 1 means it makes the shape from one front photo (a back photo may be sent
+ * too: it is laid over the shape with the front, contract amendment A3).
+ */
 export interface ModelEngine {
   id: string;
   name: string;
   photos: number;
   ready: boolean;
   why: string | null;
+  /**
+   * The sentence a model from this engine would carry for Gleamshelf's own choice of photos (for a one-photo engine: the front, and a
+   * back when there is a usable one). Older photo computers leave it out.
+   */
+  wouldSay?: string | null;
 }
 
 /** What the photo computer found (from status `found` on). */
@@ -48,8 +56,13 @@ export interface ModelSources {
   missing: string[];
   /** Plain words, e.g. "3 of 7 photos could not be fetched". */
   notes: string[];
-  /** The sentence a model from the chosen photos would carry. */
+  /** The sentence a several-photo model from the chosen photos would carry (each engine may say its own: `ModelEngine.wouldSay`). */
   wouldSay: string | null;
+  /**
+   * Plain words staff must agree to before Generate, set when the photos were found on a shop's page and matched by its title only
+   * (amendment A2); null or left out otherwise. Generate then sends `confirmed: true`, and only after a person ticked the box.
+   */
+  confirm?: string | null;
   engines: ModelEngine[];
   /** Real height read from the maker's page, when it says one. */
   heightMm: number | null;
@@ -70,7 +83,7 @@ export interface ModelJob {
   error: string | null;
   sources: ModelSources | null;
   /** What staff asked to make. */
-  request: { photoIds: string[]; engine: string; heightMm: number | null } | null;
+  request: { photoIds: string[]; engine: string; heightMm: number | null; confirmed?: boolean } | null;
   /** From `made`. */
   model: {
     url: string;
@@ -80,6 +93,13 @@ export interface ModelJob {
     heightMm: number | null;
     seconds: number;
     bytes: number;
+    /**
+     * True when the product's stored model is this one (the same url). A model made while the product showed another one stays with
+     * the job until staff press "Show this one instead" (POST /admin/model-jobs/:jobId/use, amendment A1). Older servers leave it out.
+     */
+    onProduct?: boolean;
+    /** Which real photos were laid over the shape (one-photo engines, amendment A3); null when none was. */
+    laid?: { front: boolean; back: boolean } | null;
   } | null;
   createdAt: string;
   updatedAt: string;

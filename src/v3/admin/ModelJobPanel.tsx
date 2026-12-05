@@ -19,6 +19,9 @@ const routesMissing = (e: unknown) => {
   return statusOf(e) === 404 && (said === undefined || said === "Route not found.");
 };
 const NO_ROUTES = "The shop's server cannot make 3D models yet (it has no 3D jobs).";
+/** A server from before POST /admin/model-jobs/:jobId/use (contract amendment A1) cannot put a model kept with the job on the product. */
+const NO_USE =
+  "The shop's server is too old to show this model from here. Update the server, or paste the model's address under Set it by hand.";
 
 /** How often the section asks for news while the photo computer works (only from the window being used: see inUse.ts). */
 const LOOK_EVERY_MS = 15_000;
@@ -92,10 +95,13 @@ function announcement(job: ModelJob | null) {
  * real height, and press Generate. A made model starts hidden: staff preview it and press "Show on the website".
  *
  * Developers: the shop server's model-job routes (POST/GET /admin/products/:id/model-job, POST /admin/model-jobs/:jobId/generate | cancel
- * | retry), shapes in modelJobs.ts. While a job is working the section asks GET .../model-job every 15 s, only from the window being used
+ * | retry | use), shapes in modelJobs.ts. While a job is working the section asks GET .../model-job every 15 s, only from the window being used
  * (inUse), and once more when the window is used again; nothing is asked while a job is found, made or stopped. The admin has no waiting
- * route for model jobs (Imports has one for drafts), so this is the same slow look the photo queue uses. Showing, hiding and removing the
- * made model go through the product-model route (`onShow`, `onRemove` from ProductModel3D).
+ * route for model jobs (Imports has one for drafts), so this is the same slow look the photo queue uses. "Show on the website" (and "Show
+ * this one instead") for a made model goes through POST /admin/model-jobs/:jobId/use, which writes THIS job's model as the product's,
+ * replacing whatever is there; then the product's model is read again (`onMade`). Hiding and removing the product's model go through the
+ * product-model route (`onShow`, `onRemove` from ProductModel3D). A server without /use (404 "Route not found.") falls back to that
+ * route's show when the model is already the product's, and says one plain line otherwise.
  */
 export function ModelJobPanel({
   productId,
@@ -110,7 +116,7 @@ export function ModelJobPanel({
   productId: string;
   name: string;
   saved: SavedModel | null;
-  /** The job reached `made`: the server wrote the product's model, so the section reads it again. */
+  /** The job reached `made` (the server may have written the product's model) or its model was put on the product: read it again. */
   onMade: () => void;
   /** The section is reading the product's model again after `onMade`, or that read failed (then `onMade` reads it again). */
   modelRead: "" | "reading" | "failed";
@@ -228,7 +234,8 @@ export function ModelJobPanel({
     (confirmRemove ? confirmRef : removeRef).current?.focus({ preventScroll: true });
   }, [confirmRemove]);
 
-  const act = async (what: string, path: string, body?: unknown) => {
+  /** A button press that POSTs to a job route; `after` runs once the server took it, `missing` replaces "no 3D jobs" for a newer route. */
+  const act = async (what: string, path: string, body?: unknown, opts: { after?: () => void; missing?: () => void } = {}) => {
     pressed();
     setBusy(what);
     setError("");
@@ -237,8 +244,9 @@ export function ModelJobPanel({
       const r = await api<{ job: ModelJob }>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
       ++seq.current; // and so is one that started while the press was waiting
       update(r.job);
+      opts.after?.();
     } catch (e) {
-      if (routesMissing(e)) return setNoRoutes(true);
+      if (routesMissing(e)) return opts.missing ? opts.missing() : setNoRoutes(true);
       setError(errMsg(e));
       // refused (often because the job changed in another window: replaced, cancelled, already retried): read it again, so the screen
       // shows the job as it is now instead of the old state with buttons the server keeps refusing
@@ -335,14 +343,32 @@ export function ModelJobPanel({
   else if (job.status === "made" && job.model) {
     const m = job.model;
     const model: ProductModel = { url: m.url, kind: "ai", label: m.label, heightMm: m.heightMm, posterUrl: null };
+    // the product's model as last read decides (it is fresher than the job's onProduct after a hide or remove here)
     const current = saved && saved.url === m.url ? saved : null;
+    // POST .../use writes THIS job's model as the product's, shown; then the product's model is read again
+    const use = () =>
+      act(
+        "Showing the 3D model on the website…",
+        jobPath("use"),
+        { hidden: false },
+        {
+          after: () => {
+            setSaid("The 3D model is on the website now.");
+            onMade();
+          },
+          // an older server has no /use; it always wrote the made model on the product, so its by-hand show still works when that is so
+          missing: () => (current ? void onShow(false) : setError(NO_USE)),
+        },
+      );
     body = (
       <>
         {head("3D model made")}
         <p className="ad-modeljob__say">{m.label}</p>
         <span className="ad-muted ad-sm">
           {m.heightMm != null ? `Real size: ${cmOf(m.heightMm)} cm tall` : "No real height: shoppers get no view on their own shelf."}
-          {` · made in ${Math.max(1, Math.round(m.seconds / 60))} min from ${m.photoIds.length} photo${m.photoIds.length === 1 ? "" : "s"}`}
+          {` · made in ${Math.max(1, Math.round(m.seconds / 60))} min`}
+          {/* with photos laid over the shape the server's sentence says what came from where: nothing of ours is added */}
+          {!m.laid && ` from ${m.photoIds.length} photo${m.photoIds.length === 1 ? "" : "s"}`}
         </span>
         {current ? (
           <span className="ad-sm">
@@ -359,25 +385,40 @@ export function ModelJobPanel({
               Read it again
             </button>
           </span>
+        ) : saved ? (
+          <span className="ad-sm">
+            {saved.hidden
+              ? "This product has another 3D model, hidden from shoppers. Preview this one, then show it instead."
+              : "Another 3D model is on the website for this product now. It stays there until you show this new one."}
+          </span>
         ) : (
-          <span className="ad-muted ad-sm">
-            {saved ? "This product now has a different 3D model (set by hand)." : "This model was removed from the product."}
+          <span className="ad-sm">
+            {m.onProduct
+              ? "This model was removed from the product. It is kept with the job: you can still show it."
+              : "This product has no 3D model on the website. This one is kept with the job, hidden from shoppers until you show it."}
           </span>
         )}
         <div className="ad-row-gap">
           <button type="button" className="sh-btn sh-btn--ghost" onClick={() => setPreview(model)}>
             Preview
           </button>
-          {current &&
-            (current.hidden ? (
-              <button type="button" className="sh-btn" onClick={() => (pressed(), void onShow(false))} disabled={locked}>
+          {current ? (
+            current.hidden ? (
+              <button type="button" className="sh-btn" onClick={() => void use()} disabled={locked}>
                 Show on the website
               </button>
             ) : (
               <button type="button" className="sh-btn sh-btn--ghost" onClick={() => (pressed(), void onShow(true))} disabled={locked}>
                 Hide from the website
               </button>
-            ))}
+            )
+          ) : (
+            modelRead === "" && (
+              <button type="button" className="sh-btn" onClick={() => void use()} disabled={locked}>
+                {saved ? "Show this one instead" : "Show on the website"}
+              </button>
+            )
+          )}
           {current &&
             (confirmRemove ? (
               <>
@@ -408,8 +449,8 @@ export function ModelJobPanel({
           </button>
         </div>
         <span className="ad-muted ad-sm">
-          Start again looks for photos once more. This model stays as it is until a new one is made; the new one then replaces it, hidden
-          from shoppers until you show it.
+          Start again looks for photos once more. The product's model stays as it is while the new one is made; a model on the website stays
+          there until you show the new one.
         </span>
       </>
     );

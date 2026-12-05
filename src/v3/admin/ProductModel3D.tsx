@@ -88,8 +88,9 @@ export function ProductModel3D({ ctx, productId, name }: { ctx: Ctx; productId: 
       current = false;
     };
   }, [base]);
-  // a 3D job has just made a model: the server wrote it as this product's model (hidden), so read it again; the 3D job section says
-  // "Reading…" meanwhile, and offers to read it again if this fails (until then it cannot show, hide or remove the model)
+  // a 3D job has just made a model (the server wrote it as this product's model, hidden, unless the product showed another one), or
+  // staff put a made model on the product (POST /admin/model-jobs/:jobId/use): read it again; the 3D job section says "Reading…"
+  // meanwhile, and offers to read it again if this fails (until then it cannot show, hide or remove the model)
   const [modelRead, setModelRead] = useState<"" | "reading" | "failed">("");
   const alive = useRef(true);
   useEffect(() => {
