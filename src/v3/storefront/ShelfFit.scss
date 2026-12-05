@@ -1,0 +1,187 @@
+// "Will it fit?" in a product's 3D view (ShelfFit.tsx). Loaded with that panel only, never in the shop's first download. Colours are
+// tokens only; nothing here moves.
+
+// with the panel open, the info area scrolls instead of pushing the model out of view
+.sf-3d__info:has(.sf-fit) {
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+
+.sf-fit__toggle {
+  min-height: 44px;
+}
+
+.sf-fit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+  padding-top: 4px;
+
+  p {
+    margin: 0;
+  }
+  &__hint {
+    font-size: 14px;
+    color: var(--text2);
+  }
+  &__units {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  &__unitpick {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    input {
+      position: absolute;
+      opacity: 0;
+      inset: 0;
+      margin: 0;
+      cursor: pointer;
+    }
+    // the chosen unit: a thicker border and a tick, not colour alone
+    &:has(input:checked) {
+      border: 2px solid var(--primary);
+      span::before {
+        content: "✓ ";
+      }
+    }
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
+  &__fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    @media (max-width: 420px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    label {
+      font-size: 13px;
+      font-weight: 700;
+    }
+  }
+  &__opt {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  &__box {
+    position: relative;
+    .sh-input {
+      min-height: 44px;
+      padding-right: 36px;
+      font-size: 16px; // 16px: phones do not zoom the page when it is tapped
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      &[aria-invalid="true"] {
+        border: 2px solid var(--red);
+      }
+    }
+  }
+  &__unit {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  &__err {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--red);
+  }
+  &__clear {
+    align-self: flex-start;
+    min-height: 44px;
+  }
+  &__result {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  &__summary {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  &__list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 14px;
+    li + li {
+      margin-top: 2px;
+    }
+  }
+  &__tip {
+    font-size: 14px;
+    color: var(--text2);
+  }
+  &__figure {
+    margin: 0;
+  }
+  &__svg {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    max-height: 340px;
+  }
+  &__board {
+    fill: var(--text2);
+  }
+  &__space {
+    fill: none;
+    stroke: var(--text2);
+    stroke-width: 1.5;
+  }
+  &__item {
+    fill: var(--ph2);
+    stroke: var(--primary);
+    stroke-width: 1.5;
+  }
+  &__over {
+    stroke: var(--red);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+  }
+  &__hatch {
+    stroke: var(--red);
+  }
+  &__dim {
+    stroke: var(--text);
+    stroke-width: 1;
+  }
+  &__svgtext {
+    fill: var(--text);
+    font-weight: 700;
+  }
+  &__svgmuted {
+    fill: var(--muted);
+    font-weight: 400;
+  }
+}

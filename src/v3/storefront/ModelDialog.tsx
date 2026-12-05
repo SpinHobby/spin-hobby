@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { prefersReducedMotion, useEscape } from "../../components/hooks";
 import type { ProductModel } from "../types";
@@ -10,6 +10,10 @@ function heightLabel(mm: number) {
   const cm = Math.round(mm) / 10;
   return `${Number.isInteger(cm) ? cm : cm.toFixed(1)} cm`;
 }
+
+// "Will it fit?" (the item's full real size, a shelf-space check and a drawing to scale): fetched only once a model with a real size has
+// loaded, never in the shop's first download
+const ShelfFit = lazy(() => import("./ShelfFit"));
 
 /** How long a model may load with no progress before the view says it could not load. */
 const QUIET_MS = 30_000;
@@ -38,6 +42,8 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
   const [attempt, setAttempt] = useState(0);
   const [canAR, setCanAR] = useState(false);
   const [arFailed, setArFailed] = useState(false);
+  // the loaded model's size from the viewer (metres), for "Will it fit?"
+  const [dims, setDims] = useState<{ x: number; y: number; z: number } | null>(null);
   const realSize = model.heightMm != null;
 
   useEscape(onClose); // when focus has somehow left the view
@@ -81,6 +87,11 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
       window.clearTimeout(quiet);
       setShown("loaded");
       setCanAR(el.canActivateAR);
+      try {
+        setDims(el.getDimensions());
+      } catch {
+        setDims(null); // no size from the viewer: the view stays as it was, with only the stated height
+      }
     };
     const arStatus = (e: Event) => {
       setCanAR(el.canActivateAR);
@@ -102,6 +113,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
   const retry = () => {
     setShown("loading");
     setArFailed(false);
+    setDims(null);
     setAttempt((n) => n + 1);
     closeRef.current?.focus(); // Try again is about to go: keep focus (and Escape and Tab) inside the view
   };
@@ -131,6 +143,7 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
   };
 
   const failedNow = code === "failed" || shown === "failed";
+  const statedSize = realSize ? <p className="sf-3d__size">Real size: {heightLabel(model.heightMm!)} tall</p> : null;
   // drawn at the top of the site's own root (where the colour tokens are), not inside the sticky photo column, so the page header cannot
   // sit over it
   return createPortal(
@@ -183,7 +196,15 @@ export function ModelDialog({ model, name, onClose }: { model: ProductModel; nam
       </div>
       <div className="sf-3d__info">
         <p className="sf-3d__label">{model.label}</p>
-        {realSize && <p className="sf-3d__size">Real size: {heightLabel(model.heightMm!)} tall</p>}
+        {realSize &&
+          (shown === "loaded" && dims ? (
+            // the full size and "Will it fit?" replace this line only when the file is at real size; otherwise ShelfFit shows it unchanged
+            <Suspense fallback={statedSize}>
+              <ShelfFit dims={dims} heightMm={model.heightMm!} stated={statedSize} />
+            </Suspense>
+          ) : (
+            statedSize
+          ))}
         {realSize &&
           shown === "loaded" &&
           (arFailed ? (
