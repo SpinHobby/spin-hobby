@@ -125,10 +125,13 @@ export function pageOf(typed: string): string | null {
   }
 }
 
-/** The host of a page staff gave ("www.example.com"), or the address itself when it cannot be read. */
+/**
+ * The host of a page staff gave, without a leading "www." ("https://www.example.com/a" gives "example.com"), the same form Gleamshelf's
+ * notes use for the same page; the address itself when it cannot be read.
+ */
 export function hostOf(page: string): string {
   try {
-    return new URL(page).hostname || page;
+    return new URL(page).hostname.replace(/^www\./, "") || page;
   } catch {
     return page;
   }
