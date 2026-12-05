@@ -3237,6 +3237,35 @@
   flex-direction: column;
   gap: 4px;
 }
+// "From the page you gave: <host>" under the heading (contract amendment A4): long hosts break instead of widening the panel
+.ad-modeljob__given {
+  overflow-wrap: anywhere;
+}
+// "Know the product's page?": a small block set apart by a line, the address field and "Use this page" in one row that wraps on a phone.
+// Its own class only, so the progress bar (.ad-modeljob > .ad-jobprogress) and the photo grid keep their sizes
+.ad-modeljob__page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ad-modeljob__pagehead {
+  margin: 0;
+  font-size: 14px;
+}
+.ad-modeljob__pageform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  > .sh-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 520px;
+    min-height: 44px;
+  }
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {

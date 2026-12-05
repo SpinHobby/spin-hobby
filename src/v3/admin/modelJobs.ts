@@ -101,8 +101,37 @@ export interface ModelJob {
     /** Which real photos were laid over the shape (one-photo engines, amendment A3); null when none was. */
     laid?: { front: boolean; back: boolean } | null;
   } | null;
+  /**
+   * The address of the product's page staff gave for this job (contract amendment A4): the photo computer took the photos from it and
+   * searched nothing. Null when none was given; left out by a server from before A4 (which ignores a given page).
+   */
+  page?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The words for an address staff typed that is not a full https address (the same words the server refuses with). */
+export const PAGE_REFUSED = "Give the full address of the product's page, starting with https://.";
+
+/** The address staff typed for the product's page, trimmed; null when it is empty or not a full https address (the server checks the rest). */
+export function pageOf(typed: string): string | null {
+  const t = typed.trim();
+  if (!t) return null;
+  try {
+    const u = new URL(t);
+    return u.protocol === "https:" && u.hostname ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The host of a page staff gave ("www.example.com"), or the address itself when it cannot be read. */
+export function hostOf(page: string): string {
+  try {
+    return new URL(page).hostname || page;
+  } catch {
+    return page;
+  }
 }
 
 /** The states in which the photo computer is (or is about to be) working, so the section looks for news. */

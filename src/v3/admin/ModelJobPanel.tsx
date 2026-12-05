@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { ModelDialog } from "../storefront/ModelDialog";
 import type { ProductModel } from "../types";
 import { inUse } from "./inUse";
 import { JobProgress } from "./JobProgress";
-import { WORKING, cmOf, heightMmOf, type ModelEngine, type ModelJob, type ModelSourcePhoto, type ModelSources } from "./modelJobs";
+import {
+  PAGE_REFUSED,
+  WORKING,
+  cmOf,
+  heightMmOf,
+  hostOf,
+  pageOf,
+  type ModelEngine,
+  type ModelJob,
+  type ModelSourcePhoto,
+  type ModelSources,
+} from "./modelJobs";
 
 /** The product's model as the 3D section holds it (GET /admin/products/:id/model), so a made model can be shown, hidden or removed. */
 export interface SavedModel extends ProductModel {
@@ -22,6 +33,8 @@ const NO_ROUTES = "The shop's server cannot make 3D models yet (it has no 3D job
 /** A server from before POST /admin/model-jobs/:jobId/use (contract amendment A1) cannot put a model kept with the job on the product. */
 const NO_USE =
   "The shop's server is too old to show this model from here. Update the server, or paste the model's address under Set it by hand.";
+/** A server from before contract amendment A4 ignores a given page (and looks for photos as usual): its job has no `page` key. */
+const NO_PAGE = "This shop's server is older and cannot take a page yet.";
 
 /** How often the section asks for news while the photo computer works (only from the window being used: see inUse.ts). */
 const LOOK_EVERY_MS = 15_000;
@@ -113,6 +126,12 @@ const madeIn = (seconds: number) => {
  * already the product's model (same url, hidden), Show, Hide and Remove go through the product-model route (`onShow`, `onRemove` from
  * ProductModel3D), because /use would rewrite the label and height from the job and drop the poster, losing edits made under "Set it by
  * hand". A server without /use (404 "Route not found.") says one plain line.
+ *
+ * "Know the product's page?" (contract amendment A4), shown wherever Start 3D or starting again is offered: POST .../model-job with
+ * `{ page }`, and the photo computer takes the photos from that page and searches nothing. The address is checked here only for being a
+ * full https address (`pageOf`); the server checks the rest and its 400 or 409 words are shown in the panel's error place. A server from
+ * before A4 ignores the body and answers with a job without a `page` key: the panel then says so in one plain line (the job it started
+ * looks for photos as usual). A job's `page` is shown as "From the page you gave: <host>" while it works and when it is found.
  */
 export function ModelJobPanel({
   productId,
@@ -246,7 +265,7 @@ export function ModelJobPanel({
   }, [confirmRemove]);
 
   /** A button press that POSTs to a job route; `after` runs once the server took it, `missing` replaces "no 3D jobs" for a newer route. */
-  const act = async (what: string, path: string, body?: unknown, opts: { after?: () => void; missing?: () => void } = {}) => {
+  const act = async (what: string, path: string, body?: unknown, opts: { after?: (job: ModelJob) => void; missing?: () => void } = {}) => {
     pressed();
     setBusy(what);
     setError("");
@@ -255,7 +274,7 @@ export function ModelJobPanel({
       const r = await api<{ job: ModelJob }>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
       ++seq.current; // and so is one that started while the press was waiting
       update(r.job);
-      opts.after?.();
+      opts.after?.(r.job);
     } catch (e) {
       if (routesMissing(e)) return opts.missing ? opts.missing() : setNoRoutes(true);
       setError(errMsg(e));
@@ -270,6 +289,11 @@ export function ModelJobPanel({
   const jobPath = (verb: string) => `/admin/model-jobs/${encodeURIComponent(job!.id)}/${verb}`;
   const cancel = () => act("Cancelling…", jobPath("cancel"));
   const retry = () => act("Trying again…", jobPath("retry"));
+  // a server from before A4 answers without a `page` key: it ignored the page (and started looking for photos as usual)
+  const givePage = (page: string) =>
+    act("Asking the photo computer to use the page…", base, { page }, { after: (j) => !("page" in j) && setError(NO_PAGE) });
+  const pageBlock = <GivePage busy={locked} onGive={(page) => void givePage(page)} />;
+  const pageLine = job?.page ? <span className="ad-sm ad-modeljob__given">From the page you gave: {hostOf(job.page)}</span> : null;
 
   const live = (
     <p className="sh-visually-hidden" role="status" aria-live="polite">
@@ -324,6 +348,7 @@ export function ModelJobPanel({
             Start 3D
           </button>
         </div>
+        {pageBlock}
       </>
     );
   else if (job.status === "queued" || job.status === "finding" || job.status === "make_queued" || job.status === "making") {
@@ -332,6 +357,7 @@ export function ModelJobPanel({
     body = (
       <>
         {head(finding ? "Looking for photos of this item" : "Making the 3D model")}
+        {pageLine}
         <JobProgress
           progress={job.progress}
           step={job.step ?? (waiting ? "Waiting for the photo computer…" : null)}
@@ -350,7 +376,20 @@ export function ModelJobPanel({
       </>
     );
   } else if (job.status === "found" && job.sources)
-    body = <Found key={job.id} job={job} sources={job.sources} busy={locked} head={head} act={act} jobPath={jobPath} start={start} />;
+    body = (
+      <Found
+        key={job.id}
+        job={job}
+        sources={job.sources}
+        busy={locked}
+        head={head}
+        act={act}
+        jobPath={jobPath}
+        start={start}
+        pageLine={pageLine}
+        pageBlock={pageBlock}
+      />
+    );
   else if (job.status === "made" && job.model) {
     const m = job.model;
     const model: ProductModel = { url: m.url, kind: "ai", label: m.label, heightMm: m.heightMm, posterUrl: null };
@@ -463,6 +502,7 @@ export function ModelJobPanel({
           Start again looks for photos once more. The product's model stays as it is while the new one is made; a model on the website stays
           there until you show the new one.
         </span>
+        {pageBlock}
       </>
     );
   } else {
@@ -487,6 +527,7 @@ export function ModelJobPanel({
         {failed && (
           <span className="ad-muted ad-sm">Try again picks up where it stopped; Start again looks for photos from the beginning.</span>
         )}
+        {pageBlock}
       </>
     );
   }
@@ -519,6 +560,8 @@ function Found({
   act,
   jobPath,
   start,
+  pageLine,
+  pageBlock,
 }: {
   job: ModelJob;
   sources: ModelSources;
@@ -527,6 +570,10 @@ function Found({
   act: (what: string, path: string, body?: unknown) => Promise<void>;
   jobPath: (verb: string) => string;
   start: () => Promise<void>;
+  /** "From the page you gave: <host>" when staff gave the page for this job, else null. */
+  pageLine: ReactNode;
+  /** "Know the product's page?": look again on a page staff give. */
+  pageBlock: ReactNode;
 }) {
   const ids = useId();
   const byId = useMemo(() => new Map(sources.photos.map((p) => [p.id, p])), [sources.photos]);
@@ -605,6 +652,7 @@ function Found({
   return (
     <>
       {head(sources.ready ? "Photos found: enough for a 3D model" : "Photos found: not enough for a 3D model yet")}
+      {pageLine}
       <p className="ad-modeljob__verdict">
         {sources.ready
           ? `Enough to make a 3D model: ${coverage(chosen)}.`
@@ -827,7 +875,67 @@ function Found({
           </div>
         </>
       )}
+      {pageBlock}
       <span className="ad-muted ad-sm">Found {new Date(job.updatedAt).toLocaleString()}.</span>
     </>
+  );
+}
+
+/**
+ * "Know the product's page?": staff paste the address of the maker's page for this product and the photo computer takes the photos from
+ * it, searching nothing (contract amendment A4). An empty or non-https address is stopped here with the server's own words; the rest is
+ * the server's to check.
+ */
+function GivePage({ busy, onGive }: { busy: boolean; onGive: (page: string) => void }) {
+  const ids = useId();
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState("");
+  const give = (e: FormEvent) => {
+    e.preventDefault();
+    const page = pageOf(typed);
+    if (!page) return setProblem(PAGE_REFUSED);
+    setProblem("");
+    onGive(page);
+  };
+  return (
+    <section className="ad-modeljob__page" aria-labelledby={`${ids}-head`}>
+      <h4 className="ad-modeljob__pagehead" id={`${ids}-head`}>
+        Know the product's page?
+      </h4>
+      <span className="ad-muted ad-sm" id={`${ids}-line`}>
+        Paste the address of the maker's page for this product and the photos are taken from it. Nothing is searched.
+      </span>
+      {/* noValidate: the browser's own bubble for a url field would hide the plain line below */}
+      <form className="ad-modeljob__pageform" onSubmit={give} noValidate>
+        <label className="sh-visually-hidden" htmlFor={`${ids}-page`}>
+          Address of the product's page
+        </label>
+        <input
+          id={`${ids}-page`}
+          className="sh-input"
+          type="url"
+          inputMode="url"
+          placeholder="https://"
+          autoComplete="off"
+          spellCheck={false}
+          value={typed}
+          disabled={busy}
+          aria-describedby={`${ids}-line`}
+          aria-invalid={problem ? true : undefined}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setProblem("");
+          }}
+        />
+        <button type="submit" className="sh-btn sh-btn--ghost" disabled={busy}>
+          Use this page
+        </button>
+      </form>
+      {problem && (
+        <span className="ad-error" role="alert">
+          {problem}
+        </span>
+      )}
+    </section>
   );
 }
