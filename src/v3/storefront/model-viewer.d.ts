@@ -10,6 +10,8 @@ export interface ModelViewerNode extends HTMLElement {
   readonly canActivateAR: boolean;
   /** Starts AR; call it straight from a tap or click. */
   activateAR(): Promise<void>;
+  /** The loaded model's bounding box in metres (x wide, y tall, z deep), whatever way it has been turned. */
+  getDimensions(): { x: number; y: number; z: number };
 }
 
 interface ModelViewerAttributes {
