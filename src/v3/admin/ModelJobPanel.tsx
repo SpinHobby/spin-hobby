@@ -518,6 +518,9 @@ function Found({
   const [picked, setPicked] = useState<string[]>(() => defaultPicks(sources, firstReady, byId));
   const [heightCm, setHeightCm] = useState(sources.heightMm != null ? cmOf(sources.heightMm) : "");
   const [problem, setProblem] = useState("");
+  // photos matched to the product by a shop page's title only need a person's word (amendment A2): a box that is never pre-ticked
+  const [confirmed, setConfirmed] = useState(false);
+  const waitsForTick = !!sources.confirm && !confirmed;
 
   const chosen = sources.chosen.map((id) => byId.get(id)).filter((p): p is ModelSourcePhoto => !!p);
   const max = maxFor(engine);
@@ -549,8 +552,14 @@ function Found({
     if (byId.get(sendIds[0])?.side !== "front") return setProblem("Tick a photo of the front: the model is made front first.");
     const heightMm = heightMmOf(heightCm);
     if (heightMm === undefined) return setProblem("Give the real height in cm (0.5 to 300), or leave it blank.");
+    if (waitsForTick) return setProblem("Tick the box first if these photos show this exact product.");
     setProblem("");
-    void act("Sending to the photo computer…", jobPath("generate"), { photoIds: sendIds, engine: engine.id, heightMm });
+    void act("Sending to the photo computer…", jobPath("generate"), {
+      photoIds: sendIds,
+      engine: engine.id,
+      heightMm,
+      ...(sources.confirm ? { confirmed: true } : {}),
+    });
   };
 
   return (
@@ -698,13 +707,44 @@ function Found({
             This runs on the shop's own photo computer and costs nothing. The model is hidden from shoppers until you preview it and show
             it.
           </span>
+          {sources.confirm && (
+            <div className="ad-modeljob__confirm">
+              <p className="ad-modeljob__say" id={`${ids}-confirm`}>
+                {sources.confirm}
+              </p>
+              <label className="ad-modeljob__tick">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  disabled={busy}
+                  aria-describedby={`${ids}-confirm`}
+                  onChange={(e) => {
+                    setConfirmed(e.target.checked);
+                    setProblem("");
+                  }}
+                />
+                Yes, these photos show this exact product
+              </label>
+            </div>
+          )}
           {problem && (
             <span className="ad-error" role="alert">
               {problem}
             </span>
           )}
+          {waitsForTick && (
+            <span className="ad-sm" id={`${ids}-waits`}>
+              Generate waits for your tick: only you can say these photos show this exact product.
+            </span>
+          )}
           <div className="ad-row-gap">
-            <button type="button" className="sh-btn" onClick={generate} disabled={busy || !engine}>
+            <button
+              type="button"
+              className="sh-btn"
+              onClick={generate}
+              disabled={busy || !engine || waitsForTick}
+              aria-describedby={waitsForTick ? `${ids}-waits` : undefined}
+            >
               Generate 3D model
             </button>
             <button type="button" className="ad-link" onClick={() => void start()} disabled={busy}>

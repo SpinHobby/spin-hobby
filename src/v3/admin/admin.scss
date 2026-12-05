@@ -3222,6 +3222,12 @@
 .ad-modeljob__danger {
   color: var(--red);
 }
+// a shop page's photos matched by title only: the sentence and the box staff tick (never pre-ticked) before Generate
+.ad-modeljob__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
