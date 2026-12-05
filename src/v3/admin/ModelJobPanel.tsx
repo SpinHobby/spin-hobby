@@ -93,6 +93,12 @@ function announcement(job: ModelJob | null) {
   }
 }
 
+/** "1 second", "8 seconds": a whole number of seconds, never under 1. */
+const madeIn = (seconds: number) => {
+  const s = Math.max(1, Math.round(seconds));
+  return `${s} second${s === 1 ? "" : "s"}`;
+};
+
 /**
  * "Start 3D" in a product's "3D model" section: the photo computer looks for photos of the item from different sides (the maker's, the
  * web's and the shop's own), says whether there is enough for a 3D model, and, when there is, staff tick the photos, pick an engine and the
@@ -371,7 +377,7 @@ export function ModelJobPanel({
         <p className="ad-modeljob__say">{m.label}</p>
         <span className="ad-muted ad-sm">
           {m.heightMm != null ? `Real size: ${cmOf(m.heightMm)} cm tall` : "No real height: shoppers get no view on their own shelf."}
-          {` · made in ${m.seconds < 90 ? `${Math.max(1, Math.round(m.seconds))} seconds` : `${Math.round(m.seconds / 60)} min`}`}
+          {` · made in ${m.seconds < 90 ? madeIn(m.seconds) : `${Math.round(m.seconds / 60)} min`}`}
           {/* with photos laid over the shape the server's sentence says what came from where: nothing of ours is added */}
           {!m.laid && ` from ${m.photoIds.length} photo${m.photoIds.length === 1 ? "" : "s"}`}
         </span>

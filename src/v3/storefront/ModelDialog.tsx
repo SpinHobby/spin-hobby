@@ -20,11 +20,15 @@ const ShelfFit = lazy(() => import("./ShelfFit").catch(() => ({ default: ({ stat
 const QUIET_MS = 30_000;
 
 /**
- * The viewer's light, turned down from its default of 1. A product's model is covered with photographs, which already hold the light
- * they were taken in; at the default the viewer lit them a second time and showed them lighter than the photos themselves.
- * PROVISIONAL: measured on 2026-12-04 on the first two models made from the admin, in the viewer's own pixels: the average colour was
- * 18 to 26 levels (of 255) above the maker's front photo at 1, and within 3 at 0.7. Not seen on a phone, and it does not change the
- * view on the shopper's shelf, which uses the phone's own light.
+ * model-viewer's exposure, turned down. It is a tone-mapping multiplier on every pixel the viewer draws (default 1, which 4.4.0
+ * multiplies by 1.3 while no environment-image or skybox is set and tone mapping is neutral: so this is 0.91 in effect). Where a
+ * model's surface comes from photographs (a box's faces, a scan, photos laid over an AI shape), they already hold the light they were
+ * taken in, and at the default the viewer showed them lighter than the photos themselves. PROVISIONAL: measured on 2026-12-04 on the
+ * first two models made from the admin (photos laid over the shape), in the viewer's own pixels, with no environment-image and the
+ * default tone mapping: the average colour was 18 to 26 levels (of 255) above the maker's front photo at 1, and within 3 at 0.7.
+ * Re-measure if either changes. Surfaces coloured by AI, box models and scans get the same value without being measured. Not seen on a
+ * phone. It also darkens the shelf view in Android Chrome (WebXR draws with this same setting); Scene Viewer and Quick Look are handed
+ * the file and ignore it.
  */
 const PHOTO_EXPOSURE = 0.7;
 

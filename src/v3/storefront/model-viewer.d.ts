@@ -19,7 +19,7 @@ interface ModelViewerAttributes {
   alt?: string;
   poster?: string;
   "camera-controls"?: boolean;
-  /** How bright the viewer's own light is (1 is its default). */
+  /** Tone-mapping exposure multiplier (default 1; model-viewer adds a hidden 1.3 while no environment-image is set). */
   exposure?: number;
   "touch-action"?: "none" | "pan-x" | "pan-y";
   "interaction-prompt"?: "auto" | "none";

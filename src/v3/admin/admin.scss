@@ -2186,6 +2186,11 @@
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
+  // as in the 3D section: the progress bar's 240px is a width in a row, and became a height in this column
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+    align-self: stretch;
+  }
 }
 .ad-photoq__zoom {
   position: fixed;
