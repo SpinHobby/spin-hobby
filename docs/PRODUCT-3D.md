@@ -29,18 +29,20 @@ worker) does the work through a model job; the shop server only passes messages 
 | `found`, not ready | Every photo found (small copy, where it is from: "Maker's photo · site", "From the web · site" or "Your photo"; what it shows; why it does not count), "Not enough yet: …" from `missing`, the notes | **Look again** (a new job) after adding photos |
 | `found`, ready | The same, plus "Enough to make a 3D model: a front, a back and 2 more.", ticks on the photos Gleamshelf chose (numbered in the order they are sent), the engines (ones not ready greyed with why), the real height in cm read from the maker's page (and the text it came from), the sentence the model will carry (see "The sentence before Generate" below), "runs on the shop's own photo computer and costs nothing", and, when `sources.confirm` is set, that sentence with a box that is not pre-ticked | Tick 2 to 6 usable photos (the first ticked front goes first); for a one-photo engine, the front and at most one back (below); change the height; tick "Yes, these photos show this exact product" when asked; **Generate 3D model** (`POST /admin/model-jobs/:jobId/generate`), **Look again** |
 | `make_queued`, `making` | "Making the 3D model", step and percentage | **Cancel** |
-| `made` | The model's sentence exactly as the server returns it, and real size; whether it is the product's model (hidden or on the website), or kept with the job while the product shows another model ("Another 3D model is on the website for this product now. It stays there until you show this new one.") or has none | **Preview** (always this job's model, the shoppers' 3D view), **Show on the website** or **Show this one instead** (`POST /admin/model-jobs/:jobId/use`, body `{ hidden: false }`, then the product's model is read again), **Hide from the website** (`PUT /admin/products/:id/model`, `hidden` true) and **Remove** (asks first) once it is the product's model, **Start again** |
+| `made` | The model's sentence exactly as the server returns it, and real size; whether it is the product's model (hidden or on the website), or kept with the job while the product shows another model ("Another 3D model is on the website for this product now. It stays there until you show this new one.") or has none | **Preview** (always this job's model, the shoppers' 3D view), **Show on the website** or **Show this one instead** (`POST /admin/model-jobs/:jobId/use`, body `{ hidden: false }`, then the product's model is read again; when it is already the product's model, hidden, the product-model `PUT` with `hidden` false so by-hand edits stay), **Hide from the website** (`PUT /admin/products/:id/model`, `hidden` true) and **Remove** (asks first) once it is the product's model, **Start again** |
 | `failed`, `cancelled` | The error in plain words | **Try again** (`POST /admin/model-jobs/:jobId/retry`, failed only), **Start again** |
 
 A made model is written by the server as the product's model with `kind` 'ai' and **hidden**, but only when the product has no model
 or a hidden one: nothing reaches shoppers until someone previews it and shows it. When the product's model is on the website, the
 server leaves it exactly as it is and keeps the new model with the job (`model.onProduct` false); the made screen says so and its
-button reads **Show this one instead**. Show on the website always goes through `POST /admin/model-jobs/:jobId/use`, which writes THIS
-job's model as the product's, replacing whatever is there; the section then reads `GET /admin/products/:id/model` again, and from then
-on the usual Hide and Remove apply. Which case applies is decided by the product's model as last read (`saved.url === model.url`),
-which is fresher than the job's `onProduct` after a hide or remove here. A server from before `/use` (its catch-all 404 "Route not
-found.") falls back to the old `PUT` show when the model is already the product's, and otherwise says one plain line ("The shop's
-server is too old to show this model from here…").
+button reads **Show this one instead**. For a model that is not the product's yet, Show goes through
+`POST /admin/model-jobs/:jobId/use`, which writes THIS job's model as the product's, replacing whatever is there; the section then reads
+`GET /admin/products/:id/model` again, and from then on the usual Hide and Remove apply. When the job's model already is the product's
+model (hidden), **Show on the website** uses the product-model `PUT` with the saved fields and `hidden` false, as before: `/use` would
+rewrite the label and height from the job and drop the poster, losing anything changed under **Set it by hand** for the same address.
+Which case applies is decided by the product's model as last read (`saved.url === model.url`), which is fresher than the job's
+`onProduct` after a hide or remove here. A server from before `/use` (its catch-all 404 "Route not found.") says one plain line ("The
+shop's server is too old to show this model from here…").
 
 **The sentence before Generate.** It is the chosen engine's `wouldSay` when it has one, else `sources.wouldSay` for a several-photo
 engine. Each is written for Gleamshelf's own choice of photos, so it is introduced as "The model will carry this sentence" only when

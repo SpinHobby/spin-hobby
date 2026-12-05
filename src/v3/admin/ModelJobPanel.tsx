@@ -102,10 +102,11 @@ function announcement(job: ModelJob | null) {
  * | retry | use), shapes in modelJobs.ts. While a job is working the section asks GET .../model-job every 15 s, only from the window being used
  * (inUse), and once more when the window is used again; nothing is asked while a job is found, made or stopped. The admin has no waiting
  * route for model jobs (Imports has one for drafts), so this is the same slow look the photo queue uses. "Show on the website" (and "Show
- * this one instead") for a made model goes through POST /admin/model-jobs/:jobId/use, which writes THIS job's model as the product's,
- * replacing whatever is there; then the product's model is read again (`onMade`). Hiding and removing the product's model go through the
- * product-model route (`onShow`, `onRemove` from ProductModel3D). A server without /use (404 "Route not found.") falls back to that
- * route's show when the model is already the product's, and says one plain line otherwise.
+ * this one instead") for a made model that is NOT the product's goes through POST /admin/model-jobs/:jobId/use, which writes THIS
+ * job's model as the product's, replacing whatever is there; then the product's model is read again (`onMade`). When the job's model is
+ * already the product's model (same url, hidden), Show, Hide and Remove go through the product-model route (`onShow`, `onRemove` from
+ * ProductModel3D), because /use would rewrite the label and height from the job and drop the poster, losing edits made under "Set it by
+ * hand". A server without /use (404 "Route not found.") says one plain line.
  */
 export function ModelJobPanel({
   productId,
@@ -349,7 +350,8 @@ export function ModelJobPanel({
     const model: ProductModel = { url: m.url, kind: "ai", label: m.label, heightMm: m.heightMm, posterUrl: null };
     // the product's model as last read decides (it is fresher than the job's onProduct after a hide or remove here)
     const current = saved && saved.url === m.url ? saved : null;
-    // POST .../use writes THIS job's model as the product's, shown; then the product's model is read again
+    // POST .../use writes THIS job's model as the product's, shown; then the product's model is read again. Only for a model that is not
+    // the product's yet: /use rewrites label and height from the job and drops the poster, so the product's own model is shown by the PUT
     const use = () =>
       act(
         "Showing the 3D model on the website…",
@@ -360,8 +362,7 @@ export function ModelJobPanel({
             setSaid("The 3D model is on the website now.");
             onMade();
           },
-          // an older server has no /use; it always wrote the made model on the product, so its by-hand show still works when that is so
-          missing: () => (current ? void onShow(false) : setError(NO_USE)),
+          missing: () => setError(NO_USE),
         },
       );
     body = (
@@ -408,7 +409,7 @@ export function ModelJobPanel({
           </button>
           {current ? (
             current.hidden ? (
-              <button type="button" className="sh-btn" onClick={() => void use()} disabled={locked}>
+              <button type="button" className="sh-btn" onClick={() => (pressed(), void onShow(false))} disabled={locked}>
                 Show on the website
               </button>
             ) : (
