@@ -32,6 +32,11 @@ worker) does the work through a model job; the shop server only passes messages 
 | `made` | The model's sentence exactly as the server returns it, and real size; whether it is the product's model (hidden or on the website), or kept with the job while the product shows another model ("Another 3D model is on the website for this product now. It stays there until you show this new one.") or has none | **Preview** (always this job's model, the shoppers' 3D view), **Show on the website** or **Show this one instead** (`POST /admin/model-jobs/:jobId/use`, body `{ hidden: false }`, then the product's model is read again; when it is already the product's model, hidden, the product-model `PUT` with `hidden` false so by-hand edits stay), **Hide from the website** (`PUT /admin/products/:id/model`, `hidden` true) and **Remove** (asks first) once it is the product's model, **Start again** |
 | `failed`, `cancelled` | The error in plain words | **Try again** (`POST /admin/model-jobs/:jobId/retry`, failed only), **Start again** |
 
+**Know the product's page?** Wherever Start 3D or starting again is offered, staff can paste the address of the maker's page and press
+**Use this page**: Start is sent with `{ page }`, and the photo computer takes the photos from that page and searches nothing. An empty or
+non-https address is stopped on the screen; the job then shows "From the page you gave: webshop.example" (the site, without "www."), and a server too old to
+take a page says so in one line.
+
 A made model is written by the server as the product's model with `kind` 'ai' and **hidden**, but only when the product has no model
 or a hidden one: nothing reaches shoppers until someone previews it and shows it. When the product's model is on the website, the
 server leaves it exactly as it is and keeps the new model with the job (`model.onProduct` false); the made screen says so and its
