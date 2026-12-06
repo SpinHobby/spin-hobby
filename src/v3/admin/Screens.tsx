@@ -1,3 +1,5 @@
+import { PRODUCT_TYPES_LIST } from "../productTypes";
+import { ProductTypeOptions } from "../ProductTypeOptions";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { dayLabel, discountPct, money, monthLabel, relativeAge, shortDate, statusLabel } from "../format";
@@ -47,11 +49,13 @@ import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
+import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PageLayoutCard } from "./PageLayout";
 import { ThemePicker } from "./ThemePicker";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
+import { RedoDialog } from "./Redo";
 import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
@@ -428,6 +432,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
   const [bulkTarget, setBulkTarget] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [improving, setImproving] = useState(false);
+  const [redoing, setRedoing] = useState(false);
   const [labelling, setLabelling] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const [moving, setMoving] = useState<Product | null>(null);
@@ -694,10 +699,10 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
           <button
             type="button"
             className="sh-btn sh-btn--ghost ad-btn-sm"
-            onClick={() => setImproving(true)}
-            title="Clean up the photos of these products on the photo computer"
+            onClick={() => setRedoing(true)}
+            title="Gleamshelf, on the shop's computer, does these products again: photos, title, description, series and maker, category"
           >
-            Improve photos
+            Redo with Gleamshelf
           </button>
           <button
             type="button"
@@ -712,6 +717,17 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
           </button>
           {!tree.flat.length && <span className="ad-muted ad-sm">Create categories first in the Categories screen.</span>}
         </div>
+      )}
+      {redoing && (
+        <RedoDialog
+          productIds={[...selected]}
+          ctx={ctx}
+          onClose={() => setRedoing(false)}
+          onPhotos={() => {
+            setRedoing(false);
+            setImproving(true);
+          }}
+        />
       )}
       {improving && <ImprovePhotosDialog productIds={[...selected]} ctx={ctx} onClose={() => setImproving(false)} />}
       {labelling && <LabelsDialog productIds={rowOrder(rows, selected)} ctx={ctx} onClose={() => setLabelling(false)} />}
@@ -1018,6 +1034,9 @@ function ProductDrawer({
     compareAt: p.compareAtCents ? (p.compareAtCents / 100).toFixed(2) : "",
     maxPer: p.maxPerCustomer ? String(p.maxPerCustomer) : "",
     series: p.series ?? "",
+    maker: p.manufacturer ?? "",
+    line: p.productLine ?? "",
+    type: p.productType ?? "",
     jan: p.janCode ?? "",
     categoryId: p.categoryId ?? "",
   });
@@ -1072,6 +1091,9 @@ function ProductDrawer({
         compare_at_cents: compare ?? "",
         max_per_customer: maxPer ?? "",
         series: form.series.trim(),
+        manufacturer: form.maker.trim(),
+        product_line: form.line.trim(),
+        product_type: form.type.trim(),
         jan_code: form.jan.trim(),
         category_id: form.categoryId || null,
       });
@@ -1082,6 +1104,9 @@ function ProductDrawer({
         compareAtCents: compare,
         maxPerCustomer: maxPer,
         series: form.series.trim() || null,
+        manufacturer: form.maker.trim() || null,
+        productLine: form.line.trim() || null,
+        productType: form.type.trim() || null,
         janCode: form.jan.trim() || null,
         categoryId: form.categoryId || null,
       });
@@ -1205,6 +1230,7 @@ function ProductDrawer({
           {!manual && p.state !== "retired" && <SquarePhotos ctx={ctx} p={p} onChanged={(urls) => onSaved({ images: urls })} />}
           {!manual && p.state !== "retired" && <EbayListing ctx={ctx} productId={p.id} />}
           {manual && <ProductBackgroundSection ctx={ctx} itemId={p.id} images={p.images} cutouts={p.cutouts ?? []} />}
+          {p.state !== "retired" && <ProductModel3D ctx={ctx} productId={p.id} name={p.name} />}
           <section className="ad-where" aria-label="Where this product lives">
             <div className="ad-where__row">
               <span className="ad-label" style={{ margin: 0 }}>
@@ -1348,6 +1374,26 @@ function ProductDrawer({
               <input className="sh-input" inputMode="numeric" placeholder="No limit" value={form.maxPer} onChange={set("maxPer")} />
             </label>
             <SeriesSelect value={form.series} onChange={(name) => setForm((f) => ({ ...f, series: name }))} list={seriesList} />
+            <label className="ad-field">
+              Maker
+              <input className="sh-input" maxLength={120} placeholder="e.g. Banpresto" value={form.maker} onChange={set("maker")} />
+            </label>
+            <label className="ad-field">
+              Product line
+              <input className="sh-input" maxLength={120} placeholder="e.g. Relax Time" value={form.line} onChange={set("line")} />
+            </label>
+            <label className="ad-field">
+              Product type
+              <input
+                className="sh-input"
+                maxLength={60}
+                list={PRODUCT_TYPES_LIST}
+                placeholder="e.g. Prize Figure"
+                value={form.type}
+                onChange={set("type")}
+              />
+              <ProductTypeOptions />
+            </label>
             <label className="ad-field">
               JAN code
               <input className="sh-input" inputMode="numeric" value={form.jan} onChange={set("jan")} />

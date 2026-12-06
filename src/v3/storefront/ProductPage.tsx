@@ -1,4 +1,5 @@
 import { AskToFind } from "../../components/shop/AskToFind";
+import { ShopIcon } from "../../components/shop/Icons";
 import { track } from "../../lib/analytics";
 import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
@@ -47,6 +48,7 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
+import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
@@ -177,7 +179,11 @@ export function ProductPage({
     staleTime: 0,
   });
   const fromCard = sameId(initial, id) ? initial : null;
-  const p = useMemo<Product | null>(() => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data } : fromCard), [fromCard, loaded.data]);
+  // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
+  const p = useMemo<Product | null>(
+    () => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data, model: loaded.data.model } : fromCard),
+    [fromCard, loaded.data],
+  );
   const missing = loaded.isError && !loaded.data;
 
   // one anonymous "product viewed" per product opened (src/lib/analytics.ts)
@@ -443,6 +449,18 @@ function Gallery({ p }: { p: Product }) {
   const [zoom, setZoom] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => setI(0), [p.id]);
+  // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
+  const model = isOn("product3d") ? p.model : undefined;
+  const [turning, setTurning] = useState(false);
+  const turn = model && (
+    <>
+      <button type="button" className="sf-pp__3d" aria-haspopup="dialog" onClick={() => setTurning(true)}>
+        <b>3D</b>
+        <small>Turn it round</small>
+      </button>
+      {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
+    </>
+  );
   const go = (n: number) => setI((n + images.length) % images.length);
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
@@ -476,6 +494,7 @@ function Gallery({ p }: { p: Product }) {
               {meta.badge}
             </span>
           )}
+          {turn}
         </div>
       </div>
     );
@@ -550,6 +569,7 @@ function Gallery({ p }: { p: Product }) {
         <span className="sf-pp__zoomhint" aria-hidden>
           {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
         </span>
+        {turn}
       </div>
       {zoom && (
         <Lightbox
@@ -781,7 +801,11 @@ function BuyBox({
               </div>
             )}
           </div>
-          {closing && <div className="sf-pp__closing">⏳ {closing}. Pre-orders close on the order-by date and may not reopen.</div>}
+          {closing && (
+            <div className="sf-pp__closing">
+              <ShopIcon name="clock" size={15} /> {closing}. Pre-orders close on the order-by date and may not reopen.
+            </div>
+          )}
           <p>Charged now, shipped the day it arrives. The maker sets the release date and it can move.</p>
         </div>
       )}
@@ -853,7 +877,10 @@ function BuyBox({
 
       <div className="sf-pp__secondary">
         <button type="button" className={`sf-pp__ghost ${wished ? "is-on" : ""}`} onClick={() => a.onWish(p)} aria-pressed={wished}>
-          <span className="sf-red">{wished ? "♥" : "♡"}</span> {wished ? "In your wishlist" : "Add to wishlist"}
+          <span className="sf-red">
+            <ShopIcon name="heart" size={16} filled={wished} />
+          </span>{" "}
+          {wished ? "In your wishlist" : "Add to wishlist"}
         </button>
         <button type="button" className="sf-pp__ghost" onClick={share}>
           ↗ Share
@@ -862,7 +889,7 @@ function BuyBox({
 
       <ul className="sf-pp__perks">
         <li className={gapWith === 0 ? "is-good" : ""}>
-          <span aria-hidden>🚚</span>
+          <ShopIcon name="truck" size={20} />
           <div>
             {gapWith === 0 ? (
               <>
@@ -885,10 +912,18 @@ function BuyBox({
           </div>
         </li>
         <li>
-          <span aria-hidden>📦</span>
+          <ShopIcon name="box" size={20} />
           <div>
             <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
             <span>Carefully packed for collectors</span>
+          </div>
+        </li>
+        {/* the promise a collector checks for before buying from a shop they do not know yet */}
+        <li>
+          <ShopIcon name="genuine" size={20} />
+          <div>
+            <b>100% authentic</b>
+            <span>Officially licensed. No bootlegs, ever.</span>
           </div>
         </li>
       </ul>
@@ -929,12 +964,16 @@ function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
+    ["Maker", p.manufacturer ?? ""],
+    ["Product line", p.productLine ?? ""],
+    ["Type", p.productType ?? ""],
     ["Category", p.category ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
     ["Order by", normalizeStatus(p.status) === "pre" && p.orderByDate ? dayLabel(p.orderByDate) : ""],
     ["JAN code", p.janCode ?? ""],
     ["Limit", p.maxPerCustomer ? `${p.maxPerCustomer} per customer` : ""],
-    ["Price", `${price(p.priceCents, currency)}${currency === "USD" ? ` (estimate; you're charged ${price(p.priceCents)})` : ""}`],
+    // the price is already beside the button; only the USD estimate needs spelling out here
+    ["Price", currency === "USD" ? `${price(p.priceCents, currency)} (estimate; you're charged ${price(p.priceCents)})` : ""],
   ];
   const shown = rows.filter(([, v]) => v);
   return (

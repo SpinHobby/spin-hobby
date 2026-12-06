@@ -1903,6 +1903,17 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+.ad-imports__retry {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+  font-size: 13px;
+  .ad-imports__row {
+    margin-top: 6px;
+    align-items: center;
+  }
+}
 .ad-imports__health {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1965,6 +1976,50 @@
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
+}
+// Admin > Gleamshelf: the connected computers and what they do for the shop
+// a status dot (green on, gold off) wherever Gleamshelf's state is shown
+.ad-gleam__computer .ad-dot,
+.ad-redo__status .ad-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: baseline;
+  margin-right: 4px;
+}
+.ad-gleam__computers,
+.ad-gleam__uses {
+  padding: 16px;
+  margin: 4px 0 12px;
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    line-height: 1.7;
+  }
+}
+.ad-gleam__computer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  &:last-child {
+    border-bottom: 0;
+  }
+  .ad-dot {
+    margin-top: 6px;
+  }
+}
+// Products > Redo with Gleamshelf
+.ad-redo__parts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ad-redo__status {
+  margin: 4px 0 12px;
 }
 .ad-check {
   display: flex;
@@ -2131,6 +2186,11 @@
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
+  // as in the 3D section: the progress bar's 240px is a width in a row, and became a height in this column
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+    align-self: stretch;
+  }
 }
 .ad-photoq__zoom {
   position: fixed;
@@ -2991,6 +3051,221 @@
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+// a product's 3D model (ProductModel3D.tsx), below its photos
+.ad-model3d {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ad-model3d__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+// "Start 3D" (ModelJobPanel.tsx): the photo computer's 3D job for this product, above the fields set by hand
+.ad-model3d__byhand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  &[open] > summary {
+    margin-bottom: 4px;
+  }
+}
+.ad-modeljob {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .sh-btn,
+  .ad-link {
+    min-height: 44px;
+  }
+  .ad-row-gap {
+    align-items: center;
+  }
+  // the progress bar is made for a row, where its 240px is a width: in this column that basis became a height and left a tall gap
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+  }
+}
+.ad-modeljob__head {
+  margin: 0;
+  font-size: 15px;
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+// the line for "Asking the photo computer…" keeps its height, so nothing below it jumps when it comes and goes
+.ad-modeljob__busy {
+  min-height: 1.4em;
+}
+.ad-modeljob__verdict {
+  margin: 0;
+  font-weight: 600;
+}
+.ad-modeljob__notes {
+  margin: 0;
+  padding-left: 18px;
+}
+.ad-modeljob__say {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--surface2);
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+.ad-modeljob__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    margin-bottom: 6px;
+  }
+}
+.ad-modeljob__photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  > img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--ph1);
+    border-radius: 6px;
+  }
+  &.is-on {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  &.is-unusable > img {
+    opacity: 0.55;
+  }
+}
+.ad-modeljob__order {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.ad-modeljob__line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ad-modeljob__tick,
+.ad-modeljob__engine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  > input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--muted);
+  }
+}
+.ad-modeljob__engines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    padding: 0;
+    font-weight: 600;
+  }
+}
+.ad-modeljob__height {
+  max-width: 420px;
+}
+.ad-modeljob__sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ad-modeljob__danger {
+  color: var(--red);
+}
+// a shop page's photos matched by title only: the sentence and the box staff tick (never pre-ticked) before Generate
+.ad-modeljob__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+// "From the page you gave: <host>" under the heading (contract amendment A4): long hosts break instead of widening the panel
+.ad-modeljob__given {
+  overflow-wrap: anywhere;
+}
+// "Know the product's page?": a small block set apart by a line, the address field and "Use this page" in one row that wraps on a phone.
+// Its own class only, so the progress bar (.ad-modeljob > .ad-jobprogress) and the photo grid keep their sizes
+.ad-modeljob__page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ad-modeljob__pagehead {
+  margin: 0;
+  font-size: 14px;
+}
+.ad-modeljob__pageform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  > .sh-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 520px;
+    min-height: 44px;
+  }
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
@@ -3103,6 +3378,10 @@
 }
 
 // Descriptions: one proposal per card (the product's photo beside the editable proposal)
+// a part left unticked is not applied: its field is dimmed
+.ad-describe__main :is(input, textarea, select):disabled {
+  opacity: 0.5;
+}
 .ad-describe {
   display: grid;
   grid-template-columns: 140px minmax(0, 1fr);

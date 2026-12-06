@@ -1,12 +1,15 @@
+import { PRODUCT_TYPES_LIST } from "../productTypes";
+import { ProductTypeOptions } from "../ProductTypeOptions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inUse } from "./inUse";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import type { ShopCategory } from "../types";
-import { DraftPhotos } from "./DraftPhotos";
+import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
+import { preparePhoto } from "./preparePhoto";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
@@ -47,6 +50,13 @@ interface Draft {
     quality?: { cutout: number; cutoutReasons: string[]; original: number } | null;
     /** Gleamshelf's listing health: a score out of 100 and the top fixes. */
     health?: { score: number; level: "good" | "fair" | "poor"; fixes: string[] } | null;
+    /** The maker and product line read off the box or a product page (none when Gleamshelf could not tell: nothing is guessed). */
+    maker?: string | null;
+    line?: string | null;
+    /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
+    productType?: string | null;
+    /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
+    cleanFrom?: CleanFrom | null;
   };
 }
 interface ProductMatch {
@@ -79,14 +89,6 @@ interface Market {
   listings: MarketListing[];
 }
 const cad = (n: number) => `$${n.toFixed(2)}`;
-interface Connection {
-  id: string;
-  label: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  revoked: boolean;
-}
-
 const LABEL: Record<Status, string> = { draft: "To review", added: "Added", rejected: "Rejected" };
 
 /**
@@ -98,7 +100,6 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [counts, setCounts] = useState<Record<Status, number>>({ draft: 0, added: 0, rejected: 0 });
   const [loaded, setLoaded] = useState(false);
-  const [connect, setConnect] = useState(false);
   const [upload, setUpload] = useState(false);
   const series = useSeriesList();
   const backgrounds = useBackgrounds();
@@ -177,11 +178,9 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
         <button type="button" className="sh-btn ad-btn-sm" onClick={() => setUpload((v) => !v)}>
           {upload ? "Hide" : "Make drafts from photos"}
         </button>
-        {ctx.isOwner && (
-          <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setConnect((v) => !v)}>
-            {connect ? "Hide" : "Connect the app"}
-          </button>
-        )}
+        <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => ctx.go("Gleamshelf")}>
+          Gleamshelf connection
+        </button>
       </div>
       {upload && (
         <ListingUploads
@@ -191,7 +190,6 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
           }}
         />
       )}
-      {connect && ctx.isOwner && <ConnectPanel ctx={ctx} />}
 
       <div className="ad-chips" role="group" aria-label="Drafts">
         {(Object.keys(LABEL) as Status[]).map((s) => (
@@ -432,6 +430,60 @@ function NewCategory({
   );
 }
 
+/** The start of Gleamshelf's note when a window box had no maker's photos (gleamshelf polish.ts NO_MAKER_PHOTOS). */
+const NO_MAKER_PHOTOS = "No maker’s photos were found";
+const MAX_BASE_PHOTOS = 4;
+
+/**
+ * A window box whose maker's photos were not found got its box front, cleaned, as the clean photo. A person can add base photos of the figure out
+ * of its box (from anywhere: a shop listing, a photo of their own) and the photo computer makes the draft again from them; the draft is replaced
+ * when it comes back.
+ */
+function TryAgainWithBasePhotos({ draftId, ctx }: { draftId: string; ctx: Ctx }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const pick = async (list: FileList | null) => {
+    if (!list) return;
+    setBusy(true);
+    const ready: File[] = [];
+    for (const f of [...list].slice(0, MAX_BASE_PHOTOS)) {
+      const p = await preparePhoto(f);
+      if (p) ready.push(p);
+    }
+    if (ready.length < Math.min(list.length, MAX_BASE_PHOTOS)) ctx.flash("Some photos could not be read and were left out.");
+    setFiles(ready);
+    setBusy(false);
+  };
+  const send = async () => {
+    setBusy(true);
+    try {
+      const form = new FormData();
+      for (const f of files) form.append("photos", f, f.name);
+      await api(`/admin/listing-jobs/drafts/${draftId}`, { method: "POST", body: form });
+      setSent(true);
+      ctx.flash("Sent to the photo computer: this draft is replaced when it comes back.");
+    } catch (e) {
+      ctx.flash(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (sent) return <div className="ad-imports__retry ad-muted ad-sm">Being made again with your base photos…</div>;
+  return (
+    <div className="ad-imports__retry">
+      <b>No maker’s photos were found</b>, so the clean photo is the box front. Add up to {MAX_BASE_PHOTOS} photos of the figure out of its
+      box (the first is used, sharpened when small) and try again:
+      <div className="ad-imports__row">
+        <input type="file" accept="image/*,.heic,.heif" multiple disabled={busy} onChange={(e) => void pick(e.target.files)} />
+        <button type="button" className="sh-btn ad-btn-sm" disabled={busy || !files.length} onClick={() => void send()}>
+          Try again with {files.length || ""} base photo{files.length === 1 ? "" : "s"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DraftCard({
   draft,
   series,
@@ -455,6 +507,9 @@ function DraftCard({
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
+  const [maker, setMaker] = useState(draft.details.maker ?? "");
+  const [line, setLine] = useState(draft.details.line ?? "");
+  const [productType, setProductType] = useState(draft.details.productType ?? "");
   const [price, setPrice] = useState("");
   // one in stock and on the website straight away: the shop adds what it has in hand (tick "Keep off the website" to check it first)
   const [stock, setStock] = useState("1");
@@ -512,6 +567,9 @@ function DraftCard({
           categoryId: categoryId || null,
           category: tree.byId.get(categoryId)?.name ?? null,
           series: seriesName.trim() || null,
+          manufacturer: maker.trim() || null,
+          productLine: line.trim() || null,
+          productType: productType.trim() || null,
           priceCents: cents,
           stockCount: stockNum,
           hidden,
@@ -556,12 +614,14 @@ function DraftCard({
       setBusy(false);
     }
   };
+  // Reject asks for a reason on the card: window.prompt is blocked in some browsers ("prompt() is not supported"), so Reject did nothing (2026-11-20)
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
   const reject = async () => {
-    const reason = window.prompt("Why reject it? (optional)", "") ?? null;
-    if (reason === null) return;
     setBusy(true);
     try {
       await api(`/admin/imports/${draft.id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() || null }) });
+      setRejecting(false);
       onDone();
     } catch (e) {
       ctx.flash(errMsg(e));
@@ -583,6 +643,7 @@ function DraftCard({
             onPicks={setPicks}
             shopBackground={shopBackground}
             official={official ? { pageUrl: official.pageUrl, site: official.site } : null}
+            cleanFrom={draft.details.cleanFrom ?? null}
             title={draft.title}
             busy={busy}
           />
@@ -617,6 +678,42 @@ function DraftCard({
             </select>
           </label>
           <SeriesSelect value={seriesName} onChange={setSeriesName} list={series} />
+        </div>
+        <div className="ad-imports__row">
+          <label className="ad-field">
+            <span className="ad-field__top">
+              Maker <small className="ad-muted">not the licensor</small>
+            </span>
+            <input
+              className="sh-input"
+              value={maker}
+              maxLength={120}
+              placeholder="e.g. Banpresto"
+              onChange={(e) => setMaker(e.target.value)}
+            />
+          </label>
+          <label className="ad-field">
+            <span className="ad-field__top">Product line</span>
+            <input
+              className="sh-input"
+              value={line}
+              maxLength={120}
+              placeholder="e.g. Relax Time"
+              onChange={(e) => setLine(e.target.value)}
+            />
+          </label>
+          <label className="ad-field">
+            <span className="ad-field__top">Product type (Gleamshelf fills it in; change it if it is wrong)</span>
+            <input
+              className="sh-input"
+              value={productType}
+              maxLength={60}
+              list={PRODUCT_TYPES_LIST}
+              placeholder="e.g. Prize Figure"
+              onChange={(e) => setProductType(e.target.value)}
+            />
+            <ProductTypeOptions />
+          </label>
         </div>
         {!categoryId && (
           <NewCategory
@@ -668,6 +765,7 @@ function DraftCard({
           </div>
         )}
         <Evidence d={draft} />
+        {(draft.details.flags ?? []).some((f) => f.startsWith(NO_MAKER_PHOTOS)) && <TryAgainWithBasePhotos draftId={draft.id} ctx={ctx} />}
         {draft.details.market && <MarketPrice market={draft.details.market} onUse={setPrice} />}
         <div className="ad-imports__row ad-imports__buy">
           <label className={`ad-field ${shown("price") ? "has-error" : ""}`}>
@@ -714,9 +812,31 @@ function DraftCard({
           <button type="button" className="sh-btn ad-add-btn" onClick={add} disabled={busy}>
             {progress ? (progress.pct >= 100 ? "Added ✓" : `Adding… ${Math.round(progress.pct)}%`) : busy ? "Working…" : "Add to the shop"}
           </button>
-          <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={reject} disabled={busy}>
-            Reject
-          </button>
+          {rejecting ? (
+            <>
+              <input
+                className="sh-input"
+                placeholder="Why reject it? (optional)"
+                value={reason}
+                autoFocus
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void reject();
+                  if (e.key === "Escape") setRejecting(false);
+                }}
+              />
+              <button type="button" className="sh-btn ad-btn-sm" onClick={() => void reject()} disabled={busy}>
+                Confirm reject
+              </button>
+              <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(false)} disabled={busy}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(true)} disabled={busy}>
+              Reject
+            </button>
+          )}
         </div>
       </div>
     </section>
@@ -740,93 +860,6 @@ function DoneCard({ draft }: { draft: Draft }) {
             </>
           )}
         </div>
-      </div>
-    </section>
-  );
-}
-
-function ConnectPanel({ ctx }: { ctx: Ctx }) {
-  const [code, setCode] = useState<{ code: string; expiresAt: string; server: string } | null>(null);
-  const [apps, setApps] = useState<Connection[]>([]);
-  const refresh = useCallback(
-    () =>
-      api<{ connections: Connection[] }>("/admin/imports/connections")
-        .then((r) => setApps(r.connections.filter((c) => !c.revoked)))
-        .catch(() => undefined),
-    [],
-  );
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  // while a code is shown, the app using it is looked for every 3 seconds: once it has connected, the code (now used up) gives way to the app's name
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!code) return;
-    known.current = new Set(apps.map((a) => a.id));
-    const timer = window.setInterval(async () => {
-      const r = await api<{ connections: Connection[] }>("/admin/imports/connections").catch(() => null);
-      if (!r) return;
-      const live = r.connections.filter((c) => !c.revoked);
-      setApps(live);
-      const fresh = live.find((c) => !known.current?.has(c.id));
-      if (fresh) {
-        setCode(null);
-        ctx.flash(`Connected: ${fresh.label}. Drafts it sends appear below.`);
-      }
-      if (Date.parse(code.expiresAt) < Date.now()) setCode(null);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
-  const show = async () => {
-    try {
-      setCode(await api<{ code: string; expiresAt: string; server: string }>("/admin/imports/pairing", { method: "POST" }));
-    } catch (e) {
-      ctx.flash(errMsg(e));
-    }
-  };
-  const disconnect = async (id: string) => {
-    if (!window.confirm("Disconnect this app? It will stop being able to send drafts.")) return;
-    try {
-      await api(`/admin/imports/connections/${id}`, { method: "DELETE" });
-      void refresh();
-    } catch (e) {
-      ctx.flash(errMsg(e));
-    }
-  };
-  return (
-    <section className="ad-card ad-imports__connect">
-      <div>
-        <div className="ad-label">Connect a Gleamshelf app</div>
-        <p className="ad-muted ad-sm">
-          In the Gleamshelf app, choose <b>Connect to a shop</b> and enter the address and the code shown below. The code works once, for 10
-          minutes.
-        </p>
-        <button type="button" className="sh-btn ad-btn-sm" onClick={show}>
-          Show a new code
-        </button>
-        {code && (
-          <div className="ad-imports__code" aria-live="polite">
-            {code.code}
-            <small>
-              address {code.server} · expires {new Date(code.expiresAt).toLocaleTimeString()}
-            </small>
-          </div>
-        )}
-      </div>
-      <div>
-        <div className="ad-label">Connected apps</div>
-        {apps.length === 0 && <div className="ad-muted ad-sm">None yet.</div>}
-        {apps.map((a) => (
-          <div key={a.id} className="ad-imports__app">
-            <span>
-              <b>{a.label}</b>{" "}
-              <span className="ad-muted ad-sm">{a.lastUsedAt ? `last used ${new Date(a.lastUsedAt).toLocaleString()}` : "never used"}</span>
-            </span>
-            <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => disconnect(a.id)}>
-              Disconnect
-            </button>
-          </div>
-        ))}
       </div>
     </section>
   );

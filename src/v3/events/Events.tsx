@@ -52,7 +52,7 @@ export default function Events() {
         <p className="ev-eyebrow">Conventions and community events</p>
         <h1>Meet us at the booth</h1>
         <p className="ev-lead">
-          We bring the shop to anime conventions and festivals across Western Canada. Come and see the figures in person.
+          We bring the shop to anime conventions and festivals across Western Canada. Come and see everything in person.
         </p>
         {past.length > 0 && (
           // the numbers are counted from the list below, so they are never out of date
