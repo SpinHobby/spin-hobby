@@ -18,6 +18,13 @@ const FILTERS: Filters = {
   series: null,
 };
 
+type ShareMode = "view" | "edit";
+
+const SHARE_OPTIONS: { mode: ShareMode; label: string; description: string }[] = [
+  { mode: "view", label: "View only", description: "Anyone with a link can view your list without making edits" },
+  { mode: "edit", label: "View and edit", description: "Invited people can add or remove items from your list" },
+];
+
 export function Wishlist() {
   const navigate = useNavigate();
   const auth = useAuth();
@@ -58,6 +65,42 @@ export function Wishlist() {
     setNoteFor({ id: p.id, name: p.name });
   };
   const closeNote = () => setNoteFor(null);
+
+  // share dialog: which mode is currently selected
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareMode, setShareMode] = useState<ShareMode>("view");
+
+  const openShare = () => {
+    if (!auth.user) {
+      flash("Sign in to share your list");
+      return;
+    }
+    setShareMode("view");
+    setShareOpen(true);
+  };
+  const closeShare = () => setShareOpen(false);
+
+  // "view": public page, no sign-in needed. "edit": the shared route must require sign-in (see note in the route guard)
+  const shareLink = (mode: ShareMode) => `${window.location.origin}/wishlist/shared/${auth.user?.id ?? ""}?access=${mode}`;
+
+  const copyShareLink = async (mode: ShareMode) => {
+    setShareMode(mode);
+    try {
+      await navigator.clipboard.writeText(shareLink(mode));
+      flash("Link copied");
+    } catch {
+      flash("Unable to copy link");
+    }
+  };
+
+  const inviteByEmail = (mode: ShareMode) => {
+    setShareMode(mode);
+    const subject = encodeURIComponent("Check out my wishlist");
+    const body = encodeURIComponent(
+      `${mode === "edit" ? "I'd like you to help with my wishlist (you'll need to sign in to edit it)" : "Take a look at my wishlist"}: ${shareLink(mode)}`,
+    );
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  };
   const saveNote = async () => {
     if (!noteFor) return;
     setSaving(true);
@@ -130,7 +173,7 @@ export function Wishlist() {
                 actions={
                   <>
                     <CardAction onClick={() => openNote(p)}>Add a note</CardAction>
-                    <CardAction icon label={`Share ${p.name}`} onClick={() => {}}>
+                    <CardAction icon label={`Share ${p.name}`} onClick={openShare}>
                       ↗
                     </CardAction>
                   </>
@@ -159,6 +202,35 @@ export function Wishlist() {
           }
         >
           <TextareaField label="Note" rows={3} showCount maxLength={300} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+        </Dialog>
+      )}
+      {shareOpen && (
+        <Dialog title="Invite others to your list" size="md" onClose={closeShare}>
+          <div className="wishlist-share">
+            <h3 className="wishlist-share__heading">Invite someone to</h3>
+            {SHARE_OPTIONS.map((opt) => (
+              <div key={opt.mode} className="wishlist-share__option" style={{ marginBottom: 24 }}>
+                <button
+                  type="button"
+                  className={`sh-chip wishlist-share__mode ${shareMode === opt.mode ? "is-active" : ""}`}
+                  aria-pressed={shareMode === opt.mode}
+                  onClick={() => copyShareLink(opt.mode)}
+                  style={{ textTransform: "uppercase" }}
+                >
+                  {opt.label}
+                </button>
+                <p className="ui-muted">{opt.description}</p>
+                <div className="wishlist-share__actions" style={{ display: "flex", gap: 24, alignItems: "center" }}>
+                  <button type="button" className="wishlist-share__link" onClick={() => copyShareLink(opt.mode)}>
+                    🔗 Copy link
+                  </button>
+                  <button type="button" className="wishlist-share__link" onClick={() => inviteByEmail(opt.mode)}>
+                    ✉ Invite by email
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </Dialog>
       )}
       {toast}
