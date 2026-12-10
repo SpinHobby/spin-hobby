@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 /** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
-export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void };
+export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
 
 /** How long a toast with a button stays: long enough to read it and reach the button. */
 const ACTION_TOAST_MS = 5000;
@@ -12,7 +12,7 @@ const ACTION_TOAST_MS = 5000;
  * hovered or has keyboard focus, so nobody loses the button just as they reach it.
  */
 export function useToast(duration = 2200) {
-  const [state, setState] = useState<{ text: string; actionLabel?: string; onAction?: () => void }>({ text: "" });
+  const [state, setState] = useState<{ text: string; actionLabel?: string; onAction?: () => void; progress?: number }>({ text: "" });
   const timer = useRef<number | undefined>(undefined);
   const lastMs = useRef(duration);
   const held = useRef(false);
@@ -54,7 +54,7 @@ export function useToast(duration = 2200) {
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const action = state.actionLabel && state.onAction ? { label: state.actionLabel, run: state.onAction } : null;
-  return { toast: state.text, action, flash, hold, release, dismiss };
+  return { toast: state.text, progress: state.progress, action, flash, hold, release, dismiss };
 }
 
 /** Calls `onEscape` when Escape is pressed (null: not listening). Drawers and dialogs close with it. */

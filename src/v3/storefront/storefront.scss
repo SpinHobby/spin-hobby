@@ -6221,3 +6221,101 @@ body:has(.sh-drawer) .sa-button {
     grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
   }
 }
+
+// ==== Action motion (flag actionMotion; the storefront root carries data-motion="on") ====
+// Small answers to what the shopper just did, never on their own. Rules: see motion.ts. Already there and left alone: the cart
+// button's bump and count pop (sf-bump, sf-count-pop), the cards' hover lift and second photo, and the new cards' rise (ui-stagger).
+.sf[data-motion="on"] {
+  // the photo that flies to the cart button (motion.ts): fixed, ignores the pointer, removed when it lands
+  .sf-fly {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 14px;
+    background: var(--surface2);
+    box-shadow: var(--shadow-card-up);
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  // the thin free-shipping line under the add toast: scales from the left to how close the cart is
+  .sh-toast__progress {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 5px;
+    height: 3px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--on-block) 22%, transparent);
+    overflow: hidden;
+    pointer-events: none;
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--gold);
+      transform-origin: left center;
+      transform: scaleX(var(--p, 0));
+    }
+  }
+  .sh-toast--finds:has(.sh-toast__progress) {
+    padding-bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-motion="on"] .sf-ship-meter__bar i {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-motion="on"] {
+    .sh-toast__progress i {
+      animation: sf-toast-fill var(--motion-fill) var(--motion-ease) backwards;
+    }
+    .sf-ship-meter {
+      position: relative;
+      &.is-reached::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: var(--teal);
+        pointer-events: none;
+        opacity: 0;
+        animation: sf-reached 0.7s ease-out;
+      }
+    }
+    // cards: the lift also follows the keyboard, and any press (touch too) pushes the photo down a little
+    .sf-card:not(.sf-card--skeleton):has(:focus-visible) .sf-card__media {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-card-up);
+    }
+    .sf-card:not(.sf-card--skeleton):active .sf-card__media {
+      transform: translateY(-1px) scale(0.985);
+      box-shadow: var(--shadow-card);
+    }
+  }
+  @media (hover: hover) {
+    .sf[data-motion="on"] .sf-card:not(.sf-card--skeleton):hover .sf-card__media {
+      box-shadow: var(--shadow-card-up);
+    }
+    .sf[data-motion="on"] .sf-card:not(.sf-card--skeleton):hover:active .sf-card__media {
+      transform: translateY(-1px) scale(0.985);
+      box-shadow: var(--shadow-card);
+    }
+  }
+}
+@keyframes sf-toast-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sf-reached {
+  35% {
+    opacity: 0.2;
+  }
+}

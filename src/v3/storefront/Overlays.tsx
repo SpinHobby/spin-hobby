@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
+import { prefersReducedMotion } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
 import type { CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
@@ -34,6 +35,28 @@ export function CartDrawer({
   const remaining = Math.max(threshold - subtotal, 0);
   const progress = threshold ? Math.min(subtotal / threshold, 1) : 1;
   const picks = useShippingPicks(lines, remaining);
+
+  // actionMotion: the bar fills from 0 when the drawer opens and from its old value when the cart changes (the width transition is in
+  // storefront.scss); the meter gives one soft pulse when free shipping is reached while the drawer is open. Reduced motion: it jumps.
+  const motion = isOn("actionMotion") && !prefersReducedMotion();
+  const [shown, setShown] = useState(motion ? 0 : progress);
+  useEffect(() => {
+    if (!motion) return setShown(progress);
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setShown(progress)));
+    return () => cancelAnimationFrame(id);
+  }, [progress, motion]);
+  const [reached, setReached] = useState(false);
+  const wasBelow = useRef(remaining > 0);
+  useEffect(() => {
+    const below = remaining > 0;
+    let t: number | undefined;
+    if (motion && wasBelow.current && !below && threshold) {
+      setReached(true);
+      t = window.setTimeout(() => setReached(false), 800);
+    } else if (below) setReached(false);
+    wasBelow.current = below;
+    return () => window.clearTimeout(t);
+  }, [remaining, motion, threshold]);
   return (
     <>
       <div className="sh-overlay" onClick={onClose} />
@@ -58,7 +81,7 @@ export function CartDrawer({
         ) : (
           <>
             <div className="sh-drawer__body">
-              <div className={`sf-ship-meter ${remaining > 0 ? "" : "is-done"}`}>
+              <div className={`sf-ship-meter ${remaining > 0 ? "" : "is-done"} ${reached ? "is-reached" : ""}`}>
                 <span>
                   {remaining > 0 ? (
                     <>
@@ -69,7 +92,7 @@ export function CartDrawer({
                   )}
                 </span>
                 <div className="sf-ship-meter__bar">
-                  <i style={{ width: `${progress * 100}%` }} />
+                  <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
                 </div>
               </div>
               {lines.map((l) => (

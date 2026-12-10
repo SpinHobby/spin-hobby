@@ -59,6 +59,8 @@ import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
 import { addedToast, shippingGap } from "./nudges";
+import { flightArrivesIn, flyToCart, watchPresses } from "./motion";
+import { resized } from "../photo";
 import {
   SECTIONS,
   breadcrumbJsonLd,
@@ -100,7 +102,15 @@ function startFilters(): Filters {
 
 export default function Storefront() {
   const { theme, toggle: toggleTheme } = useTheme();
-  const { toast, action: toastAction, flash, hold: holdToast, release: releaseToast, dismiss: dismissToast } = useToast(2400);
+  const {
+    toast,
+    progress: toastProgress,
+    action: toastAction,
+    flash,
+    hold: holdToast,
+    release: releaseToast,
+    dismiss: dismissToast,
+  } = useToast(2400);
   const auth = useAuth();
   const store = useStorefront();
   const cart = useCart();
@@ -133,10 +143,24 @@ export default function Storefront() {
   // The cart button gives a little bounce whenever something is added, so the shopper sees where it went.
   const [bump, setBump] = useState(0);
   const lastCount = useRef(cart.count);
+  const bumpTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (cart.count > lastCount.current) setBump((b) => b + 1);
+    if (cart.count > lastCount.current) {
+      // with actionMotion on and a photo in the air, the bump waits until it lands
+      const wait = isOn("actionMotion") ? flightArrivesIn() : 0;
+      if (wait > 0) bumpTimer.current = window.setTimeout(() => setBump((b) => b + 1), wait);
+      else setBump((b) => b + 1);
+    }
     lastCount.current = cart.count;
   }, [cart.count]);
+  useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => (isOn("actionMotion") ? watchPresses() : undefined), []);
+  /** Puts an item in the cart at once; with actionMotion on its photo also flies to the cart button (decoration, never in the way). */
+  const addToCart = (p: Product, qty = 1) => {
+    cart.add(p, qty);
+    if (isOn("actionMotion") && !cartOpen) flyToCart(rootRef.current, p.images[0] ? resized(p.images[0], 112) : undefined);
+  };
   const gap = shippingGap(cart.subtotal);
 
   // Greet people when they go from signed out to signed in (password, sign-up, or back from Google/Discord).
@@ -386,7 +410,7 @@ export default function Storefront() {
         setNotify(p);
         return;
       }
-      cart.add(p);
+      addToCart(p);
       flash(
         addedToast(
           p.status === "pre" ? "Pre-order added to cart" : "Added to cart",
@@ -803,7 +827,9 @@ export default function Storefront() {
 
   return (
     <div
+      ref={rootRef}
       className="sh sf"
+      data-motion={isOn("actionMotion") ? "on" : undefined}
       data-view={view}
       // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
       data-currency={currency}
@@ -986,7 +1012,7 @@ export default function Storefront() {
               cartQty={cart.qtyOf}
               cartSubtotal={cart.subtotal}
               cartLines={cart.lines}
-              onAddQty={(p, qty) => cart.add(p, qty)}
+              onAddQty={(p, qty) => addToCart(p, qty)}
               onBuyNow={buyNow}
               onViewCart={() => setCartOpen(true)}
               onToast={flash}
@@ -1190,6 +1216,11 @@ export default function Storefront() {
               onBlur={releaseToast}
             >
               {toast}
+              {isOn("actionMotion") && toastProgress !== undefined && (
+                <span key={`${toast}${toastProgress}`} className="sh-toast__progress" aria-hidden="true">
+                  <i style={{ "--p": toastProgress } as CSSProperties} />
+                </span>
+              )}
               {toastAction && (
                 <button
                   type="button"

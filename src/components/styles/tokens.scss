@@ -18,6 +18,10 @@
   --ph1: #eceef4;
   --ph2: #e4e7ef;
   --shadow-card: 0 12px 28px -16px rgba(15, 20, 45, 0.35);
+  --shadow-card-up: 0 18px 34px -16px rgba(15, 20, 45, 0.45); // one step stronger, for a lifted card (actionMotion)
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fly: 600ms;
+  --motion-fill: 500ms;
   // text on the dark blocks (top bar, hero, footer) and on the gold accent; themes change all three with the colours behind them
   --on-block: #ffffff;
   --on-block-muted: #d6dae7;

@@ -12,6 +12,12 @@ export function shippingGap(subtotalCents: number) {
   return threshold ? Math.max(threshold - subtotalCents, 0) : 0;
 }
 
+/** How close a cart total is to free shipping, 0 to 1; undefined when the store has no threshold (the same maths as `shippingGap`). */
+export function shippingProgress(subtotalCents: number) {
+  const threshold = storeFormat.freeShippingThresholdCents;
+  return threshold ? Math.min(Math.max(subtotalCents / threshold, 0), 1) : undefined;
+}
+
 /** The toast after adding to the cart: says how close the cart now is to free shipping, or that it just got there. */
 export function addedMessage(base: string, beforeCents: number, afterCents: number, currency: Currency) {
   const gap = shippingGap(afterCents);
@@ -44,6 +50,7 @@ export function addedToast(
   return {
     text: shelfToastText(afterCents, currency, lead),
     actionLabel: "View cart",
+    progress: isOn("actionMotion") ? shippingProgress(afterCents) : undefined,
     onAction: () => {
       track("toast_cart_click");
       onViewCart();

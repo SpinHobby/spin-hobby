@@ -68,6 +68,10 @@ const FEATURES = {
    *  categories) until the shopper picks a sort, filter, category or search, and its heading shows the live count when the server sends
    *  one: on staging for testing, not on the live site until the owner says. Needs the server that knows sort=variety. */
   mixedGrid: { local: true, staging: true, production: false },
+  /** A few small animations that answer something the shopper just did: the item's photo flies to the cart button, the free-shipping
+   *  bar fills (and the add toast shows it), cards press down and lift on keyboard focus. Never on their own, off for "reduce motion":
+   *  on staging for testing, not on the live site until the owner says. */
+  actionMotion: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
