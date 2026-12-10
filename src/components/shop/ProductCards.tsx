@@ -16,7 +16,7 @@
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
 import { HEART_ART } from "../../v3/mascots";
-import { livelyOn, markJustOn, runPageTransition, runPhotoTransition, useFlash, useImageWait } from "../hooks";
+import { livelyOn, mainPhotoReady, markJustOn, runPageTransition, runPhotoTransition, useFlash, useImageWait } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -84,7 +84,7 @@ export function ProductLink({
       // flag "livelyMotion": the same move, with the name always taken off again and nothing named when the photo is off screen
       void runPhotoTransition(
         () => a.onOpen(p),
-        () => location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main"),
+        () => location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main") && mainPhotoReady(),
         picture,
       );
       return;

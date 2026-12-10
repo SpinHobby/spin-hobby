@@ -37,7 +37,12 @@ export function ToastPeek({ headerRef }: { headerRef: RefObject<HTMLElement | nu
     const t = window.setTimeout(() => {
       const toastTop = ref.current?.parentElement?.getBoundingClientRect().top;
       const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 0;
-      if (toastTop !== undefined && toastTop - headerBottom >= 24) setShown(true);
+      // one mascot on screen at a time: not while the end note, the empty-search clover or the shipping cheer is in view
+      const busy = Array.from(document.querySelectorAll(".sf-end, .sf-empty--mascot, .sf-ship-cheer")).some((n) => {
+        const r = n.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight;
+      });
+      if (!busy && toastTop !== undefined && toastTop - headerBottom >= 24) setShown(true);
     }, 120);
     return () => window.clearTimeout(t);
   }, [headerRef]);

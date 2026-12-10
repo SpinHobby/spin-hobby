@@ -248,6 +248,11 @@ export const livelyOn = () => isOn("livelyMotion") && !prefersReducedMotion();
 
 let restoring = false;
 /** True while Back is putting a list back as it was (flag "livelyMotion"): the page's own entrance stands down to a short fade. */
+/** True when the product page's main photo has loaded (or there is none to wait for), so the shared-photo move lands on a picture. */
+export const mainPhotoReady = () => {
+  const m = document.querySelector<HTMLImageElement>(".sf-pp__main img");
+  return !m || m.complete;
+};
 export const isRestoring = () => restoring;
 export const setRestoring = (on: boolean) => {
   restoring = on;

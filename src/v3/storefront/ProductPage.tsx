@@ -945,11 +945,6 @@ function BuyBox({
                 ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
                 : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
             </button>
-            {lively && (
-              <span className="sh-visually-hidden" role="status" aria-live="polite">
-                {added.on ? "Added to cart" : ""}
-              </span>
-            )}
             <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
               {s === "pre" ? "Pre-order now" : "Buy now"}
             </button>

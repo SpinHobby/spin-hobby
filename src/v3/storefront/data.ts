@@ -351,6 +351,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   useEffect(() => {
     const before = previousUser.current;
     previousUser.current = userId;
+    setLoadedFor(null);
     if (!userId) {
       setAccount([]);
       if (before) setGuest([]); // just signed out
@@ -373,7 +374,9 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       setGuest([]);
       setLoadedFor(userId);
     })().catch(() => {
-      if (live) onError("Your wishlist couldn't be loaded. Try again in a moment.");
+      if (!live) return;
+      setLoadedFor(userId);
+      onError("Your wishlist couldn't be loaded. Try again in a moment.");
     });
     return () => {
       live = false;

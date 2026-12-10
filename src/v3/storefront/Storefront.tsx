@@ -16,6 +16,7 @@ import {
   isOpeningPage,
   isRestoring,
   livelyOn,
+  mainPhotoReady,
   runPhotoTransition,
   setRestoring,
   usePresence,
@@ -200,12 +201,18 @@ export default function Storefront() {
     const before = wishlist.loaded ? lastWished.current : null;
     lastWished.current = wishlist.loaded ? wishlist.count : null;
     const up = before !== null && wishlist.count > before;
-    if (!up || !el || !livelyOn()) return;
+    if (!up || !el || !livelyOn()) {
+      el?.removeAttribute("data-react");
+      return;
+    }
     el.removeAttribute("data-react");
     void el.offsetWidth;
     el.setAttribute("data-react", "");
     const t = window.setTimeout(() => el.removeAttribute("data-react"), 500);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      el.removeAttribute("data-react");
+    };
   }, [wishlist.count, wishlist.loaded]);
   // cards: a faint light follows the mouse inside the photo. One listener for the whole shop (not one per card), only for a mouse that
   // hovers, written once per frame, cleared when the pointer leaves or presses
@@ -315,6 +322,13 @@ export default function Storefront() {
   // (data-restoring on the root, see storefront.scss) nothing on the page plays its entrance again. A timer, and the effect's own
   // cleanup, always take the mark off, so it can never stay set.
   const navType = useNavigationType();
+  // marked during render (a child's layout effect runs before this component's, so the end-of-grid note could not see it otherwise);
+  // once per location, and the effect below always clears it
+  const restoreSeen = useRef<string | null>(null);
+  if (restoreSeen.current !== location.key) {
+    restoreSeen.current = location.key;
+    if (isOn("livelyMotion") && !productId && navType === "POP" && scrollMemory.has(location.key)) setRestoring(true);
+  }
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || !isOn("livelyMotion") || productId || navType !== "POP" || !scrollMemory.has(location.key)) return;
@@ -355,7 +369,7 @@ export default function Storefront() {
       const row = press && performance.now() - press.at < 800 ? press.el.closest(".sf-suggest__item, .sf-pick") : null;
       void runPhotoTransition(
         open,
-        () => window.location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main"),
+        () => window.location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main") && mainPhotoReady(),
         row?.querySelector<HTMLElement>("img") ?? null,
       );
     },
@@ -1173,7 +1187,7 @@ export default function Storefront() {
               aria-label={`Wishlist, ${wishlist.count} items`}
             >
               <span className="sf-red">♥</span>
-              <RollNumber value={String(wishlist.count)} still={!wishlist.loaded} />
+              <RollNumber key={wishlist.loaded ? "l" : "w"} value={String(wishlist.count)} still={!wishlist.loaded} />
             </button>
             <button
               type="button"
