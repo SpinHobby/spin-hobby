@@ -64,6 +64,10 @@ const FEATURES = {
   /** "<N> to buy today" on the home page, N counted by the server (shown only when the server sends it): on staging for testing, not on
    *  the live site until the owner says. */
   homeCounts: { local: true, staging: true, production: false },
+  /** The home page's big product grid starts in a mixed order from the server (sort=variety: the buyable first, spread across series and
+   *  categories) until the shopper picks a sort, filter, category or search, and its heading shows the live count when the server sends
+   *  one: on staging for testing, not on the live site until the owner says. Needs the server that knows sort=variety. */
+  mixedGrid: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

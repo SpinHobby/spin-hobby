@@ -19,7 +19,10 @@ export function Under35({ a }: { a: CardActions }) {
     staleTime: 60_000,
     queryFn: () => api<ProductList>(`/products?${new URLSearchParams({ limit: String(SHOWN), max: "35", buyable: "true" })}`),
   });
-  const items = (data?.items ?? []).slice(0, SHOWN);
+  // an older server ignores buyable=true without saying so: keep only what can really be bought now for under 35 dollars
+  const items = (data?.items ?? [])
+    .filter((x) => (x.status === "in" || x.status === "low") && x.priceCents > 0 && x.priceCents < 3500)
+    .slice(0, SHOWN);
   if (items.length < LEAST) return null;
   return (
     <section className="sf-under35" aria-labelledby="under35-title">

@@ -5247,6 +5247,8 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 .sf-section-head h2,
 .sf-shop__head h2 {
   letter-spacing: -0.01em;
+  min-width: 0; // a longer heading ("All 1234 pieces to buy today") wraps on a 360 px phone instead of pushing the page wide
+  overflow-wrap: anywhere;
 }
 
 // ==== Modern pass: the phone ====

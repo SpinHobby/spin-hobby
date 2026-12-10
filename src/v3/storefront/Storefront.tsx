@@ -34,6 +34,7 @@ import {
   BUY_NOW_PATH,
   useCart,
   useProducts,
+  isPlainHome,
   useStorefront,
   useWishlist,
   type Filters,
@@ -94,7 +95,7 @@ export default function Storefront() {
     categoryId: null,
     avail: DEFAULT_AVAIL,
     price: "Any",
-    sort: "featured",
+    sort: isOn("mixedGrid") ? "mixed" : "featured",
     query: "",
     series: null,
   });
@@ -402,6 +403,18 @@ export default function Storefront() {
       .map(([name]) => name);
   }, [home]);
 
+  // the grid's heading carries the live count (so the separate "to buy today" line is hidden then)
+  const mixedCount =
+    isOn("mixedGrid") &&
+    isOn("homeCounts") &&
+    isHome &&
+    !!home &&
+    filters.sort === "mixed" &&
+    isPlainHome(filters) &&
+    typeof home?.buyableCount === "number" &&
+    home.buyableCount > 0
+      ? home.buyableCount
+      : 0;
   const shopTitle = wishOnly
     ? "Your wishlist"
     : filters.categoryId
@@ -411,7 +424,9 @@ export default function Storefront() {
         : filters.query.trim()
           ? `Results for “${filters.query.trim()}”`
           : filters.nav === "Home"
-            ? "All products"
+            ? mixedCount
+              ? `All ${mixedCount} pieces to buy today`
+              : "All products"
             : filters.nav;
 
   // Motion: the section underline glides to the chosen tab; a new page fades up (a whole product page, or only the shop column
@@ -565,7 +580,7 @@ export default function Storefront() {
             <select
               id="sf-sort"
               className="sf-select"
-              value={filters.sort}
+              value={filters.sort === "mixed" ? "featured" : filters.sort}
               onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as ShopSort }))}
             >
               {SORTS.map((s) => (
@@ -1096,7 +1111,7 @@ export default function Storefront() {
                 </header>
               )}
 
-              {homeReady && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
+              {homeReady && !mixedCount && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
                 <p className="sf-buycount">
                   <b>{home.buyableCount}</b> to buy today
                 </p>
