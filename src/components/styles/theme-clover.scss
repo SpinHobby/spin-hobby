@@ -1,0 +1,1398 @@
+// What the Clover shop theme needs beyond its colours (the colours are in themes.scss). In Clover --gold is the quiet green accent
+// and --cta is the one real gold, so most rules need nothing. This file fixes the places where a rule used --gold or --cta for
+// something that is not asking for the sale, or put text in --gold on the green frame (where it would vanish). Everything is
+// scoped to Clover on shop pages: other themes and Admin do not change.
+
+html[data-shop-theme="clover"] .sh {
+  // text and marks that sit on the green frame: mint, not the accent (which is the frame's own green)
+  .sf-utility__links a:hover,
+  .sf-footer a:hover,
+  .sh-footer a:hover,
+  .sf-footer__h,
+  .sh-footer__h,
+  .sf-utility__ship b,
+  .sf-hero__eyebrow,
+  .sf-about .sh-eyebrow {
+    color: var(--glow);
+  }
+  .sf-hero__sun,
+  .sf-hero__dots button.is-active {
+    background: var(--glow);
+  }
+
+  // buttons and chips on the frame: mint fill, deep green text (not gold: they do not ask for the sale)
+  .sf-currency button.is-active,
+  .sf-about__links a:hover,
+  .sf-ads .sf-ads__button,
+  .sf-ads__arrow:hover,
+  .sf-ads__arrow:focus-visible,
+  .sf-follow .sh-btn,
+  .sf-promo--gold {
+    background: var(--glow);
+    border-color: transparent;
+    color: var(--frame-deep) !important;
+  }
+  .sf-series__tile:hover .sf-series__name,
+  .sf-series__tile:focus-visible .sf-series__name {
+    color: var(--on-block);
+  }
+  .sh-toast--finds {
+    background: var(--frame-deep);
+    .sh-toast__progress i {
+      background: var(--glow);
+    }
+    .sh-toast__action {
+      border-color: var(--glow);
+      color: var(--glow);
+      &:hover {
+        background: var(--glow);
+        color: var(--frame-deep);
+      }
+      &:focus-visible {
+        outline-color: var(--glow);
+      }
+    }
+  }
+
+  // the keyboard focus ring is the frame's own green: on the frame it turns white
+  :is(.sf-utility, .sf-hero__banner, .sf-series, .sf-follow, .sf-about, .sf-footer, .sh-footer, .sh-toast--finds) :focus-visible {
+    outline-color: var(--on-block);
+  }
+
+  // green, not gold: buttons that are not the sale
+  .sf-search > button,
+  .sl-shop {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .ev-eyebrow {
+    color: var(--primary);
+  }
+  .ev-list--next .ev-row {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  .ev-day {
+    background: var(--frame-deep);
+    color: var(--on-block);
+  }
+  .sp-chip:hover {
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+
+  // labels that wrote white text for a red or green fill: the text colour of the fill, so they read in the dark too
+  .sh-badge {
+    color: var(--on-primary);
+  }
+  .co-pre {
+    color: var(--on-primary);
+    background: var(--primary);
+  }
+  .sf-card__chip--closing,
+  .sf-pp__off {
+    color: var(--on-red-fill);
+  }
+  .sf-promo--sale {
+    color: var(--on-red-fill) !important;
+  }
+}
+
+// ---------------------------------------------------------------- Step 2: the frame and the home page
+// The green "field": the logo green with a soft light in one corner and a deeper green in the other, so a band is never a flat slab.
+@mixin clover-field {
+  background:
+    radial-gradient(60% 70% at 88% 8%, color-mix(in srgb, var(--logo) 16%, transparent), transparent 72%),
+    radial-gradient(70% 60% at 6% 92%, color-mix(in srgb, var(--frame-deep) 55%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 50% 0%, color-mix(in srgb, var(--on-block) 6%, transparent), transparent 60%), var(--block);
+  color: var(--on-block);
+}
+// A fine grain over a big green field. It sits behind the words and above the colour.
+@mixin clover-grain {
+  position: relative;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-image: var(--grain);
+    background-size: 160px;
+    opacity: 0.1;
+    pointer-events: none;
+  }
+}
+// A soft wash of mint behind a row, feathered into the page at the top and the bottom.
+@mixin clover-wash($amount) {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -30px -20px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(60% 80% at 20% 0%, color-mix(in srgb, var(--glow) $amount, transparent), transparent 70%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, var(--text) 60px, var(--text) calc(100% - 60px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, var(--text) 60px, var(--text) calc(100% - 60px), transparent);
+  }
+}
+
+html[data-shop-theme="clover"] .sh {
+  // ---- top strip: flat green, its lower edge melts into the page
+  .sf-utility {
+    @include clover-grain;
+    border-radius: 0;
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--block) 50%, transparent);
+  }
+
+  // ---- sticky header: glass (it floats over the page as it scrolls), no hard line
+  // (the blur stays on the header's own back layer, so the account menu fixed inside it still sits against the screen)
+  .sf-header {
+    border: 0;
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--text) 8%, transparent),
+      var(--e1);
+    &::before {
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+    }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .sf-header::before {
+      background: var(--surface);
+    }
+  }
+  .sf-search {
+    border: 1px solid color-mix(in srgb, var(--text) 55%, var(--surface));
+    background: var(--surface);
+    box-shadow: var(--e1);
+    &:focus-within {
+      border-color: var(--primary);
+      box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent),
+        var(--e1);
+    }
+  }
+  .sf-suggest__list {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: 16px;
+    box-shadow: var(--e3);
+  }
+  .sf-head-link,
+  .sf-account__btn,
+  .sf-points {
+    color: var(--text2);
+    border: 0;
+    border-radius: 999px;
+    &:hover {
+      background: var(--surface2);
+    }
+  }
+  .sf-cart-btn {
+    border-radius: 999px;
+    box-shadow: var(--e1);
+  }
+  .sf-nav {
+    a,
+    button {
+      border-radius: 999px;
+      &:hover {
+        background: color-mix(in srgb, var(--primary) 12%, transparent);
+        color: var(--text);
+      }
+      &.is-active {
+        font-weight: 800;
+      }
+    }
+  }
+
+  // ---- the soft tint at the top of the page: square and fading out, so it never shows as a slab with rounded corners
+  .sf-main::before {
+    inset: 0 0 auto;
+    border-radius: 0;
+    height: 420px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--block) 10%, transparent), transparent);
+  }
+
+  // ---- hero: a green field with depth, and a glow that spills onto the page under it
+  .sf-hero {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      bottom: -36px;
+      height: 120px;
+      z-index: -1;
+      pointer-events: none;
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 65%, transparent), transparent);
+    }
+  }
+  .sf-hero__banner {
+    @include clover-field;
+    border-radius: 30px;
+    box-shadow: var(--e3);
+    @include clover-grain;
+  }
+  .sf-hero__text h2,
+  .sf-ads .sf-hero__text h2 {
+    font-family: var(--font-display);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+  @media (min-width: 901px) {
+    .sf-hero__banner {
+      min-height: 300px;
+    }
+    .sf-hero__text h2,
+    .sf-ads .sf-hero__text h2 {
+      font-size: clamp(36px, 4vw, 52px);
+    }
+  }
+  .sf-promo .sf-promo__title {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  // a phone shows the start of the range sooner: a shorter banner without its small print, and slimmer promo tiles
+  @media (max-width: 640px) {
+    .sf-hero__banner {
+      min-height: 220px;
+    }
+    .sf-hero__text p {
+      display: none;
+    }
+    .sf-promo {
+      padding: 10px 14px;
+      max-height: 72px;
+    }
+    .sf-promo .sf-promo__title {
+      font-size: 16px;
+      line-height: 1.2;
+    }
+  }
+  .sf-ads .sf-ads__button {
+    border-radius: 999px;
+  }
+  .sf-ads__arrow {
+    border-color: var(--on-block-muted);
+    background: transparent;
+  }
+  .sf-hero__dots button:not(.is-active) {
+    background: color-mix(in srgb, var(--on-block) 35%, transparent);
+  }
+  .sf-ads__label {
+    background: color-mix(in srgb, var(--frame-deep) 70%, transparent);
+    color: var(--on-block);
+  }
+  // the product pictures in the banner sit in white wells, flat (no tilt)
+  .sf-ads__tile,
+  .sf-ads__tile:nth-child(n) {
+    --tilt: 0deg;
+    background: var(--well);
+    border: 5px solid var(--well);
+    border-radius: 18px;
+    box-shadow: var(--e2);
+  }
+
+  // ---- promo chips and the trust row
+  .sf-promo {
+    background: color-mix(in srgb, var(--block) 10%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: 16px;
+    box-shadow: var(--e1);
+    &:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--text) 7%, transparent);
+      box-shadow: var(--e2);
+    }
+    &--sale,
+    &--sale:hover {
+      background: var(--red-fill);
+      border-color: var(--red-fill);
+    }
+    &--gold,
+    &--gold:hover {
+      background: var(--glow);
+      border-color: transparent;
+    }
+  }
+  .sf-trust {
+    li {
+      border-left-color: var(--border);
+      color: var(--text2);
+    }
+    li:first-child {
+      border-left: 0;
+    }
+  }
+
+  // ---- section headings: the display face, calm size
+  .sf-section-head h2,
+  .sf-shop__head h2,
+  .sf-events__head h2,
+  .sf-about h2,
+  .sh-display {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    font-size: clamp(24px, 3vw, 32px);
+  }
+
+  // ---- sideways rows end at the screen edge as they are: the fade would have washed out the photo of the card cut off there
+  .ui-scrollrow {
+    --ui-fade-start: 0px;
+    --ui-fade-end: 0px;
+    &[data-before],
+    &[data-after] {
+      --ui-fade-start: 0px;
+      --ui-fade-end: 0px;
+    }
+  }
+  .ui-scrollrow__track {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  // a CAD price in a row of cards is the shop's own currency: the code goes, so the price never runs under the add button
+  &.sf[data-currency="CAD"] .sf-pre-row .sf-card__price .sf-price__code {
+    display: none;
+  }
+
+  // ---- product rows: a mint wash behind the pre-orders, new cards like the grid's
+  .sf-preorders {
+    @include clover-wash(45%);
+  }
+  .sf-fresh__new {
+    box-shadow: var(--e1);
+  }
+
+  // ---- "Shop by series", email signup and about: green fields that let their colour fall on the page below
+  .sf-series,
+  .sf-follow,
+  .sf-about {
+    @include clover-field;
+    border-radius: 30px;
+    box-shadow: 0 30px 60px -34px color-mix(in srgb, var(--block) 60%, transparent);
+  }
+  .sf-series__tile {
+    border-radius: 16px;
+  }
+  .sf-follow {
+    .sh-input {
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+    }
+    &.is-done {
+      border: 0;
+      color: var(--on-block);
+    }
+  }
+  .sf-about__links a {
+    border-radius: 999px;
+  }
+  // the footer signup box: a paper field with a ring when typing
+  .sf-footer__form input,
+  .sh-footer__form input {
+    background: var(--surface);
+    color: var(--text);
+    &:focus-visible {
+      box-shadow: 0 0 0 3px var(--glow);
+    }
+  }
+  // text that wrote its own dark colour for the soft panel it used to sit on: on the green field it takes the field's colours
+  .sf-about h2,
+  .sf-about .sh-display {
+    color: var(--on-block);
+  }
+  .sf-about p {
+    color: var(--on-block-muted);
+  }
+
+  // ---- weekly ranking and just arrived: soft panels with a white well round each small photo
+  .sf-list-card {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: 22px;
+    box-shadow: var(--e1);
+  }
+  .sf-mini .sh-thumb {
+    box-sizing: border-box;
+    padding: 3px;
+    background: var(--well);
+    border-radius: 12px;
+    img {
+      border-radius: 9px;
+    }
+  }
+  .sf-mini__add:not(.is-added) {
+    padding: 0 4px 0 14px;
+    background: var(--cta);
+    color: var(--on-cta);
+    font-weight: 800;
+    border-radius: 999px;
+    &:hover {
+      background: var(--cta);
+      color: var(--on-cta);
+      filter: brightness(1.07);
+    }
+  }
+  .sf-mini__add.is-added {
+    color: var(--on-primary);
+  }
+
+  // ---- the grid's tools: quiet pills
+  .sf-count {
+    color: var(--muted);
+  }
+  .sf-clear {
+    color: var(--primary);
+  }
+  .sf-select,
+  .sf-seg,
+  .sf-filter-btn {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 55%, var(--surface));
+    border-radius: 999px;
+    min-height: 40px;
+  }
+  .sf-select {
+    padding-inline: 14px;
+  }
+  .sf-seg button {
+    min-height: 40px;
+  }
+  .sf-more .sh-btn {
+    background: transparent;
+    border: 1.5px solid var(--primary);
+    border-radius: 999px;
+    color: var(--primary);
+    font-weight: 800;
+    min-height: 44px;
+    padding-inline: 22px;
+    &:hover:not([aria-disabled="true"]) {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+  }
+
+  // ---- product cards: a soft panel, a white well round the photo, a mint glow behind it, no outline, no hard shadow
+  &:is(.sf, .sf[data-lively="on"]) {
+    .sf-card,
+    .sf-pre {
+      background-color: var(--surface);
+      background-image: radial-gradient(80% 55% at 50% 22%, color-mix(in srgb, var(--glow) 55%, transparent), transparent 75%);
+      border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+      border-radius: 22px;
+      box-shadow: var(--e1);
+      padding: 8px 8px 12px;
+      overflow: visible;
+      transition:
+        transform var(--dur-fast, 150ms) var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)),
+        box-shadow var(--dur-ui, 240ms) var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
+      &:hover,
+      &:focus-within {
+        border-color: color-mix(in srgb, var(--text) 6%, transparent);
+        box-shadow: var(--e2);
+      }
+    }
+    .sf-card.is-dim {
+      opacity: 1;
+    }
+    .sf-grid--compact .sf-card {
+      border-radius: 16px;
+      padding: 5px 5px 8px;
+    }
+    .sf-card__media,
+    .sf-pre__media,
+    .sf-sold__photo {
+      background: var(--well);
+      padding: var(--well-pad);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+      transform: none;
+      &::after {
+        content: none;
+      }
+    }
+    .sf-card:hover .sf-card__media,
+    .sf-pre:hover .sf-pre__media {
+      transform: none;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+    }
+    .sf-grid--compact .sf-card__media {
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .sf-card__media .sf-img,
+    .sf-pre__media .sf-img,
+    .sf-sold__photo .sf-img {
+      border-radius: 11px;
+      background-color: var(--well);
+    }
+    // the small labels move in with the well's padding
+    .sf-card__badge {
+      left: 12px;
+      top: 12px;
+    }
+    .sf-card__off {
+      left: 12px;
+      bottom: 12px;
+      background: var(--red-fill);
+      color: var(--on-red-fill);
+    }
+    .sf-card__wish {
+      top: 10px;
+      right: 10px;
+      background: var(--surface);
+      color: var(--text2);
+      box-shadow: var(--e1);
+      &.is-on {
+        color: var(--primary);
+      }
+    }
+    // the saved heart is green too: red is only for a single piece, a sale or an error
+    .sf-card__wish .sf-heart-fill,
+    .sf-pp__ghost .sf-heart-fill,
+    .sf-pp__ghost .sf-red {
+      color: var(--primary);
+    }
+    .sf-card__chip {
+      right: 12px;
+      bottom: 12px;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: var(--e1);
+    }
+    .sf-card__chip--closing {
+      background: var(--red-fill);
+    }
+    .sf-card__name,
+    .sf-pre__name {
+      color: var(--text);
+      font-weight: 700;
+    }
+    .sf-card__series {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    // the price is the second thing the eye finds: display face, never red, green or gold
+    .sf-card__price strong,
+    .sf-pre__body strong,
+    .sf-mini__price {
+      font-family: var(--font-display);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .sf-card__price s {
+      color: var(--muted);
+    }
+    .sf-card.is-dim .sf-card__price strong {
+      color: var(--muted);
+    }
+    // the Add button is the one gold thing on a card
+    .sf-buy--dot:not(.is-added):not(.is-out),
+    .sf-buy--card:not(.is-added):not(.is-out) {
+      background: var(--cta);
+      color: var(--on-cta);
+      font-weight: 800;
+      box-shadow:
+        inset 0 -2px 0 color-mix(in srgb, var(--on-cta) 12%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--on-cta) 22%, transparent);
+    }
+    .sf-grid:not(.sf-grid--compact) .sf-buy--dot {
+      width: 40px;
+      height: 40px;
+    }
+    .sf-buy--dot.is-added {
+      color: var(--on-primary);
+    }
+  }
+
+  // ---- sold wall: a mint band, photos shown as they are
+  .sf-sold {
+    @include clover-wash(55%);
+  }
+  .sf-sold__photo .sf-img img,
+  .sf-sold__photo:hover .sf-img img,
+  .sf-sold__photo:focus-visible .sf-img img {
+    filter: none;
+    opacity: 1;
+  }
+  .sf-sold__tag {
+    background: var(--surface);
+    color: var(--muted);
+    box-shadow: var(--e1);
+  }
+  .sf-sold__name {
+    color: var(--text);
+  }
+
+  // ---- events: a calm panel, the date as a deep green block
+  .sf-events {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: 22px;
+    box-shadow: var(--e1);
+  }
+  // the page sets each dot's colour inline from a list that includes red: here every dot is green (red is not for events)
+  .sf-events .sf-dot {
+    --red: var(--primary);
+  }
+  .sf-event__date {
+    background: var(--frame-deep);
+    color: var(--on-block);
+    border-radius: 999px;
+    padding: 2px 10px;
+  }
+
+  // ---- footer: the page fades into the green, so there is no hard top edge
+  .sf-footer,
+  .sh-footer {
+    @include clover-grain;
+    background:
+      linear-gradient(to bottom, var(--bg), transparent 90px),
+      radial-gradient(60% 70% at 88% 8%, color-mix(in srgb, var(--logo) 16%, transparent), transparent 72%),
+      radial-gradient(70% 60% at 6% 92%, color-mix(in srgb, var(--frame-deep) 55%, transparent), transparent 70%), var(--block);
+    padding-top: 32px;
+    border: 0;
+    // the darker bottom bar reaches both edges of the screen, though its words stay in the page's width
+    &__bottom {
+      border-top: 0;
+      box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--frame-deep) 60%, transparent);
+      clip-path: inset(0 -100vmax);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Step 3: product page, cart, overlays, checkout
+// Glass only on parts that float over the page (phone buy bar, cart drawer, dialogs, the phone filters sheet). A shopper whose
+// browser cannot blur gets a solid panel instead, so text never sits on a see-through layer it cannot read over.
+@mixin clover-glass($blur) {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur($blur) saturate(1.4);
+  backdrop-filter: blur($blur) saturate(1.4);
+}
+@mixin clover-panel {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  border-radius: 22px;
+  box-shadow: var(--e1);
+}
+
+html[data-shop-theme="clover"] .sh {
+  // ---- product page: the photo gallery. The picture sits in a white well with a soft mint glow behind it; nothing is laid over it.
+  .sf-pp__stage {
+    isolation: isolate;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -28px;
+      z-index: -1;
+      pointer-events: none;
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 75%, transparent), transparent);
+    }
+  }
+  @media (max-width: 900px) {
+    .sf-pp__stage::before {
+      inset: -16px;
+    }
+  }
+  .sf-pp__main {
+    background: var(--well);
+    border-radius: 30px;
+    padding: 10px;
+    box-sizing: border-box;
+    box-shadow:
+      var(--e2),
+      inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  @media (max-width: 900px) {
+    .sf-pp__main {
+      padding: 0;
+    }
+  }
+  .sf-pp__slide {
+    border-radius: 22px;
+    overflow: hidden;
+    background-color: var(--well);
+    background-image: none;
+  }
+  .sf-pp__thumbs button {
+    box-sizing: border-box;
+    padding: 4px;
+    background: var(--well);
+    border-radius: 14px;
+    opacity: 1;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+    img {
+      border-radius: 10px;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    &.is-active {
+      box-shadow: 0 0 0 2px var(--primary);
+      outline-color: var(--primary);
+    }
+  }
+  // the phone gallery dots sit on the white photo well: dark dots, the chosen one green
+  .sf-pp__dots span {
+    background: color-mix(in srgb, var(--text) 30%, transparent);
+    box-shadow: none;
+    &.is-active {
+      background: var(--primary);
+    }
+  }
+  .sf-pp__arrow {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--e1);
+  }
+  .sf-pp__zoomhint {
+    background: color-mix(in srgb, var(--frame-deep) 85%, transparent);
+    color: var(--on-block);
+  }
+  .sf-lightbox {
+    background: color-mix(in srgb, var(--frame-deep) 94%, transparent);
+  }
+  .sf-lightbox__close,
+  .sf-lightbox__arrow {
+    background: color-mix(in srgb, var(--on-block) 16%, transparent);
+    color: var(--on-block);
+  }
+
+  // ---- title, price and stock
+  .sf-pp__eyebrow,
+  .sf-pp__eyebrow .sf-link {
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .sf-pp__name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    font-size: clamp(26px, 3vw, 36px);
+  }
+  .sf-pp__pricebox {
+    border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+  // the price is the biggest number on the page: the display face, full text colour, never red or gold
+  .sf-pp__price strong {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(34px, 4vw, 44px);
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .sf-pp__price s {
+    color: var(--muted);
+  }
+  .sf-pp__off {
+    color: var(--on-red-fill);
+    background: var(--red-fill);
+  }
+  // the stock line: green for "In stock" and "Several in stock", muted for sold out; red only for a single piece
+  .sf-pp__status {
+    font-size: 15px;
+  }
+  // the colour of this line is set on the element by the page, so the single-piece rule needs !important to win
+  .sf-pp__status--single {
+    align-self: flex-start;
+    padding: 5px 12px 5px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--red) 9%, var(--surface));
+    color: var(--red) !important;
+    .sf-dot {
+      background: var(--red) !important;
+    }
+  }
+  .sf-pp__notice--pre {
+    background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+    border: 0;
+  }
+
+  // ---- quantity and the buttons: Add to cart is the strongest thing on the screen, Buy now is gold too but a step smaller
+  .sf-pp__qty {
+    background: var(--surface2);
+    border-radius: 999px;
+    button {
+      color: var(--text);
+    }
+  }
+  .sf-pp__cta {
+    min-height: 56px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 17px;
+    border-radius: 999px;
+  }
+  .sf-pp__cta:not(.is-added):not(.is-out):not(:disabled) {
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--on-cta) 12%, transparent),
+      0 12px 26px -12px color-mix(in srgb, var(--cta) 80%, transparent);
+  }
+  .sf-together__add {
+    min-height: 48px;
+    background: var(--cta);
+    border-color: transparent;
+    color: var(--on-cta);
+    font-weight: 800;
+    &:hover:not(:disabled) {
+      background: var(--cta);
+      color: var(--on-cta);
+      filter: brightness(1.07);
+    }
+  }
+  // Buy now comes second to Add to cart: a green fill, so the gold button is the first thing the eye finds
+  .sf-pp__now {
+    min-height: 48px;
+    background: color-mix(in srgb, var(--block) 14%, var(--bg));
+    border-color: transparent;
+    color: var(--primary);
+    font-weight: 800;
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--block) 22%, var(--bg));
+      color: var(--primary);
+    }
+  }
+  .sf-pp__notice .sf-pp__cta:not(.is-added):not(.is-out):not(:disabled) {
+    box-shadow: none;
+  }
+  // sold out or no online price: a green outline, not gold (it does not ask for the sale)
+  .sf-pp__notice .sf-buy:not(.is-added) {
+    background: transparent;
+    border: 1.5px solid var(--primary);
+    color: var(--primary);
+    box-shadow: none;
+    &:hover {
+      background: var(--primary);
+      color: var(--on-primary);
+      filter: none;
+    }
+  }
+  .sf-pp__notice {
+    background: var(--surface2);
+  }
+  .sf-pp__added {
+    border-radius: 16px;
+  }
+  .sf-pp__ghost {
+    background: var(--surface2);
+    color: var(--text);
+  }
+  .sf-pp__ghost.is-on {
+    border: 1px solid var(--primary);
+  }
+  .sf-red {
+    color: var(--primary);
+  }
+
+  // ---- the review invitation: paper with a green tint, not grey
+  .sf-reviews__invite {
+    background: color-mix(in srgb, var(--block) 8%, var(--bg));
+    .sh-btn--ghost {
+      background: transparent;
+      border: 1.5px solid var(--primary);
+      color: var(--primary);
+    }
+  }
+
+  // ---- trust line and perks: flat, no outline
+  .sf-trustline {
+    color: var(--text2);
+    font-size: 13px;
+  }
+  .sf-pp__perks li,
+  .sf-pp__perks li.is-good {
+    background: transparent;
+    border-radius: 16px;
+    b {
+      color: var(--text);
+    }
+    div {
+      color: var(--text2);
+    }
+  }
+  .sf-pp__perks li > span,
+  .sf-pp__perks .sh-icon {
+    color: var(--primary);
+  }
+
+  // ---- details, specs, "bought together", "reach free shipping": calm panels
+  .sf-pp__details,
+  .sf-together {
+    @include clover-panel;
+  }
+  .sf-pp__specs {
+    border-color: color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 16px;
+  }
+  .sf-reach__card,
+  .sf-pp__similar-card .sf-pre {
+    border-radius: 16px;
+  }
+  .sf-reach__card {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    box-shadow: var(--e1);
+  }
+  .sf-pp__similar h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  // ---- the phone buy bar: glass, because it floats over the page. Its button replaces the main Add button while it shows.
+  .sf-pp__sticky {
+    @include clover-glass(18px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -10px 30px -14px color-mix(in srgb, var(--block) 35%, transparent);
+    b {
+      color: var(--text2);
+    }
+    span {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .sf-buy {
+      min-height: 48px;
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 800;
+    }
+  }
+
+  // ---- cart drawer: glass edge, the page dims behind it
+  .sh-overlay {
+    background: var(--scrim);
+  }
+  .sh-drawer {
+    background: var(--drawer);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    backdrop-filter: blur(18px) saturate(1.1);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--e3);
+  }
+  .sh-drawer__head,
+  .sh-drawer__foot {
+    border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+  .sh-drawer__head {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+  }
+  .sf-cart-line {
+    border-bottom-color: color-mix(in srgb, var(--text) 10%, transparent);
+    .sh-thumb {
+      box-sizing: border-box;
+      padding: 3px;
+      background: var(--well);
+      border-radius: 14px;
+      img {
+        border-radius: 11px;
+      }
+    }
+    .sf-price {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+  }
+  .sf-cart-line__pre {
+    color: var(--on-primary);
+    background: var(--primary);
+  }
+  .sf-stepper {
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface2);
+    button {
+      color: var(--text);
+    }
+  }
+  // free shipping: a green bar on a quiet track
+  .sf-ship-meter,
+  .sf-ship-meter.is-done {
+    background: color-mix(in srgb, var(--glow) 40%, var(--surface));
+    border-radius: 16px;
+    color: var(--text);
+  }
+  .sf-ship-meter.is-done {
+    color: var(--teal);
+  }
+  .sf-ship-meter__bar,
+  .co-meter__bar {
+    height: 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+    i {
+      border-radius: 999px;
+      background: var(--primary);
+    }
+  }
+  .sf-picks {
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    border-radius: 16px;
+  }
+  .sf-pick__add {
+    border-radius: 999px;
+    background: transparent;
+  }
+  .sf-pick .sh-thumb {
+    box-sizing: border-box;
+    padding: 2px;
+    background: var(--well);
+    border-radius: 12px;
+    img {
+      border-radius: 10px;
+    }
+  }
+  .sf-cart-foot {
+    border-top-color: color-mix(in srgb, var(--text) 10%, transparent);
+    &__row strong {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 20px;
+    }
+  }
+  .sf-cart-foot__cta {
+    min-height: 52px;
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--on-cta) 12%, transparent),
+      0 12px 26px -12px color-mix(in srgb, var(--cta) 80%, transparent);
+  }
+  .sf-cart-empty {
+    color: var(--text2);
+    .sh-btn {
+      background: transparent;
+      border: 1.5px solid var(--primary);
+      border-radius: 999px;
+      color: var(--primary);
+      &:hover:not(:disabled) {
+        background: var(--primary);
+        color: var(--on-primary);
+        filter: none;
+      }
+    }
+  }
+
+  // ---- toast, dialogs, menus
+  .sh-toast {
+    background: var(--frame-deep);
+    color: var(--on-block);
+    border-radius: 16px;
+    box-shadow: var(--e3);
+  }
+  .sf-dialog {
+    @include clover-glass(20px);
+    border: 1px solid var(--border);
+    border-radius: 30px;
+    box-shadow: var(--e3);
+    h2 {
+      font-family: var(--font-display);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+  }
+  .sf-menu {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: 16px;
+    box-shadow: var(--e3);
+    > a:hover,
+    > button:hover {
+      background: color-mix(in srgb, var(--glow) 60%, transparent);
+    }
+  }
+  .sf-suggest__item.is-active {
+    background: color-mix(in srgb, var(--glow) 60%, transparent);
+  }
+
+  // ---- form fields: a real border (3.9 to 1 against the panel) so a field is easy to find, and a soft green ring when typing
+  .sh-input {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--text) 55%, var(--surface));
+    border-radius: 12px;
+    &:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+  }
+
+  // ---- filters: panels on the page; on a phone the sheet floats, so it is glass like the cart
+  .sf-sidebar .sf-tree__ind {
+    background: color-mix(in srgb, var(--glow) 60%, transparent);
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+  .sf-tree__row.is-active .sf-tree__name {
+    color: var(--text);
+    font-weight: 800;
+  }
+  .sf-pills button {
+    border-color: color-mix(in srgb, var(--text) 55%, var(--surface));
+  }
+  .sf-pills button.is-active {
+    border-color: var(--primary);
+  }
+  .sf-check input {
+    accent-color: var(--primary);
+  }
+  // the email signup band is itself green, so its boxes take the light mint
+  .sf-follow__options input {
+    accent-color: var(--glow);
+  }
+  @media (max-width: 900px) {
+    .sf-sidebar {
+      @include clover-glass(22px);
+      box-shadow: var(--e3);
+    }
+  }
+  &[data-sidebar="hidden"] .sf-sidebar {
+    @include clover-glass(22px);
+    box-shadow: var(--e3);
+  }
+
+  // ---- checkout: calm paper, white-ish fields, no glass on any form. The pay button is the one gold thing.
+  &.co {
+    background: var(--bg);
+  }
+  .co-main {
+    background: var(--surface);
+  }
+  .co-aside {
+    background: color-mix(in srgb, var(--glow) 35%, var(--bg));
+    border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  .co-back {
+    color: var(--primary) !important; // the page sets this colour with !important
+  }
+  .co-title,
+  .co-section h2,
+  .co-summary-head h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .co-steps .is-done span {
+    color: var(--on-primary);
+  }
+  .co-note a {
+    color: var(--primary);
+  }
+  .co .sh-input {
+    border-radius: 12px;
+  }
+  // an empty box or circle is a green-lined one, not a grey one
+  .co input[type="checkbox"],
+  .co input[type="radio"] {
+    accent-color: var(--block);
+    background: var(--surface);
+    border: 1.5px solid var(--text2);
+  }
+  .co-method {
+    border-color: color-mix(in srgb, var(--text) 18%, transparent);
+    border-radius: 16px;
+    &:has(input:checked) {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary);
+      background: color-mix(in srgb, var(--glow) 40%, var(--surface));
+    }
+  }
+  .co-paybox {
+    background: color-mix(in srgb, var(--glow) 35%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 22px;
+  }
+  .co .co-pay-btn {
+    min-height: 56px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    &:not(:disabled) {
+      box-shadow:
+        inset 0 -2px 0 color-mix(in srgb, var(--on-cta) 12%, transparent),
+        0 12px 26px -12px color-mix(in srgb, var(--cta) 80%, transparent);
+    }
+    // not ready yet: still gold, a little faded, so the shopper sees where they are heading
+    &:disabled {
+      background: var(--cta);
+      color: var(--on-cta);
+      opacity: 0.55;
+    }
+  }
+  .co-meter {
+    background: var(--surface);
+    border-color: color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 16px;
+  }
+  .co-line .sh-thumb {
+    box-sizing: border-box;
+    padding: 3px;
+    background: var(--well);
+    border-radius: 14px;
+    img {
+      background: var(--well);
+      border-radius: 11px;
+    }
+  }
+  .co-row--total {
+    font-family: var(--font-display);
+    font-weight: 800;
+  }
+  .co-alert--warn {
+    background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+
+// no blur available: the floating parts become solid panels
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-shop-theme="clover"] .sh {
+    .sf-pp__sticky,
+    .sh-drawer,
+    .sf-dialog {
+      background: var(--surface);
+    }
+    @media (max-width: 900px) {
+      .sf-sidebar {
+        background: var(--surface);
+      }
+    }
+    &[data-sidebar="hidden"] .sf-sidebar {
+      background: var(--surface);
+    }
+  }
+}
+
+// the shopper asked for less see-through: the same solid panels
+@media (prefers-reduced-transparency: reduce) {
+  html[data-shop-theme="clover"] .sh {
+    .sf-pp__sticky,
+    .sh-drawer,
+    .sf-dialog,
+    .sf-header::before {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    @media (max-width: 900px) {
+      .sf-sidebar {
+        background: var(--surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
+    &[data-sidebar="hidden"] .sf-sidebar {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
+// ---- dark: the same rules, with the lights turned down so mint does not glare on deep green
+html[data-theme="dark"][data-shop-theme="clover"] .sh {
+  .sf-hero::after {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 22%, transparent), transparent);
+  }
+  .sf-preorders::before {
+    background: radial-gradient(60% 80% at 20% 0%, color-mix(in srgb, var(--glow) 12%, transparent), transparent 70%);
+  }
+  .sf-sold::before {
+    background: radial-gradient(60% 80% at 20% 0%, color-mix(in srgb, var(--glow) 14%, transparent), transparent 70%);
+  }
+  &:is(.sf, .sf[data-lively="on"]) {
+    .sf-card,
+    .sf-pre {
+      background-image: radial-gradient(80% 55% at 50% 22%, color-mix(in srgb, var(--glow) 18%, transparent), transparent 75%);
+    }
+    // the white well stays white: it reads as a lit display case
+    .sf-card__media,
+    .sf-pre__media {
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent),
+        0 10px 28px -14px color-mix(in srgb, var(--glow) 40%, transparent);
+    }
+    .sf-card:hover .sf-card__media,
+    .sf-pre:hover .sf-pre__media {
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent),
+        0 10px 28px -14px color-mix(in srgb, var(--glow) 40%, transparent);
+    }
+  }
+  .sf-promo,
+  .sf-list-card,
+  .sf-events {
+    border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+
+  // product page and overlays in the dark: the white well stays white (a lit display case); the mint glow behind it is dimmer
+  .sf-pp__stage::before {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 24%, transparent), transparent);
+  }
+  .sf-pp__status--single {
+    background: color-mix(in srgb, var(--red) 8%, var(--surface));
+  }
+  .sf-pp__details,
+  .sf-together,
+  .sf-reach__card,
+  .sf-menu,
+  .sf-suggest__list {
+    border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .sf-ship-meter,
+  .sf-ship-meter.is-done {
+    background: var(--surface2);
+  }
+  .sf-menu > a:hover,
+  .sf-menu > button:hover,
+  .sf-suggest__item.is-active,
+  .sf-sidebar .sf-tree__ind {
+    background: color-mix(in srgb, var(--glow) 16%, transparent);
+  }
+  .co-aside {
+    background: var(--bg);
+    border-left-color: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .co-paybox,
+  .co-method:has(input:checked) {
+    background: var(--surface2);
+  }
+}
+
+// ---- motion: nothing moves for a shopper who asked for less
+@media (prefers-reduced-motion: reduce) {
+  html[data-shop-theme="clover"] .sh {
+    .sf-card,
+    .sf-pre,
+    .sf-promo,
+    .sf-ads__tile {
+      transition: none;
+    }
+    .sf-card:hover,
+    .sf-promo:hover {
+      transform: none;
+    }
+    .sf-pp__thumbs button,
+    .sf-pp__cta,
+    .sf-pp__now {
+      transition: none;
+    }
+  }
+}

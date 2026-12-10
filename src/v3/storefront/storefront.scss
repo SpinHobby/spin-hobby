@@ -7662,3 +7662,100 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     display: none;
   }
 }
+
+// "The wall" under the home banner (VarietyWall.tsx): small photos of items to buy. Phones: two rows that scroll sideways, the next
+// column peeking past the edge. Wide screens: one calm grid, 12 to a row. The photos are the content, so everything else is quiet.
+.sf-wall {
+  min-width: 0;
+  margin: 14px 0 18px;
+}
+// while the list is on its way the wall is an empty frame of the same height, so nothing below it moves when the photos arrive
+.sf-wall[data-wait] .sf-wall__grid {
+  min-height: 158px;
+  overflow: hidden;
+}
+.sf-wall__head {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.sf .sf-wall__head .sf-link {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.sf-wall__count {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  b {
+    color: var(--text);
+    font-size: 16px;
+  }
+}
+.sf-wall__grid {
+  list-style: none;
+  margin: 0;
+  padding: 5px; // room for the focus ring (2px line, 2px gap) inside the scrolling box
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 76px);
+  grid-auto-columns: 76px;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 5px;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+.sf-wall__tile {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.sf-wall__link {
+  display: block;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--well, var(--surface));
+  overflow: hidden;
+  .sf-img {
+    background-color: var(--well, var(--surface));
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+@media (min-width: 901px) {
+  .sf-wall[data-wait] .sf-wall__grid {
+    min-height: 0;
+    aspect-ratio: 8 / 3;
+  }
+  .sf-wall__grid {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    // whole rows only: 24 tiles are three rows of eight, or two rows of twelve on a wide screen
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+}
+@media (min-width: 1200px) {
+  .sf-wall[data-wait] .sf-wall__grid {
+    aspect-ratio: 6 / 1;
+  }
+  .sf-wall__grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+// a short one-time entrance, only with the lively motion layer; none for "reduce motion"
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-wall {
+    animation: lv-section-in var(--dur-moment) var(--ease-out) both;
+  }
+}

@@ -76,6 +76,14 @@ const FEATURES = {
    *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
    *  motion": on staging for testing, not on the live site until the owner says. */
   livelyMotion: { local: true, staging: true, production: false },
+  /** The Clover shop theme (logo green on warm paper, bright and dark): offered in Admin > Homepage > Theme and by ?theme=clover on
+   *  staging for testing, not on the live site until the owner says. While off, a saved "clover" shows Classic. The server already
+   *  accepts the id. */
+  cloverTheme: { local: true, staging: true, production: false },
+  /** "The wall" under the home page banner (24 small photos of items to buy, from the big grid's own first page, each opening its product,
+   *  with "See them all"), and the big grid loading its next page by itself (at most twice) as "Show more" comes near. Only on the plain
+   *  home page; needs mixedGrid. On staging for testing, not on the live site until the owner says. */
+  varietyWall: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

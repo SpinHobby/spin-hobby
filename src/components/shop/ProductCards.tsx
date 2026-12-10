@@ -108,18 +108,22 @@ const CARD_PHOTO_WIDTHS = [480, 800];
 /** How wide a card in a list is drawn: about half the screen on a phone (two columns), up to about 400 px elsewhere (3 per row, wide pages). */
 const CARD_PHOTO_SIZES = "(max-width: 700px) 50vw, 400px";
 
+/** The home page wall's tiles are 76 px on a phone and about 100 px on a wide screen: they only need these small copies. */
+const TINY_PHOTO_WIDTHS = [160, 240];
+const TINY_PHOTO_SIZES = "(min-width: 901px) 100px, 76px";
+
 /**
  * Props for a product card's photo. With `smallPhotos` on, a Square-hosted photo also gets a srcSet of small copies from the image
  * service; if one fails to load the image drops the srcSet and falls back to the original address once (photo()'s own fallback, so
  * no loop). Off, or for a photo of ours, it is exactly `productPhoto(p, url, 480)`. The square box (.sf-img) keeps the layout still.
  */
-function cardPhoto(p: Product, url: string) {
-  const base = productPhoto(p, url, 480);
+function cardPhoto(p: Product, url: string, tiny = false) {
+  const base = productPhoto(p, url, tiny ? TINY_PHOTO_WIDTHS[0] : 480);
   if (!isOn("smallPhotos") || !isSquarePhoto(url)) return base;
   return {
     ...base,
-    srcSet: CARD_PHOTO_WIDTHS.map((w) => `${resized(url, w)} ${w}w`).join(", "),
-    sizes: CARD_PHOTO_SIZES,
+    srcSet: (tiny ? TINY_PHOTO_WIDTHS : CARD_PHOTO_WIDTHS).map((w) => `${resized(url, w)} ${w}w`).join(", "),
+    sizes: tiny ? TINY_PHOTO_SIZES : CARD_PHOTO_SIZES,
     onError: (e: SyntheticEvent<HTMLImageElement>) => {
       const el = e.currentTarget;
       if (!el.hasAttribute("srcset")) return; // already on the original: stop
@@ -136,11 +140,14 @@ export function ProductImage({
   className = "",
   label = true,
   hover = false,
+  tiny = false,
 }: {
   p: Product;
   className?: string;
   label?: boolean;
   hover?: boolean;
+  /** A very small tile (the home page wall): a small copy of the photo is fetched, not the card size. */
+  tiny?: boolean;
 }) {
   const src = p.images[0];
   const alt = hover ? p.images[1] : undefined;
@@ -149,7 +156,7 @@ export function ProductImage({
   return (
     <div ref={box} className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
       {src ? (
-        <img {...cardPhoto(p, src)} alt={p.name} loading="lazy" />
+        <img {...cardPhoto(p, src, tiny)} alt={p.name} loading="lazy" />
       ) : (
         label && (
           <span className="sf-img__ph" aria-hidden>

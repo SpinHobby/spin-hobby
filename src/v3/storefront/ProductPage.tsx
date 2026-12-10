@@ -939,7 +939,10 @@ function BuyBox({
           {off > 0 && !noPrice(p) && <s>{price(p.compareAtCents, a.currency, { code: false })}</s>}
           {off > 0 && <span className="sf-pp__off">Save {off}%</span>}
         </div>
-        <div className="sf-pp__status" style={{ color: meta.color }}>
+        <div
+          className={`sf-pp__status${isOn("trustLine") && (s === "in" || s === "low") && p.stockCount === 1 ? " sf-pp__status--single" : ""}`}
+          style={{ color: meta.color }}
+        >
           <span className="sf-dot" style={{ background: meta.color }} />
           {isOn("trustLine") && (s === "in" || s === "low")
             ? p.stockCount === 1

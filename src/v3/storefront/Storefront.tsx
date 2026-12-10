@@ -71,6 +71,7 @@ import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from
 import { RecentlyViewed } from "./RecentlyViewed";
 import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
+import { VarietyWall } from "./VarietyWall";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { SearchField } from "./SearchField";
@@ -627,6 +628,32 @@ export default function Storefront() {
     home.buyableCount > 0
       ? home.buyableCount
       : 0;
+  // flag varietyWall: the wall under the banner and the grid's first two automatic pages, on the plain home page only (the mixed order)
+  const wallOn = isOn("varietyWall") && isOn("mixedGrid") && isHome && filters.sort === "mixed" && isPlainHome(filters);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const autoLoads = useRef(0);
+  const { cursor, loading: listLoading, loadingMore, error: listError, loadMore } = results;
+  useEffect(() => {
+    if (!wallOn) {
+      autoLoads.current = 0;
+      return;
+    }
+    const el = moreRef.current;
+    const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!el || saver || !cursor || listLoading || loadingMore || listError || autoLoads.current >= 2) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(
+      (seen) => {
+        if (!seen.some((e) => e.isIntersecting)) return;
+        watch.disconnect();
+        autoLoads.current++;
+        loadMore();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [wallOn, cursor, listLoading, loadingMore, listError, loadMore]);
   const shopTitle = wishOnly
     ? "Your wishlist"
     : filters.categoryId
@@ -736,14 +763,25 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
-      <HeroRow
-        heading={intro.h1}
-        slides={home.slides}
-        closingSoon={closingSoon}
-        maxOff={maxOff}
-        onPreorders={() => setNav("Pre-Orders")}
-        onSale={() => setNav("Sale")}
-      />
+      <>
+        <HeroRow
+          heading={intro.h1}
+          slides={home.slides}
+          closingSoon={closingSoon}
+          maxOff={maxOff}
+          onPreorders={() => setNav("Pre-Orders")}
+          onSale={() => setNav("Sale")}
+        />
+        {wallOn && !results.error && (
+          <VarietyWall
+            items={results.items}
+            count={isOn("homeCounts") && typeof home.buyableCount === "number" ? home.buyableCount : 0}
+            currency={currency}
+            a={actions}
+            waiting={results.loading && results.items.length === 0}
+          />
+        )}
+      </>
     ),
     trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
@@ -1002,7 +1040,7 @@ export default function Storefront() {
           </div>
         )}
         {!results.loading && results.cursor && (
-          <div className="sf-more">
+          <div className="sf-more" ref={moreRef}>
             <span className="sf-muted">
               Showing {results.items.length} of {results.total}
             </span>

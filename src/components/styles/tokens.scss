@@ -1,5 +1,6 @@
 // Design tokens from design_handoff_spinhobby_storefront / _admin (v3). Storefront themes override them in themes.scss.
 @use "themes";
+@use "theme-clover";
 .sh {
   --bg: #f4f5f8;
   --surface: #ffffff;
