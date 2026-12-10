@@ -22,7 +22,7 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
-import type { ToastInput } from "../../components/hooks";
+import { usePresence, type ToastInput } from "../../components/hooks";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -739,6 +739,8 @@ function BuyBox({
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const room = Math.max(0, purchaseCap(p) - inCartQty);
+  // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
+  const stickyLayer = usePresence(!buyVisible && s !== "out" && room > 0 && !noPrice(p), 200);
   const n = Math.max(1, Math.min(qty, room));
   const wished = a.wished(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
@@ -981,8 +983,13 @@ function BuyBox({
         )}
       </ul>
 
-      {!buyVisible && s !== "out" && room > 0 && !noPrice(p) && (
-        <div className="sf-pp__sticky" aria-hidden={buyVisible}>
+      {stickyLayer.mounted && (
+        <div
+          className="sf-pp__sticky"
+          aria-hidden={buyVisible}
+          data-state={stickyLayer.closing ? "closing" : undefined}
+          inert={stickyLayer.closing || undefined}
+        >
           <div>
             <b>{p.name}</b>
             <span>{price(p.priceCents, a.currency)}</span>

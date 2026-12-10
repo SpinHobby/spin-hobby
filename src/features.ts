@@ -72,6 +72,10 @@ const FEATURES = {
    *  bar fills (and the add toast shows it), cards press down and lift on keyboard focus. Never on their own, off for "reduce motion":
    *  on staging for testing, not on the live site until the owner says. */
   actionMotion: { local: true, staging: true, production: false },
+  /** The shop's modern motion layer: calmer old motion, things that enter and leave gracefully (cart drawer, filters, dialogs, toast,
+   *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
+   *  motion": on staging for testing, not on the live site until the owner says. */
+  livelyMotion: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

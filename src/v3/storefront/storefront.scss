@@ -6320,3 +6320,238 @@ body:has(.sh-drawer) .sa-button {
     opacity: 0.2;
   }
 }
+
+// ==== Lively motion (flag livelyMotion; the storefront root carries data-lively="on", <html> too while it is mounted) ====
+// Every rule here sits under the lively scope and overrides the older rule above it (nothing above is edited), so with the flag off
+// the shop is as it was. Durations, distances and easings are the --dur-* / --rise / --ease-* tokens (tokens.scss). Layers that leave
+// (usePresence in components/hooks.ts) keep data-state="closing" and inert while they play their exit; pointer-events stay off.
+
+// -- calm-down pass: the old motion that looked dated is toned down, so the new motion stands out
+.sf[data-lively="on"] {
+  // the banner's picture arrives faster
+  .sf-hero__photo {
+    animation-duration: 0.4s;
+  }
+  // the cart count no longer pops to 1.25 times its size (its change is shown by the rolling number later); the cart button's bump
+  // keeps only a small scale, no rotation
+  .sf-cart-btn__n {
+    animation: none;
+  }
+  .sf-cart-btn.is-bump-a {
+    animation: lv-bump-a var(--dur-sheet) var(--ease-out);
+  }
+  .sf-cart-btn.is-bump-b {
+    animation: lv-bump-b var(--dur-sheet) var(--ease-out);
+  }
+  // the banner's product tiles: no tilt, a short rise
+  .sf-ads__tile {
+    --tilt: 0deg;
+    animation: lv-ad-in var(--dur-moment) var(--ease-out) backwards;
+    animation-delay: calc(var(--i) * var(--stagger));
+  }
+}
+@keyframes lv-bump-a {
+  35% {
+    transform: scale(1.06);
+  }
+}
+@keyframes lv-bump-b {
+  35% {
+    transform: scale(1.06);
+  }
+}
+@keyframes lv-ad-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--drop) + 12px)) rotate(var(--tilt));
+  }
+}
+// hover: a 2 px lift and a thin line instead of a shadow that grows (the Manga theme keeps its own flat shadow)
+@media (hover: hover) {
+  html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-card:hover .sf-card__media {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}
+html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
+  &:hover,
+  &:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}
+// sections ease in a little closer to where they end (12 px, not 22)
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] :is(.sf-series, .sf-sold, .sf-about, .sf-events) {
+      animation-name: lv-section-in;
+    }
+  }
+}
+@keyframes lv-section-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(12px);
+  }
+}
+
+// -- things that enter and leave: cart drawer, filter sheet, dialog, toast, menu, suggestions, the phone buy bar
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    // the dimmed page behind a layer fades in and out
+    .sh-overlay {
+      animation: lv-fade-in 180ms var(--ease-out) both;
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // cart drawer
+    .sh-drawer {
+      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) both;
+      &[data-state="closing"] {
+        animation: lv-drawer-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // filter sheet (it is always there; it slides by its own transform): in with the sheet's time, out a little quicker
+    &[data-ready] .sf-sidebar {
+      transition: transform var(--dur-sheet) var(--ease-out);
+      &:not(.is-open) {
+        transition-duration: var(--dur-exit);
+        transition-timing-function: var(--ease-in);
+      }
+    }
+    // "Notify me" dialog: centred by transform, so it grows and rises with the separate scale and translate properties
+    .sf-dialog {
+      animation: lv-dialog-in var(--dur-ui) var(--ease-spring-snap) backwards;
+      &[data-state="closing"] {
+        animation: lv-dialog-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // the toast: drops in, leaves upward
+    .sh-toast {
+      animation: lv-toast-in var(--dur-ui) var(--ease-spring-snap) backwards;
+      &[data-state="closing"] {
+        animation: lv-toast-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // the phone buy bar slides up, and down again when the main button is back in view
+    .sf-pp__sticky {
+      animation: lv-sticky-in var(--dur-ui) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-sticky-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+  // behind the cart drawer on a computer with a mouse: the page blurs a little (the overlay's own layer; never on the Water Glass theme,
+  // never for people who asked for less transparency)
+  @supports (backdrop-filter: blur(1px)) {
+    @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+      html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] .sf-cart-overlay:not([data-state="closing"]) {
+        backdrop-filter: blur(6px);
+      }
+    }
+  }
+  // menu and search suggestions open downward as a reveal (no transform: the menu is measured, and nudged on screen, by script). The
+  // sides and bottom stay open a little so the shadow is not cut while it opens.
+  @supports (clip-path: inset(0 round 1px)) {
+    .sf[data-lively="on"] :is(.sf-menu, .sf-suggest__list) {
+      animation: lv-reveal var(--dur-ui) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-reveal-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+  @supports not (clip-path: inset(0 round 1px)) {
+    .sf[data-lively="on"] :is(.sf-menu, .sf-suggest__list) {
+      animation: lv-fade-in var(--dur-fast) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+}
+@keyframes lv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lv-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lv-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes lv-drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes lv-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 var(--rise);
+  }
+}
+@keyframes lv-dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 var(--rise);
+  }
+}
+@keyframes lv-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+@keyframes lv-toast-out {
+  to {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+@keyframes lv-sticky-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-sticky-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 -40px 100% -40px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 -40px -40px -40px);
+  }
+}
+@keyframes lv-reveal-out {
+  from {
+    opacity: 1;
+    clip-path: inset(0 -40px -40px -40px);
+  }
+  to {
+    opacity: 0;
+    clip-path: inset(0 -40px 100% -40px);
+  }
+}

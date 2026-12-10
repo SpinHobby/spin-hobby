@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
-import { prefersReducedMotion } from "../../components/hooks";
+import { prefersReducedMotion, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
 import type { CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
@@ -21,6 +21,7 @@ export function CartDrawer({
   onAdd,
   onOpen,
   onClose,
+  closing = false,
 }: {
   lines: CartLine[];
   subtotal: number;
@@ -29,8 +30,10 @@ export function CartDrawer({
   onAdd: (p: Product) => void;
   onOpen: (p: Product) => void;
   onClose: () => void;
+  /** The drawer was closed a moment ago and is only finishing its exit picture (flag livelyMotion): inert, out of the accessibility tree. */
+  closing?: boolean;
 }) {
-  useEscape(onClose);
+  useEscape(closing ? null : onClose);
   const threshold = storeFormat.freeShippingThresholdCents;
   const remaining = Math.max(threshold - subtotal, 0);
   const progress = threshold ? Math.min(subtotal / threshold, 1) : 1;
@@ -59,8 +62,21 @@ export function CartDrawer({
   }, [remaining, motion, threshold]);
   return (
     <>
-      <div className="sh-overlay" onClick={onClose} />
-      <aside className="sh-drawer" role="dialog" aria-modal="true" aria-label="Cart">
+      <div
+        className="sh-overlay sf-cart-overlay"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onClick={onClose}
+      />
+      <aside
+        className="sh-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Cart"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        aria-hidden={closing || undefined}
+      >
         <div className="sh-drawer__head">
           <span>
             Your cart <span className="sf-muted sf-drawer-count">· {lines.reduce((s, l) => s + l.quantity, 0)}</span>
@@ -173,16 +189,19 @@ export function NotifyDialog({
   email,
   onClose,
   onDone,
+  closing = false,
 }: {
   product: Product;
   email: string | null;
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Closed a moment ago, only finishing its exit picture (flag livelyMotion): inert and out of the accessibility tree. */
+  closing?: boolean;
 }) {
   const [value, setValue] = useState(email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEscape(onClose);
+  useEscape(closing ? null : onClose);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.focus(), []);
 
@@ -201,8 +220,17 @@ export function NotifyDialog({
 
   return (
     <>
-      <div className="sh-overlay" onClick={onClose} />
-      <form className="sf-dialog" role="dialog" aria-modal="true" aria-labelledby="notify-title" onSubmit={submit}>
+      <div className="sh-overlay" data-state={closing ? "closing" : undefined} inert={closing || undefined} onClick={onClose} />
+      <form
+        className="sf-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notify-title"
+        aria-hidden={closing || undefined}
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onSubmit={submit}
+      >
         <div className="sf-dialog__head">
           <span className="sh-eyebrow" style={{ color: "var(--blue)" }}>
             Restock alert
@@ -235,6 +263,7 @@ export function NotifyDialog({
 
 export function AccountMenu({ email, user, onSignOut }: { email: string | null; user: AppUser | null; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
+  const layer = usePresence(open, 200);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -294,8 +323,15 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
           "Sign in"
         )}
       </button>
-      {open && (
-        <div className="sf-menu" role="menu" ref={menuRef}>
+      {layer.mounted && (
+        <div
+          className="sf-menu"
+          role="menu"
+          ref={menuRef}
+          data-state={layer.closing ? "closing" : undefined}
+          inert={layer.closing || undefined}
+          aria-hidden={layer.closing || undefined}
+        >
           <button type="button" className="sf-menu__close" onClick={() => setOpen(false)} aria-label="Close">
             ×
           </button>

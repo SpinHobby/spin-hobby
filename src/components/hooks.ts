@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { isOn } from "../features";
 
 /** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
 export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
@@ -97,6 +98,61 @@ export function useTheme() {
 /** True when the person asked their device for less motion: skip decorative animation then. */
 export function prefersReducedMotion() {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Lets something that was just closed finish leaving the screen. `open` is the real state: it decides everything at once (focus, Escape,
+ * what a screen reader hears). Only the picture lingers: when `open` turns false the node stays `ms` more milliseconds (at most 250) with
+ * `closing` true, so the caller puts `data-state="closing"`, `inert` and no pointer events on it, and CSS plays the exit. Gone on its own
+ * after that, whatever the animation does. With the flag "livelyMotion" off, or for "reduce motion", there is no delay at all: `mounted`
+ * is exactly `open`.
+ */
+export function usePresence(open: boolean, ms = 200) {
+  const animate = isOn("livelyMotion") && !prefersReducedMotion();
+  const [lingering, setLingering] = useState(false);
+  if (open && lingering) setLingering(false);
+  const closing = !open && animate && lingering;
+  // the exit starts in the same render that `open` turns false (no frame of the open picture in between)
+  const wasOpen = useRef(open);
+  const startsClosing = !open && animate && wasOpen.current && !lingering;
+  useLayoutEffect(() => {
+    wasOpen.current = open;
+    if (startsClosing) setLingering(true);
+  }, [open, startsClosing]);
+  useEffect(() => {
+    if (!closing) return;
+    const t = window.setTimeout(() => setLingering(false), Math.min(ms, 250));
+    return () => window.clearTimeout(t);
+  }, [closing, ms]);
+  return { mounted: open || closing || startsClosing, closing: closing || startsClosing };
+}
+
+/** The latest value that was not empty: what a layer keeps showing while it plays its exit after the real value has gone. */
+export function useHeld<T>(value: T | null | undefined | false): T | null {
+  const held = useRef<T | null>(null);
+  if (value) held.current = value;
+  return value || held.current;
+}
+
+/**
+ * Puts keyboard focus back where it was when a layer (drawer, dialog, sheet) closes: the moment `open` turns false, not when its exit
+ * picture ends. Only with the flag "livelyMotion" on. Does nothing when the shopper has since moved focus somewhere real.
+ */
+export function useReturnFocus(open: boolean) {
+  const opener = useRef<HTMLElement | null>(null);
+  const was = useRef(open);
+  if (open && !was.current && typeof document !== "undefined") {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useLayoutEffect(() => {
+    if (was.current && !open && isOn("livelyMotion")) {
+      const el = opener.current;
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !!now.closest('[inert], [data-state="closing"]');
+      if (lost && el?.isConnected) el.focus({ preventScroll: true });
+    }
+    was.current = open;
+  }, [open]);
 }
 
 /**

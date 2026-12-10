@@ -8,7 +8,15 @@ import { handlingLabel, price, normalizeStatus, type Currency } from "../format"
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
-import { useContentSwap, useEnterAnimation, useScrollFade, useSlidingIndicator } from "../../components/hooks";
+import {
+  useContentSwap,
+  useEnterAnimation,
+  useHeld,
+  usePresence,
+  useReturnFocus,
+  useScrollFade,
+  useSlidingIndicator,
+} from "../../components/hooks";
 import "../../components/styles/motion.scss";
 import { ScrollRow } from "../../components/layout/ScrollRow";
 import { useDocumentHead } from "../seo";
@@ -135,6 +143,20 @@ export default function Storefront() {
   const [cartOpen, setCartOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [notify, setNotify] = useState<Product | null>(null);
+  // Layers that leave gracefully (flag livelyMotion): the real state above decides everything at once; these only keep the picture
+  // there a moment longer, inert, while it plays its exit.
+  const cartLayer = usePresence(cartOpen, 200);
+  const filtersLayer = usePresence(filtersOpen, 200);
+  const notifyLayer = usePresence(!!notify, 200);
+  const notifyShown = useHeld(notify);
+  useReturnFocus(cartOpen);
+  useReturnFocus(filtersOpen);
+  useReturnFocus(!!notify);
+  // the add-to-cart toast: a new message replaces the old one in the same element at once (it never waits for an exit); it only
+  // lingers, inert, when it goes away with nothing behind it
+  const toastNow = !!toast && !cartOpen;
+  const toastLayer = usePresence(toastNow, 200);
+  const toastShown = useHeld(toastNow ? { text: toast, progress: toastProgress, action: toastAction } : null);
   const shopRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLFormElement>(null);
@@ -157,6 +179,14 @@ export default function Storefront() {
   useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => (isOn("actionMotion") ? watchPresses() : undefined), []);
+  // livelyMotion: the root says so (data-lively), and so does <html> while the shop is on screen, because the page-change pictures
+  // (::view-transition-*) live on the document, outside the root
+  useEffect(() => {
+    if (!isOn("livelyMotion")) return;
+    const html = document.documentElement;
+    html.setAttribute("data-lively", "on");
+    return () => html.removeAttribute("data-lively");
+  }, []);
   /** Puts an item in the cart at once; with actionMotion on its photo also flies to the cart button (decoration, never in the way). */
   const addToCart = (p: Product, qty = 1) => {
     cart.add(p, qty);
@@ -831,6 +861,7 @@ export default function Storefront() {
       ref={rootRef}
       className="sh sf"
       data-motion={isOn("actionMotion") ? "on" : undefined}
+      data-lively={isOn("livelyMotion") ? "on" : undefined}
       data-view={view}
       // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
       data-currency={currency}
@@ -1027,7 +1058,14 @@ export default function Storefront() {
         ) : (
           <div className="sf-wrap sf-body">
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
-            {filtersOpen && <div className="sh-overlay sf-sidebar-overlay" onClick={() => setFiltersOpen(false)} />}
+            {filtersLayer.mounted && (
+              <div
+                className="sh-overlay sf-sidebar-overlay"
+                data-state={filtersLayer.closing ? "closing" : undefined}
+                inert={filtersLayer.closing || undefined}
+                onClick={() => setFiltersOpen(false)}
+              />
+            )}
             <aside ref={sidebarRef} className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`} aria-label="Filters">
               <div className="sf-sidebar__mobile-head">
                 <strong>Filters</strong>
@@ -1165,8 +1203,9 @@ export default function Storefront() {
 
       <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} />
 
-      {cartOpen && (
+      {cartLayer.mounted && (
         <CartDrawer
+          closing={cartLayer.closing}
           lines={cart.lines}
           subtotal={cart.subtotal}
           currency={currency}
@@ -1179,9 +1218,10 @@ export default function Storefront() {
           onClose={() => setCartOpen(false)}
         />
       )}
-      {notify && (
+      {notifyLayer.mounted && notifyShown && (
         <NotifyDialog
-          product={notify}
+          closing={notifyLayer.closing}
+          product={notifyShown}
           email={auth.email}
           onClose={() => setNotify(null)}
           onDone={(m) => {
@@ -1205,9 +1245,11 @@ export default function Storefront() {
         // one status region that stays in the page, so screen readers announce each new message (a region created together with its
         // text is often skipped). The toast inside keeps one element across messages, so it does not lose the pointer on a new one.
         <div role="status" aria-live="polite">
-          {toast && !cartOpen && (
+          {toastLayer.mounted && toastShown && (
             <div
               className="sh-toast sh-toast--finds"
+              data-state={toastLayer.closing ? "closing" : undefined}
+              inert={toastLayer.closing || undefined}
               style={{ "--toast-top": `${Math.round((headerRef.current?.getBoundingClientRect().bottom ?? 56) + 8)}px` } as CSSProperties}
               onMouseEnter={holdToast}
               onMouseLeave={releaseToast}
@@ -1216,22 +1258,22 @@ export default function Storefront() {
               onFocus={holdToast}
               onBlur={releaseToast}
             >
-              {toast}
-              {isOn("actionMotion") && toastProgress !== undefined && (
-                <span key={`${toast}${toastProgress}`} className="sh-toast__progress" aria-hidden="true">
-                  <i style={{ "--p": toastProgress } as CSSProperties} />
+              {toastShown.text}
+              {isOn("actionMotion") && toastShown.progress !== undefined && (
+                <span key={`${toastShown.text}${toastShown.progress}`} className="sh-toast__progress" aria-hidden="true">
+                  <i style={{ "--p": toastShown.progress } as CSSProperties} />
                 </span>
               )}
-              {toastAction && (
+              {toastShown.action && (
                 <button
                   type="button"
                   className="sh-toast__action"
                   onClick={() => {
                     dismissToast();
-                    toastAction.run();
+                    toastShown.action?.run();
                   }}
                 >
-                  {toastAction.label}
+                  {toastShown.action.label}
                 </button>
               )}
             </div>

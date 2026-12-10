@@ -16,6 +16,13 @@ export function calmMotion() {
   return isOn("actionMotion") && !prefersReducedMotion();
 }
 
+/** True when the modern motion layer (flag "livelyMotion") may run: the flag is on and the shopper has not asked for less motion. Every
+ *  scripted lively effect checks this before it starts; CSS uses the data-lively scope plus prefers-reduced-motion: no-preference. */
+export function livelyCalm() {
+  return isOn("livelyMotion") && !prefersReducedMotion();
+}
+export { prefersReducedMotion };
+
 const FLY_MS = 600; // used when the --motion-fly token cannot be read
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)"; // used when the --motion-ease token cannot be read
 const SIZE = 56;
