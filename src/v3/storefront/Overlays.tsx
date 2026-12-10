@@ -155,11 +155,7 @@ export function CartDrawer({
                   <span>
                     {remaining > 0 ? (
                       <>
-                        Add{" "}
-                        <b>
-                          <RollNumber value={price(remaining, currency)} />
-                        </b>{" "}
-                        for free shipping
+                        Add <b>{price(remaining, currency)}</b> for free shipping
                       </>
                     ) : (
                       <b>You've unlocked free shipping</b>

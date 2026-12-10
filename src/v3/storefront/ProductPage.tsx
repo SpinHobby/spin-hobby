@@ -872,7 +872,13 @@ function BuyBox({
           added.flash();
         }}
       >
-        {lively ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`) : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
+        {lively ? (
+          swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
+        ) : (
+          <>
+            {buyLabel} · {price(p.priceCents * n, a.currency)}
+          </>
+        )}
       </button>
       <button type="button" className="sf-buy sf-buy--now sf-pp__now" inert={holding || undefined} onClick={() => onBuyNow(p, n)}>
         {s === "pre" ? "Pre-order now" : "Buy now"}
