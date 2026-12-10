@@ -6154,3 +6154,29 @@ body:has(.sh-drawer) .sa-button {
     border-radius: 16px;
   }
 }
+
+// "<N> to buy today" under the hero (home) and the "Under $35" row (Under35.tsx)
+.sf-buycount {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--muted);
+  b {
+    color: var(--text);
+    font-size: 16px;
+  }
+}
+.sf-under35 {
+  min-width: 0; // lets the row scroll inside the page instead of stretching it
+  .sf-pre-row {
+    grid-auto-columns: minmax(150px, 180px); // two cards across a 360 px phone with the next one peeking
+  }
+}
+.sf-under35__card {
+  min-width: 0; // a real box, so the row's ‹ › buttons can measure the cards
+  scroll-snap-align: start;
+}
+@media (max-width: 400px) {
+  .sf-under35 .sf-pre-row {
+    grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
+  }
+}

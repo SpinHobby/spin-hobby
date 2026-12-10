@@ -50,6 +50,7 @@ import { buildTree } from "../categoryTree";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "../links";
 import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from "./ProductViews";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { Under35 } from "./Under35";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { SearchField } from "./SearchField";
@@ -510,6 +511,8 @@ export default function Storefront() {
       </section>
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
+    under35: homeReady && isOn("under35") && <Under35 a={actions} />,
+    fresh: false, // "Added this week": not built yet
     series: homeReady && !!home?.topSeries?.length && (
       <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
     ),
@@ -1090,6 +1093,12 @@ export default function Storefront() {
                   <h1 className="sh-display">{page.h1}</h1>
                   <p>{page.intro}</p>
                 </header>
+              )}
+
+              {homeReady && isOn("homeCounts") && typeof home?.buyableCount === "number" && (
+                <p className="sf-buycount">
+                  <b>{home.buyableCount}</b> to buy today
+                </p>
               )}
 
               {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}

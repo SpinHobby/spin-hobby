@@ -55,6 +55,12 @@ const FEATURES = {
    *  choose from, instead of one 480 px copy; the original is the fallback if one fails. Not the product page. On staging for testing,
    *  not on the live site until the owner says. */
   smallPhotos: { local: true, staging: true, production: false },
+  /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
+   *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
+  under35: { local: true, staging: true, production: false },
+  /** "<N> to buy today" on the home page, N counted by the server (shown only when the server sends it): on staging for testing, not on
+   *  the live site until the owner says. */
+  homeCounts: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

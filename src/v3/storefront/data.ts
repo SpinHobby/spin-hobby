@@ -107,6 +107,8 @@ export interface Facets {
 export type HomeData = Omit<Homepage, "success"> & {
   promos?: { closingSoon: number; maxDiscountPct: number };
   freeShippingThresholdCents?: number;
+  /** How many items can be bought now, counted by the server; only sent when the server's HOME_COUNTS is on. */
+  buyableCount?: number;
 };
 
 /** Homepage sections + sidebar counts: shared by every page that asks, and refreshed when a shopper comes back to them. */
