@@ -4408,6 +4408,55 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   scroll-snap-align: start;
 }
 
+// "Reach free shipping" on a product page (ReachRow.tsx): small cards with the cart's real new total
+.sf-reach {
+  margin-top: 28px;
+  min-width: 0;
+  h2 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  &__sub {
+    margin: 0 0 10px;
+    font-size: 14px;
+  }
+  &__row {
+    grid-auto-columns: minmax(150px, 170px); // two cards still fit across a 360 px phone, with the next one peeking
+  }
+  &__card {
+    min-width: 0;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  &__name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  &__price {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  &__total {
+    font-size: 12px;
+  }
+  .sf-pick__add {
+    margin-top: auto;
+    align-self: stretch;
+  }
+}
+
 // The weekly pre-order email sign-up under the homepage's pre-orders row (PreorderDigestBox)
 .sf-digest {
   max-width: 560px;

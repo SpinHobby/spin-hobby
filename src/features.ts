@@ -44,6 +44,10 @@ const FEATURES = {
   /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
    *  stock" instead of a count, and no Canada-only wording near the buy area: on staging for testing, not on the live site until the owner says. */
   trustLine: { local: true, staging: true, production: false },
+  /** "Reach free shipping" on a product page (below the buy area): add-on items that take the cart to free shipping, each with the cart's
+   *  real new total. Only while the cart is not empty and below the free-shipping amount. On staging for testing, not on the live site
+   *  until the owner says. */
+  reachRow: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

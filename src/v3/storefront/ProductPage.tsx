@@ -25,7 +25,7 @@ import { useAuth, useEscape } from "../hooks";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
-import { productPath, purchaseCap } from "./data";
+import { productPath, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
@@ -46,6 +46,7 @@ import { addedMessage, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { SoldSimilar } from "./SoldSimilar";
+import { ReachRow } from "./ReachRow";
 import { TrustLine } from "./TrustLine";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
@@ -148,6 +149,7 @@ export function ProductPage({
   tree,
   cartQty,
   cartSubtotal,
+  cartLines,
   onAddQty,
   onBuyNow,
   onViewCart,
@@ -161,6 +163,7 @@ export function ProductPage({
   tree: CategoryTree;
   cartQty: (variationId: string) => number;
   cartSubtotal: number;
+  cartLines: CartLine[];
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
@@ -310,6 +313,19 @@ export function ProductPage({
           reviews={reviews?.summary}
         />
       </div>
+
+      {isOn("reachRow") && (
+        <ReachRow
+          p={p}
+          lines={cartLines}
+          subtotal={cartSubtotal}
+          currency={a.currency}
+          onAdd={(x) => {
+            onAddQty(x, 1);
+            onToast(addedMessage(`${x.name} added to cart`, cartSubtotal, cartSubtotal + x.priceCents, a.currency));
+          }}
+        />
+      )}
 
       <BoughtTogether
         p={p}

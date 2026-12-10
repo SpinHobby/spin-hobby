@@ -1,47 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { SignInPanel } from "../SignIn";
-import { greetingName, paymentLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
+import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
 import type { AppUser, Product } from "../types";
 import type { CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
-import type { ProductPage as ProductList } from "../types";
 import { PriceTag } from "./ProductViews";
-import { useAddOns } from "./suggestionData";
+import { useShippingPicks } from "./shippingPicks";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
 import { ShopIcon } from "../../components/shop/Icons";
-
-const NO_PRODUCTS: Product[] = [];
-
-/**
- * Up to three add-ons for the cart. Short of free shipping: in stock, not in the cart already, and priced to just cover what's
- * missing (the cheapest that does first), topped up with the next best; items bought with what's in the cart come first among
- * equals. Free shipping reached: cheap items other collectors bought with these (useAddOns).
- */
-function useShippingPicks(lines: CartLine[], remaining: number) {
-  const together = useAddOns(lines.map((l) => l.itemId));
-  // the same request as the shop's first list would be a different size, so this has its own saved answer
-  const { data: pool = NO_PRODUCTS } = useQuery({
-    queryKey: ["products", "shipping-picks"],
-    queryFn: async () => (await api<ProductList>(`/products?${new URLSearchParams({ limit: "40", sort: "featured" })}`)).items,
-    staleTime: 60_000,
-  });
-  const inCart = new Set(lines.map((l) => l.variationId));
-  if (remaining <= 0) return together.filter((p) => !inCart.has(p.variationId));
-  const seen = new Set<string>();
-  const ok = [...together, ...pool].filter((p) => {
-    if (seen.has(p.id) || inCart.has(p.variationId) || !["in", "low"].includes(normalizeStatus(p.status)) || !(p.priceCents > 0))
-      return false;
-    seen.add(p.id);
-    return true;
-  });
-  const covers = ok.filter((p) => p.priceCents >= remaining).sort((x, y) => x.priceCents - y.priceCents);
-  const rest = ok.filter((p) => p.priceCents < remaining).sort((x, y) => y.priceCents - x.priceCents);
-  return [...covers, ...rest].slice(0, 3);
-}
 
 export function CartDrawer({
   lines,

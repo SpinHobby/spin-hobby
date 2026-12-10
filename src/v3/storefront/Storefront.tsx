@@ -951,6 +951,7 @@ export default function Storefront() {
               tree={tree}
               cartQty={cart.qtyOf}
               cartSubtotal={cart.subtotal}
+              cartLines={cart.lines}
               onAddQty={(p, qty) => cart.add(p, qty)}
               onBuyNow={buyNow}
               onViewCart={() => setCartOpen(true)}
