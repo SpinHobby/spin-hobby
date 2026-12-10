@@ -24,3 +24,6 @@ export const MASCOTS = {
   /** A hand-drawn red heart, 64x61: leaves the wishlist heart together with the pink one. */
   heartRed: "/assets/mascot/heart-red.png",
 } as const;
+
+/** The two hand-drawn hearts that leave a heart just turned on (passed to markJustOn). */
+export const HEART_ART = { pink: MASCOTS.heartPink, red: MASCOTS.heartRed };

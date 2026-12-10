@@ -15,6 +15,7 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
+import { HEART_ART } from "../../v3/mascots";
 import { livelyOn, markJustOn, runPageTransition, runPhotoTransition, useFlash, useImageWait } from "../hooks";
 import {
   dayLabel,
@@ -293,8 +294,8 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
   const wished = a.wished(p);
   const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
   const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
-  // flag livelyMotion: the round button's plus turns into a drawn check on a fill that spreads (CSS), and for a moment its name and a
-  // polite note say "Added to cart"; the add itself is exactly what it was
+  // flag livelyMotion: the round button's plus turns into a drawn check on a fill that spreads (CSS), and for a moment its name
+  // says "Added to cart" (the toast is what is announced); the add itself is exactly what it was
   const lively = isOn("livelyMotion");
   const stacked = lively && (btn.icon === "cartAdd" || btn.icon === "check");
   const added = useFlash();
@@ -320,7 +321,7 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
           className={`sf-card__wish ${wished ? "is-on" : ""}`}
           onClick={(e) => {
             a.onWish(p);
-            if (!wished) markJustOn(e.currentTarget);
+            if (!wished) markJustOn(e.currentTarget, HEART_ART);
           }}
           aria-pressed={wished}
           aria-label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
@@ -358,11 +359,6 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
               <ShopIcon name={btn.icon} size={18} />
             )}
           </button>
-          {lively && (
-            <span className="sh-visually-hidden" role="status" aria-live="polite">
-              {added.on ? "Added to cart" : ""}
-            </span>
-          )}
         </div>
         <span className="sf-card__status" style={{ color: meta.color }}>
           {statusLabel(p)}
@@ -432,7 +428,7 @@ function HorizontalCard({ p, a, meta, actions, onRemove }: ProductCardProps) {
                 pressed={wished}
                 onClick={(e) => {
                   a.onWish(p);
-                  if (!wished) markJustOn(e.currentTarget);
+                  if (!wished) markJustOn(e.currentTarget, HEART_ART);
                 }}
                 className={wished ? "is-wished" : ""}
               >
@@ -520,7 +516,7 @@ export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?
         className={`sf-row__wish ${a.wished(p) ? "is-on" : ""}`}
         onClick={(e) => {
           a.onWish(p);
-          if (!a.wished(p)) markJustOn(e.currentTarget);
+          if (!a.wished(p)) markJustOn(e.currentTarget, HEART_ART);
         }}
         aria-pressed={a.wished(p)}
         aria-label="Toggle wishlist"

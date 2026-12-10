@@ -3,7 +3,8 @@
  * readers, never takes a press, fixed width and height, absolutely placed so nothing moves (the end-of-grid note is the one that has
  * a place of its own). Only the official art in MASCOTS. Nothing loops, and everything that is created is removed again.
  */
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { isRestoring } from "../../components/hooks";
 import { MASCOTS } from "../mascots";
 import { livelyCalm } from "./motion";
 
@@ -54,9 +55,10 @@ export function ToastPeek({ headerRef }: { headerRef: RefObject<HTMLElement | nu
 export function EndOfGrid({ total }: { total: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"plain" | "wait" | "in">("plain");
-  useEffect(() => {
+  // a layout effect: the note is never painted once and then hidden. Coming back with Back, nothing plays again.
+  useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !livelyCalm() || typeof IntersectionObserver === "undefined") return;
+    if (!el || !livelyCalm() || isRestoring() || typeof IntersectionObserver === "undefined") return;
     setPhase("wait");
     const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;

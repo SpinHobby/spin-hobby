@@ -18,9 +18,7 @@ export function calmMotion() {
 
 /** True when the modern motion layer (flag "livelyMotion") may run: the flag is on and the shopper has not asked for less motion. Every
  *  scripted lively effect checks this before it starts; CSS uses the data-lively scope plus prefers-reduced-motion: no-preference. */
-export function livelyCalm() {
-  return isOn("livelyMotion") && !prefersReducedMotion();
-}
+export { livelyOn as livelyCalm } from "../../components/hooks";
 export { prefersReducedMotion };
 
 const FLY_MS = 600; // used when the --motion-fly token cannot be read
@@ -106,7 +104,7 @@ function fly(root: HTMLElement | null, fallbackSrc: string | undefined | (() => 
   const { ms, ease } = flightTiming(root);
   const lift = Math.min(90, Math.abs(endX - startX) / 4 + 30);
   // the arc's highest point stays on screen: at least 8 px inside the top edge (a tucked header sends the end above the screen)
-  const arcY = Math.max(8, Math.min(startY, endY) - lift);
+  const arcY = isOn("livelyMotion") ? Math.max(8, Math.min(startY, endY) - lift) : Math.min(startY, endY) - lift;
 
   const el = document.createElement("img");
   el.className = "sf-fly";

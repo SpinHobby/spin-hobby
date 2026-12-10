@@ -342,6 +342,8 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
 export function useWishlist(userId: string | null, onError: (message: string) => void) {
   const [guest, setGuest] = useLocalState<string[]>(GUEST_WISHLIST_KEY, []);
   const [account, setAccount] = useState<string[]>([]);
+  // the account whose list has arrived (so a count that jumps from 0 to the saved number is not mistaken for a press)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const guestNow = useRef(guest);
   guestNow.current = guest;
   const previousUser = useRef<string | null>(userId);
@@ -369,6 +371,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       if (!live) return;
       setAccount([...moved.filter((id): id is string => id !== null), ...saved]);
       setGuest([]);
+      setLoadedFor(userId);
     })().catch(() => {
       if (live) onError("Your wishlist couldn't be loaded. Try again in a moment.");
     });
@@ -401,5 +404,5 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   );
 
   const set = useMemo(() => new Set(ids), [ids]);
-  return { ids: set, list: ids, count: ids.length, toggle };
+  return { ids: set, list: ids, count: ids.length, loaded: !userId || loadedFor === userId, toggle };
 }

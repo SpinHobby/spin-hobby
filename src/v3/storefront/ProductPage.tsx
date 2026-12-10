@@ -22,6 +22,7 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
+import { HEART_ART } from "../mascots";
 import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
@@ -419,7 +420,7 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
   const measure = useRef<ResizeObserver | null>(null);
   // flag "livelyMotion": the photo fades in from a soft blur when it has to be fetched (hooks.ts useImageWait)
   const box = useRef<HTMLButtonElement | null>(null);
-  useImageWait(box, src);
+  useImageWait(box, src, { main: true });
   const watch = useCallback((el: HTMLButtonElement | null) => {
     box.current = el;
     measure.current?.disconnect();
@@ -486,7 +487,7 @@ function Gallery({ p }: { p: Product }) {
   // marker that slides
   const lively = isOn("livelyMotion");
   const [swappedFor, setSwappedFor] = useState<string | null>(null);
-  const marker = useSlidingIndicator<HTMLDivElement>(i, "y");
+  const marker = useSlidingIndicator<HTMLDivElement>(`${p.id}|${i}|${images.length}`, "y", false, lively);
   // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
   const model = isOn("product3d") ? p.model : undefined;
   const [turning, setTurning] = useState(false);
@@ -545,7 +546,13 @@ function Gallery({ p }: { p: Product }) {
   return (
     <div className="sf-pp__gallery">
       {images.length > 1 && (
-        <div className="sf-pp__thumbs" role="tablist" aria-label="Photos" ref={lively ? marker.ref : undefined}>
+        <div
+          className="sf-pp__thumbs"
+          role="tablist"
+          aria-label="Photos"
+          ref={lively ? marker.ref : undefined}
+          data-pill={lively && marker.style.opacity === 1 ? "on" : undefined}
+        >
           {lively && <span className={`ui-ind sf-pp__ind ${marker.ready ? "is-ready" : ""}`} style={marker.style} aria-hidden />}
           {images.map((src, n) => (
             <button
@@ -975,7 +982,7 @@ function BuyBox({
           className={`sf-pp__ghost ${wished ? "is-on" : ""}`}
           onClick={(e) => {
             a.onWish(p);
-            if (!wished) markJustOn(e.currentTarget);
+            if (!wished) markJustOn(e.currentTarget, HEART_ART);
           }}
           aria-pressed={wished}
         >

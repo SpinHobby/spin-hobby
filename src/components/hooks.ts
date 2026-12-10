@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { isOn } from "../features";
-import { MASCOTS } from "../v3/mascots";
 
 /** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
 export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
@@ -273,16 +272,22 @@ export function runPageTransition(update: () => void, shown: () => boolean, limi
     return Promise.resolve();
   }
   pageTransition = true;
-  const transition = doc.startViewTransition(
-    () =>
-      new Promise<void>((resolve) => {
-        update();
-        const started = performance.now();
-        // a timer, not animation frames: the browser draws no frames while it waits for this update
-        const check = () => (shown() || performance.now() - started > limit ? resolve() : window.setTimeout(check, 16));
-        window.setTimeout(check, 0);
-      }),
-  ) as { finished: Promise<void>; ready?: Promise<void>; updateCallbackDone?: Promise<void> };
+  let transition: { finished: Promise<void>; ready?: Promise<void>; updateCallbackDone?: Promise<void> };
+  try {
+    transition = doc.startViewTransition(
+      () =>
+        new Promise<void>((resolve) => {
+          update();
+          const started = performance.now();
+          // a timer, not animation frames: the browser draws no frames while it waits for this update
+          const check = () => (shown() || performance.now() - started > limit ? resolve() : window.setTimeout(check, 16));
+          window.setTimeout(check, 0);
+        }),
+    ) as typeof transition;
+  } catch (e) {
+    pageTransition = false;
+    throw e;
+  }
   // a transition the browser skips (the tab went to the background, another one started) still changes the page: not an error
   transition.ready?.catch(() => undefined);
   transition.updateCallbackDone?.catch(() => undefined);
@@ -332,21 +337,17 @@ export function runPhotoTransition(update: () => void, shown: () => boolean, sou
  * the frame and crop were applied first), on an error, and after 2.5 s whatever happens. Never for a photo that is already there.
  * `key` names the photo: a different one starts again.
  */
-export function useImageWait<T extends HTMLElement>(ref: { current: T | null }, key: unknown) {
+export function useImageWait<T extends HTMLElement>(ref: { current: T | null }, key: unknown, { main = false } = {}) {
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box || !livelyOn()) return;
+    // the product page's own photo during a photo transition: the card's photo is flying onto it, so it must not be hidden
+    if (main && (inPageTransition() || isOpeningPage())) return;
     const img = box.querySelector<HTMLImageElement>(":scope > img:not(.sf-img__alt)");
     if (!img || img.complete) return;
-    if (img.loading === "lazy") {
-      const r = img.getBoundingClientRect();
-      const near =
-        r.width > 0 && r.height > 0 && r.bottom > -200 && r.top < innerHeight + 300 && r.right > -200 && r.left < innerWidth + 200;
-      if (!near) return;
-    }
     let frame = 0;
     let done = false;
-    const failsafe = window.setTimeout(clear, 2500);
+    let failsafe = 0;
     function clear() {
       if (done) return;
       done = true;
@@ -359,11 +360,33 @@ export function useImageWait<T extends HTMLElement>(ref: { current: T | null }, 
     function onLoad() {
       frame = requestAnimationFrame(clear);
     }
-    box.setAttribute("data-wait", "");
-    img.addEventListener("load", onLoad);
-    img.addEventListener("error", clear);
+    const arm = () => {
+      if (done) return;
+      failsafe = window.setTimeout(clear, 2500);
+      box.setAttribute("data-wait", "");
+      img.addEventListener("load", onLoad);
+      img.addEventListener("error", clear);
+    };
+    if (img.loading === "lazy") {
+      // positions are all read first and the attributes written after (one batch per commit), still before the first paint
+      pending.push({ img, arm, cancelled: () => done });
+      if (pending.length === 1) queueMicrotask(flushPending);
+    } else arm();
     return clear;
-  }, [ref, key]);
+  }, [ref, key, main]);
+}
+
+const pending: { img: HTMLImageElement; arm: () => void; cancelled: () => boolean }[] = [];
+function flushPending() {
+  const batch = pending.splice(0);
+  const near = batch.map(({ img, cancelled }) => {
+    if (cancelled()) return false;
+    const r = img.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > -200 && r.top < innerHeight + 300 && r.right > -200 && r.left < innerWidth + 200;
+  });
+  batch.forEach((b, n) => {
+    if (near[n] && !b.img.complete) b.arm();
+  });
 }
 
 /**
@@ -405,7 +428,7 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
  * the chosen item with `data-on="true"`, and render `<span className="ui-ind ..." style={style} />` inside the list. `axis` is the
  * direction the list runs. The first placement doesn't animate (`ready` turns on after it), so nothing slides in from a corner.
  */
-export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x", scaled = false) {
+export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x", scaled = false, enabled = true) {
   const ref = useRef<T>(null);
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0 });
   const [ready, setReady] = useState(false);
@@ -436,9 +459,10 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
     return () => ro?.disconnect();
   }, [active, axis, scaled]);
   useEffect(() => {
+    if (!enabled) return;
     const id = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(id);
-  }, []);
+  }, [enabled]);
   return { ref, style, ready };
 }
 
@@ -447,7 +471,7 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
  * `data-just-on` is taken off again when the animation ends, and after 900 ms whatever happens, so nothing is left marked. The empty
  * `.sf-heart-fx` element inside each heart is where the hand-drawn hearts (D2) are meant to go.
  */
-export function markJustOn(el: HTMLElement | null) {
+export function markJustOn(el: HTMLElement | null, art?: HeartArt) {
   if (!el || !livelyOn()) return;
   el.removeAttribute("data-just-on");
   void el.offsetWidth; // a second press in a row plays it again
@@ -462,7 +486,7 @@ export function markJustOn(el: HTMLElement | null) {
   };
   const timer = window.setTimeout(clear, 900);
   el.addEventListener("animationend", onEnd);
-  doodleHearts(el);
+  if (art) doodleHearts(el, art);
 }
 
 /**
@@ -471,7 +495,8 @@ export function markJustOn(el: HTMLElement | null) {
  * its hearts go left and down, into the photo; the product page's go up) and is removed when its animation ends, with a 700 ms
  * failsafe. Pure decoration: no alt, hidden from screen readers, never takes a press, fixed size.
  */
-function doodleHearts(button: HTMLElement) {
+type HeartArt = { pink: string; red: string };
+function doodleHearts(button: HTMLElement, art: HeartArt) {
   const fx = button.querySelector<HTMLElement>(".sf-heart-fx");
   if (!fx || !livelyOn()) return;
   fx.replaceChildren();
@@ -479,12 +504,12 @@ function doodleHearts(button: HTMLElement) {
   const onCard = button.classList.contains("sf-card__wish");
   const paths = onCard
     ? [
-        { src: MASCOTS.heartPink, w: 12, h: 12, dx: -9, dy: 8, delay: 0 },
-        { src: MASCOTS.heartRed, w: 12, h: 11, dx: -3, dy: 12, delay: 50 },
+        { src: art.pink, w: 12, h: 12, dx: -9, dy: 8, delay: 0 },
+        { src: art.red, w: 12, h: 11, dx: -3, dy: 12, delay: 50 },
       ]
     : [
-        { src: MASCOTS.heartPink, w: 12, h: 12, dx: -8, dy: -9, delay: 0 },
-        { src: MASCOTS.heartRed, w: 12, h: 11, dx: 8, dy: -9, delay: 50 },
+        { src: art.pink, w: 12, h: 12, dx: -8, dy: -9, delay: 0 },
+        { src: art.red, w: 12, h: 11, dx: 8, dy: -9, delay: 50 },
       ];
   for (const d of paths) {
     const img = document.createElement("img");

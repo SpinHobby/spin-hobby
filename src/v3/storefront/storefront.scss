@@ -6127,6 +6127,12 @@ html[data-shop-theme="water-glass"] .sh .sh-drawer {
 body:has(.sh-drawer) .sa-button {
   display: none;
 }
+// with the flag on it comes back as soon as the cart is really closed, not when the drawer's picture has gone
+@supports selector(:has(a)) {
+  html[data-lively="on"] body:has(.sh-drawer[data-state="closing"]):not(:has(.sh-drawer:not([data-state="closing"]))) .sa-button {
+    display: revert;
+  }
+}
 // A product without reviews: no empty "Reviews" block, only a one-line invite to write one (nothing at all while they load)
 .sf-reviews--none {
   margin-top: 24px;
@@ -6352,12 +6358,12 @@ body:has(.sh-drawer) .sa-button {
 }
 @keyframes lv-bump-a {
   35% {
-    transform: scale(1.06);
+    transform: scale(1.03);
   }
 }
 @keyframes lv-bump-b {
   35% {
-    transform: scale(1.06);
+    transform: scale(1.03);
   }
 }
 @keyframes lv-ad-in {
@@ -6451,7 +6457,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   // never for people who asked for less transparency)
   @supports (backdrop-filter: blur(1px)) {
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
-      html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] .sf-cart-overlay:not([data-state="closing"]) {
+      html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] .sf-cart-overlay {
         backdrop-filter: blur(6px);
       }
     }
@@ -7187,7 +7193,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   .sf-card__wish.is-on .sf-heart-fill,
   .sf-pp__ghost.is-on .sf-heart-fill {
     opacity: 1;
-    transition: opacity 60ms linear;
+    transition: opacity var(--dur-press) var(--ease-out);
   }
   .sf-pp__ghost .sf-red {
     position: relative;
@@ -7208,7 +7214,14 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     .sf-pp__ghost.is-on .sf-heart-fill {
       clip-path: inset(0);
       transition:
-        opacity 60ms linear,
+        opacity var(--dur-press) var(--ease-out),
+        clip-path 0s;
+    }
+    // the red wipe only for a press (data-just-on); a heart that is already saved as the page opens simply shows
+    .sf-card__wish.is-on[data-just-on] .sf-heart-fill,
+    .sf-pp__ghost.is-on[data-just-on] .sf-heart-fill {
+      transition:
+        opacity var(--dur-press) var(--ease-out),
         clip-path var(--dur-ui) var(--ease-out);
     }
   }
@@ -7233,7 +7246,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     transform: scale(0.88);
   }
   45% {
-    transform: scale(1.12);
+    transform: scale(1.035);
   }
   100% {
     transform: scale(1);
@@ -7241,7 +7254,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
 }
 @keyframes lv-heart-react {
   40% {
-    transform: scale(1.1);
+    transform: scale(1.03);
   }
 }
 
@@ -7384,7 +7397,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
         opacity 0.2s;
     }
   }
-  button.is-active {
+  &[data-pill="on"] button.is-active {
     outline-color: transparent;
   }
 }
@@ -7394,20 +7407,8 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   }
 }
 
-// -- C6: the search field's ring cross-fades to a gold hairline (colour only: the field never changes size or moves), and chips ease
-// their colours
+// -- C6: chips ease their colours (the search field is left as it was, so its focus ring keeps its own colour)
 .sf[data-lively="on"] {
-  .sf-search {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 0%, transparent);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
-    &:focus-within {
-      border-color: var(--gold);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 26%, transparent);
-    }
-  }
   .sf-check {
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -7603,5 +7604,23 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     opacity: 0;
     translate: -10px 0;
     rotate: -4deg;
+  }
+}
+
+// Where a card is drawn outside the lively scope (the admin's preview stages), the layered heart and the drawn check show as the plain
+// heart and plain plus did: only one layer at a time. Inside a lively root these rules do not apply.
+.sf:not([data-lively="on"]) {
+  .sf-heart-fill,
+  .sf-heart-fx,
+  .sf-add__check {
+    display: none;
+  }
+  .sf-card__wish.is-on .sf-heart-fill,
+  .sf-pp__ghost.is-on .sf-heart-fill {
+    display: inline-block;
+  }
+  .sf-card__wish.is-on .sh-icon:not(.sf-heart-fill),
+  .sf-pp__ghost.is-on .sh-icon:not(.sf-heart-fill) {
+    display: none;
   }
 }

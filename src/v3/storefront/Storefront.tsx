@@ -96,7 +96,7 @@ import { slugify } from "./data";
 import { ShopLogo } from "../ShopLogo";
 
 /** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
-const RESTORE_MS = 800;
+const RESTORE_MS = 500;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
@@ -193,18 +193,20 @@ export default function Storefront() {
   const arrival = useCartArrival(cart.lines, cart.subtotal, storeFormat.freeShippingThresholdCents, cartOpen);
   // the header heart gives a small nudge when a saved count goes up (a press, never the first showing)
   const wishBtn = useRef<HTMLButtonElement>(null);
-  const lastWished = useRef(wishlist.count);
+  const lastWished = useRef<number | null>(wishlist.loaded ? wishlist.count : null);
   useEffect(() => {
     const el = wishBtn.current;
-    const up = wishlist.count > lastWished.current;
-    lastWished.current = wishlist.count;
+    // the saved list arriving after sign-in or reload is not a press: the first loaded count is only remembered
+    const before = wishlist.loaded ? lastWished.current : null;
+    lastWished.current = wishlist.loaded ? wishlist.count : null;
+    const up = before !== null && wishlist.count > before;
     if (!up || !el || !livelyOn()) return;
     el.removeAttribute("data-react");
     void el.offsetWidth;
     el.setAttribute("data-react", "");
     const t = window.setTimeout(() => el.removeAttribute("data-react"), 500);
     return () => window.clearTimeout(t);
-  }, [wishlist.count]);
+  }, [wishlist.count, wishlist.loaded]);
   // cards: a faint light follows the mouse inside the photo. One listener for the whole shop (not one per card), only for a mouse that
   // hovers, written once per frame, cleared when the pointer leaves or presses
   useEffect(() => {
@@ -620,7 +622,7 @@ export default function Storefront() {
   const activeNav = !wishOnly && !productId && !filters.query && !filters.series ? filters.nav : null;
   const navInd = useSlidingIndicator<HTMLElement>(activeNav);
   // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
-  const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true);
+  const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true, isOn("livelyMotion"));
   const segPill = isOn("livelyMotion");
   const pageRef = useEnterAnimation<HTMLDivElement>(productId ?? "shop");
   const mainRef = useEnterAnimation<HTMLElement>(location.pathname, 0); // a fade only: the titles bring their own rise
@@ -947,9 +949,9 @@ export default function Storefront() {
             >
               {results.loadingMore && !(lively && view !== "list") ? "Loading…" : "Show more"}
             </button>
-            {lively && results.loadingMore && (
+            {lively && (
               <span className="sh-visually-hidden" role="status">
-                Loading more products
+                {results.loadingMore ? "Loading more products" : ""}
               </span>
             )}
           </div>
@@ -1171,7 +1173,7 @@ export default function Storefront() {
               aria-label={`Wishlist, ${wishlist.count} items`}
             >
               <span className="sf-red">♥</span>
-              <RollNumber value={String(wishlist.count)} />
+              <RollNumber value={String(wishlist.count)} still={!wishlist.loaded} />
             </button>
             <button
               type="button"
@@ -1612,6 +1614,11 @@ export function HeroRow({
     }
     const top = el.getBoundingClientRect();
     if (top.bottom < 0 || top.top > innerHeight) return;
+    try {
+      sessionStorage.setItem(HERO_INTRO_KEY, "1"); // marked when it starts: leaving before it ends must not replay it on Back
+    } catch {
+      return;
+    }
     el.classList.add("is-intro");
     let ended = 0;
     let done = false;
@@ -1625,13 +1632,6 @@ export function HeroRow({
           part.setAttribute("data-intro-done", "");
       }
       el.classList.remove("is-intro");
-      if (played) {
-        try {
-          sessionStorage.setItem(HERO_INTRO_KEY, "1");
-        } catch {
-          // it plays again next time, which is harmless
-        }
-      }
     };
     const onEnd = (e: AnimationEvent) => {
       if (e.animationName === "lv-title-in" && (e.target as Element).classList.contains("sf-hero__text")) ended++;

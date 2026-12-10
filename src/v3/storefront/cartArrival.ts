@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { isOn } from "../../features";
 import type { CartLine } from "./data";
 
 interface Arrival {
   ids: string[];
   fresh: string[];
   over: boolean;
+  threshold: number;
   unlocked: boolean;
   open: boolean;
 }
@@ -18,26 +20,31 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, 
  * (`played()`); crossing downward, or a quantity change that stays above the line, never sets it. The first showing never counts.
  */
 export function useCartArrival(lines: CartLine[], subtotal: number, threshold: number, drawerOpen: boolean) {
+  const on = isOn("livelyMotion"); // flag off: nothing is tracked and nothing re-renders
   const ids = lines.map((l) => l.variationId);
   const over = threshold > 0 && subtotal >= threshold;
-  const [state, setState] = useState<Arrival>({ ids, fresh: [], over, unlocked: false, open: drawerOpen });
+  const [state, setState] = useState<Arrival>({ ids, fresh: [], over, threshold, unlocked: false, open: drawerOpen });
   const next: Arrival = {
     ids,
     fresh:
       state.open && !drawerOpen ? [] : [...state.fresh.filter((id) => ids.includes(id)), ...ids.filter((id) => !state.ids.includes(id))],
     over,
-    unlocked: over ? state.unlocked || !state.over : false,
+    threshold,
+    // a change of the line itself (the shop's settings arriving) is not the shopper crossing it
+    unlocked: over ? state.unlocked || (!state.over && state.threshold === threshold) : false,
     open: drawerOpen,
   };
   if (
-    !same(next.ids, state.ids) ||
-    !same(next.fresh, state.fresh) ||
-    next.over !== state.over ||
-    next.unlocked !== state.unlocked ||
-    next.open !== state.open
+    on &&
+    (!same(next.ids, state.ids) ||
+      !same(next.fresh, state.fresh) ||
+      next.over !== state.over ||
+      next.threshold !== state.threshold ||
+      next.unlocked !== state.unlocked ||
+      next.open !== state.open)
   ) {
     setState(next);
   }
   const played = () => setState((s) => (s.unlocked ? { ...s, unlocked: false } : s));
-  return { fresh: state.fresh, unlocked: state.unlocked, played };
+  return { fresh: on ? state.fresh : [], unlocked: on && state.unlocked, played };
 }
