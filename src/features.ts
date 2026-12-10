@@ -51,6 +51,10 @@ const FEATURES = {
   /** After ADD TO CART the toast reads "On your shelf." with the real amount left to free shipping and a "View cart" button, stays 5
    *  seconds (paused while hovered or focused), and sits at the top on phones: on staging for testing, not on the live site until the owner says. */
   findsToast: { local: true, staging: true, production: false },
+  /** Product cards in lists and rows offer small copies of a Square photo (320, 480, 800 px, through the image service) for the browser to
+   *  choose from, instead of one 480 px copy; the original is the fallback if one fails. Not the product page. On staging for testing,
+   *  not on the live site until the owner says. */
+  smallPhotos: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

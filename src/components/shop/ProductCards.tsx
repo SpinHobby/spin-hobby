@@ -28,10 +28,11 @@ import {
   statusShort,
   type Currency,
 } from "../../v3/format";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode, SyntheticEvent } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
-import { productPhoto } from "../../v3/photo";
+import { isSquarePhoto, productPhoto, resized } from "../../v3/photo";
+import { isOn } from "../../features";
 import { shortName } from "./productName";
 import { closingLabel } from "../../v3/storefront/nudges";
 import { askHref, noPrice } from "./priceOnRequest";
@@ -91,6 +92,33 @@ export function ProductLink({
   );
 }
 
+/** Widths a list card's photo is offered at when `smallPhotos` is on: the browser takes the smallest that is sharp for its card. */
+const CARD_PHOTO_WIDTHS = [320, 480, 800];
+/** How wide a card in a list is drawn: about half the screen on a phone (two columns), at most about 300 px elsewhere. */
+const CARD_PHOTO_SIZES = "(max-width: 700px) 50vw, 300px";
+
+/**
+ * Props for a product card's photo. With `smallPhotos` on, a Square-hosted photo also gets a srcSet of small copies from the image
+ * service; if one fails to load the image drops the srcSet and falls back to the original address once (photo()'s own fallback, so
+ * no loop). Off, or for a photo of ours, it is exactly `productPhoto(p, url, 480)`. The square box (.sf-img) keeps the layout still.
+ */
+function cardPhoto(p: Product, url: string) {
+  const base = productPhoto(p, url, 480);
+  if (!isOn("smallPhotos") || !isSquarePhoto(url)) return base;
+  return {
+    ...base,
+    srcSet: CARD_PHOTO_WIDTHS.map((w) => `${resized(url, w)} ${w}w`).join(", "),
+    sizes: CARD_PHOTO_SIZES,
+    onError: (e: SyntheticEvent<HTMLImageElement>) => {
+      const el = e.currentTarget;
+      if (!el.hasAttribute("srcset")) return; // already on the original: stop
+      el.removeAttribute("srcset");
+      el.removeAttribute("sizes");
+      el.src = url;
+    },
+  };
+}
+
 /** The product's first photo. With `hover`, a second photo (if there is one) fades in when a mouse rests on it. */
 export function ProductImage({
   p,
@@ -108,7 +136,7 @@ export function ProductImage({
   return (
     <div className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
       {src ? (
-        <img {...productPhoto(p, src, 480)} alt={p.name} loading="lazy" />
+        <img {...cardPhoto(p, src)} alt={p.name} loading="lazy" />
       ) : (
         label && (
           <span className="sf-img__ph" aria-hidden>
@@ -116,7 +144,7 @@ export function ProductImage({
           </span>
         )
       )}
-      {alt && <img className="sf-img__alt" {...productPhoto(p, alt, 480)} alt="" loading="lazy" aria-hidden />}
+      {alt && <img className="sf-img__alt" {...cardPhoto(p, alt)} alt="" loading="lazy" aria-hidden />}
     </div>
   );
 }
