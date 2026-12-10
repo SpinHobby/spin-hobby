@@ -6555,3 +6555,123 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     clip-path: inset(0 -40px 100% -40px);
   }
 }
+
+// ==== Lively motion, moving between places (flag livelyMotion) ====
+// The photo becomes the page: the tapped photo (named sf-photo only while the change starts, hooks.ts runPhotoTransition) flies to
+// the product page's main photo; the rest of the page fades out fast and the new page comes in with a short rise. Where the
+// browser cannot do this, the page changes at once (and keeps its own entrance); the reduced-motion rule above switches all of it off.
+@keyframes lv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+@supports (view-transition-name: x) {
+  :root[data-lively="on"] {
+    &::view-transition-group(sf-photo) {
+      animation-duration: 300ms;
+      animation-timing-function: var(--ease-spring-soft);
+    }
+    &::view-transition-old(root) {
+      animation: lv-fade-out 100ms var(--ease-in) both;
+    }
+    &::view-transition-new(root) {
+      animation: lv-rise var(--dur-ui) var(--ease-out) both;
+    }
+  }
+}
+
+// Quiet return: while Back puts a list back (data-restoring, Storefront.tsx) its entrances finish at once instead of playing again.
+// The duration and delay are shortened (the animation itself stays), so taking the mark off later starts nothing.
+.sf[data-lively="on"][data-restoring] {
+  :is(.sf-card, .sf-pre, .sf-hcard, .sf-series__tile, .sf-ads__tile, .sf-hero__photo, .sf-hero__text, .sf-landing, .sf-count),
+  :is(.ui-stagger, .ui-title-in) > * {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+  }
+}
+
+// The header grows into itself while the page scrolls (desktop and tablet): the glass layer fills in, a hairline appears and the
+// logo settles a little smaller. Tied to the scroll, linear; the header's height never changes. Phones keep the tucking header.
+@keyframes lv-glass {
+  from {
+    opacity: 0.55;
+    box-shadow: inset 0 -1px 0 transparent;
+  }
+  to {
+    opacity: 1;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+}
+@keyframes lv-logo {
+  to {
+    transform: scale(0.92);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] {
+      .sf-header::before {
+        animation: lv-glass linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 96px;
+      }
+      .sf-logo {
+        transform-origin: left center;
+        animation: lv-logo linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 96px;
+      }
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf[data-lively="on"] .sf-header {
+    transition: transform var(--dur-ui) var(--ease-out);
+  }
+}
+
+// Sliding indicators: the section line glides a little faster and the Grid / Compact choice gets a pill that glides between them
+// (a 1px bar stretched by a transform). Until the pill is placed (data-pill), the chosen button keeps its own fill as before.
+.sf[data-lively="on"] {
+  .sf-nav__ind.is-ready {
+    transition:
+      transform var(--dur-sheet) var(--ease-out),
+      width var(--dur-sheet) var(--ease-out),
+      opacity 0.2s;
+  }
+  .sf-seg {
+    position: relative;
+    background: var(--surface);
+    button {
+      position: relative;
+      z-index: 1;
+    }
+    .sf-seg__ind {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      transform-origin: 0 0;
+      background: var(--primary);
+      pointer-events: none;
+      z-index: 0;
+      &.is-ready {
+        transition:
+          transform var(--dur-sheet) var(--ease-out),
+          opacity 0.2s;
+      }
+    }
+    &[data-pill="on"] button {
+      background: transparent;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-seg .sf-seg__ind.is-ready,
+  .sf[data-lively="on"] .sf-nav__ind.is-ready {
+    transition: none;
+  }
+}

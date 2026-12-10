@@ -243,6 +243,20 @@ let pageTransition = false;
 /** True while a page transition is being drawn: the page's own entrance animation stands down so the two don't fight. */
 export const inPageTransition = () => pageTransition;
 
+/** True when the modern motion layer (flag "livelyMotion") may run its scripted effects: the flag is on and nobody asked for less motion. */
+export const livelyOn = () => isOn("livelyMotion") && !prefersReducedMotion();
+
+let restoring = false;
+/** True while Back is putting a list back as it was (flag "livelyMotion"): the page's own entrance stands down to a short fade. */
+export const isRestoring = () => restoring;
+export const setRestoring = (on: boolean) => {
+  restoring = on;
+};
+
+let opening = false;
+/** True while a product page is being opened by runPhotoTransition, so a second layer of code does not start a second one. */
+export const isOpeningPage = () => opening;
+
 type TransitionDocument = Document & {
   startViewTransition?: (update: () => Promise<void> | void) => { finished: Promise<void> };
 };
@@ -278,6 +292,39 @@ export function runPageTransition(update: () => void, shown: () => boolean, limi
 }
 
 /**
+ * Opens a product page with its photo travelling from where it was tapped (flag "livelyMotion"; the caller checks livelyOn()).
+ * `source` is the photo that was tapped: it carries the shared name only while the transition starts, and the name is taken off
+ * again as soon as the old picture is taken, when the update runs, whatever happens after. A photo that is off screen is not named
+ * (the page still cross-fades). Not named either from a product page, whose own main photo already has the name.
+ */
+export function runPhotoTransition(update: () => void, shown: () => boolean, source: HTMLElement | null, limit = 400): Promise<void> {
+  const box = source?.getBoundingClientRect();
+  const visible =
+    !!box && box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
+  const named = visible && !document.querySelector(".sf-pp__main") ? source : null;
+  const clear = () => named?.style.removeProperty("view-transition-name");
+  let called = false;
+  const run = () => {
+    clear();
+    called = true;
+    opening = true;
+    try {
+      update();
+    } finally {
+      opening = false;
+    }
+  };
+  named?.style.setProperty("view-transition-name", "sf-photo");
+  try {
+    return runPageTransition(run, shown, limit).finally(clear);
+  } catch {
+    clear();
+    if (!called) run();
+    return Promise.resolve();
+  }
+}
+
+/**
  * A short fade-and-rise on the element each time `key` changes (a new page or section), so the change reads as moving somewhere
  * rather than a flash. Put the returned `ref` on the content that changes, not on what stays put (the header, a sidebar). The first
  * showing doesn't animate. `rise` is how far it travels up, in pixels.
@@ -292,6 +339,11 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
     }
     const el = ref.current;
     if (!el?.animate || prefersReducedMotion() || inPageTransition()) return;
+    if (isRestoring()) {
+      // Back to a list already seen: nothing rises again, the page only fades in for a moment
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+      return;
+    }
     el.animate(
       [
         { opacity: 0, transform: `translateY(${rise}px)` },
@@ -311,7 +363,7 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
  * the chosen item with `data-on="true"`, and render `<span className="ui-ind ..." style={style} />` inside the list. `axis` is the
  * direction the list runs. The first placement doesn't animate (`ready` turns on after it), so nothing slides in from a corner.
  */
-export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x") {
+export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x", scaled = false) {
   const ref = useRef<T>(null);
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0 });
   const [ready, setReady] = useState(false);
@@ -324,6 +376,12 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
         setStyle({ opacity: 0 });
         return;
       }
+      if (scaled) {
+        // the indicator is 1px wide and stretched with a transform, so gliding never changes the layout; hidden while its box has no size
+        if (!on.offsetWidth) setStyle({ opacity: 0 });
+        else setStyle({ transform: `translateX(${on.offsetLeft}px) scaleX(${on.offsetWidth})`, opacity: 1 });
+        return;
+      }
       setStyle(
         axis === "y"
           ? { transform: `translateY(${on.offsetTop}px)`, height: on.offsetHeight, opacity: 1 }
@@ -334,7 +392,7 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     ro?.observe(list);
     return () => ro?.disconnect();
-  }, [active, axis]);
+  }, [active, axis, scaled]);
   useEffect(() => {
     const id = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(id);

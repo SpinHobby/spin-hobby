@@ -15,7 +15,7 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
-import { runPageTransition } from "../hooks";
+import { livelyOn, runPageTransition, runPhotoTransition } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -78,6 +78,15 @@ export function ProductLink({
     // "sf-photo"). Not from a product page: its own main photo already has the name, and two elements may not share it.
     const card = e.currentTarget.closest("article, li, .sf-card, .sf-pre, .sf-hcard, .sf-row, .sf-mini") ?? e.currentTarget;
     const picture = card.querySelector<HTMLElement>(".sf-img");
+    if (livelyOn()) {
+      // flag "livelyMotion": the same move, with the name always taken off again and nothing named when the photo is off screen
+      void runPhotoTransition(
+        () => a.onOpen(p),
+        () => location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main"),
+        picture,
+      );
+      return;
+    }
     const named = picture && !document.querySelector(".sf-pp__main") ? picture : null;
     if (named) named.style.setProperty("view-transition-name", "sf-photo");
     void runPageTransition(

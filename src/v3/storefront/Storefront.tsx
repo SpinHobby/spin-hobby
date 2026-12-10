@@ -1,7 +1,7 @@
-import { FormEvent, Fragment, type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isOn } from "../../features";
 import { PointsChip } from "../rewards/PointsChip";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
 import { handlingLabel, price, normalizeStatus, type Currency } from "../format";
@@ -12,6 +12,11 @@ import {
   useContentSwap,
   useEnterAnimation,
   useHeld,
+  inPageTransition,
+  isOpeningPage,
+  livelyOn,
+  runPhotoTransition,
+  setRestoring,
   usePresence,
   useReturnFocus,
   useScrollFade,
@@ -86,6 +91,8 @@ import {
 import { slugify } from "./data";
 import { ShopLogo } from "../ShopLogo";
 
+/** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
+const RESTORE_MS = 800;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
@@ -178,6 +185,16 @@ export default function Storefront() {
   }, [cart.count]);
   useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
   const rootRef = useRef<HTMLDivElement>(null);
+  /** The last thing pressed, so a product opened from a list of results can travel from its picture (flag "livelyMotion"). */
+  const lastPress = useRef<{ el: Element; at: number } | null>(null);
+  useEffect(() => {
+    if (!isOn("livelyMotion")) return;
+    const note = (e: Event) => {
+      if (e.target instanceof Element) lastPress.current = { el: e.target, at: performance.now() };
+    };
+    document.addEventListener("click", note, true);
+    return () => document.removeEventListener("click", note, true);
+  }, []);
   useEffect(() => (isOn("actionMotion") ? watchPresses() : undefined), []);
   // livelyMotion: the root says so (data-lively), and so does <html> while the shop is on screen, because the page-change pictures
   // (::view-transition-*) live on the document, outside the root
@@ -225,6 +242,27 @@ export default function Storefront() {
     }
   }, [navigate]);
 
+  // Back to a list already seen (flag "livelyMotion"): the saved scroll is put back before the first paint, and while it settles
+  // (data-restoring on the root, see storefront.scss) nothing on the page plays its entrance again. A timer, and the effect's own
+  // cleanup, always take the mark off, so it can never stay set.
+  const navType = useNavigationType();
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !isOn("livelyMotion") || productId || navType !== "POP" || !scrollMemory.has(location.key)) return;
+    root.setAttribute("data-restoring", "");
+    setRestoring(true);
+    window.scrollTo({ top: scrollMemory.get(location.key) ?? 0, behavior: "instant" });
+    const timer = window.setTimeout(() => {
+      root.removeAttribute("data-restoring");
+      setRestoring(false);
+    }, RESTORE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      root.removeAttribute("data-restoring");
+      setRestoring(false);
+    };
+  }, [location.key, productId, navType, scrollMemory]);
+
   useEffect(() => {
     if (productId) {
       window.scrollTo(0, 0);
@@ -237,9 +275,22 @@ export default function Storefront() {
   const openProduct = useCallback(
     (p: Product) => {
       scrollMemory.set(location.key, window.scrollY);
-      navigate(productPath(p), { state: { product: p } });
+      const open = () => navigate(productPath(p), { state: { product: p } });
+      // A link on a card starts its own photo transition (ProductLink) and gets here inside it. Anything else that opens a product
+      // (a search suggestion, a cart pick) travels from the picture that was just pressed, if there is one.
+      if (!livelyOn() || productId || inPageTransition() || isOpeningPage()) {
+        open();
+        return;
+      }
+      const press = lastPress.current;
+      const row = press && performance.now() - press.at < 800 ? press.el.closest(".sf-suggest__item, .sf-pick") : null;
+      void runPhotoTransition(
+        open,
+        () => window.location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main"),
+        row?.querySelector<HTMLElement>("img") ?? null,
+      );
     },
-    [navigate, location.key, scrollMemory],
+    [navigate, location.key, scrollMemory, productId],
   );
   /** Header and footer controls act on the shop, so leave the product page first. */
   const leaveProduct = () => {
@@ -501,6 +552,9 @@ export default function Storefront() {
   // when the address changes inside the shop, so the sidebar stays put).
   const activeNav = !wishOnly && !productId && !filters.query && !filters.series ? filters.nav : null;
   const navInd = useSlidingIndicator<HTMLElement>(activeNav);
+  // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
+  const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true);
+  const segPill = isOn("livelyMotion");
   const pageRef = useEnterAnimation<HTMLDivElement>(productId ?? "shop");
   const mainRef = useEnterAnimation<HTMLElement>(location.pathname, 0); // a fade only: the titles bring their own rise
   // Changing tab, category, search or wishlist: the old products fade out, then the new ones rise in one after another.
@@ -657,9 +711,17 @@ export default function Storefront() {
                 </option>
               ))}
             </select>
-            <div className="sf-seg" role="group" aria-label="Layout">
+            <div
+              className="sf-seg"
+              role="group"
+              aria-label="Layout"
+              ref={segPill ? segInd.ref : undefined}
+              data-pill={segPill && segInd.style.opacity === 1 ? "on" : undefined}
+            >
+              {segPill && <span className={`sf-seg__ind ${segInd.ready ? "is-ready" : ""}`} style={segInd.style} aria-hidden />}
               <button
                 type="button"
+                data-on={view === "grid" ? "true" : undefined}
                 className={view === "grid" ? "is-active" : ""}
                 aria-pressed={view === "grid"}
                 onClick={() => setView("grid")}
@@ -670,6 +732,7 @@ export default function Storefront() {
               </button>
               <button
                 type="button"
+                data-on={view === "compact" ? "true" : undefined}
                 className={view === "compact" ? "is-active" : ""}
                 aria-pressed={view === "compact"}
                 onClick={() => setView("compact")}
