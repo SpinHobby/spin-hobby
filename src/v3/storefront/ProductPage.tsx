@@ -22,7 +22,8 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
-import { useImageWait, usePresence, type ToastInput } from "../../components/hooks";
+import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
+import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -481,6 +482,11 @@ function Gallery({ p }: { p: Product }) {
   const [zoom, setZoom] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => setI(0), [p.id]);
+  // flag livelyMotion: the photo fades in only after the shopper changed it (never as the page opens); the chosen thumb's ring is one
+  // marker that slides
+  const lively = isOn("livelyMotion");
+  const [swappedFor, setSwappedFor] = useState<string | null>(null);
+  const marker = useSlidingIndicator<HTMLDivElement>(i, "y");
   // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
   const model = isOn("product3d") ? p.model : undefined;
   const [turning, setTurning] = useState(false);
@@ -493,7 +499,10 @@ function Gallery({ p }: { p: Product }) {
       {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
     </>
   );
-  const go = (n: number) => setI((n + images.length) % images.length);
+  const go = (n: number) => {
+    setSwappedFor(p.id);
+    setI((n + images.length) % images.length);
+  };
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
   const onScroll = () => {
@@ -501,6 +510,7 @@ function Gallery({ p }: { p: Product }) {
     if (el) setI(Math.round(el.scrollLeft / el.clientWidth));
   };
   const jump = (n: number) => {
+    setSwappedFor(p.id);
     setI(n);
     const el = stripRef.current;
     if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
@@ -535,13 +545,15 @@ function Gallery({ p }: { p: Product }) {
   return (
     <div className="sf-pp__gallery">
       {images.length > 1 && (
-        <div className="sf-pp__thumbs" role="tablist" aria-label="Photos">
+        <div className="sf-pp__thumbs" role="tablist" aria-label="Photos" ref={lively ? marker.ref : undefined}>
+          {lively && <span className={`ui-ind sf-pp__ind ${marker.ready ? "is-ready" : ""}`} style={marker.style} aria-hidden />}
           {images.map((src, n) => (
             <button
               key={src + n}
               type="button"
               role="tab"
               aria-selected={n === i}
+              data-on={n === i}
               className={n === i ? "is-active" : ""}
               onClick={() => jump(n)}
               aria-label={`Photo ${n + 1}`}
@@ -552,7 +564,7 @@ function Gallery({ p }: { p: Product }) {
         </div>
       )}
       <div className="sf-pp__stage">
-        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll}>
+        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll} data-swap={swappedFor === p.id ? "" : undefined}>
           {images.map((src, n) => (
             <Slide
               key={src + n}
@@ -754,6 +766,17 @@ function BuyBox({
 
   // the trust line replaces the "Ships in" and "100% authentic" rows, but only where it is shown
   const trustShown = isOn("trustLine") && s !== "out" && !noPrice(p);
+  // flag livelyMotion: for a moment the button says "Added" (same width: both words sit in one grid cell) and a polite note says so
+  const lively = isOn("livelyMotion");
+  const added = useFlash();
+  const swap = (text: string) => (
+    <>
+      <span className="sf-swap__a">{text}</span>
+      <span className="sf-swap__b" aria-hidden>
+        <DrawnCheck size={16} /> Added
+      </span>
+    </>
+  );
   const add = () => {
     onAddQty(p, n);
     setJustAdded(true);
@@ -901,9 +924,25 @@ function BuyBox({
                 +
               </button>
             </div>
-            <button type="button" className="sf-buy sf-pp__cta" onClick={add}>
-              {buyLabel} · {price(p.priceCents * n, a.currency)}
+            <button
+              type="button"
+              className={`sf-buy sf-pp__cta ${lively ? "sf-swap" : ""}`}
+              data-added={added.on || undefined}
+              aria-label={added.on ? "Added to cart" : undefined}
+              onClick={() => {
+                add();
+                added.flash();
+              }}
+            >
+              {lively
+                ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
+                : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
             </button>
+            {lively && (
+              <span className="sh-visually-hidden" role="status" aria-live="polite">
+                {added.on ? "Added to cart" : ""}
+              </span>
+            )}
             <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
               {s === "pre" ? "Pre-order now" : "Buy now"}
             </button>
@@ -931,9 +970,25 @@ function BuyBox({
       )}
 
       <div className="sf-pp__secondary">
-        <button type="button" className={`sf-pp__ghost ${wished ? "is-on" : ""}`} onClick={() => a.onWish(p)} aria-pressed={wished}>
+        <button
+          type="button"
+          className={`sf-pp__ghost ${wished ? "is-on" : ""}`}
+          onClick={(e) => {
+            a.onWish(p);
+            if (!wished) markJustOn(e.currentTarget);
+          }}
+          aria-pressed={wished}
+        >
           <span className="sf-red">
-            <ShopIcon name="heart" size={16} filled={wished} />
+            {lively ? (
+              <>
+                <ShopIcon name="heart" size={16} />
+                <ShopIcon name="heart" size={16} filled className="sf-heart-fill" />
+                <span className="sf-heart-fx" aria-hidden />
+              </>
+            ) : (
+              <ShopIcon name="heart" size={16} filled={wished} />
+            )}
           </span>{" "}
           {wished ? "In your wishlist" : "Add to wishlist"}
         </button>
@@ -998,8 +1053,17 @@ function BuyBox({
             <b>{p.name}</b>
             <span>{price(p.priceCents, a.currency)}</span>
           </div>
-          <button type="button" className="sf-buy" onClick={add}>
-            {buyLabel}
+          <button
+            type="button"
+            className={`sf-buy ${lively ? "sf-swap" : ""}`}
+            data-added={added.on || undefined}
+            aria-label={added.on ? "Added to cart" : undefined}
+            onClick={() => {
+              add();
+              added.flash();
+            }}
+          >
+            {lively ? swap(buyLabel) : buyLabel}
           </button>
         </div>
       )}

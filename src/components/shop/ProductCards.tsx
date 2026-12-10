@@ -15,7 +15,7 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
-import { livelyOn, runPageTransition, runPhotoTransition, useImageWait } from "../hooks";
+import { livelyOn, markJustOn, runPageTransition, runPhotoTransition, useFlash, useImageWait } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -246,6 +246,39 @@ export function ProductCard(props: ProductCardProps) {
   return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} enter={props.enter} />;
 }
 
+/** A check that draws itself (flag "livelyMotion"): the path has pathLength 1, so the stylesheet moves its dash from 1 to 0. */
+export function DrawnCheck({ size }: { size: number }) {
+  return (
+    <svg
+      className="sh-icon sf-add__check"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      focusable="false"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+    </svg>
+  );
+}
+
+/** The wishlist heart's two layers (flag "livelyMotion"): the outline, and a red heart that wipes up inside it when the item is saved.
+ *  `.sf-heart-fx` is empty on purpose: the hook for the hand-drawn hearts that come on a press (data-just-on on the button). */
+function HeartLayers({ size }: { size: number }) {
+  return (
+    <>
+      <ShopIcon name="heart" size={size} />
+      <ShopIcon name="heart" size={size} filled className="sf-heart-fill" />
+      <span className="sf-heart-fx" aria-hidden />
+    </>
+  );
+}
+
 /**
  * The grid card: the photo, then series and name, then the price with a small round button that adds to the cart. A status line
  * shows only when it says something a shopper must know (a pre-order's dates, sold out): "in stock" is what a shop is expected
@@ -260,6 +293,15 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
   const wished = a.wished(p);
   const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
   const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
+  // flag livelyMotion: the round button's plus turns into a drawn check on a fill that spreads (CSS), and for a moment its name and a
+  // polite note say "Added to cart"; the add itself is exactly what it was
+  const lively = isOn("livelyMotion");
+  const stacked = lively && (btn.icon === "cartAdd" || btn.icon === "check");
+  const added = useFlash();
+  const press = () => {
+    if (stacked && btn.cls !== "is-added") added.flash();
+    (viewCart ? () => viewCart(p) : btn.onClick)();
+  };
   return (
     <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s} style={enterStyle(enter)}>
       <div className="sf-card__media">
@@ -276,11 +318,14 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
         <button
           type="button"
           className={`sf-card__wish ${wished ? "is-on" : ""}`}
-          onClick={() => a.onWish(p)}
+          onClick={(e) => {
+            a.onWish(p);
+            if (!wished) markJustOn(e.currentTarget);
+          }}
           aria-pressed={wished}
           aria-label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
         >
-          <ShopIcon name="heart" size={17} filled={wished} />
+          {lively ? <HeartLayers size={17} /> : <ShopIcon name="heart" size={17} filled={wished} />}
         </button>
       </div>
       <div className="sf-card__body">
@@ -298,12 +343,26 @@ function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: num
           <button
             type="button"
             className={`sf-buy sf-buy--card sf-buy--dot ${btn.cls}`}
-            onClick={viewCart ? () => viewCart(p) : btn.onClick}
+            onClick={press}
             title={dotLabel}
-            aria-label={viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`}
+            aria-label={
+              added.on ? `Added to cart: ${p.name}` : viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`
+            }
           >
-            <ShopIcon name={btn.icon} size={18} />
+            {stacked ? (
+              <>
+                <ShopIcon name={s === "pre" ? "calendar" : "cartAdd"} size={18} className="sf-add__plus" />
+                <DrawnCheck size={18} />
+              </>
+            ) : (
+              <ShopIcon name={btn.icon} size={18} />
+            )}
           </button>
+          {lively && (
+            <span className="sh-visually-hidden" role="status" aria-live="polite">
+              {added.on ? "Added to cart" : ""}
+            </span>
+          )}
         </div>
         <span className="sf-card__status" style={{ color: meta.color }}>
           {statusLabel(p)}
@@ -371,7 +430,10 @@ function HorizontalCard({ p, a, meta, actions, onRemove }: ProductCardProps) {
                 icon
                 label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
                 pressed={wished}
-                onClick={() => a.onWish(p)}
+                onClick={(e) => {
+                  a.onWish(p);
+                  if (!wished) markJustOn(e.currentTarget);
+                }}
                 className={wished ? "is-wished" : ""}
               >
                 {wished ? "♥" : "♡"}
@@ -397,7 +459,7 @@ export function CardAction({
   className = "",
 }: {
   children: ReactNode;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   icon?: boolean;
   label?: string;
   pressed?: boolean;
@@ -456,7 +518,10 @@ export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?
       <button
         type="button"
         className={`sf-row__wish ${a.wished(p) ? "is-on" : ""}`}
-        onClick={() => a.onWish(p)}
+        onClick={(e) => {
+          a.onWish(p);
+          if (!a.wished(p)) markJustOn(e.currentTarget);
+        }}
         aria-pressed={a.wished(p)}
         aria-label="Toggle wishlist"
       >

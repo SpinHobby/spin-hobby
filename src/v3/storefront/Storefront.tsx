@@ -4,7 +4,7 @@ import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
-import { handlingLabel, price, normalizeStatus, type Currency } from "../format";
+import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
@@ -57,6 +57,7 @@ import {
   type ShopSort,
 } from "./data";
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
+import { useCartArrival } from "./cartArrival";
 import { Welcome } from "../welcome/Welcome";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
@@ -187,6 +188,69 @@ export default function Storefront() {
   }, [cart.count]);
   useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
   const rootRef = useRef<HTMLDivElement>(null);
+  // flag livelyMotion: which cart lines are new and whether free shipping was just reached, for the drawer (it only exists while open)
+  const arrival = useCartArrival(cart.lines, cart.subtotal, storeFormat.freeShippingThresholdCents, cartOpen);
+  // the header heart gives a small nudge when a saved count goes up (a press, never the first showing)
+  const wishBtn = useRef<HTMLButtonElement>(null);
+  const lastWished = useRef(wishlist.count);
+  useEffect(() => {
+    const el = wishBtn.current;
+    const up = wishlist.count > lastWished.current;
+    lastWished.current = wishlist.count;
+    if (!up || !el || !livelyOn()) return;
+    el.removeAttribute("data-react");
+    void el.offsetWidth;
+    el.setAttribute("data-react", "");
+    const t = window.setTimeout(() => el.removeAttribute("data-react"), 500);
+    return () => window.clearTimeout(t);
+  }, [wishlist.count]);
+  // cards: a faint light follows the mouse inside the photo. One listener for the whole shop (not one per card), only for a mouse that
+  // hovers, written once per frame, cleared when the pointer leaves or presses
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !livelyCalm() || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let frame = 0;
+    let lit: HTMLElement | null = null;
+    let last: PointerEvent | null = null;
+    const clear = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      last = null;
+      lit?.style.removeProperty("--gx");
+      lit?.style.removeProperty("--gy");
+      lit = null;
+    };
+    const paint = () => {
+      frame = 0;
+      const e = last;
+      if (!e || !(e.target instanceof Element)) return;
+      const img = e.target.closest(".sf-card, .sf-pre")?.querySelector<HTMLElement>(".sf-img") ?? null;
+      if (img !== lit) {
+        lit?.style.removeProperty("--gx");
+        lit?.style.removeProperty("--gy");
+        lit = img;
+      }
+      if (!img) return;
+      const r = img.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      img.style.setProperty("--gx", `${Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)).toFixed(1)}%`);
+      img.style.setProperty("--gy", `${Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)).toFixed(1)}%`);
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      last = e;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    root.addEventListener("pointermove", move, { passive: true });
+    root.addEventListener("pointerleave", clear);
+    root.addEventListener("pointerdown", clear);
+    return () => {
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerleave", clear);
+      root.removeEventListener("pointerdown", clear);
+      clear();
+    };
+  }, []);
   /** The last thing pressed, so a product opened from a list of results can travel from its picture (flag "livelyMotion"). */
   const lastPress = useRef<{ el: Element; at: number } | null>(null);
   useEffect(() => {
@@ -1092,6 +1156,7 @@ export default function Storefront() {
             <AccountMenu email={auth.email} user={auth.user} onSignOut={auth.signOut} />
             <button
               type="button"
+              ref={wishBtn}
               className={`sf-head-link sf-wish ${wishOnly ? "is-on" : ""}`}
               aria-pressed={wishOnly}
               onClick={() => {
@@ -1346,6 +1411,9 @@ export default function Storefront() {
             openProduct(p);
           }}
           onClose={() => setCartOpen(false)}
+          freshIds={arrival.fresh}
+          unlocked={arrival.unlocked}
+          onUnlockedPlayed={arrival.played}
         />
       )}
       {notifyLayer.mounted && notifyShown && (

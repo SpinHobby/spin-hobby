@@ -105,6 +105,8 @@ function fly(root: HTMLElement | null, fallbackSrc: string | undefined | (() => 
   const endY = visible ? to.top + to.height / 2 - SIZE / 2 : -SIZE / 2;
   const { ms, ease } = flightTiming(root);
   const lift = Math.min(90, Math.abs(endX - startX) / 4 + 30);
+  // the arc's highest point stays on screen: at least 8 px inside the top edge (a tucked header sends the end above the screen)
+  const arcY = Math.max(8, Math.min(startY, endY) - lift);
 
   const el = document.createElement("img");
   el.className = "sf-fly";
@@ -131,7 +133,7 @@ function fly(root: HTMLElement | null, fallbackSrc: string | undefined | (() => 
       [
         { transform: `translate(${startX}px, ${startY}px) scale(1)`, opacity: 1 },
         {
-          transform: `translate(${(startX + endX) / 2}px, ${Math.min(startY, endY) - lift}px) scale(0.7)`,
+          transform: `translate(${(startX + endX) / 2}px, ${arcY}px) scale(0.7)`,
           opacity: 1,
           offset: 0.5,
         },

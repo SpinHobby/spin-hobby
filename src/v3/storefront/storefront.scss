@@ -6955,3 +6955,460 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     }
   }
 }
+
+// ==== Lively motion, things you touch (flag livelyMotion) ====
+// Presses, Add turning into Added, the wishlist heart, the piece landing in the cart, light on cards, the photo gallery and the search
+// field. Everything sits under the lively scope; moving parts also sit in prefers-reduced-motion: no-preference, so for "reduce motion"
+// the states simply change (colour, or a short cross-fade).
+
+// -- C1: a press answers within 60 ms and springs back in 200 ms; big targets only (the card's Add, the product page buttons, chips)
+.sf[data-lively="on"] {
+  :is(.sf-buy, .sf-pills button, .sf-filter-btn) {
+    touch-action: manipulation;
+  }
+  .sf-buy.is-added {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-buy {
+      transition:
+        transform var(--dur-release) var(--ease-spring-snap),
+        filter 0.2s,
+        background 0.2s,
+        color 0.2s,
+        border-color 0.2s;
+    }
+    :is(.sf-pills button, .sf-filter-btn) {
+      transition:
+        transform var(--dur-release) var(--ease-spring-snap),
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+    :is(.sf-buy, .sf-pills button, .sf-filter-btn):not(:disabled):active {
+      transform: scale(0.97);
+      transition-duration: var(--dur-press);
+      transition-timing-function: var(--ease-out);
+    }
+  }
+}
+
+// -- C1: the round Add on a card. The plus and a check that draws itself sit in one cell; a teal fill spreads from the middle
+.sf[data-lively="on"] .sf-buy--dot {
+  isolation: isolate;
+  .sf-add__plus,
+  .sf-add__check {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: 1;
+  }
+  .sf-add__check {
+    opacity: 0;
+    path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+    }
+  }
+  &.is-added {
+    .sf-add__plus {
+      opacity: 0;
+    }
+    .sf-add__check {
+      opacity: 1;
+      path {
+        stroke-dashoffset: 0;
+      }
+    }
+  }
+}
+@supports (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--teal);
+      clip-path: circle(0 at 50% 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    &.is-added {
+      background: var(--cta);
+      &::after {
+        clip-path: circle(150% at 50% 50%);
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    .sf-add__plus {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+    &.is-added .sf-add__plus {
+      transform: scale(0.5);
+    }
+    .sf-add__check {
+      transition: opacity 60ms linear;
+      path {
+        transition: stroke-dashoffset 240ms var(--ease-out) 80ms;
+      }
+    }
+    &::after {
+      transition: clip-path var(--dur-ui) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    .sf-add__plus,
+    .sf-add__check {
+      transition: opacity 100ms linear;
+    }
+  }
+}
+
+// -- C1: the product page's button says Added for a moment. Both words sit in one grid cell, so the button never changes width
+.sf[data-lively="on"] .sf-swap {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  > .sf-swap__a,
+  > .sf-swap__b {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: 1;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  > .sf-swap__b {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+    color: var(--on-primary);
+    .sf-add__check path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+    }
+  }
+  &[data-added] {
+    > .sf-swap__a {
+      opacity: 0;
+    }
+    > .sf-swap__b {
+      opacity: 1;
+      .sf-add__check path {
+        stroke-dashoffset: 0;
+      }
+    }
+  }
+}
+@supports (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-swap {
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--teal);
+      clip-path: circle(0 at 50% 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    &[data-added]::before {
+      clip-path: circle(150% at 50% 50%);
+    }
+  }
+}
+@supports not (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-swap[data-added] {
+    background: var(--teal);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-swap {
+    &::before {
+      transition: clip-path var(--dur-ui) var(--ease-out);
+    }
+    > .sf-swap__a {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+    &[data-added] > .sf-swap__a {
+      transform: translateY(-6px);
+    }
+    > .sf-swap__b {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-ui) var(--ease-spring-snap);
+      transform: translateY(6px);
+    }
+    &[data-added] > .sf-swap__b {
+      transform: none;
+    }
+    .sf-add__check path {
+      transition: stroke-dashoffset 240ms var(--ease-out) 80ms;
+    }
+  }
+}
+
+// -- C2: the wishlist heart. The outline is always there; a red heart wipes up inside it when the item is saved, and gives a small
+// pop only for a press (data-just-on, set by the click and taken off again), never as a page opens
+.sf[data-lively="on"] {
+  :is(.sf-card__wish, .sf-pp__ghost .sf-red) {
+    .sf-heart-fill {
+      grid-area: 1 / 1;
+      color: var(--red);
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .sf-heart-fx {
+      // the place for the hand-drawn hearts (D2): empty, fills the heart's box, never takes a press
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .sh-icon:not(.sf-heart-fill) {
+      grid-area: 1 / 1;
+    }
+  }
+  .sf-card__wish.is-on,
+  .sf-row__wish.is-on,
+  .sf-pp__ghost.is-on .sf-red {
+    animation: none;
+  }
+  .sf-card__wish.is-on .sf-heart-fill,
+  .sf-pp__ghost.is-on .sf-heart-fill {
+    opacity: 1;
+    transition: opacity 60ms linear;
+  }
+  .sf-pp__ghost .sf-red {
+    position: relative;
+  }
+  .sf-heart-fx {
+    display: block;
+  }
+}
+@supports (clip-path: inset(0 round 1px)) {
+  .sf[data-lively="on"] {
+    .sf-heart-fill {
+      clip-path: inset(100% 0 0 0);
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        clip-path 0s linear var(--dur-fast);
+    }
+    .sf-card__wish.is-on .sf-heart-fill,
+    .sf-pp__ghost.is-on .sf-heart-fill {
+      clip-path: inset(0);
+      transition:
+        opacity 60ms linear,
+        clip-path var(--dur-ui) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-card__wish.is-on[data-just-on],
+    .sf-row__wish.is-on[data-just-on],
+    .sf-card-action.is-wished[data-just-on],
+    .sf-pp__ghost.is-on[data-just-on] .sf-red {
+      animation: lv-heart-pop 340ms var(--ease-spring-snap);
+    }
+    // the header heart: a small nudge when the saved count goes up
+    .sf-wish[data-react] .sf-red {
+      display: inline-block;
+      animation: lv-heart-react 300ms var(--ease-spring-snap);
+    }
+  }
+}
+@keyframes lv-heart-pop {
+  0% {
+    transform: scale(0.88);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes lv-heart-react {
+  40% {
+    transform: scale(1.1);
+  }
+}
+
+// -- C3: the piece lands in the cart. Only the line that just came in rises; free shipping reached plays once (data-reached="just"
+// for 1.4 s); the two sentences sit in one cell and cross-fade, so nothing shifts
+.sf[data-lively="on"] {
+  .sf-cart-line {
+    animation: none;
+  }
+  .sf-ship-meter {
+    &.is-reached::after {
+      content: none;
+    }
+    &__text {
+      display: grid;
+    }
+    &__a,
+    &__b {
+      grid-area: 1 / 1;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    &__b {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      pointer-events: none;
+      .sf-add__check {
+        color: var(--teal);
+      }
+    }
+    &.is-done {
+      .sf-ship-meter__a {
+        opacity: 0;
+      }
+      .sf-ship-meter__b {
+        opacity: 1;
+      }
+    }
+    &__bar {
+      position: relative;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-cart-line[data-fresh] {
+      animation: lv-line-rise var(--dur-ui) var(--ease-out) backwards;
+    }
+    .sf-ship-meter[data-reached="just"] {
+      .sf-ship-meter__b .sf-add__check path {
+        stroke-dasharray: 1 1;
+        animation: lv-draw 300ms var(--ease-out) 120ms backwards;
+      }
+      .sf-ship-meter__bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+        transform: translateX(-100%);
+        animation: lv-glint 600ms var(--ease-out) backwards;
+      }
+    }
+  }
+}
+@keyframes lv-line-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+@keyframes lv-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes lv-glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+// -- C4: light that follows the mouse inside a card's photo (a mouse that hovers only; the card's 2 px lift and thin line are above).
+// The script writes --gx and --gy on the photo; it stays inside the photo's box and under the badges
+@media (hover: hover) and (pointer: fine) {
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .sf[data-lively="on"] .sf-img::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        circle at var(--gx, 50%) var(--gy, 50%),
+        color-mix(in srgb, var(--surface) 28%, transparent),
+        transparent 55%
+      );
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .sf[data-lively="on"] :is(.sf-card, .sf-pre):hover .sf-img::after {
+      opacity: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-img::after {
+    display: none;
+  }
+}
+
+// -- C5: the big photo fades in (and settles from a hair larger) after the shopper picked another; the chosen thumb's ring is one marker
+// that slides
+@media (prefers-reduced-motion: no-preference) and (min-width: 901px) {
+  .sf[data-lively="on"] .sf-pp__main[data-swap] .sf-pp__slide.is-active > img {
+    animation: lv-photo-swap 220ms var(--ease-out) backwards;
+  }
+}
+@keyframes lv-photo-swap {
+  from {
+    opacity: 0;
+    transform: scale(calc(var(--fz, 1) * 1.02));
+  }
+}
+.sf[data-lively="on"] .sf-pp__thumbs {
+  position: relative;
+  .sf-pp__ind {
+    left: 4px;
+    width: 72px;
+    border-radius: 12px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    &.is-ready {
+      transition:
+        transform var(--dur-sheet) var(--ease-out),
+        height var(--dur-sheet) var(--ease-out),
+        opacity 0.2s;
+    }
+  }
+  button.is-active {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-pp__thumbs .sf-pp__ind.is-ready {
+    transition: none;
+  }
+}
+
+// -- C6: the search field's ring cross-fades to a gold hairline (colour only: the field never changes size or moves), and chips ease
+// their colours
+.sf[data-lively="on"] {
+  .sf-search {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 0%, transparent);
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+    &:focus-within {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 26%, transparent);
+    }
+  }
+  .sf-check {
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+}

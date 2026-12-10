@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
-import { prefersReducedMotion, usePresence } from "../../components/hooks";
+import { livelyOn, prefersReducedMotion, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
 import type { CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
@@ -13,6 +13,7 @@ import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
 import { ShopIcon } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
+import { DrawnCheck } from "../../components/shop/ProductCards";
 
 export function CartDrawer({
   lines,
@@ -23,6 +24,9 @@ export function CartDrawer({
   onOpen,
   onClose,
   closing = false,
+  freshIds = [],
+  unlocked = false,
+  onUnlockedPlayed,
 }: {
   lines: CartLine[];
   subtotal: number;
@@ -33,6 +37,11 @@ export function CartDrawer({
   onClose: () => void;
   /** The drawer was closed a moment ago and is only finishing its exit picture (flag livelyMotion): inert, out of the accessibility tree. */
   closing?: boolean;
+  /** Flag livelyMotion: the lines that came in since the drawer was last seen (only they rise). */
+  freshIds?: string[];
+  /** Flag livelyMotion: the subtotal crossed the free-shipping line upward and the drawer has not played it yet. */
+  unlocked?: boolean;
+  onUnlockedPlayed?: () => void;
 }) {
   useEscape(closing ? null : onClose);
   const threshold = storeFormat.freeShippingThresholdCents;
@@ -61,6 +70,20 @@ export function CartDrawer({
     wasBelow.current = below;
     return () => window.clearTimeout(t);
   }, [remaining, motion, threshold]);
+  // flag livelyMotion: the free-shipping moment plays once per upward crossing (`unlocked` comes from the storefront, which sees the
+  // crossing even while the drawer is shut) and is marked for 1.4 s, then the mark is taken off
+  const [just, setJust] = useState(false);
+  useEffect(() => {
+    if (!unlocked) return;
+    if (livelyOn() && !closing) setJust(true);
+    onUnlockedPlayed?.();
+  }, [unlocked, closing, onUnlockedPlayed]);
+  useEffect(() => {
+    if (!just) return;
+    const t = window.setTimeout(() => setJust(false), 1400);
+    return () => window.clearTimeout(t);
+  }, [just]);
+  const lively = isOn("livelyMotion");
   return (
     <>
       <div
@@ -98,26 +121,45 @@ export function CartDrawer({
         ) : (
           <>
             <div className="sh-drawer__body">
-              <div className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}>
-                <span>
-                  {remaining > 0 ? (
-                    <>
+              <div
+                className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}
+                data-reached={just ? "just" : undefined}
+              >
+                {lively ? (
+                  // both sentences sit in one grid cell, so swapping them (a fade) never moves anything
+                  <span className="sf-ship-meter__text">
+                    <span className="sf-ship-meter__a" aria-hidden={remaining <= 0 || undefined}>
                       Add{" "}
                       <b>
                         <RollNumber value={price(remaining, currency)} />
                       </b>{" "}
                       for free shipping
-                    </>
-                  ) : (
-                    <b>You've unlocked free shipping</b>
-                  )}
-                </span>
+                    </span>
+                    <span className="sf-ship-meter__b" aria-hidden={remaining > 0 || undefined}>
+                      <DrawnCheck size={15} /> <b>You've unlocked free shipping</b>
+                    </span>
+                  </span>
+                ) : (
+                  <span>
+                    {remaining > 0 ? (
+                      <>
+                        Add{" "}
+                        <b>
+                          <RollNumber value={price(remaining, currency)} />
+                        </b>{" "}
+                        for free shipping
+                      </>
+                    ) : (
+                      <b>You've unlocked free shipping</b>
+                    )}
+                  </span>
+                )}
                 <div className="sf-ship-meter__bar">
                   <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
                 </div>
               </div>
               {lines.map((l) => (
-                <div className="sf-cart-line" key={l.variationId}>
+                <div className="sf-cart-line" key={l.variationId} data-fresh={freshIds.includes(l.variationId) || undefined}>
                   <div className={`sh-thumb ${l.imageUrl ? "" : "sh-ph sh-ph--sm"}`} style={{ width: 56, height: 56 }}>
                     {l.imageUrl && <img {...framedPhoto(l.imageUrl, 112, !!l.imageCutout, l.imageFrame, l.itemId)} alt="" />}
                   </div>

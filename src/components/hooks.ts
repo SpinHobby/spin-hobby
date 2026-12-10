@@ -440,3 +440,42 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
   }, []);
   return { ref, style, ready };
 }
+
+/**
+ * Marks a wishlist heart that the shopper has just turned on (flag "livelyMotion"), so its pop plays for a press and never on page load.
+ * `data-just-on` is taken off again when the animation ends, and after 900 ms whatever happens, so nothing is left marked. The empty
+ * `.sf-heart-fx` element inside each heart is where the hand-drawn hearts (D2) are meant to go.
+ */
+export function markJustOn(el: HTMLElement | null) {
+  if (!el || !livelyOn()) return;
+  el.removeAttribute("data-just-on");
+  void el.offsetWidth; // a second press in a row plays it again
+  el.setAttribute("data-just-on", "");
+  const clear = () => {
+    window.clearTimeout(timer);
+    el.removeEventListener("animationend", onEnd);
+    el.removeAttribute("data-just-on");
+  };
+  const onEnd = (e: AnimationEvent) => {
+    if (e.target === el) clear();
+  };
+  const timer = window.setTimeout(clear, 900);
+  el.addEventListener("animationend", onEnd);
+}
+
+/**
+ * A short "it worked" flag for a button (flag "livelyMotion"): `flash()` turns `on` true for `ms` and back to false. One timer, cleared on
+ * unmount and restarted by a second press. Never true when motion is off.
+ */
+export function useFlash(ms = 1600) {
+  const [on, setOn] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const flash = () => {
+    if (!isOn("livelyMotion")) return;
+    window.clearTimeout(timer.current);
+    setOn(true);
+    timer.current = window.setTimeout(() => setOn(false), ms);
+  };
+  return { on, flash };
+}
