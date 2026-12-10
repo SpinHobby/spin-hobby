@@ -75,7 +75,7 @@ export function Wishlist() {
 
   // message shown inside the share dialog (instead of the page-level toast)
   const [shareNotice, setShareNotice] = useState<{ text: string; error: boolean } | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const showShareNotice = (text: string, error = false) => {
     clearTimeout(noticeTimer.current);
     setShareNotice({ text, error });
