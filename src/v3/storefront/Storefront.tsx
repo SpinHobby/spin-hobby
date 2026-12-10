@@ -148,6 +148,7 @@ export default function Storefront() {
     if (cart.count > lastCount.current) {
       // with actionMotion on and a photo in the air, the bump waits until it lands
       const wait = isOn("actionMotion") ? flightArrivesIn() : 0;
+      window.clearTimeout(bumpTimer.current);
       if (wait > 0) bumpTimer.current = window.setTimeout(() => setBump((b) => b + 1), wait);
       else setBump((b) => b + 1);
     }
@@ -159,7 +160,7 @@ export default function Storefront() {
   /** Puts an item in the cart at once; with actionMotion on its photo also flies to the cart button (decoration, never in the way). */
   const addToCart = (p: Product, qty = 1) => {
     cart.add(p, qty);
-    if (isOn("actionMotion") && !cartOpen) flyToCart(rootRef.current, p.images[0] ? resized(p.images[0], 112) : undefined);
+    if (isOn("actionMotion") && !cartOpen) flyToCart(rootRef.current, () => (p.images[0] ? resized(p.images[0], 112) : undefined));
   };
   const gap = shippingGap(cart.subtotal);
 

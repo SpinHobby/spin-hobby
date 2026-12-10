@@ -6276,8 +6276,15 @@ body:has(.sh-drawer) .sa-button {
     .sh-toast__progress i {
       animation: sf-toast-fill var(--motion-fill) var(--motion-ease) backwards;
     }
+    .sf-ship-meter__bar i {
+      transition:
+        width var(--motion-fill) var(--motion-ease),
+        background 0.3s;
+    }
     .sf-ship-meter {
-      position: relative;
+      &.is-reached {
+        position: relative;
+      }
       &.is-reached::after {
         content: "";
         position: absolute;
@@ -6286,26 +6293,20 @@ body:has(.sh-drawer) .sa-button {
         background: var(--teal);
         pointer-events: none;
         opacity: 0;
-        animation: sf-reached 0.7s ease-out;
+        animation: sf-reached calc(var(--motion-fill) * 1.4) ease-out;
       }
     }
-    // cards: the lift also follows the keyboard, and any press (touch too) pushes the photo down a little
+    // cards: the lift also follows the keyboard (transform only), and a press on the photo pushes it down a little
     .sf-card:not(.sf-card--skeleton):has(:focus-visible) .sf-card__media {
       transform: translateY(-4px);
-      box-shadow: var(--shadow-card-up);
     }
-    .sf-card:not(.sf-card--skeleton):active .sf-card__media {
+    .sf-card:not(.sf-card--skeleton):has(.sf-card__open:active) .sf-card__media {
       transform: translateY(-1px) scale(0.985);
-      box-shadow: var(--shadow-card);
     }
-  }
-  @media (hover: hover) {
-    .sf[data-motion="on"] .sf-card:not(.sf-card--skeleton):hover .sf-card__media {
-      box-shadow: var(--shadow-card-up);
-    }
-    .sf[data-motion="on"] .sf-card:not(.sf-card--skeleton):hover:active .sf-card__media {
-      transform: translateY(-1px) scale(0.985);
-      box-shadow: var(--shadow-card);
+    // the sideways-scrolling rows clip what sticks out, so they get room above and below for the lift
+    .sf-pre-row {
+      padding-top: 6px;
+      margin-top: -6px;
     }
   }
 }

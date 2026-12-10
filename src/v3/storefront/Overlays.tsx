@@ -81,7 +81,7 @@ export function CartDrawer({
         ) : (
           <>
             <div className="sh-drawer__body">
-              <div className={`sf-ship-meter ${remaining > 0 ? "" : "is-done"} ${reached ? "is-reached" : ""}`}>
+              <div className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}>
                 <span>
                   {remaining > 0 ? (
                     <>
