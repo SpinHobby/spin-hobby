@@ -38,6 +38,9 @@ const FEATURES = {
   /** Sending the Finds and Faces analytics events (face_pick, corner_view...). An older server rejects a whole batch that holds a name it
    *  doesn't know, so this stays off on the live site until the owner turns it on after the server is released. */
   findsEvents: { local: true, staging: true, production: false },
+  /** "In stock now from <series>" cards on a sold-out product's page, above "Ask us to find one": on staging for testing, not on the live
+   *  site until the owner says. */
+  soldSimilar: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

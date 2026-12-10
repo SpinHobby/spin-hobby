@@ -45,6 +45,7 @@ import {
 import { addedMessage, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { SoldSimilar } from "./SoldSimilar";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -828,6 +829,7 @@ function BuyBox({
             <button type="button" className="sf-buy sf-pp__cta" onClick={() => a.onNotify(p)}>
               Notify me when it's back
             </button>
+            {isOn("soldSimilar") && <SoldSimilar p={p} a={a} />}
             <AskToFind product={p} className="sf-pp__ask" />
           </div>
         ) : room === 0 && !justAdded ? (

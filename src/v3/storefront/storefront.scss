@@ -4391,6 +4391,23 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   margin-top: 32px;
 }
 
+// "In stock now from <series>" on a sold item's page (SoldSimilar.tsx), inside the buy box above "Ask us to find one"
+.sf-pp__similar {
+  margin-top: 14px;
+  min-width: 0; // lets the row scroll inside the buy box instead of stretching it
+  h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  .sf-pre-row {
+    grid-auto-columns: minmax(140px, 160px); // two cards still fit across a 360 px phone, with the next one peeking
+  }
+}
+.sf-pp__similar-card {
+  min-width: 0; // a real box, so the row's ‹ › buttons can measure the cards
+  scroll-snap-align: start;
+}
+
 // The weekly pre-order email sign-up under the homepage's pre-orders row (PreorderDigestBox)
 .sf-digest {
   max-width: 560px;
