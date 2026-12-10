@@ -79,6 +79,25 @@ import { ShopLogo } from "../ShopLogo";
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
+function startFilters(): Filters {
+  const base: Filters = {
+    nav: "Home",
+    category: ALL,
+    categoryId: null,
+    avail: DEFAULT_AVAIL,
+    price: "Any",
+    sort: isOn("mixedGrid") ? "mixed" : "featured",
+    query: "",
+    series: null,
+  };
+  if (!isOn("mixedGrid") || typeof window === "undefined" || productIdFromPath(window.location.pathname)) return base;
+  const landing = landingFromPath(window.location.pathname);
+  if (landing?.kind === "section") return { ...base, nav: landing.nav };
+  if (landing?.kind === "series") return { ...base, series: landing.slug };
+  if (landing) return base;
+  return { ...base, query: (new URLSearchParams(window.location.search).get("q") ?? "").trim().slice(0, 100) };
+}
+
 export default function Storefront() {
   const { theme, toggle: toggleTheme } = useTheme();
   const { toast, action: toastAction, flash, hold: holdToast, release: releaseToast, dismiss: dismissToast } = useToast(2400);
@@ -89,17 +108,10 @@ export default function Storefront() {
   const [currency, setCurrency] = useLocalState<Currency>("spinhobby-currency", "CAD");
   const config = useStoreConfig(); // applies admin shipping / handling / FX settings to all copy
 
-  const [filters, setFilters] = useState<Filters>({
-    nav: "Home",
-    category: ALL,
-    categoryId: null,
-    avail: DEFAULT_AVAIL,
-    price: "Any",
-    sort: isOn("mixedGrid") ? "mixed" : "featured",
-    query: "",
-    series: null,
-  });
-  const [draftQuery, setDraftQuery] = useState("");
+  // With mixedGrid on, the first filters already follow the address (section, series, search), so the first list asked for is the right one
+  // and not the whole shop's mixed order. Off: the plain home filters, as before.
+  const [filters, setFilters] = useState<Filters>(() => startFilters());
+  const [draftQuery, setDraftQuery] = useState(() => (isOn("mixedGrid") ? startFilters().query : ""));
   // The owner's layout. The last one seen is kept on this device, so a return visit doesn't flash the default layout first.
   const [seenLayout, setSeenLayout] = useLocalState<StorefrontLayout | null>("spinhobby-layout", null);
   useEffect(() => {
@@ -330,6 +342,7 @@ export default function Storefront() {
       price: "Any",
       query: "",
       series: null,
+      sort: isOn("mixedGrid") ? "mixed" : f.sort,
     }));
     if (location.pathname !== "/" || location.search) go("/");
   };
@@ -425,7 +438,7 @@ export default function Storefront() {
           ? `Results for “${filters.query.trim()}”`
           : filters.nav === "Home"
             ? mixedCount
-              ? `All ${mixedCount} pieces to buy today`
+              ? `${mixedCount} to buy today`
               : "All products"
             : filters.nav;
 
@@ -536,12 +549,12 @@ export default function Storefront() {
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
-          <h2 key={shopTitle} id="shop-title" className="sh-display ui-title-in">
+          <h2 key={shopTitle} id="shop-title" className={`sh-display ui-title-in${mixedCount ? " sf-shop__title--long" : ""}`}>
             <span className={page && !wishOnly && !filters.query ? "sh-visually-hidden" : ""}>
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
             </span>{" "}
             <span key={results.loading ? "" : results.total} className="sf-count">
-              {results.loading ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
+              {results.loading || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
             </span>
           </h2>
           {!!filters.query.trim() && !!results.understood?.length && (
@@ -580,10 +593,10 @@ export default function Storefront() {
             <select
               id="sf-sort"
               className="sf-select"
-              value={filters.sort === "mixed" ? "featured" : filters.sort}
+              value={filters.sort}
               onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as ShopSort }))}
             >
-              {SORTS.map((s) => (
+              {(isOn("mixedGrid") ? [{ value: "mixed" as ShopSort, label: "Recommended" }, ...SORTS] : SORTS).map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
