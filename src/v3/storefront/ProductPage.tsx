@@ -22,7 +22,7 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
-import { usePresence, type ToastInput } from "../../components/hooks";
+import { useImageWait, usePresence, type ToastInput } from "../../components/hooks";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -416,7 +416,11 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
   // how wide the square is on this screen: the photo is fetched big enough for it, its zoom and the screen's pixel density (spin-hobby#110)
   const [shown, setShown] = useState<number | null>(null);
   const measure = useRef<ResizeObserver | null>(null);
+  // flag "livelyMotion": the photo fades in from a soft blur when it has to be fetched (hooks.ts useImageWait)
+  const box = useRef<HTMLButtonElement | null>(null);
+  useImageWait(box, src);
   const watch = useCallback((el: HTMLButtonElement | null) => {
+    box.current = el;
     measure.current?.disconnect();
     measure.current = null;
     if (!el) return;

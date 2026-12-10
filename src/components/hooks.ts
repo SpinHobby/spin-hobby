@@ -325,6 +325,47 @@ export function runPhotoTransition(update: () => void, shown: () => boolean, sou
 }
 
 /**
+ * A photo that is still on its way fades in when it arrives instead of popping (flag "livelyMotion"). Put `ref` on the box that holds
+ * the <img> as its direct child. While the photo is loading, and only if it would be seen soon (eager, or lazy and near the screen),
+ * the box carries `data-wait` (the stylesheet hides the picture then); it is taken off after the photo's load and one more frame (so
+ * the frame and crop were applied first), on an error, and after 2.5 s whatever happens. Never for a photo that is already there.
+ * `key` names the photo: a different one starts again.
+ */
+export function useImageWait<T extends HTMLElement>(ref: { current: T | null }, key: unknown) {
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || !livelyOn()) return;
+    const img = box.querySelector<HTMLImageElement>(":scope > img:not(.sf-img__alt)");
+    if (!img || img.complete) return;
+    if (img.loading === "lazy") {
+      const r = img.getBoundingClientRect();
+      const near =
+        r.width > 0 && r.height > 0 && r.bottom > -200 && r.top < innerHeight + 300 && r.right > -200 && r.left < innerWidth + 200;
+      if (!near) return;
+    }
+    let frame = 0;
+    let done = false;
+    const failsafe = window.setTimeout(clear, 2500);
+    function clear() {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(failsafe);
+      img!.removeEventListener("load", onLoad);
+      img!.removeEventListener("error", clear);
+      box!.removeAttribute("data-wait");
+    }
+    function onLoad() {
+      frame = requestAnimationFrame(clear);
+    }
+    box.setAttribute("data-wait", "");
+    img.addEventListener("load", onLoad);
+    img.addEventListener("error", clear);
+    return clear;
+  }, [ref, key]);
+}
+
+/**
  * A short fade-and-rise on the element each time `key` changes (a new page or section), so the change reads as moving somewhere
  * rather than a flash. Put the returned `ref` on the content that changes, not on what stays put (the header, a sidebar). The first
  * showing doesn't animate. `rise` is how far it travels up, in pixels.

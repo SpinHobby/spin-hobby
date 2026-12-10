@@ -6675,3 +6675,283 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     transition: none;
   }
 }
+
+// ==== Lively motion, things arriving (flag livelyMotion) ====
+// The banner's first showing, grids that swap without a jump, photos that fade in, skeletons that match, titles that reveal as they are
+// scrolled to, and numbers that roll. Everything is under the lively scope; a hidden or moved start state exists only while a script or
+// a scroll timeline is running the animation (and a timer takes the script's marks off), so nothing can stay invisible.
+
+// one rise for titles and the banner's words: a short rise with a touch of blur (it only plays once, never on many cards)
+@keyframes lv-title-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-title, 10px));
+    filter: blur(var(--blur-in, 3px));
+  }
+}
+
+// -- the banner's first showing in a browser session (Storefront.tsx HeroRow adds .is-intro and takes it off again): the picture opens
+// up from a slightly shorter shape and settles (never transparent, so it paints at once), then the words rise and the button follows
+@keyframes lv-hero-photo {
+  from {
+    clip-path: inset(0 0 10% 0 round 18px);
+    transform: scale(1.03);
+  }
+  to {
+    clip-path: inset(0 round 18px);
+    transform: scale(1);
+  }
+}
+@supports (clip-path: inset(0 round 1px)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] .sf-hero.is-intro {
+      .sf-hero__photo {
+        animation: lv-hero-photo var(--dur-moment) var(--ease-out) backwards;
+      }
+      .sf-hero__text {
+        animation: lv-title-in 420ms var(--ease-out) 120ms backwards;
+      }
+      .sf-ads__button {
+        animation: lv-title-in 360ms var(--ease-out) 180ms backwards;
+      }
+    }
+  }
+}
+// what played its entrance stays as it is when the mark comes off (the slide's usual fade would otherwise start again)
+.sf[data-lively="on"] .sf-hero [data-intro-done] {
+  animation: none;
+}
+
+// -- grids that swap without a jump
+// the list keeps its height while it is swapped (Storefront.tsx lets go 300 ms after the new list is there)
+.sf[data-lively="on"] [data-keep] {
+  min-height: var(--keep);
+}
+// the old cards fade out fast
+.sf[data-lively="on"] .ui-leaving {
+  transition-duration: 120ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  // new cards rise 8 px and fade in, one after another from the first new one (--n is set on the cards that were not on screen yet,
+  // so Show more only animates its own batch); the doubled class wins over the old rise and its numbered delays
+  .sf[data-lively="on"] .ui-stagger.ui-stagger[data-batch] > * {
+    animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
+    animation-delay: 0ms;
+  }
+  @supports (animation-delay: calc(min(1, 2) * 1ms)) {
+    .sf[data-lively="on"] .ui-stagger.ui-stagger[data-batch] > * {
+      animation-delay: calc(min(var(--n, 0), 8) * var(--stagger));
+    }
+  }
+  .sf[data-lively="on"] .sf-empty {
+    animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
+  }
+}
+.sf[data-lively="on"] .sf-more .sh-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+// -- photos that fade in: a card photo arrives from a hair larger, the product page's big photo from a soft blur as well. The mark
+// (data-wait) is only on the box while the photo is really on its way (hooks.ts useImageWait); the hover zoom keeps its own speed
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-img > img:not(.sf-img__alt) {
+      transition:
+        opacity var(--dur-sheet) var(--ease-out),
+        transform 0.45s $sf-ease,
+        filter var(--dur-sheet) var(--ease-out);
+    }
+    .sf-img[data-wait] > img:not(.sf-img__alt) {
+      transition: none;
+      opacity: 0;
+      transform: scale(calc(var(--fz, 1) * 1.02));
+    }
+    .sf-pp__slide > img {
+      transition:
+        opacity var(--dur-sheet) var(--ease-out),
+        transform var(--dur-sheet) var(--ease-out),
+        filter var(--dur-sheet) var(--ease-out);
+    }
+    .sf-pp__slide[data-wait] > img {
+      transition: none;
+      opacity: 0;
+      transform: scale(calc(var(--fz, 1) * 1.02));
+      filter: blur(var(--blur-photo));
+    }
+  }
+}
+
+// -- skeletons: the real card's shape, and a shimmer that is a light layer sliding across (transform only) and rests after about 7 s
+.sf[data-lively="on"] {
+  .sh-skeleton {
+    background: var(--surface2);
+    position: relative;
+    overflow: hidden;
+    animation: none;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+      transform: translateX(-100%);
+    }
+  }
+  .sf-card--skeleton {
+    pointer-events: none;
+  }
+  .sf-skel__photo {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 0;
+  }
+  .sf-skel__series {
+    display: block;
+    width: 38%;
+    height: 10px;
+    margin: 3px 0;
+    border-radius: 6px;
+  }
+  .sf-skel__name {
+    display: grid;
+    align-content: start;
+    gap: 0.34em;
+    padding-top: 0.2em;
+    span {
+      display: block;
+      height: 0.85em;
+      border-radius: 6px;
+      &:last-child {
+        width: 62%;
+      }
+    }
+  }
+  .sf-skel__price {
+    display: block;
+    width: 46%;
+    height: 18px;
+    border-radius: 6px;
+  }
+  .sf-skel__dot {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+  }
+  .sf-grid--compact .sf-skel__dot {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-width: 640px) {
+  .sf[data-lively="on"] .sf-grid:not(.sf-grid--compact) .sf-skel__dot {
+    width: 38px;
+    height: 38px;
+  }
+}
+@keyframes lv-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sh-skeleton::after {
+    animation: lv-shimmer 1.8s linear 4;
+  }
+}
+
+// -- section titles reveal as they are scrolled to (scroll-tied, so nothing is held: at rest, or when the scroll stops, the text is
+// whole). The About and Events panels used to ease in as a whole; their title does it now instead of both together.
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"]
+      :is(.sf-shop__head h2, .sf-about > h2, .sf-events__head h2, .sf-reviews .sf-section-head h2, .sf-pp__related .sf-section-head h2) {
+      animation: lv-title-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+    .sf[data-lively="on"] :is(.sf-about, .sf-events) {
+      animation: none;
+    }
+  }
+}
+
+// -- numbers that roll (components/RollNumber.tsx): the real value is plain text for screen readers; the picture is only the old and the
+// new digit, sliding in a window one line tall, the right-most changed digit first
+.sf[data-lively="on"] {
+  .sf-roll {
+    display: inline-flex;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: pre;
+  }
+  .sf-roll__vis {
+    display: inline-flex;
+  }
+  .sf-roll__cell {
+    position: relative;
+    display: inline-block;
+    height: 1.2em;
+    clip-path: inset(0);
+  }
+  .sf-roll__in {
+    display: inline-block;
+  }
+  .sf-roll__out {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+  }
+}
+@keyframes lv-roll-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-roll-in-down {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes lv-roll-out-up {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+}
+@keyframes lv-roll-out-down {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-roll__cell {
+    --roll-delay: calc(var(--r, 0) * var(--stagger));
+    &[data-dir="up"] {
+      .sf-roll__in {
+        animation: lv-roll-in-up var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) backwards;
+      }
+      .sf-roll__out {
+        animation: lv-roll-out-up var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) both;
+      }
+    }
+    &[data-dir="down"] {
+      .sf-roll__in {
+        animation: lv-roll-in-down var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) backwards;
+      }
+      .sf-roll__out {
+        animation: lv-roll-out-down var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) both;
+      }
+    }
+  }
+}

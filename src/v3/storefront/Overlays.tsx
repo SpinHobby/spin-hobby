@@ -12,6 +12,7 @@ import { useShippingPicks } from "./shippingPicks";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
 import { ShopIcon } from "../../components/shop/Icons";
+import { RollNumber } from "../../components/RollNumber";
 
 export function CartDrawer({
   lines,
@@ -101,7 +102,11 @@ export function CartDrawer({
                 <span>
                   {remaining > 0 ? (
                     <>
-                      Add <b>{price(remaining, currency)}</b> for free shipping
+                      Add{" "}
+                      <b>
+                        <RollNumber value={price(remaining, currency)} />
+                      </b>{" "}
+                      for free shipping
                     </>
                   ) : (
                     <b>You've unlocked free shipping</b>
@@ -165,7 +170,7 @@ export function CartDrawer({
             <div className="sf-cart-foot">
               <div className="sf-cart-foot__row">
                 <span>Subtotal</span>
-                <PriceTag cents={subtotal} currency={currency} />
+                <PriceTag cents={subtotal} currency={currency} roll />
               </div>
               <span className="sf-muted">
                 {currency === "USD"

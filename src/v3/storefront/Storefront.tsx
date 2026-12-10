@@ -14,6 +14,7 @@ import {
   useHeld,
   inPageTransition,
   isOpeningPage,
+  isRestoring,
   livelyOn,
   runPhotoTransition,
   setRestoring,
@@ -29,6 +30,7 @@ import type { Product } from "../types";
 import { BannerAds } from "../../components/shop/BannerAds";
 import { MASCOTS } from "../mascots";
 import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
+import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import type { BannerAd } from "../../components/shop/adRules";
@@ -72,7 +74,7 @@ import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
 import { addedToast, shippingGap } from "./nudges";
-import { flightArrivesIn, flyToCart, watchPresses } from "./motion";
+import { flightArrivesIn, flyToCart, livelyCalm, watchPresses } from "./motion";
 import { resized } from "../photo";
 import {
   SECTIONS,
@@ -565,7 +567,46 @@ export default function Storefront() {
   // The old list is only hidden while its replacement is really on the way. A list kept from before (Back, Forward) is
   // there at once, and hiding it then would leave an empty space until the swap gave up waiting.
   const swapping = swap.phase !== "shown" && results.loading;
+  const lively = isOn("livelyMotion");
   const listMotion = `ui-stagger ${swapping ? "ui-leaving" : results.loading ? "is-refreshing" : ""}`;
+  // flag "livelyMotion": while the list is swapped the box keeps its height (so the page and the finger stay where they are), only
+  // cards that were not on screen yet come in (counted from 0, one after another), and Show more appends skeleton cards
+  const swapBox = useRef<HTMLDivElement | null>(null);
+  const [keep, setKeep] = useState<number | null>(null);
+  const swapBusy = lively && (swapping || (results.loading && results.items.length > 0));
+  const wasBusy = useRef(false);
+  useLayoutEffect(() => {
+    if (swapBusy && !wasBusy.current) {
+      const h = swapBox.current?.offsetHeight;
+      if (h) setKeep(Math.round(h));
+    }
+    wasBusy.current = swapBusy;
+  }, [swapBusy]);
+  useEffect(() => {
+    if (keep === null) return;
+    // the height is let go 300 ms after the new list is there, and in any case after 6 s
+    const t = window.setTimeout(() => setKeep(null), swapBusy ? 6000 : 300);
+    return () => window.clearTimeout(t);
+  }, [keep, swapBusy]);
+  // each card keeps the place it cardPlaces in (--n), so a later render never changes the delay of one that is still coming in
+  const cardPlaces = useRef<{ round: number; at: Map<string, number> }>({ round: -1, at: new Map() });
+  let arriving = 0;
+  const known = cardPlaces.current.round === swap.round ? cardPlaces.current.at : null;
+  const enterOf = (id: string) => (!lively ? undefined : (known?.get(id) ?? arriving++));
+  useLayoutEffect(() => {
+    if (!lively) return;
+    const at = cardPlaces.current.round === swap.round ? cardPlaces.current.at : new Map<string, number>();
+    let next = 0;
+    for (const x of results.items) if (!at.has(x.id)) at.set(x.id, next++);
+    cardPlaces.current = { round: swap.round, at };
+  });
+  const swapProps = lively
+    ? {
+        ref: swapBox,
+        style: keep ? ({ "--keep": `${keep}px` } as CSSProperties) : undefined,
+        "data-keep": keep ? "" : undefined,
+      }
+    : {};
   // the sidebar scrolls without a bar; its edges fade while there is more
   const sidebarRef = useScrollFade<HTMLElement>();
 
@@ -753,13 +794,14 @@ export default function Storefront() {
         )}
 
         {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
-          <div className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`} aria-busy="true" aria-label="Loading products">
+          <div
+            className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`}
+            aria-busy="true"
+            aria-label="Loading products"
+            {...swapProps}
+          >
             {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className="sf-card sf-card--skeleton">
-                <div className="sh-skeleton" style={{ aspectRatio: "1" }} />
-                <div className="sh-skeleton" style={{ height: 14, margin: "12px 12px 6px" }} />
-                <div className="sh-skeleton" style={{ height: 14, width: "50%", margin: "0 12px 14px" }} />
-              </div>
+              <SkeletonCard key={i} n={lively ? i : undefined} />
             ))}
           </div>
         ) : results.error ? (
@@ -801,15 +843,25 @@ export default function Storefront() {
             </button>
           </div>
         ) : view !== "list" ? (
-          <div key={swap.round} className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""} ${listMotion}`}>
+          <div
+            key={swap.round}
+            className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""} ${listMotion}`}
+            data-batch={lively ? "" : undefined}
+            {...swapProps}
+          >
             {results.items.map((p) => (
-              <ProductCard key={p.id} p={p} a={actions} />
+              <ProductCard key={p.id} p={p} a={actions} enter={enterOf(p.id)} />
             ))}
+            {lively &&
+              results.loadingMore &&
+              Array.from({ length: Math.min(10, Math.max(results.total - results.items.length, 6)) }, (_, i) => (
+                <SkeletonCard key={`more-${i}`} n={i} />
+              ))}
           </div>
         ) : (
-          <div key={swap.round} className={`sf-panel sf-list ${listMotion}`}>
+          <div key={swap.round} className={`sf-panel sf-list ${listMotion}`} data-batch={lively ? "" : undefined} {...swapProps}>
             {results.items.map((p) => (
-              <ProductRow key={p.id} p={p} a={actions} />
+              <ProductRow key={p.id} p={p} a={actions} enter={enterOf(p.id)} />
             ))}
           </div>
         )}
@@ -818,9 +870,23 @@ export default function Storefront() {
             <span className="sf-muted">
               Showing {results.items.length} of {results.total}
             </span>
-            <button type="button" className="sh-btn sh-btn--ghost" onClick={results.loadMore} disabled={results.loadingMore}>
-              {results.loadingMore ? "Loading…" : "Show more"}
+            {/* flag on: the new cards' places show as skeletons in the grid, the button keeps its words and its focus (aria-disabled
+                instead of disabled, so the keyboard stays on it), and a screen reader is told in words */}
+            <button
+              type="button"
+              className="sh-btn sh-btn--ghost"
+              onClick={lively && results.loadingMore ? undefined : results.loadMore}
+              disabled={lively ? undefined : results.loadingMore}
+              aria-disabled={lively && results.loadingMore ? true : undefined}
+              aria-busy={lively && results.loadingMore ? true : undefined}
+            >
+              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : "Show more"}
             </button>
+            {lively && results.loadingMore && (
+              <span className="sh-visually-hidden" role="status">
+                Loading more products
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -1036,7 +1102,7 @@ export default function Storefront() {
               aria-label={`Wishlist, ${wishlist.count} items`}
             >
               <span className="sf-red">♥</span>
-              {wishlist.count}
+              <RollNumber value={String(wishlist.count)} />
             </button>
             <button
               type="button"
@@ -1061,8 +1127,9 @@ export default function Storefront() {
                 <circle cx="18" cy="20" r="1.4" />
               </svg>
               <span className="sf-cart-btn__label">Cart</span>
-              <span key={bump} className="sf-cart-btn__n">
-                {cart.count}
+              {/* with the flag on the badge stays put and its number rolls (RollNumber); off, it is replaced and pops as before */}
+              <span key={isOn("livelyMotion") ? undefined : bump} className="sf-cart-btn__n">
+                <RollNumber value={String(cart.count)} />
               </span>
             </button>
           </div>
@@ -1403,6 +1470,44 @@ function TrustStrip({ events, year }: { events: number; year: string }) {
   );
 }
 
+/**
+ * A placeholder card with the real card's shape: a square photo, a small line for the series, two lines for the name and the price row
+ * with its round button. Flag off: the old three bars.
+ */
+function SkeletonCard({ n }: { n?: number }) {
+  const style = n === undefined ? undefined : ({ "--n": n } as CSSProperties);
+  if (!isOn("livelyMotion")) {
+    return (
+      <div className="sf-card sf-card--skeleton">
+        <div className="sh-skeleton" style={{ aspectRatio: "1" }} />
+        <div className="sh-skeleton" style={{ height: 14, margin: "12px 12px 6px" }} />
+        <div className="sh-skeleton" style={{ height: 14, width: "50%", margin: "0 12px 14px" }} />
+      </div>
+    );
+  }
+  return (
+    <div className="sf-card sf-card--skeleton" aria-hidden style={style}>
+      <div className="sf-card__media">
+        <div className="sh-skeleton sf-skel__photo" />
+      </div>
+      <div className="sf-card__body">
+        <span className="sf-card__series sh-skeleton sf-skel__series" />
+        <div className="sf-card__name sf-skel__name">
+          <span className="sh-skeleton" />
+          <span className="sh-skeleton" />
+        </div>
+        <div className="sf-card__buyrow">
+          <span className="sh-skeleton sf-skel__price" />
+          <span className="sh-skeleton sf-skel__dot" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Once per browser session: the banner's first showing on the home page plays its two-beat entrance (flag "livelyMotion"). */
+const HERO_INTRO_KEY = "sf-hero-intro";
+
 export function HeroRow({
   heading = homeCopy().h1,
   slides,
@@ -1418,10 +1523,57 @@ export function HeroRow({
   onPreorders: () => void;
   onSale: () => void;
 }) {
+  const hero = useRef<HTMLDivElement>(null);
+  const hasSlides = slides.length > 0;
+  // First home load of the browser session: the picture opens up (never transparent, so it paints at once), then the words rise.
+  // The class is only there while it plays; a timer takes it off whatever happens, and the elements that played are marked so
+  // taking it off starts nothing again (storefront.scss "hero entrance").
+  useLayoutEffect(() => {
+    const el = hero.current;
+    if (!el || !hasSlides || !livelyCalm() || isRestoring()) return;
+    if (typeof CSS === "undefined" || !CSS.supports("clip-path", "inset(0 round 1px)")) return;
+    try {
+      if (sessionStorage.getItem(HERO_INTRO_KEY)) return;
+    } catch {
+      return;
+    }
+    const top = el.getBoundingClientRect();
+    if (top.bottom < 0 || top.top > innerHeight) return;
+    el.classList.add("is-intro");
+    let ended = 0;
+    let done = false;
+    const finish = (played: boolean) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(failsafe);
+      el.removeEventListener("animationend", onEnd);
+      if (played) {
+        for (const part of el.querySelectorAll(".sf-hero__photo, .sf-hero__text, .sf-ads__button"))
+          part.setAttribute("data-intro-done", "");
+      }
+      el.classList.remove("is-intro");
+      if (played) {
+        try {
+          sessionStorage.setItem(HERO_INTRO_KEY, "1");
+        } catch {
+          // it plays again next time, which is harmless
+        }
+      }
+    };
+    const onEnd = (e: AnimationEvent) => {
+      if (e.animationName === "lv-title-in" && (e.target as Element).classList.contains("sf-hero__text")) ended++;
+      if (e.animationName === "lv-hero-photo") ended++;
+      if (ended >= (el.querySelector(".sf-hero__photo") ? 2 : 1)) finish(true);
+    };
+    el.addEventListener("animationend", onEnd);
+    const failsafe = window.setTimeout(() => finish(true), 1000);
+    return () => finish(false);
+  }, [hasSlides]);
+
   if (!slides.length) return null;
 
   return (
-    <div className="sf-hero">
+    <div ref={hero} className="sf-hero">
       <BannerAds ads={slides} heading={heading} />
       <div className="sf-promos">
         <button type="button" className="sf-promo" onClick={onPreorders}>

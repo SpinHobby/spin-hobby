@@ -15,7 +15,7 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
-import { livelyOn, runPageTransition, runPhotoTransition } from "../hooks";
+import { livelyOn, runPageTransition, runPhotoTransition, useImageWait } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -28,11 +28,12 @@ import {
   statusShort,
   type Currency,
 } from "../../v3/format";
-import type { MouseEvent, ReactNode, SyntheticEvent } from "react";
+import { useRef, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
 import { isSquarePhoto, productPhoto, resized } from "../../v3/photo";
 import { isOn } from "../../features";
+import { RollNumber } from "../RollNumber";
 import { shortName } from "./productName";
 import { closingLabel } from "../../v3/storefront/nudges";
 import { askHref, noPrice } from "./priceOnRequest";
@@ -142,8 +143,10 @@ export function ProductImage({
 }) {
   const src = p.images[0];
   const alt = hover ? p.images[1] : undefined;
+  const box = useRef<HTMLDivElement>(null);
+  useImageWait(box, src);
   return (
-    <div className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
+    <div ref={box} className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
       {src ? (
         <img {...cardPhoto(p, src)} alt={p.name} loading="lazy" />
       ) : (
@@ -230,10 +233,17 @@ export interface ProductCardProps {
   actions?: ReactNode;
   /** Horizontal only: shows a remove (bin) button at the end instead of the wishlist heart. */
   onRemove?: (p: Product) => void;
+  /** Flag "livelyMotion": this card's place among the cards that arrive together (0 for the first), so a list that grows only animates
+   *  its new cards and they follow each other from 0 (storefront.scss "lively motion"). */
+  enter?: number;
 }
 
+/** The inline variable the entrance stagger reads (nothing without `enter`). */
+const enterStyle = (enter: number | undefined): CSSProperties | undefined =>
+  enter === undefined ? undefined : ({ "--n": enter } as CSSProperties);
+
 export function ProductCard(props: ProductCardProps) {
-  return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} />;
+  return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} enter={props.enter} />;
 }
 
 /**
@@ -242,7 +252,7 @@ export function ProductCard(props: ProductCardProps) {
  * to be, so those cards stay quiet (storefront.scss hides the line by `data-status`). Once the product is in the cart the button
  * turns green with a tick, and pressing it again shows the cart (where the page gives `onViewCart`).
  */
-function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
+function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: number }) {
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
@@ -251,7 +261,7 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
   const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
   const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
   return (
-    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s}>
+    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s} style={enterStyle(enter)}>
       <div className="sf-card__media">
         <ProductLink p={p} a={a} className="sf-card__open" label={p.name}>
           <ProductImage p={p} hover />
@@ -413,13 +423,13 @@ const BinIcon = () => (
   </svg>
 );
 
-export function ProductRow({ p, a }: { p: Product; a: CardActions }) {
+export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?: number }) {
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const btn = buttonState(p, a);
   return (
-    <div className={`sf-row ${s === "out" ? "is-dim" : ""}`}>
+    <div className={`sf-row ${s === "out" ? "is-dim" : ""}`} style={enterStyle(enter)}>
       <ProductLink p={p} a={a} label={p.name}>
         <Thumb p={p} size={72} />
       </ProductLink>
@@ -521,7 +531,7 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
 }
 
 /** A shopper-facing price with its currency in smaller type: "$55.00 CAD", or "≈ $40.15 USD" (an estimate; checkout is in CAD). */
-export function PriceTag({ cents, currency }: { cents: number; currency: Currency }) {
+export function PriceTag({ cents, currency, roll = false }: { cents: number; currency: Currency; roll?: boolean }) {
   const p = priceParts(cents, currency);
   return (
     <strong
@@ -529,7 +539,7 @@ export function PriceTag({ cents, currency }: { cents: number; currency: Currenc
       title={p.approx ? "An estimate in US dollars. You're charged in Canadian dollars at checkout." : "Canadian dollars"}
     >
       {p.approx && "≈ "}
-      {p.amount} <span className="sf-price__code">{p.code}</span>
+      {roll ? <RollNumber value={p.amount} live /> : p.amount} <span className="sf-price__code">{p.code}</span>
     </strong>
   );
 }
