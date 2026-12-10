@@ -305,6 +305,7 @@ export function ProductPage({
       <div className="sf-pp__top">
         <Gallery p={p} />
         <BuyBox
+          key={p.id}
           p={p}
           a={a}
           inCartQty={cartQty(p.variationId)}
@@ -773,7 +774,13 @@ function BuyBox({
   const holding = hold !== null;
   const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
   const rowLayer = usePresence(room > 0 || holding, 200);
-  const n = holding ? hold : Math.max(1, Math.min(qty, room));
+  // the amount shown stays as it was while the row fades out after the hold
+  const lastHeld = useRef(1);
+  if (hold !== null) lastHeld.current = hold;
+  const n = holding ? hold : room === 0 && rowLayer.mounted ? lastHeld.current : Math.max(1, Math.min(qty, room));
+  // keyboard users: if focus sat on an Add button when the hold ends, it moves to the box that takes the row's place
+  const boxRef = useRef<HTMLDivElement>(null);
+  const focusBox = useRef(false);
   // the hold ends by a timer, and at once when the cart does not hold the whole amount (the add did not go through, or it was removed)
   useEffect(() => {
     if (hold === null) return;
@@ -781,7 +788,11 @@ function BuyBox({
       setHold(null);
       return;
     }
-    const t = window.setTimeout(() => setHold(null), 1300);
+    const t = window.setTimeout(() => {
+      const at = document.activeElement;
+      focusBox.current = !!at && !!at.closest(".sf-pp__buyrow, .sf-pp__sticky");
+      setHold(null);
+    }, 1300);
     return () => window.clearTimeout(t);
   }, [hold, room]);
   const wished = a.wished(p);
@@ -840,8 +851,8 @@ function BuyBox({
   };
 
   const buyRow = (
-    <div className="sf-pp__buyrow" data-state={rowLayer.closing ? "closing" : undefined} inert={holding || rowLayer.closing || undefined}>
-      <div className="sf-pp__qty" role="group" aria-label="Quantity">
+    <div className="sf-pp__buyrow" data-state={rowLayer.closing ? "closing" : undefined} inert={rowLayer.closing || undefined}>
+      <div className="sf-pp__qty" role="group" aria-label="Quantity" inert={holding || undefined}>
         <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
           −
         </button>
@@ -863,14 +874,19 @@ function BuyBox({
       >
         {lively ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`) : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
       </button>
-      <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
+      <button type="button" className="sf-buy sf-buy--now sf-pp__now" inert={holding || undefined} onClick={() => onBuyNow(p, n)}>
         {s === "pre" ? "Pre-order now" : "Buy now"}
       </button>
     </div>
   );
   const boxInZone = justAdded && zone && room === 0 && !holding;
+  useEffect(() => {
+    if (!boxInZone || !focusBox.current) return;
+    focusBox.current = false;
+    boxRef.current?.focus({ preventScroll: true });
+  }, [boxInZone]);
   const addedBox = (
-    <div className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
+    <div ref={boxRef} tabIndex={-1} className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
       <span>
         ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
         {room === 0 ? " · that's the limit" : ""}
@@ -1085,7 +1101,7 @@ function BuyBox({
           className="sf-pp__sticky"
           aria-hidden={buyVisible}
           data-state={stickyLayer.closing ? "closing" : undefined}
-          inert={stickyLayer.closing || holding || undefined}
+          inert={stickyLayer.closing || undefined}
         >
           <div>
             <b>{p.name}</b>
@@ -1096,6 +1112,7 @@ function BuyBox({
             className={`sf-buy ${lively ? "sf-swap" : ""}`}
             data-added={added.on || undefined}
             aria-label={added.on ? "Added to cart" : undefined}
+            aria-disabled={holding || undefined}
             onClick={() => {
               add();
               added.flash();

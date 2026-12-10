@@ -309,6 +309,10 @@ export default function Storefront() {
   const productId = productIdFromPath(location.pathname);
   const initialProduct = (location.state as { product?: Product } | null)?.product ?? null;
   const scrollMemory = useRef(new Map<string, number>()).current;
+  // same-place restore of the grid (flag "livelyMotion"): skipped when the address changed or the page scrolled somewhere on purpose
+  const hold = useRef<{ y: number; key: string; moved: boolean } | null>(null);
+  const keyChangedAt = useRef(0);
+  const pageScrollAt = useRef(0);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -347,6 +351,10 @@ export default function Storefront() {
   }, [location.key, productId, navType, scrollMemory]);
 
   useEffect(() => {
+    // a new address scrolls by its own rules; the grid's same-place restore must not undo them
+    keyChangedAt.current = Date.now();
+    pageScrollAt.current = 0;
+    hold.current = null;
     if (productId) {
       window.scrollTo(0, 0);
       return;
@@ -477,6 +485,8 @@ export default function Storefront() {
   }, [location.hash, home, results.loading]);
   useEscape(filtersOpen ? () => setFiltersOpen(false) : null);
   const scrollShop = useCallback(() => {
+    pageScrollAt.current = Date.now();
+    if (hold.current) hold.current.moved = true;
     window.setTimeout(() => {
       const el = shopRef.current;
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 130, behavior: "smooth" });
@@ -658,17 +668,25 @@ export default function Storefront() {
   const wasBusy = useRef(false);
   // where the page was when the swap began, so the new list comes in at the same place (the browser's scroll anchoring would otherwise
   // pick a new anchor when the old cards go). `moved` is set by the shopper's own wheel, finger, keys or scrollbar during the swap.
-  const hold = useRef<{ y: number; key: string; moved: boolean } | null>(null);
   useLayoutEffect(() => {
     if (swapBusy && !wasBusy.current) {
       const h = swapBox.current?.offsetHeight;
       if (h) setKeep(Math.round(h));
-      hold.current = { y: window.scrollY, key: location.key, moved: false };
+      const now = Date.now();
+      const elsewhere = now - keyChangedAt.current < 1500 || now - pageScrollAt.current < 2000;
+      hold.current = elsewhere ? null : { y: window.scrollY, key: location.key, moved: false };
     } else if (!swapBusy && wasBusy.current) {
       const was = hold.current;
       hold.current = null;
       // reading scrollY first lets the browser finish its own adjustment; then the old place is put back once, if the list is long enough
-      if (was && lively && !was.moved && was.key === location.key && Math.abs(window.scrollY - was.y) > 2) {
+      if (
+        was &&
+        lively &&
+        !was.moved &&
+        was.key === location.key &&
+        Date.now() - pageScrollAt.current > 2000 &&
+        Math.abs(window.scrollY - was.y) > 2
+      ) {
         const room = document.documentElement.scrollHeight - window.innerHeight;
         if (room >= was.y) window.scrollTo({ top: was.y, behavior: "instant" });
       }
@@ -803,11 +821,20 @@ export default function Storefront() {
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
-          {homeReady && !mixedCount && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
-            <p className="sf-buycount">
-              <b>{home.buyableCount}</b> to buy today
-            </p>
-          )}
+          {homeReady &&
+            isOn("homeCounts") &&
+            typeof home?.buyableCount === "number" &&
+            home.buyableCount > 0 &&
+            (!mixedCount ? (
+              <p className="sf-buycount">
+                <b>{home.buyableCount}</b> to buy today
+              </p>
+            ) : lively ? (
+              // keeps the line's height while the heading shows the number, so picking a sort does not push the cards down
+              <p className="sf-buycount sf-buycount--slot" aria-hidden="true">
+                &nbsp;
+              </p>
+            ) : null)}
           <h2 key={shopTitle} id="shop-title" className={`sh-display ui-title-in${mixedCount ? " sf-shop__title--long" : ""}`}>
             <span className={page && !wishOnly && !filters.query ? "sh-visually-hidden" : ""}>
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
@@ -1156,6 +1183,8 @@ export default function Storefront() {
             className="sf-logo"
             onClick={(e) => {
               e.preventDefault();
+              pageScrollAt.current = Date.now();
+              if (hold.current) hold.current.moved = true;
               clearFilters();
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}

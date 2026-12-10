@@ -6176,6 +6176,9 @@ body:has(.sh-drawer) .sa-button {
     font-size: 16px;
   }
 }
+.sf-buycount--slot {
+  visibility: hidden;
+}
 .sf-under35 {
   min-width: 0; // lets the row scroll inside the page instead of stretching it
   .sf-pre-row {
