@@ -22,6 +22,7 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
+import type { ToastInput } from "../../components/hooks";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -42,7 +43,7 @@ import {
   photoSources,
   type PhotoFrame,
 } from "../photo";
-import { addedMessage, closingLabel, shippingGap } from "./nudges";
+import { addedToast, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { SoldSimilar } from "./SoldSimilar";
@@ -169,7 +170,7 @@ export function ProductPage({
   onViewCart: () => void;
   onCategory: (categoryId: string) => void;
   onHome: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
 }) {
   // Show what the card already knew straight away, then fill in description, JAN code and fresh stock. A product opened
   // before shows its saved answer at once and is still asked for again (staleTime 0): stock and price must be current.
@@ -322,7 +323,7 @@ export function ProductPage({
           currency={a.currency}
           onAdd={(x) => {
             onAddQty(x, 1);
-            onToast(addedMessage(`${x.name} added to cart`, cartSubtotal, cartSubtotal + x.priceCents, a.currency));
+            onToast(addedToast(`${x.name} added to cart`, cartSubtotal, cartSubtotal + x.priceCents, a.currency, onViewCart));
           }}
         />
       )}
@@ -703,7 +704,7 @@ function BuyBox({
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
   onCategory?: () => void;
   reviews?: ReviewSummary;
 }) {
@@ -740,7 +741,9 @@ function BuyBox({
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
-    onToast(addedMessage(`${n > 1 ? `${n} × ` : ""}${p.name} added to cart`, cartSubtotal, cartSubtotal + p.priceCents * n, a.currency));
+    onToast(
+      addedToast(`${n > 1 ? `${n} × ` : ""}${p.name} added to cart`, cartSubtotal, cartSubtotal + p.priceCents * n, a.currency, onViewCart),
+    );
   };
   const share = async () => {
     const url = window.location.origin + productPath(p);

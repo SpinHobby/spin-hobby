@@ -1,19 +1,43 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-/** A short message shown for a moment (pass `toast` to PanelLayout, call `flash("Saved")`). */
+/** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
+export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void };
+
+/** How long a toast with a button stays: long enough to read it and reach the button. */
+const ACTION_TOAST_MS = 5000;
+
+/**
+ * A short message shown for a moment (pass `toast` to PanelLayout, call `flash("Saved")`). `flash` also takes
+ * `{ text, actionLabel, onAction }`; `action` then holds the button, and `hold` / `release` pause the timer while the toast is
+ * hovered or has keyboard focus, so nobody loses the button just as they reach it.
+ */
 export function useToast(duration = 2200) {
-  const [toast, setToast] = useState("");
+  const [state, setState] = useState<{ text: string; actionLabel?: string; onAction?: () => void }>({ text: "" });
   const timer = useRef<number | undefined>(undefined);
+  const lastMs = useRef(duration);
+  const start = useCallback((ms: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState({ text: "" }), ms);
+  }, []);
   const flash = useCallback(
-    (message: string) => {
-      setToast(message);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setToast(""), duration);
+    (message: ToastInput) => {
+      const t = typeof message === "string" ? { text: message } : message;
+      const ms = t.actionLabel && t.onAction ? Math.max(duration, ACTION_TOAST_MS) : duration;
+      lastMs.current = ms;
+      setState(t);
+      start(ms);
     },
-    [duration],
+    [duration, start],
   );
+  const hold = useCallback(() => window.clearTimeout(timer.current), []);
+  const release = useCallback(() => start(lastMs.current), [start]);
+  const dismiss = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setState({ text: "" });
+  }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return { toast, flash };
+  const action = state.actionLabel && state.onAction ? { label: state.actionLabel, run: state.onAction } : null;
+  return { toast: state.text, action, flash, hold, release, dismiss };
 }
 
 /** Calls `onEscape` when Escape is pressed (null: not listening). Drawers and dialogs close with it. */

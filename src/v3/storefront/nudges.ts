@@ -2,6 +2,9 @@
 // Everything here comes from real data (the cart, the store's settings, the product's order-by date). Never invent urgency
 // (fake timers, "12 people are viewing this"): shoppers notice, and it costs the shop their trust.
 import { price, storeFormat, type Currency } from "../format";
+import { isOn } from "../../features";
+import { track } from "../../lib/analytics";
+import type { ToastInput } from "../../components/hooks";
 
 /** Cents still needed for free shipping (0 once reached, or when the store has no threshold). */
 export function shippingGap(subtotalCents: number) {
@@ -15,6 +18,27 @@ export function addedMessage(base: string, beforeCents: number, afterCents: numb
   if (gap > 0) return `${base} · ${price(gap, currency)} away from free shipping`;
   if (shippingGap(beforeCents) > 0) return `${base} · you've unlocked free shipping`;
   return base;
+}
+
+/** The text of the add-to-cart toast with the Finds toast on: "On your shelf." and what is left to free shipping, from the real cart. */
+export function shelfToastText(afterCents: number, currency: Currency) {
+  const gap = shippingGap(afterCents);
+  if (gap > 0) return `On your shelf. ${price(gap, currency)} to free shipping.`;
+  // With no threshold set there is nothing to promise, so only the first sentence.
+  return storeFormat.freeShippingThresholdCents ? "On your shelf. You have free shipping." : "On your shelf.";
+}
+
+/** What to show after something is added: the old one-line message, or with `findsToast` on the shelf text and a "View cart" button. */
+export function addedToast(base: string, beforeCents: number, afterCents: number, currency: Currency, onViewCart: () => void): ToastInput {
+  if (!isOn("findsToast")) return addedMessage(base, beforeCents, afterCents, currency);
+  return {
+    text: shelfToastText(afterCents, currency),
+    actionLabel: "View cart",
+    onAction: () => {
+      track("toast_cart_click");
+      onViewCart();
+    },
+  };
 }
 
 /** Whole days left to pre-order (0 = the last day), or null without a date or once it has passed. */

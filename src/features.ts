@@ -48,6 +48,9 @@ const FEATURES = {
    *  real new total. Only while the cart is not empty and below the free-shipping amount. On staging for testing, not on the live site
    *  until the owner says. */
   reachRow: { local: true, staging: true, production: false },
+  /** After ADD TO CART the toast reads "On your shelf." with the real amount left to free shipping and a "View cart" button, stays 5
+   *  seconds (paused while hovered or focused), and sits at the top on phones: on staging for testing, not on the live site until the owner says. */
+  findsToast: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

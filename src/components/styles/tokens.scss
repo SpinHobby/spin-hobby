@@ -298,6 +298,51 @@ body {
   max-width: calc(100vw - 32px);
   animation: sh-toast-in 0.2s ease-out;
 }
+// The toast with a "View cart" button (findsToast). Theme colours only; the plain toast above keeps its old look. On phones it sits at
+// the top, under the sticky header (set by the shop as --toast-top from the header's real bottom edge).
+.sh-toast--finds {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--block);
+  color: var(--on-block);
+  .sh-toast__action {
+    flex: none;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    &:hover {
+      background: var(--gold);
+      color: var(--on-gold);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sh-toast--finds {
+    top: var(--toast-top, 64px);
+    bottom: auto;
+    width: calc(100vw - 24px);
+    padding: 10px 12px;
+    font-size: 13px;
+    animation-name: sh-toast-in-top;
+  }
+}
+@keyframes sh-toast-in-top {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
 @keyframes sh-toast-in {
   from {
     opacity: 0;

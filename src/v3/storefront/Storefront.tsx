@@ -55,7 +55,7 @@ import { useHeaderTuck } from "./headerTuck";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
-import { addedMessage, shippingGap } from "./nudges";
+import { addedToast, shippingGap } from "./nudges";
 import {
   SECTIONS,
   breadcrumbJsonLd,
@@ -78,7 +78,7 @@ const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"]
 
 export default function Storefront() {
   const { theme, toggle: toggleTheme } = useTheme();
-  const { toast, flash } = useToast(2400);
+  const { toast, action: toastAction, flash, hold: holdToast, release: releaseToast, dismiss: dismissToast } = useToast(2400);
   const auth = useAuth();
   const store = useStorefront();
   const cart = useCart();
@@ -372,11 +372,12 @@ export default function Storefront() {
       }
       cart.add(p);
       flash(
-        addedMessage(
+        addedToast(
           p.status === "pre" ? "Pre-order added to cart" : "Added to cart",
           cart.subtotal,
           cart.subtotal + p.priceCents,
           currency,
+          () => setCartOpen(true),
         ),
       );
     },
@@ -1135,8 +1136,34 @@ export default function Storefront() {
         welcome && auth.user && <WelcomeCard user={auth.user} isNew={welcome.isNew} onClose={closeWelcome} />
       )}
       {toast && !cartOpen && (
-        <div key={toast} className="sh-toast" role="status" aria-live="polite">
+        <div
+          key={toast}
+          className={`sh-toast ${isOn("findsToast") ? "sh-toast--finds" : ""}`}
+          role="status"
+          aria-live="polite"
+          style={
+            isOn("findsToast")
+              ? ({ "--toast-top": `${Math.round((headerRef.current?.getBoundingClientRect().bottom ?? 56) + 8)}px` } as CSSProperties)
+              : undefined
+          }
+          onMouseEnter={holdToast}
+          onMouseLeave={releaseToast}
+          onFocus={holdToast}
+          onBlur={releaseToast}
+        >
           {toast}
+          {toastAction && (
+            <button
+              type="button"
+              className="sh-toast__action"
+              onClick={() => {
+                dismissToast();
+                toastAction.run();
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
         </div>
       )}
     </div>
