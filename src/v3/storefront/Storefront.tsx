@@ -656,12 +656,35 @@ export default function Storefront() {
   const [keep, setKeep] = useState<number | null>(null);
   const swapBusy = lively && (swapping || (results.loading && results.items.length > 0));
   const wasBusy = useRef(false);
+  // where the page was when the swap began, so the new list comes in at the same place (the browser's scroll anchoring would otherwise
+  // pick a new anchor when the old cards go). `moved` is set by the shopper's own wheel, finger, keys or scrollbar during the swap.
+  const hold = useRef<{ y: number; key: string; moved: boolean } | null>(null);
   useLayoutEffect(() => {
     if (swapBusy && !wasBusy.current) {
       const h = swapBox.current?.offsetHeight;
       if (h) setKeep(Math.round(h));
+      hold.current = { y: window.scrollY, key: location.key, moved: false };
+    } else if (!swapBusy && wasBusy.current) {
+      const was = hold.current;
+      hold.current = null;
+      // reading scrollY first lets the browser finish its own adjustment; then the old place is put back once, if the list is long enough
+      if (was && lively && !was.moved && was.key === location.key && Math.abs(window.scrollY - was.y) > 2) {
+        const room = document.documentElement.scrollHeight - window.innerHeight;
+        if (room >= was.y) window.scrollTo({ top: was.y, behavior: "instant" });
+      }
     }
     wasBusy.current = swapBusy;
+  }, [swapBusy, lively, location.key]);
+  useEffect(() => {
+    if (!swapBusy) return;
+    const moved = () => {
+      if (hold.current) hold.current.moved = true;
+    };
+    const events = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const e of events) window.addEventListener(e, moved, { passive: true });
+    return () => {
+      for (const e of events) window.removeEventListener(e, moved);
+    };
   }, [swapBusy]);
   useEffect(() => {
     if (keep === null) return;
@@ -780,6 +803,11 @@ export default function Storefront() {
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
+          {homeReady && !mixedCount && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
+            <p className="sf-buycount">
+              <b>{home.buyableCount}</b> to buy today
+            </p>
+          )}
           <h2 key={shopTitle} id="shop-title" className={`sh-display ui-title-in${mixedCount ? " sf-shop__title--long" : ""}`}>
             <span className={page && !wishOnly && !filters.query ? "sh-visually-hidden" : ""}>
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
@@ -1404,12 +1432,6 @@ export default function Storefront() {
                 </header>
               )}
 
-              {homeReady && !mixedCount && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
-                <p className="sf-buycount">
-                  <b>{home.buyableCount}</b> to buy today
-                </p>
-              )}
-
               {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}
             </main>
           </div>
@@ -1476,7 +1498,7 @@ export default function Storefront() {
               onFocus={holdToast}
               onBlur={releaseToast}
             >
-              {toastShown.action && lively && <ToastPeek headerRef={headerRef} />}
+              {toastShown.action && lively && livelyCalm() && <ToastPeek headerRef={headerRef} />}
               {toastShown.text}
               {isOn("actionMotion") && toastShown.progress !== undefined && (
                 <span key={`${toastShown.text}${toastShown.progress}`} className="sh-toast__progress" aria-hidden="true">

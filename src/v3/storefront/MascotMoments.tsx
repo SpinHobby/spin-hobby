@@ -46,6 +46,7 @@ export function ToastPeek({ headerRef }: { headerRef: RefObject<HTMLElement | nu
     }, 120);
     return () => window.clearTimeout(t);
   }, [headerRef]);
+  if (!livelyCalm()) return null; // not rendered at all under reduced motion (or with the flag off)
   return (
     <span ref={ref} className="sf-toast-peek" aria-hidden>
       {shown && <img src={MASCOTS.chibi} alt="" width={chibiWidth(34)} height={34} decoding="async" />}

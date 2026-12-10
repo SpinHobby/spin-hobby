@@ -28,6 +28,7 @@ import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
+import { livelyCalm } from "./motion";
 import { productPath, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
@@ -742,11 +743,17 @@ function BuyBox({
 }) {
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+  // flag livelyMotion: after an add that used up the last unit the buy row stays about 1.3 s with the button saying Added (the quantity
+  // it was added with is kept here), then it cross-fades into the "In your cart" box. `zone` = the box sits where the row was.
+  const [hold, setHold] = useState<number | null>(null);
+  const [zone, setZone] = useState(false);
   const [buyVisible, setBuyVisible] = useState(true);
   const buyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setQty(1);
     setJustAdded(false);
+    setHold(null);
+    setZone(false);
   }, [p.id]);
 
   // Phones get a sticky "Add to cart" bar once the main button scrolls out of view.
@@ -763,8 +770,20 @@ function BuyBox({
   const off = discountPct(p);
   const room = Math.max(0, purchaseCap(p) - inCartQty);
   // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
-  const stickyLayer = usePresence(!buyVisible && s !== "out" && room > 0 && !noPrice(p), 200);
-  const n = Math.max(1, Math.min(qty, room));
+  const holding = hold !== null;
+  const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
+  const rowLayer = usePresence(room > 0 || holding, 200);
+  const n = holding ? hold : Math.max(1, Math.min(qty, room));
+  // the hold ends by a timer, and at once when the cart does not hold the whole amount (the add did not go through, or it was removed)
+  useEffect(() => {
+    if (hold === null) return;
+    if (room > 0) {
+      setHold(null);
+      return;
+    }
+    const t = window.setTimeout(() => setHold(null), 1300);
+    return () => window.clearTimeout(t);
+  }, [hold, room]);
   const wished = a.wished(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
   const closing = s === "pre" ? closingLabel(p.orderByDate, 14) : null;
@@ -785,9 +804,15 @@ function BuyBox({
     </>
   );
   const add = () => {
+    if (holding) return; // the row is only showing Added; nothing can be pressed twice
+    const lastUnit = room - n <= 0;
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
+    if (lastUnit && livelyCalm()) {
+      setHold(n);
+      setZone(true);
+    }
     const what = `${n > 1 ? `${n} × ` : ""}${p.name}`;
     onToast(
       addedToast(
@@ -813,6 +838,53 @@ function BuyBox({
       /* dismissed */
     }
   };
+
+  const buyRow = (
+    <div className="sf-pp__buyrow" data-state={rowLayer.closing ? "closing" : undefined} inert={holding || rowLayer.closing || undefined}>
+      <div className="sf-pp__qty" role="group" aria-label="Quantity">
+        <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
+          −
+        </button>
+        <span aria-live="polite">{n}</span>
+        <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
+          +
+        </button>
+      </div>
+      <button
+        type="button"
+        className={`sf-buy sf-pp__cta ${lively ? "sf-swap" : ""}`}
+        data-added={added.on || undefined}
+        aria-label={added.on ? "Added to cart" : undefined}
+        aria-disabled={holding || undefined}
+        onClick={() => {
+          add();
+          added.flash();
+        }}
+      >
+        {lively ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`) : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
+      </button>
+      <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
+        {s === "pre" ? "Pre-order now" : "Buy now"}
+      </button>
+    </div>
+  );
+  const boxInZone = justAdded && zone && room === 0 && !holding;
+  const addedBox = (
+    <div className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
+      <span>
+        ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
+        {room === 0 ? " · that's the limit" : ""}
+      </span>
+      <span className="sf-pp__added-links">
+        <button type="button" className="sf-link" onClick={onViewCart}>
+          View cart
+        </button>
+        <a className="sh-btn sf-pp__checkout" href="/checkout">
+          Checkout →
+        </a>
+      </span>
+    </div>
+  );
 
   return (
     <div className="sf-pp__buy">
@@ -913,63 +985,27 @@ function BuyBox({
             {isOn("soldSimilar") && <SoldSimilar p={p} a={a} />}
             <AskToFind product={p} className="sf-pp__ask" />
           </div>
-        ) : room === 0 && !justAdded ? (
+        ) : room === 0 && !justAdded && !rowLayer.mounted ? (
           <div className="sf-pp__notice">
             You already have the most you can buy ({inCartQty}) in your cart.{" "}
             <button type="button" className="sf-link" onClick={onViewCart}>
               View cart
             </button>
           </div>
-        ) : room === 0 ? null : (
-          <div className="sf-pp__buyrow">
-            <div className="sf-pp__qty" role="group" aria-label="Quantity">
-              <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
-                −
-              </button>
-              <span aria-live="polite">{n}</span>
-              <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
-                +
-              </button>
-            </div>
-            <button
-              type="button"
-              className={`sf-buy sf-pp__cta ${lively ? "sf-swap" : ""}`}
-              data-added={added.on || undefined}
-              aria-label={added.on ? "Added to cart" : undefined}
-              onClick={() => {
-                add();
-                added.flash();
-              }}
-            >
-              {lively
-                ? swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
-                : `${buyLabel} · ${price(p.priceCents * n, a.currency)}`}
-            </button>
-            <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
-              {s === "pre" ? "Pre-order now" : "Buy now"}
-            </button>
+        ) : lively ? (
+          // flag on: the row and, after the hold, the "In your cart" box share one cell so one fades out while the other rises in
+          <div className="sf-pp__swapzone">
+            {rowLayer.mounted && buyRow}
+            {boxInZone && addedBox}
           </div>
+        ) : room === 0 ? null : (
+          buyRow
         )}
       </div>
 
       {trustShown && <TrustLine preorder={s === "pre"} />}
 
-      {justAdded && (
-        <div className="sf-pp__added" role="status">
-          <span>
-            ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
-            {room === 0 ? " · that's the limit" : ""}
-          </span>
-          <span className="sf-pp__added-links">
-            <button type="button" className="sf-link" onClick={onViewCart}>
-              View cart
-            </button>
-            <a className="sh-btn sf-pp__checkout" href="/checkout">
-              Checkout →
-            </a>
-          </span>
-        </div>
-      )}
+      {justAdded && !(zone && room === 0) && addedBox}
 
       <div className="sf-pp__secondary">
         <button
@@ -1049,7 +1085,7 @@ function BuyBox({
           className="sf-pp__sticky"
           aria-hidden={buyVisible}
           data-state={stickyLayer.closing ? "closing" : undefined}
-          inert={stickyLayer.closing || undefined}
+          inert={stickyLayer.closing || holding || undefined}
         >
           <div>
             <b>{p.name}</b>

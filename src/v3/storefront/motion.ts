@@ -100,7 +100,10 @@ function fly(root: HTMLElement | null, fallbackSrc: string | undefined | (() => 
   // header tucked away (phones): land on the top edge of the screen above the cart button's column
   const visible = onScreen(to);
   const endX = Math.min(Math.max(to.left + to.width / 2, SIZE / 2), innerWidth - SIZE / 2) - SIZE / 2;
-  const endY = visible ? to.top + to.height / 2 - SIZE / 2 : -SIZE / 2;
+  // tucked header: with livelyMotion the picture lands at least 6 px inside the top edge (the scale ends at 0.2, so the box's centre is
+  // what must stay inside) and fades out as it arrives; the path to an on-screen button is unchanged
+  const landsInside = !visible && isOn("livelyMotion");
+  const endY = visible ? to.top + to.height / 2 - SIZE / 2 : landsInside ? 6 - SIZE / 2 + SIZE * 0.1 : -SIZE / 2;
   const { ms, ease } = flightTiming(root);
   const lift = Math.min(90, Math.abs(endX - startX) / 4 + 30);
   // the arc's highest point stays on screen: at least 8 px inside the top edge (a tucked header sends the end above the screen)

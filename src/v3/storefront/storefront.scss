@@ -6167,7 +6167,8 @@ body:has(.sh-drawer) .sa-button {
 
 // "<N> to buy today" under the hero (home) and the "Under $35" row (Under35.tsx)
 .sf-buycount {
-  margin: 0 0 12px;
+  flex-basis: 100%;
+  margin: 0;
   font-size: 14px;
   color: var(--muted);
   b {
@@ -6733,6 +6734,10 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
 .sf[data-lively="on"] [data-keep] {
   min-height: var(--keep);
 }
+// the browser's scroll anchoring must not pick a new anchor among the cards that are being replaced
+.sf[data-lively="on"] :is(.sf-grid, .sf-list) {
+  overflow-anchor: none;
+}
 // the old cards fade out fast
 .sf[data-lively="on"] .ui-leaving {
   transition-duration: 120ms;
@@ -7161,6 +7166,36 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     }
     .sf-add__check path {
       transition: stroke-dashoffset 240ms var(--ease-out) 80ms;
+    }
+  }
+}
+
+// -- C1b: a single piece. The buy row stays while the button says Added (the stepper and Buy now are inert and dimmed), then it fades
+// out while the "In your cart" box rises in; both sit in one grid cell so nothing below them jumps
+.sf[data-lively="on"] .sf-pp__swapzone {
+  display: grid;
+  > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    align-self: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-pp__buyrow {
+      :is(.sf-pp__qty, .sf-pp__now) {
+        transition: opacity var(--dur-fast) var(--ease-out);
+      }
+      &[inert]:not([data-state="closing"]) :is(.sf-pp__qty, .sf-pp__now) {
+        opacity: 0.5;
+      }
+      &[data-state="closing"] {
+        pointer-events: none;
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+      }
+    }
+    .sf-pp__added--in {
+      animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
     }
   }
 }
