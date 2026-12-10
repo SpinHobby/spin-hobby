@@ -47,13 +47,32 @@ export function useCharacterHealth() {
   return { data, error, loading, reload };
 }
 
+// One answer shared by every product drawer for a few minutes: the report scans the whole catalog, and only its suggestion list is used here.
+const SUGGESTIONS_FRESH_MS = 5 * 60_000;
+let suggestionsCache: { at: number; pending: Promise<string[]> } | null = null;
+
+function loadCharacterSuggestions() {
+  if (!suggestionsCache || Date.now() - suggestionsCache.at > SUGGESTIONS_FRESH_MS) {
+    const entry = {
+      at: Date.now(),
+      pending: api<CharacterHealth>("/admin/character-health").then((r) => r.characterSuggestions ?? []),
+    };
+    // a failed load is not kept, so the next drawer tries again
+    entry.pending.catch(() => {
+      if (suggestionsCache === entry) suggestionsCache = null;
+    });
+    suggestionsCache = entry;
+  }
+  return suggestionsCache.pending;
+}
+
 /** Spellings already used on products, for the Character box's suggestion list. A failure just means no suggestions. */
 export function useCharacterSuggestions() {
   const [list, setList] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
-    api<CharacterHealth>("/admin/character-health")
-      .then((r) => live && setList(r.characterSuggestions ?? []))
+    loadCharacterSuggestions()
+      .then((names) => live && setList(names))
       .catch(() => {});
     return () => {
       live = false;

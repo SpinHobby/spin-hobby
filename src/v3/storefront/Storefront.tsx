@@ -378,6 +378,7 @@ export default function Storefront() {
           cart.subtotal + p.priceCents,
           currency,
           () => setCartOpen(true),
+          p.status === "pre" ? "Pre-order on your shelf." : undefined,
         ),
       );
     },
@@ -1135,36 +1136,44 @@ export default function Storefront() {
       ) : (
         welcome && auth.user && <WelcomeCard user={auth.user} isNew={welcome.isNew} onClose={closeWelcome} />
       )}
-      {toast && !cartOpen && (
-        <div
-          key={toast}
-          className={`sh-toast ${isOn("findsToast") ? "sh-toast--finds" : ""}`}
-          role="status"
-          aria-live="polite"
-          style={
-            isOn("findsToast")
-              ? ({ "--toast-top": `${Math.round((headerRef.current?.getBoundingClientRect().bottom ?? 56) + 8)}px` } as CSSProperties)
-              : undefined
-          }
-          onMouseEnter={holdToast}
-          onMouseLeave={releaseToast}
-          onFocus={holdToast}
-          onBlur={releaseToast}
-        >
-          {toast}
-          {toastAction && (
-            <button
-              type="button"
-              className="sh-toast__action"
-              onClick={() => {
-                dismissToast();
-                toastAction.run();
-              }}
+      {isOn("findsToast") ? (
+        // one status region that stays in the page, so screen readers announce each new message (a region created together with its
+        // text is often skipped). The toast inside keeps one element across messages, so it does not lose the pointer on a new one.
+        <div role="status" aria-live="polite">
+          {toast && !cartOpen && (
+            <div
+              className="sh-toast sh-toast--finds"
+              style={{ "--toast-top": `${Math.round((headerRef.current?.getBoundingClientRect().bottom ?? 56) + 8)}px` } as CSSProperties}
+              onMouseEnter={holdToast}
+              onMouseLeave={releaseToast}
+              // a tap fires mouse-enter but never mouse-leave, so a touch lets go as soon as it ends
+              onPointerUp={(e) => e.pointerType === "touch" && releaseToast()}
+              onFocus={holdToast}
+              onBlur={releaseToast}
             >
-              {toastAction.label}
-            </button>
+              {toast}
+              {toastAction && (
+                <button
+                  type="button"
+                  className="sh-toast__action"
+                  onClick={() => {
+                    dismissToast();
+                    toastAction.run();
+                  }}
+                >
+                  {toastAction.label}
+                </button>
+              )}
+            </div>
           )}
         </div>
+      ) : (
+        toast &&
+        !cartOpen && (
+          <div key={toast} className="sh-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )
       )}
     </div>
   );

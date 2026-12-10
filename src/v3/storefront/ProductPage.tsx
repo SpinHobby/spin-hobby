@@ -323,7 +323,16 @@ export function ProductPage({
           currency={a.currency}
           onAdd={(x) => {
             onAddQty(x, 1);
-            onToast(addedToast(`${x.name} added to cart`, cartSubtotal, cartSubtotal + x.priceCents, a.currency, onViewCart));
+            onToast(
+              addedToast(
+                `${x.name} added to cart`,
+                cartSubtotal,
+                cartSubtotal + x.priceCents,
+                a.currency,
+                onViewCart,
+                `${x.name} is on your shelf.`,
+              ),
+            );
           }}
         />
       )}
@@ -737,12 +746,22 @@ function BuyBox({
   // Free shipping, made personal: does this cart (with this item, if not already in it) ship free, and if not, how far off is it?
   const gapWith = shippingGap(cartSubtotal + (justAdded || room === 0 ? 0 : p.priceCents * n));
 
+  // the trust line replaces the "Ships in" and "100% authentic" rows, but only where it is shown
+  const trustShown = isOn("trustLine") && s !== "out" && !noPrice(p);
   const add = () => {
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
+    const what = `${n > 1 ? `${n} × ` : ""}${p.name}`;
     onToast(
-      addedToast(`${n > 1 ? `${n} × ` : ""}${p.name} added to cart`, cartSubtotal, cartSubtotal + p.priceCents * n, a.currency, onViewCart),
+      addedToast(
+        `${what} added to cart`,
+        cartSubtotal,
+        cartSubtotal + p.priceCents * n,
+        a.currency,
+        onViewCart,
+        s === "pre" ? `Pre-order: ${what} is on your shelf.` : `${what} is on your shelf.`,
+      ),
     );
   };
   const share = async () => {
@@ -804,12 +823,11 @@ function BuyBox({
 
       {isOn("rewards") && <ProductPointsLine productId={p.id} />}
 
-      {(s === "in" || s === "low") && !noPrice(p) && (
+      {!isOn("trustLine") && (s === "in" || s === "low") && !noPrice(p) && (
         // the same transit days checkout shows for the shop's Standard (5–7) and Express (2–3) shipping, plus handling
         <p className="sf-pp__arrival">
-          {isOn("trustLine") ? "To Canada: order" : "Order"} today, arrives around{" "}
-          <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b>
-          {isOn("trustLine") ? "" : " in Canada"} (express: <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
+          Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
+          <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
         </p>
       )}
 
@@ -887,7 +905,7 @@ function BuyBox({
         )}
       </div>
 
-      {isOn("trustLine") && s !== "out" && !noPrice(p) && <TrustLine preorder={s === "pre"} />}
+      {trustShown && <TrustLine preorder={s === "pre"} />}
 
       {justAdded && (
         <div className="sf-pp__added" role="status">
@@ -942,7 +960,7 @@ function BuyBox({
             )}
           </div>
         </li>
-        {!isOn("trustLine") && (
+        {!trustShown && (
           <li>
             <ShopIcon name="box" size={20} />
             <div>
@@ -952,7 +970,7 @@ function BuyBox({
           </li>
         )}
         {/* the promise a collector checks for before buying from a shop they do not know yet (the trust line says it when that is on) */}
-        {!isOn("trustLine") && (
+        {!trustShown && (
           <li>
             <ShopIcon name="genuine" size={20} />
             <div>

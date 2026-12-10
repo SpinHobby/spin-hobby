@@ -21,18 +21,28 @@ export function addedMessage(base: string, beforeCents: number, afterCents: numb
 }
 
 /** The text of the add-to-cart toast with the Finds toast on: "On your shelf." and what is left to free shipping, from the real cart. */
-export function shelfToastText(afterCents: number, currency: Currency) {
+export function shelfToastText(afterCents: number, currency: Currency, lead = "On your shelf.") {
   const gap = shippingGap(afterCents);
-  if (gap > 0) return `On your shelf. ${price(gap, currency)} to free shipping.`;
+  if (gap > 0) return `${lead} ${price(gap, currency)} to free shipping.`;
   // With no threshold set there is nothing to promise, so only the first sentence.
-  return storeFormat.freeShippingThresholdCents ? "On your shelf. You have free shipping." : "On your shelf.";
+  return storeFormat.freeShippingThresholdCents ? `${lead} You have free shipping.` : lead;
 }
 
-/** What to show after something is added: the old one-line message, or with `findsToast` on the shelf text and a "View cart" button. */
-export function addedToast(base: string, beforeCents: number, afterCents: number, currency: Currency, onViewCart: () => void): ToastInput {
+/**
+ * What to show after something is added: the old one-line message, or with `findsToast` on the shelf text and a "View cart" button.
+ * `lead` is the first sentence with `findsToast` on, for when the shopper should still see what went in (an item's name, a pre-order).
+ */
+export function addedToast(
+  base: string,
+  beforeCents: number,
+  afterCents: number,
+  currency: Currency,
+  onViewCart: () => void,
+  lead?: string,
+): ToastInput {
   if (!isOn("findsToast")) return addedMessage(base, beforeCents, afterCents, currency);
   return {
-    text: shelfToastText(afterCents, currency),
+    text: shelfToastText(afterCents, currency, lead),
     actionLabel: "View cart",
     onAction: () => {
       track("toast_cart_click");

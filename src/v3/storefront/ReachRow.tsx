@@ -25,10 +25,30 @@ export function ReachRow({
   onAdd: (x: Product) => void;
 }) {
   const remaining = shippingGap(subtotal);
-  const active = lines.length > 0 && remaining > 0;
-  // the page's own item is not an add-on, and nothing is offered for an empty cart (no gap to reach yet)
-  const picks = useShippingPicks(active ? lines : [], active ? remaining : 0, new Set([p.id]));
-  if (!active || !picks.length) return null;
+  // nothing is asked of the server for an empty cart or once shipping is already free
+  if (lines.length === 0 || remaining <= 0) return null;
+  return <ReachPicks p={p} lines={lines} subtotal={subtotal} remaining={remaining} currency={currency} onAdd={onAdd} />;
+}
+
+function ReachPicks({
+  p,
+  lines,
+  subtotal,
+  remaining,
+  currency,
+  onAdd,
+}: {
+  p: Product;
+  lines: CartLine[];
+  subtotal: number;
+  remaining: number;
+  currency: Currency;
+  onAdd: (x: Product) => void;
+}) {
+  // the page's own item is not an add-on. The list is topped up with cheaper items for the cart drawer, but this row promises free
+  // shipping, so only items that reach it stay.
+  const picks = useShippingPicks(lines, remaining, new Set([p.id])).filter((x) => x.priceCents >= remaining);
+  if (!picks.length) return null;
   return (
     <section className="sf-reach" aria-labelledby="reach-title">
       <h2 id="reach-title" className="sh-display">

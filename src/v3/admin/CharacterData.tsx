@@ -163,10 +163,14 @@ function FillMissing({ ctx, onSaved }: { ctx: Ctx; onSaved: () => void }) {
     }
     setProgress(null);
     onSaved();
+    catalog.refresh();
     ctx.flash(failed ? `Saved ${ids.length - failed}, ${failed} failed (see the rows)` : `Saved ${ids.length}`);
   };
   const saveOne = async (id: string) => {
-    if (await save(id)) onSaved();
+    if (await save(id)) {
+      onSaved();
+      catalog.refresh();
+    }
   };
 
   return (

@@ -15,23 +15,40 @@ export function useToast(duration = 2200) {
   const [state, setState] = useState<{ text: string; actionLabel?: string; onAction?: () => void }>({ text: "" });
   const timer = useRef<number | undefined>(undefined);
   const lastMs = useRef(duration);
+  const held = useRef(false);
+  const shown = useRef(false);
   const start = useCallback((ms: number) => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState({ text: "" }), ms);
+    timer.current = window.setTimeout(() => {
+      shown.current = false;
+      setState({ text: "" });
+    }, ms);
   }, []);
   const flash = useCallback(
     (message: ToastInput) => {
       const t = typeof message === "string" ? { text: message } : message;
       const ms = t.actionLabel && t.onAction ? Math.max(duration, ACTION_TOAST_MS) : duration;
       lastMs.current = ms;
+      // a toast that was not on screen cannot still be hovered (its mouse-leave never came)
+      if (!shown.current) held.current = false;
+      shown.current = true;
       setState(t);
-      start(ms);
+      // a new message under the pointer waits for it to leave, so the toast does not vanish from under it
+      if (!held.current) start(ms);
     },
     [duration, start],
   );
-  const hold = useCallback(() => window.clearTimeout(timer.current), []);
-  const release = useCallback(() => start(lastMs.current), [start]);
+  const hold = useCallback(() => {
+    held.current = true;
+    window.clearTimeout(timer.current);
+  }, []);
+  const release = useCallback(() => {
+    held.current = false;
+    start(lastMs.current);
+  }, [start]);
   const dismiss = useCallback(() => {
+    held.current = false;
+    shown.current = false;
     window.clearTimeout(timer.current);
     setState({ text: "" });
   }, []);

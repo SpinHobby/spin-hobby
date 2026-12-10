@@ -13,19 +13,21 @@ const SHOWN = 6;
  * (no heading, no placeholder) for an item without a series, while it loads, or when the series has nothing in stock.
  */
 export function SoldSimilar({ p, a, className = "" }: { p: Product; a: CardActions; className?: string }) {
+  // an all-Japanese series name slugs to "", which the server treats as no filter: show nothing rather than unrelated items
   const series = p.series?.trim() || null;
+  const seriesSlug = series ? slugify(series) : "";
   const { data } = useQuery({
     queryKey: ["products", "sold-similar", p.id, series],
-    enabled: !!series,
+    enabled: !!seriesSlug,
     staleTime: 60_000,
     queryFn: () =>
       // one more than shown, in case the item itself comes back
       api<ProductList>(
-        `/products?${new URLSearchParams({ limit: String(SHOWN + 1), sort: "featured", series: slugify(series!), status: "in,low" })}`,
+        `/products?${new URLSearchParams({ limit: String(SHOWN + 1), sort: "featured", series: seriesSlug, status: "in,low" })}`,
       ),
   });
   const items = (data?.items ?? []).filter((x) => x.id !== p.id).slice(0, SHOWN);
-  if (!series || !items.length) return null;
+  if (!series || !seriesSlug || !items.length) return null;
   return (
     <section className={`sf-pp__similar ${className}`} aria-labelledby="sold-similar-title">
       <h2 id="sold-similar-title" className="sh-display">
