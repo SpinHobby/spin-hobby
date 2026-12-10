@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { isOn } from "../features";
+import { MASCOTS } from "../v3/mascots";
 
 /** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
 export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
@@ -461,6 +462,46 @@ export function markJustOn(el: HTMLElement | null) {
   };
   const timer = window.setTimeout(clear, 900);
   el.addEventListener("animationend", onEnd);
+  doodleHearts(el);
+}
+
+/**
+ * Two hand-drawn hearts leave a wishlist heart that was just turned on (flag "livelyMotion", never under reduced motion): created on
+ * the press inside the button's `.sf-heart-fx`, each takes a short path (the card's heart sits in the photo's top right corner, so
+ * its hearts go left and down, into the photo; the product page's go up) and is removed when its animation ends, with a 700 ms
+ * failsafe. Pure decoration: no alt, hidden from screen readers, never takes a press, fixed size.
+ */
+function doodleHearts(button: HTMLElement) {
+  const fx = button.querySelector<HTMLElement>(".sf-heart-fx");
+  if (!fx || !livelyOn()) return;
+  fx.replaceChildren();
+  window.clearTimeout(Number(fx.dataset.t));
+  const onCard = button.classList.contains("sf-card__wish");
+  const paths = onCard
+    ? [
+        { src: MASCOTS.heartPink, w: 12, h: 12, dx: -9, dy: 8, delay: 0 },
+        { src: MASCOTS.heartRed, w: 12, h: 11, dx: -3, dy: 12, delay: 50 },
+      ]
+    : [
+        { src: MASCOTS.heartPink, w: 12, h: 12, dx: -8, dy: -9, delay: 0 },
+        { src: MASCOTS.heartRed, w: 12, h: 11, dx: 8, dy: -9, delay: 50 },
+      ];
+  for (const d of paths) {
+    const img = document.createElement("img");
+    img.src = d.src;
+    img.alt = "";
+    img.width = d.w;
+    img.height = d.h;
+    img.decoding = "async";
+    img.setAttribute("aria-hidden", "true");
+    img.className = "sf-heart-fx__h";
+    img.style.setProperty("--dx", `${d.dx}px`);
+    img.style.setProperty("--dy", `${d.dy}px`);
+    img.style.setProperty("--d", `${d.delay}ms`);
+    img.addEventListener("animationend", () => img.remove(), { once: true });
+    fx.appendChild(img);
+  }
+  fx.dataset.t = String(window.setTimeout(() => fx.replaceChildren(), 700));
 }
 
 /**

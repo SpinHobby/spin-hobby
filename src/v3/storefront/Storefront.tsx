@@ -29,6 +29,7 @@ import { useDocumentHead } from "../seo";
 import type { Product } from "../types";
 import { BannerAds } from "../../components/shop/BannerAds";
 import { MASCOTS } from "../mascots";
+import { EndOfGrid, ToastPeek } from "./MascotMoments";
 import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
@@ -953,6 +954,9 @@ export default function Storefront() {
             )}
           </div>
         )}
+        {lively && !wishOnly && !results.loading && !results.cursor && results.total >= 12 && results.items.length === results.total && (
+          <EndOfGrid total={results.total} />
+        )}
       </section>
     ),
     about: isHome && (
@@ -1456,6 +1460,7 @@ export default function Storefront() {
               onFocus={holdToast}
               onBlur={releaseToast}
             >
+              {toastShown.action && lively && <ToastPeek headerRef={headerRef} />}
               {toastShown.text}
               {isOn("actionMotion") && toastShown.progress !== undefined && (
                 <span key={`${toastShown.text}${toastShown.progress}`} className="sh-toast__progress" aria-hidden="true">

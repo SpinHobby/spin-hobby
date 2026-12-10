@@ -7412,3 +7412,196 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     transition: color var(--dur-fast) var(--ease-out);
   }
 }
+
+// -- Batch D: the shop's own mascot at a few earned moments. Every picture is decoration (no alt, aria-hidden, no pointer events),
+// fixed in size and absolutely placed, so nothing shifts. None of it exists under reduced motion (the scripts do not create it); the
+// two stylesheet-only ones (end of the grid, empty states) are simply there. Nothing loops.
+
+// D1: she peeks over the free-shipping bar's right end when the line is crossed; the clip box lets only the part above the bar show
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-ship-meter {
+      position: relative;
+    }
+    .sf-ship-cheer {
+      position: absolute;
+      right: 14px;
+      bottom: 18px; // the bar's top edge: 12 px of padding and the 6 px bar
+      width: 72px;
+      height: 44px;
+      pointer-events: none;
+      z-index: 1;
+      &__clip {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 37px;
+        height: 44px;
+        overflow: hidden;
+        img {
+          display: block;
+          width: 37px;
+          height: 44px;
+          animation: lv-cheer-rise var(--dur-sheet) var(--ease-spring-soft) backwards;
+        }
+      }
+      &__s {
+        position: absolute;
+        height: auto;
+        animation: lv-cheer-pop var(--dur-fast) var(--ease-spring-snap) backwards;
+        &--1 {
+          left: 22px;
+          bottom: 30px;
+          animation-delay: 120ms;
+        }
+        &--2 {
+          left: 8px;
+          bottom: 14px;
+          animation-delay: 180ms;
+        }
+        &--3 {
+          right: -12px;
+          top: 6px;
+          animation-delay: 240ms;
+        }
+      }
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+      }
+    }
+  }
+}
+@keyframes lv-cheer-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-cheer-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+// D2: two hand-drawn hearts leave a heart that was just turned on (made by markJustOn, removed when they end), toward the inside of
+// the photo; each goes about 12 px
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-heart-fx__h {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: auto;
+    margin: -6px 0 0 -6px;
+    opacity: 0;
+    pointer-events: none;
+    animation: lv-heart-leave 420ms var(--ease-out) var(--d, 0ms) backwards;
+  }
+}
+@keyframes lv-heart-leave {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(1);
+  }
+}
+
+// D3: the end of the grid. Picture and line are simply there; the entrance plays once, when the observer says it came into view
+.sf[data-lively="on"] .sf-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 18px;
+  &__mascot {
+    flex: none;
+    width: 96px;
+    height: auto;
+  }
+  p {
+    margin: 0;
+    max-width: 28ch;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-end {
+    &[data-enter="wait"] {
+      opacity: 0;
+    }
+    &[data-enter="in"] {
+      animation: lv-end-rise var(--dur-moment) var(--ease-out) backwards;
+      .sf-end__mascot {
+        animation: lv-end-turn var(--dur-moment) var(--ease-out) backwards;
+      }
+    }
+  }
+}
+@keyframes lv-end-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes lv-end-turn {
+  from {
+    rotate: -5deg;
+  }
+}
+
+// D4: her head over the add toast's top edge at its left corner; the box is 20 px tall, so no more than 20 px shows above the edge
+.sf[data-lively="on"] .sf-toast-peek {
+  position: absolute;
+  left: 16px;
+  bottom: 100%;
+  width: 29px;
+  height: 20px;
+  overflow: hidden;
+  pointer-events: none;
+  img {
+    display: block;
+    width: 29px;
+    height: 34px;
+  }
+}
+.sf[data-lively="on"] .sh-toast[data-state="closing"] .sf-toast-peek {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-toast-peek img {
+    animation: lv-peek var(--dur-ui) var(--ease-spring-soft) backwards;
+  }
+}
+@keyframes lv-peek {
+  from {
+    transform: translateY(60%);
+  }
+}
+
+// D5: empty states arrive with her. The picture slides in from the side; the words rise after 80 ms. The search box's own rise (B3)
+// is replaced by these two, so no element has two animations
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-empty.sf-empty--mascot {
+      animation: none;
+    }
+    :is(.sf-cart-empty, .sf-empty--mascot) > img {
+      animation: lv-empty-in var(--dur-moment) var(--ease-out) backwards;
+    }
+    :is(.sf-cart-empty, .sf-empty--mascot) > :not(img) {
+      animation: lv-rise var(--dur-ui) var(--ease-out) 80ms backwards;
+    }
+  }
+}
+@keyframes lv-empty-in {
+  from {
+    opacity: 0;
+    translate: -10px 0;
+    rotate: -4deg;
+  }
+}

@@ -11,6 +11,7 @@ import { PriceTag } from "./ProductViews";
 import { useShippingPicks } from "./shippingPicks";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
+import { ShipCheer } from "./MascotMoments";
 import { ShopIcon } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { DrawnCheck } from "../../components/shop/ProductCards";
@@ -83,6 +84,17 @@ export function CartDrawer({
     const t = window.setTimeout(() => setJust(false), 1400);
     return () => window.clearTimeout(t);
   }, [just]);
+  // D1: she cheers over the bar's right end for 1.4 s, fades for the exit time, then is taken out of the page; the timers outlive the
+  // `just` mark (which ends at the same moment) and are cleared when the drawer goes
+  const [cheer, setCheer] = useState<null | "in" | "out">(null);
+  const cheerTimers = useRef<number[]>([]);
+  useEffect(() => {
+    if (!just || !livelyOn()) return;
+    cheerTimers.current.forEach((t) => window.clearTimeout(t));
+    setCheer("in");
+    cheerTimers.current = [window.setTimeout(() => setCheer("out"), 1400), window.setTimeout(() => setCheer(null), 1700)];
+  }, [just]);
+  useEffect(() => () => cheerTimers.current.forEach((t) => window.clearTimeout(t)), []);
   const lively = isOn("livelyMotion");
   return (
     <>
@@ -157,6 +169,7 @@ export function CartDrawer({
                 <div className="sf-ship-meter__bar">
                   <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
                 </div>
+                {cheer && <ShipCheer leaving={cheer === "out"} />}
               </div>
               {lines.map((l) => (
                 <div className="sf-cart-line" key={l.variationId} data-fresh={freshIds.includes(l.variationId) || undefined}>

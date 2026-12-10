@@ -15,4 +15,12 @@ export const MASCOTS = {
   goodLuck: "/assets/mascot/clover-good-luck.png",
   /** The clover saying "Thank You!": order confirmed. */
   thankYou: "/assets/mascot/clover-thank-you.png",
+  /** A hand-drawn sparkle, 42x64: the free-shipping cheer in the cart (the bigger of the two). */
+  sparkle: "/assets/mascot/sparkle.png",
+  /** A smaller, thinner hand-drawn sparkle, 47x64: the free-shipping cheer (two of them beside the bigger one). */
+  sparkleSmall: "/assets/mascot/sparkle-small.png",
+  /** A hand-drawn pink heart, 63x64: leaves the wishlist heart when a piece is saved. */
+  heartPink: "/assets/mascot/heart-pink.png",
+  /** A hand-drawn red heart, 64x61: leaves the wishlist heart together with the pink one. */
+  heartRed: "/assets/mascot/heart-red.png",
 } as const;

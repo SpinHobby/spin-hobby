@@ -8,9 +8,13 @@ these copies; never edit them by hand.
 | --- | --- | --- |
 | mascot-full.png | mascot/mascot.png (5400×7200), 580×800 | About page |
 | mascot-wave.png | mascot/frui2par10r/IMG_8515.PNG (1136×1142, white background), 520 wide | welcome email (top) |
-| clover.png | mascot/AidiChibi/IMG_0211.png, trimmed, 480 wide | empty search, empty cart, shipped email |
-| clover-good-luck.png | mascot/AidiChibi/IMG_0212.png, trimmed, 480 wide | welcome email sign-off |
+| clover.png | mascot/AidiChibi/IMG_0211.png, trimmed, 480 wide | empty search, empty cart (arrives with a slide), shipped email |
+| clover-good-luck.png | mascot/AidiChibi/IMG_0212.png, trimmed, 480 wide | welcome email sign-off, end of the shop grid |
 | clover-thank-you.png | mascot/AidiChibi/IMG_0213.png, trimmed, 480 wide | order confirmed page and email |
+| sparkle.png | little doodle from mascot/AidiChibi/IMG_0211.png, 64 px tall | the cart's free-shipping cheer, email bullets |
+| sparkle-small.png | little doodle from mascot/AidiChibi/IMG_0211.png, 64 px tall | the cart's free-shipping cheer, email dividers |
+| heart-pink.png | little doodle from mascot/AidiChibi/IMG_0211.png, 64 px tall | the hearts that leave the wishlist heart when a piece is saved |
+| heart-red.png | little doodle from mascot/AidiChibi/IMG_0211.png, 64 px tall | the hearts that leave the wishlist heart when a piece is saved |
 | line-head.png | mascot/frui2par10r/448849c4-0b95-4649-ba6f-9e5c99d54d1b.jpg (2048×2042), the square 336,0 to 1776,1440, 700×700 | price tags (label printer) |
 
 mascot-wave.png: the white background was removed by filling in from the edges (the drawing's outlines stop it), so a few
