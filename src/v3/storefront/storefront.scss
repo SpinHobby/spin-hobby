@@ -6180,3 +6180,36 @@ body:has(.sh-drawer) .sa-button {
     grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
   }
 }
+
+// "Added this week" row (Fresh.tsx): same card widths as the Under $35 row, a "New" label over each photo's corner
+.sf-fresh {
+  min-width: 0;
+  .sf-pre-row {
+    grid-auto-columns: minmax(150px, 180px);
+  }
+}
+.sf-fresh__card {
+  position: relative;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.sf-fresh__new {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+@media (max-width: 400px) {
+  .sf-fresh .sf-pre-row {
+    grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
+  }
+}

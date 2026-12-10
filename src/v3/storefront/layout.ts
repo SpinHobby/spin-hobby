@@ -27,7 +27,7 @@ export interface StorefrontLayout {
 
 export const DEFAULT_LAYOUT: StorefrontLayout = {
   sections: (
-    ["hero", "trust", "preorders", "lists", "series", "recent", "under35", "fresh", "shop", "sold", "about", "events"] as const
+    ["hero", "trust", "preorders", "lists", "series", "recent", "fresh", "under35", "shop", "sold", "about", "events"] as const
   ).map((id) => ({
     id,
     visible: true,
@@ -53,7 +53,10 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
     name: "Under $35",
     hint: "A scrolling row of items to buy under $35 CAD (shows with four or more; only while the Under $35 feature is on)",
   },
-  fresh: { name: "Added this week", hint: "Not on the site yet" },
+  fresh: {
+    name: "Added this week",
+    hint: "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on)",
+  },
   shop: { name: "Product grid", hint: "The catalog itself; it can move but never hides" },
   sold: { name: "Recently sold", hint: 'Sold items, greyed, each with "Ask us to find one" (only shows once something has sold)' },
   about: { name: "About the shop", hint: "Shop by type and popular series links" },

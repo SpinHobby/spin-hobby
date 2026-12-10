@@ -50,6 +50,7 @@ import { buildTree } from "../categoryTree";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "../links";
 import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from "./ProductViews";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
@@ -512,7 +513,7 @@ export default function Storefront() {
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
     under35: homeReady && isOn("under35") && <Under35 a={actions} />,
-    fresh: false, // "Added this week": not built yet
+    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} />,
     series: homeReady && !!home?.topSeries?.length && (
       <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
     ),
