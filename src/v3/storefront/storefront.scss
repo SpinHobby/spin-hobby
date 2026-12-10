@@ -6193,6 +6193,10 @@ body:has(.sh-drawer) .sa-button {
   min-width: 0;
   scroll-snap-align: start;
 }
+// a status badge ("low") sits in the same corner: "New" goes under it
+.sf-fresh__card:has(.sf-card__badge) .sf-fresh__new {
+  top: 36px;
+}
 .sf-fresh__new {
   position: absolute;
   top: 8px;

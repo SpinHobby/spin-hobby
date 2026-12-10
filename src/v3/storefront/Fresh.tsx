@@ -40,7 +40,14 @@ export function Fresh({ a }: { a: CardActions }) {
       <ScrollRow className="sf-pre-row" label={title}>
         {data.items.map((x) => (
           // the wrapper only listens for the click
-          <div key={x.id} className="sf-fresh__card" onClickCapture={() => track("home_click_fresh", x.id)}>
+          <div
+            key={x.id}
+            className="sf-fresh__card"
+            onClickCapture={(e) => {
+              // only opening the product counts, not the heart or Add to cart
+              if ((e.target as Element).closest(".sf-card__open")) track("home_click_fresh", x.id);
+            }}
+          >
             <span className="sf-fresh__new">New</span>
             <ProductCard p={x} a={a} />
           </div>

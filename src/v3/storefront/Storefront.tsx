@@ -1096,7 +1096,7 @@ export default function Storefront() {
                 </header>
               )}
 
-              {homeReady && isOn("homeCounts") && typeof home?.buyableCount === "number" && (
+              {homeReady && isOn("homeCounts") && typeof home?.buyableCount === "number" && home.buyableCount > 0 && (
                 <p className="sf-buycount">
                   <b>{home.buyableCount}</b> to buy today
                 </p>

@@ -31,7 +31,14 @@ export function Under35({ a }: { a: CardActions }) {
       <ScrollRow className="sf-pre-row" label="Under $35 CAD">
         {items.map((x) => (
           // the wrapper only listens for the click
-          <div key={x.id} className="sf-under35__card" onClickCapture={() => track("home_click_under35", x.id)}>
+          <div
+            key={x.id}
+            className="sf-under35__card"
+            onClickCapture={(e) => {
+              // only opening the product counts, not the heart or Add to cart
+              if ((e.target as Element).closest(".sf-card__open")) track("home_click_under35", x.id);
+            }}
+          >
             <ProductCard p={x} a={a} />
           </div>
         ))}

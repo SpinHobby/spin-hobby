@@ -27,7 +27,7 @@ export interface StorefrontLayout {
 
 export const DEFAULT_LAYOUT: StorefrontLayout = {
   sections: (
-    ["hero", "trust", "preorders", "lists", "series", "recent", "fresh", "under35", "shop", "sold", "about", "events"] as const
+    ["hero", "trust", "preorders", "lists", "series", "recent", "under35", "fresh", "shop", "sold", "about", "events"] as const
   ).map((id) => ({
     id,
     visible: true,

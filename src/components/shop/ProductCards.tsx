@@ -93,9 +93,9 @@ export function ProductLink({
 }
 
 /** Widths a list card's photo is offered at when `smallPhotos` is on: the browser takes the smallest that is sharp for its card. */
-const CARD_PHOTO_WIDTHS = [320, 480, 800];
-/** How wide a card in a list is drawn: about half the screen on a phone (two columns), at most about 300 px elsewhere. */
-const CARD_PHOTO_SIZES = "(max-width: 700px) 50vw, 300px";
+const CARD_PHOTO_WIDTHS = [480, 800];
+/** How wide a card in a list is drawn: about half the screen on a phone (two columns), up to about 400 px elsewhere (3 per row, wide pages). */
+const CARD_PHOTO_SIZES = "(max-width: 700px) 50vw, 400px";
 
 /**
  * Props for a product card's photo. With `smallPhotos` on, a Square-hosted photo also gets a srcSet of small copies from the image
