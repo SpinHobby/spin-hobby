@@ -41,6 +41,9 @@ const FEATURES = {
   /** "In stock now from <series>" cards on a sold-out product's page, above "Ask us to find one": on staging for testing, not on the live
    *  site until the owner says. */
   soldSimilar: { local: true, staging: true, production: false },
+  /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
+   *  stock" instead of a count, and no Canada-only wording near the buy area: on staging for testing, not on the live site until the owner says. */
+  trustLine: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

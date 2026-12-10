@@ -46,6 +46,7 @@ import { addedMessage, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { SoldSimilar } from "./SoldSimilar";
+import { TrustLine } from "./TrustLine";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -772,7 +773,13 @@ function BuyBox({
         </div>
         <div className="sf-pp__status" style={{ color: meta.color }}>
           <span className="sf-dot" style={{ background: meta.color }} />
-          {statusLabel(p)}
+          {isOn("trustLine") && (s === "in" || s === "low")
+            ? p.stockCount === 1
+              ? "Single piece"
+              : p.stockCount
+                ? "Several in stock"
+                : "In stock"
+            : statusLabel(p)}
         </div>
       </div>
 
@@ -781,8 +788,9 @@ function BuyBox({
       {(s === "in" || s === "low") && !noPrice(p) && (
         // the same transit days checkout shows for the shop's Standard (5–7) and Express (2–3) shipping, plus handling
         <p className="sf-pp__arrival">
-          Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
-          <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
+          {isOn("trustLine") ? "To Canada: order" : "Order"} today, arrives around{" "}
+          <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b>
+          {isOn("trustLine") ? "" : " in Canada"} (express: <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
         </p>
       )}
 
@@ -860,6 +868,8 @@ function BuyBox({
         )}
       </div>
 
+      {isOn("trustLine") && s !== "out" && !noPrice(p) && <TrustLine preorder={s === "pre"} />}
+
       {justAdded && (
         <div className="sf-pp__added" role="status">
           <span>
@@ -913,21 +923,25 @@ function BuyBox({
             )}
           </div>
         </li>
-        <li>
-          <ShopIcon name="box" size={20} />
-          <div>
-            <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
-            <span>Carefully packed for collectors</span>
-          </div>
-        </li>
-        {/* the promise a collector checks for before buying from a shop they do not know yet */}
-        <li>
-          <ShopIcon name="genuine" size={20} />
-          <div>
-            <b>100% authentic</b>
-            <span>Officially licensed. No bootlegs, ever.</span>
-          </div>
-        </li>
+        {!isOn("trustLine") && (
+          <li>
+            <ShopIcon name="box" size={20} />
+            <div>
+              <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
+              <span>Carefully packed for collectors</span>
+            </div>
+          </li>
+        )}
+        {/* the promise a collector checks for before buying from a shop they do not know yet (the trust line says it when that is on) */}
+        {!isOn("trustLine") && (
+          <li>
+            <ShopIcon name="genuine" size={20} />
+            <div>
+              <b>100% authentic</b>
+              <span>Officially licensed. No bootlegs, ever.</span>
+            </div>
+          </li>
+        )}
       </ul>
 
       {!buyVisible && s !== "out" && room > 0 && !noPrice(p) && (
