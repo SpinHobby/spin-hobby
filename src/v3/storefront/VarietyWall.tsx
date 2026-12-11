@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { price, normalizeStatus, type Currency } from "../format";
+import { price, priceParts, normalizeStatus, type Currency } from "../format";
 import type { Product } from "../types";
 import { ProductImage, ProductLink, type CardActions } from "./ProductViews";
 import { noPrice } from "../../components/shop/priceOnRequest";
@@ -21,6 +21,21 @@ function seeAll() {
     if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
     title.focus({ preventScroll: true });
   }
+}
+
+/** The price under a wall photo: the same words as a card's (an estimate in US dollars says so, the code is smaller), for the eye only. */
+function WallPrice({ cents, currency }: { cents: number; currency: Currency }) {
+  const p = priceParts(cents, currency);
+  return (
+    <span
+      className="sf-wall__price"
+      aria-hidden
+      title={p.approx ? "An estimate in US dollars. You're charged in Canadian dollars at checkout." : "Canadian dollars"}
+    >
+      {p.approx && "≈"}
+      {p.amount} <span className="sf-price__code">{p.code}</span>
+    </span>
+  );
 }
 
 /**
@@ -51,7 +66,17 @@ export function VarietyWall({
     return (
       <section className="sf-wall" data-wait aria-hidden>
         <div className="sf-wall__head" />
-        <ul className="sf-wall__grid" />
+        <ul className="sf-wall__grid">
+          {/* empty tiles of the same shape (photo and price line), so the frame is as tall as the finished wall */}
+          {Array.from({ length: SHOWN }, (_, i) => (
+            <li key={i} className="sf-wall__tile">
+              <span className="sf-wall__link">
+                <span className="sf-wall__photo" />
+                <span className="sf-wall__price" />
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
     );
   if (shown.length < LEAST) return null;
@@ -75,7 +100,11 @@ export function VarietyWall({
         {shown.map((p) => (
           <li key={p.id} className="sf-wall__tile">
             <ProductLink p={p} a={a} className="sf-wall__link" label={`${p.name}, ${price(p.priceCents, currency)}`}>
-              <ProductImage p={p} label={false} tiny />
+              <span className="sf-wall__photo">
+                <ProductImage p={p} label={false} tiny />
+              </span>
+              {/* the link's name already says the price: this line is for the eye only */}
+              <WallPrice cents={p.priceCents} currency={currency} />
             </ProductLink>
           </li>
         ))}

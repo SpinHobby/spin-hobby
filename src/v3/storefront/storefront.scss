@@ -7663,16 +7663,28 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   }
 }
 
+// The top of the home page: only the Clover theme draws a box here (Storefront.tsx Opening); in every other theme it is not there
+.sf-opening {
+  display: contents;
+}
+
 // "The wall" under the home banner (VarietyWall.tsx): small photos of items to buy. Phones: two rows that scroll sideways, the next
 // column peeking past the edge. Wide screens: one calm grid, 12 to a row. The photos are the content, so everything else is quiet.
 .sf-wall {
   min-width: 0;
   margin: 14px 0 18px;
 }
-// while the list is on its way the wall is an empty frame of the same height, so nothing below it moves when the photos arrive
+// while the list is on its way the wall is a frame of empty tiles of the same shape, so nothing below it moves when the photos arrive
 .sf-wall[data-wait] .sf-wall__grid {
-  min-height: 158px;
   overflow: hidden;
+}
+.sf-wall[data-wait] .sf-wall__photo {
+  aspect-ratio: 1; // the empty photo is as tall as a finished one (the border-box width), so the wall keeps its height
+}
+.sf-wall[data-wait] .sf-wall__photo,
+.sf-wall[data-wait] .sf-wall__price {
+  background: var(--surface2);
+  border-color: transparent;
 }
 .sf-wall__head {
   min-height: 44px;
@@ -7701,7 +7713,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   padding: 5px; // room for the focus ring (2px line, 2px gap) inside the scrolling box
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(2, 76px);
+  grid-template-rows: repeat(2, 102px); // a 76px photo and its price line
   grid-auto-columns: 76px;
   gap: 8px;
   overflow-x: auto;
@@ -7718,6 +7730,17 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   scroll-snap-align: start;
 }
 .sf-wall__link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border-radius: 10px;
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.sf-wall__photo {
   display: block;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -7726,16 +7749,26 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   .sf-img {
     background-color: var(--well, var(--surface));
   }
-  &:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-  }
+}
+// the price: small and quiet, one line under the photo
+.sf-wall__price {
+  display: block;
+  height: 22px;
+  line-height: 22px;
+  border-radius: 999px;
+  padding-inline: 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text2);
+  white-space: nowrap;
+  // never cut: a narrow tile lets the pill grow past its photo, centred
+  width: max-content;
+  min-width: 100%;
+  align-self: center;
 }
 @media (min-width: 901px) {
-  .sf-wall[data-wait] .sf-wall__grid {
-    min-height: 0;
-    aspect-ratio: 8 / 3;
-  }
   .sf-wall__grid {
     grid-auto-flow: row;
     grid-template-rows: none;
@@ -7746,9 +7779,6 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   }
 }
 @media (min-width: 1200px) {
-  .sf-wall[data-wait] .sf-wall__grid {
-    aspect-ratio: 6 / 1;
-  }
   .sf-wall__grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }

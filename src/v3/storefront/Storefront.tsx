@@ -763,7 +763,7 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
-      <>
+      <Opening on={isOn("cloverTheme")}>
         <HeroRow
           heading={intro.h1}
           slides={home.slides}
@@ -781,7 +781,7 @@ export default function Storefront() {
             waiting={results.loading && results.items.length === 0}
           />
         )}
-      </>
+      </Opening>
     ),
     trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
@@ -1679,6 +1679,46 @@ function SkeletonCard({ n }: { n?: number }) {
           <span className="sh-skeleton sf-skel__dot" />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The top of the home page. In the Clover theme the banner, the promo tiles and the wall sit on one green field that spans the whole
+ * window (storefront.scss ".sf-opening", theme-clover.scss). The field is wider than the column it is drawn in, so the box measures
+ * where the window's edges are and hands them to the style as --open-x / --open-w. In every other theme the box does not exist.
+ */
+function Opening({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      el.style.setProperty("--open-x", `${-Math.round(el.getBoundingClientRect().left)}px`);
+      el.style.setProperty("--open-w", `${document.documentElement.clientWidth}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    if (el.parentElement) ro?.observe(el.parentElement);
+    ro?.observe(document.documentElement);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [on]);
+  // the sidebar changing sides moves the box without resizing it: measure again after every render
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.setProperty("--open-x", `${-Math.round(el.getBoundingClientRect().left)}px`);
+    el.style.setProperty("--open-w", `${document.documentElement.clientWidth}px`);
+  });
+  if (!on) return <>{children}</>;
+  return (
+    <div ref={box} className="sf-opening">
+      {children}
     </div>
   );
 }
