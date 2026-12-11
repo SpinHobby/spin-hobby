@@ -28,7 +28,7 @@ export function SearchEmpty({
   const picks = popular.slice(0, PICKS);
   return (
     <div className="sf-noresults">
-      <div className="sf-empty">
+      <div className="sf-empty sf-empty--mascot">
         <img src={MASCOTS.clover} alt="" className="sf-empty__mascot" />
         <strong>No results for “{query}”</strong>
         {didYouMean && (

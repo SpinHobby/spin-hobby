@@ -1,21 +1,38 @@
-import { FormEvent, Fragment, type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isOn } from "../../features";
 import { PointsChip } from "../rewards/PointsChip";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
-import { handlingLabel, price, normalizeStatus, type Currency } from "../format";
+import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
-import { useContentSwap, useEnterAnimation, useScrollFade, useSlidingIndicator } from "../../components/hooks";
+import {
+  useContentSwap,
+  useEnterAnimation,
+  useHeld,
+  inPageTransition,
+  isOpeningPage,
+  isRestoring,
+  livelyOn,
+  mainPhotoReady,
+  runPhotoTransition,
+  setRestoring,
+  usePresence,
+  useReturnFocus,
+  useScrollFade,
+  useSlidingIndicator,
+} from "../../components/hooks";
 import "../../components/styles/motion.scss";
 import { ScrollRow } from "../../components/layout/ScrollRow";
 import { useDocumentHead } from "../seo";
 import type { Product } from "../types";
 import { BannerAds } from "../../components/shop/BannerAds";
 import { MASCOTS } from "../mascots";
+import { EndOfGrid, ToastPeek } from "./MascotMoments";
 import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
+import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import type { BannerAd } from "../../components/shop/adRules";
@@ -34,6 +51,7 @@ import {
   BUY_NOW_PATH,
   useCart,
   useProducts,
+  isPlainHome,
   useStorefront,
   useWishlist,
   type Filters,
@@ -41,6 +59,7 @@ import {
   type ShopSort,
 } from "./data";
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
+import { useCartArrival } from "./cartArrival";
 import { Welcome } from "../welcome/Welcome";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
@@ -50,12 +69,17 @@ import { buildTree } from "../categoryTree";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "../links";
 import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from "./ProductViews";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { Fresh } from "./Fresh";
+import { Under35 } from "./Under35";
+import { VarietyWall } from "./VarietyWall";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
-import { addedMessage, shippingGap } from "./nudges";
+import { addedToast, shippingGap } from "./nudges";
+import { flightArrivesIn, flyToCart, livelyCalm, watchPresses } from "./motion";
+import { resized } from "../photo";
 import {
   SECTIONS,
   breadcrumbJsonLd,
@@ -73,12 +97,41 @@ import {
 import { slugify } from "./data";
 import { ShopLogo } from "../ShopLogo";
 
+/** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
+const RESTORE_MS = 500;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
+function startFilters(): Filters {
+  const base: Filters = {
+    nav: "Home",
+    category: ALL,
+    categoryId: null,
+    avail: DEFAULT_AVAIL,
+    price: "Any",
+    sort: isOn("mixedGrid") ? "mixed" : "featured",
+    query: "",
+    series: null,
+  };
+  if (!isOn("mixedGrid") || typeof window === "undefined" || productIdFromPath(window.location.pathname)) return base;
+  const landing = landingFromPath(window.location.pathname);
+  if (landing?.kind === "section") return { ...base, nav: landing.nav };
+  if (landing?.kind === "series") return { ...base, series: landing.slug };
+  if (landing) return base;
+  return { ...base, query: (new URLSearchParams(window.location.search).get("q") ?? "").trim().slice(0, 100) };
+}
+
 export default function Storefront() {
   const { theme, toggle: toggleTheme } = useTheme();
-  const { toast, flash } = useToast(2400);
+  const {
+    toast,
+    progress: toastProgress,
+    action: toastAction,
+    flash,
+    hold: holdToast,
+    release: releaseToast,
+    dismiss: dismissToast,
+  } = useToast(2400);
   const auth = useAuth();
   const store = useStorefront();
   const cart = useCart();
@@ -86,17 +139,10 @@ export default function Storefront() {
   const [currency, setCurrency] = useLocalState<Currency>("spinhobby-currency", "CAD");
   const config = useStoreConfig(); // applies admin shipping / handling / FX settings to all copy
 
-  const [filters, setFilters] = useState<Filters>({
-    nav: "Home",
-    category: ALL,
-    categoryId: null,
-    avail: DEFAULT_AVAIL,
-    price: "Any",
-    sort: "featured",
-    query: "",
-    series: null,
-  });
-  const [draftQuery, setDraftQuery] = useState("");
+  // With mixedGrid on, the first filters already follow the address (section, series, search), so the first list asked for is the right one
+  // and not the whole shop's mixed order. Off: the plain home filters, as before.
+  const [filters, setFilters] = useState<Filters>(() => startFilters());
+  const [draftQuery, setDraftQuery] = useState(() => (isOn("mixedGrid") ? startFilters().query : ""));
   // The owner's layout. The last one seen is kept on this device, so a return visit doesn't flash the default layout first.
   const [seenLayout, setSeenLayout] = useLocalState<StorefrontLayout | null>("spinhobby-layout", null);
   useEffect(() => {
@@ -110,6 +156,20 @@ export default function Storefront() {
   const [cartOpen, setCartOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [notify, setNotify] = useState<Product | null>(null);
+  // Layers that leave gracefully (flag livelyMotion): the real state above decides everything at once; these only keep the picture
+  // there a moment longer, inert, while it plays its exit.
+  const cartLayer = usePresence(cartOpen, 200);
+  const filtersLayer = usePresence(filtersOpen, 200);
+  const notifyLayer = usePresence(!!notify, 200);
+  const notifyShown = useHeld(notify);
+  useReturnFocus(cartOpen);
+  useReturnFocus(filtersOpen);
+  useReturnFocus(!!notify);
+  // the add-to-cart toast: a new message replaces the old one in the same element at once (it never waits for an exit); it only
+  // lingers, inert, when it goes away with nothing behind it
+  const toastNow = !!toast && !cartOpen;
+  const toastLayer = usePresence(toastNow, 200);
+  const toastShown = useHeld(toastNow ? { text: toast, progress: toastProgress, action: toastAction } : null);
   const shopRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLFormElement>(null);
@@ -118,10 +178,114 @@ export default function Storefront() {
   // The cart button gives a little bounce whenever something is added, so the shopper sees where it went.
   const [bump, setBump] = useState(0);
   const lastCount = useRef(cart.count);
+  const bumpTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (cart.count > lastCount.current) setBump((b) => b + 1);
+    if (cart.count > lastCount.current) {
+      // with actionMotion on and a photo in the air, the bump waits until it lands
+      const wait = isOn("actionMotion") ? flightArrivesIn() : 0;
+      window.clearTimeout(bumpTimer.current);
+      if (wait > 0) bumpTimer.current = window.setTimeout(() => setBump((b) => b + 1), wait);
+      else setBump((b) => b + 1);
+    }
     lastCount.current = cart.count;
   }, [cart.count]);
+  useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // flag livelyMotion: which cart lines are new and whether free shipping was just reached, for the drawer (it only exists while open)
+  const arrival = useCartArrival(cart.lines, cart.subtotal, storeFormat.freeShippingThresholdCents, cartOpen);
+  // the header heart gives a small nudge when a saved count goes up (a press, never the first showing)
+  const wishBtn = useRef<HTMLButtonElement>(null);
+  const lastWished = useRef<number | null>(wishlist.loaded ? wishlist.count : null);
+  useEffect(() => {
+    const el = wishBtn.current;
+    // the saved list arriving after sign-in or reload is not a press: the first loaded count is only remembered
+    const before = wishlist.loaded ? lastWished.current : null;
+    lastWished.current = wishlist.loaded ? wishlist.count : null;
+    const up = before !== null && wishlist.count > before;
+    if (!up || !el || !livelyOn()) {
+      el?.removeAttribute("data-react");
+      return;
+    }
+    el.removeAttribute("data-react");
+    void el.offsetWidth;
+    el.setAttribute("data-react", "");
+    const t = window.setTimeout(() => el.removeAttribute("data-react"), 500);
+    return () => {
+      window.clearTimeout(t);
+      el.removeAttribute("data-react");
+    };
+  }, [wishlist.count, wishlist.loaded]);
+  // cards: a faint light follows the mouse inside the photo. One listener for the whole shop (not one per card), only for a mouse that
+  // hovers, written once per frame, cleared when the pointer leaves or presses
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !livelyCalm() || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let frame = 0;
+    let lit: HTMLElement | null = null;
+    let last: PointerEvent | null = null;
+    const clear = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      last = null;
+      lit?.style.removeProperty("--gx");
+      lit?.style.removeProperty("--gy");
+      lit = null;
+    };
+    const paint = () => {
+      frame = 0;
+      const e = last;
+      if (!e || !(e.target instanceof Element)) return;
+      const img = e.target.closest(".sf-card, .sf-pre")?.querySelector<HTMLElement>(".sf-img") ?? null;
+      if (img !== lit) {
+        lit?.style.removeProperty("--gx");
+        lit?.style.removeProperty("--gy");
+        lit = img;
+      }
+      if (!img) return;
+      const r = img.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      img.style.setProperty("--gx", `${Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)).toFixed(1)}%`);
+      img.style.setProperty("--gy", `${Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)).toFixed(1)}%`);
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      last = e;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    root.addEventListener("pointermove", move, { passive: true });
+    root.addEventListener("pointerleave", clear);
+    root.addEventListener("pointerdown", clear);
+    return () => {
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerleave", clear);
+      root.removeEventListener("pointerdown", clear);
+      clear();
+    };
+  }, []);
+  /** The last thing pressed, so a product opened from a list of results can travel from its picture (flag "livelyMotion"). */
+  const lastPress = useRef<{ el: Element; at: number } | null>(null);
+  useEffect(() => {
+    if (!isOn("livelyMotion")) return;
+    const note = (e: Event) => {
+      if (e.target instanceof Element) lastPress.current = { el: e.target, at: performance.now() };
+    };
+    document.addEventListener("click", note, true);
+    return () => document.removeEventListener("click", note, true);
+  }, []);
+  useEffect(() => (isOn("actionMotion") ? watchPresses() : undefined), []);
+  // livelyMotion: the root says so (data-lively), and so does <html> while the shop is on screen, because the page-change pictures
+  // (::view-transition-*) live on the document, outside the root
+  useEffect(() => {
+    if (!isOn("livelyMotion")) return;
+    const html = document.documentElement;
+    html.setAttribute("data-lively", "on");
+    return () => html.removeAttribute("data-lively");
+  }, []);
+  /** Puts an item in the cart at once; with actionMotion on its photo also flies to the cart button (decoration, never in the way). */
+  const addToCart = (p: Product, qty = 1) => {
+    cart.add(p, qty);
+    if (isOn("actionMotion") && !cartOpen) flyToCart(rootRef.current, () => (p.images[0] ? resized(p.images[0], 112) : undefined));
+  };
   const gap = shippingGap(cart.subtotal);
 
   // Greet people when they go from signed out to signed in (password, sign-up, or back from Google/Discord).
@@ -146,6 +310,10 @@ export default function Storefront() {
   const productId = productIdFromPath(location.pathname);
   const initialProduct = (location.state as { product?: Product } | null)?.product ?? null;
   const scrollMemory = useRef(new Map<string, number>()).current;
+  // same-place restore of the grid (flag "livelyMotion"): skipped when the address changed or the page scrolled somewhere on purpose
+  const hold = useRef<{ y: number; key: string; moved: boolean } | null>(null);
+  const keyChangedAt = useRef(0);
+  const pageScrollAt = useRef(0);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -155,7 +323,39 @@ export default function Storefront() {
     }
   }, [navigate]);
 
+  // Back to a list already seen (flag "livelyMotion"): the saved scroll is put back before the first paint, and while it settles
+  // (data-restoring on the root, see storefront.scss) nothing on the page plays its entrance again. A timer, and the effect's own
+  // cleanup, always take the mark off, so it can never stay set.
+  const navType = useNavigationType();
+  // marked during render (a child's layout effect runs before this component's, so the end-of-grid note could not see it otherwise);
+  // once per location, and the effect below always clears it
+  const restoreSeen = useRef<string | null>(null);
+  if (restoreSeen.current !== location.key) {
+    restoreSeen.current = location.key;
+    if (isOn("livelyMotion") && !productId && navType === "POP" && scrollMemory.has(location.key)) setRestoring(true);
+  }
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !isOn("livelyMotion") || productId || navType !== "POP" || !scrollMemory.has(location.key)) return;
+    root.setAttribute("data-restoring", "");
+    setRestoring(true);
+    window.scrollTo({ top: scrollMemory.get(location.key) ?? 0, behavior: "instant" });
+    const timer = window.setTimeout(() => {
+      root.removeAttribute("data-restoring");
+      setRestoring(false);
+    }, RESTORE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      root.removeAttribute("data-restoring");
+      setRestoring(false);
+    };
+  }, [location.key, productId, navType, scrollMemory]);
+
   useEffect(() => {
+    // a new address scrolls by its own rules; the grid's same-place restore must not undo them
+    keyChangedAt.current = Date.now();
+    pageScrollAt.current = 0;
+    hold.current = null;
     if (productId) {
       window.scrollTo(0, 0);
       return;
@@ -167,9 +367,22 @@ export default function Storefront() {
   const openProduct = useCallback(
     (p: Product) => {
       scrollMemory.set(location.key, window.scrollY);
-      navigate(productPath(p), { state: { product: p } });
+      const open = () => navigate(productPath(p), { state: { product: p } });
+      // A link on a card starts its own photo transition (ProductLink) and gets here inside it. Anything else that opens a product
+      // (a search suggestion, a cart pick) travels from the picture that was just pressed, if there is one.
+      if (!livelyOn() || productId || inPageTransition() || isOpeningPage()) {
+        open();
+        return;
+      }
+      const press = lastPress.current;
+      const row = press && performance.now() - press.at < 800 ? press.el.closest(".sf-suggest__item, .sf-pick") : null;
+      void runPhotoTransition(
+        open,
+        () => window.location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main") && mainPhotoReady(),
+        row?.querySelector<HTMLElement>("img") ?? null,
+      );
     },
-    [navigate, location.key, scrollMemory],
+    [navigate, location.key, scrollMemory, productId],
   );
   /** Header and footer controls act on the shop, so leave the product page first. */
   const leaveProduct = () => {
@@ -273,6 +486,8 @@ export default function Storefront() {
   }, [location.hash, home, results.loading]);
   useEscape(filtersOpen ? () => setFiltersOpen(false) : null);
   const scrollShop = useCallback(() => {
+    pageScrollAt.current = Date.now();
+    if (hold.current) hold.current.moved = true;
     window.setTimeout(() => {
       const el = shopRef.current;
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 130, behavior: "smooth" });
@@ -327,6 +542,7 @@ export default function Storefront() {
       price: "Any",
       query: "",
       series: null,
+      sort: isOn("mixedGrid") ? "mixed" : f.sort,
     }));
     if (location.pathname !== "/" || location.search) go("/");
   };
@@ -370,13 +586,15 @@ export default function Storefront() {
         setNotify(p);
         return;
       }
-      cart.add(p);
+      addToCart(p);
       flash(
-        addedMessage(
+        addedToast(
           p.status === "pre" ? "Pre-order added to cart" : "Added to cart",
           cart.subtotal,
           cart.subtotal + p.priceCents,
           currency,
+          () => setCartOpen(true),
+          p.status === "pre" ? "Pre-order on your shelf." : undefined,
         ),
       );
     },
@@ -398,6 +616,44 @@ export default function Storefront() {
       .map(([name]) => name);
   }, [home]);
 
+  // the grid's heading carries the live count (so the separate "to buy today" line is hidden then)
+  const mixedCount =
+    isOn("mixedGrid") &&
+    isOn("homeCounts") &&
+    isHome &&
+    !!home &&
+    filters.sort === "mixed" &&
+    isPlainHome(filters) &&
+    typeof home?.buyableCount === "number" &&
+    home.buyableCount > 0
+      ? home.buyableCount
+      : 0;
+  // flag varietyWall: the wall under the banner and the grid's first two automatic pages, on the plain home page only (the mixed order)
+  const wallOn = isOn("varietyWall") && isOn("mixedGrid") && isHome && filters.sort === "mixed" && isPlainHome(filters);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const autoLoads = useRef(0);
+  const { cursor, loading: listLoading, loadingMore, error: listError, loadMore } = results;
+  useEffect(() => {
+    if (!wallOn) {
+      autoLoads.current = 0;
+      return;
+    }
+    const el = moreRef.current;
+    const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!el || saver || !cursor || listLoading || loadingMore || listError || autoLoads.current >= 2) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(
+      (seen) => {
+        if (!seen.some((e) => e.isIntersecting)) return;
+        watch.disconnect();
+        autoLoads.current++;
+        loadMore();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [wallOn, cursor, listLoading, loadingMore, listError, loadMore]);
   const shopTitle = wishOnly
     ? "Your wishlist"
     : filters.categoryId
@@ -407,13 +663,18 @@ export default function Storefront() {
         : filters.query.trim()
           ? `Results for “${filters.query.trim()}”`
           : filters.nav === "Home"
-            ? "All products"
+            ? mixedCount
+              ? `${mixedCount} to buy today`
+              : "All products"
             : filters.nav;
 
   // Motion: the section underline glides to the chosen tab; a new page fades up (a whole product page, or only the shop column
   // when the address changes inside the shop, so the sidebar stays put).
   const activeNav = !wishOnly && !productId && !filters.query && !filters.series ? filters.nav : null;
   const navInd = useSlidingIndicator<HTMLElement>(activeNav);
+  // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
+  const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true, isOn("livelyMotion"));
+  const segPill = isOn("livelyMotion");
   const pageRef = useEnterAnimation<HTMLDivElement>(productId ?? "shop");
   const mainRef = useEnterAnimation<HTMLElement>(location.pathname, 0); // a fade only: the titles bring their own rise
   // Changing tab, category, search or wishlist: the old products fade out, then the new ones rise in one after another.
@@ -424,7 +685,77 @@ export default function Storefront() {
   // The old list is only hidden while its replacement is really on the way. A list kept from before (Back, Forward) is
   // there at once, and hiding it then would leave an empty space until the swap gave up waiting.
   const swapping = swap.phase !== "shown" && results.loading;
+  const lively = isOn("livelyMotion");
   const listMotion = `ui-stagger ${swapping ? "ui-leaving" : results.loading ? "is-refreshing" : ""}`;
+  // flag "livelyMotion": while the list is swapped the box keeps its height (so the page and the finger stay where they are), only
+  // cards that were not on screen yet come in (counted from 0, one after another), and Show more appends skeleton cards
+  const swapBox = useRef<HTMLDivElement | null>(null);
+  const [keep, setKeep] = useState<number | null>(null);
+  const swapBusy = lively && (swapping || (results.loading && results.items.length > 0));
+  const wasBusy = useRef(false);
+  // where the page was when the swap began, so the new list comes in at the same place (the browser's scroll anchoring would otherwise
+  // pick a new anchor when the old cards go). `moved` is set by the shopper's own wheel, finger, keys or scrollbar during the swap.
+  useLayoutEffect(() => {
+    if (swapBusy && !wasBusy.current) {
+      const h = swapBox.current?.offsetHeight;
+      if (h) setKeep(Math.round(h));
+      const now = Date.now();
+      const elsewhere = now - keyChangedAt.current < 1500 || now - pageScrollAt.current < 2000;
+      hold.current = elsewhere ? null : { y: window.scrollY, key: location.key, moved: false };
+    } else if (!swapBusy && wasBusy.current) {
+      const was = hold.current;
+      hold.current = null;
+      // reading scrollY first lets the browser finish its own adjustment; then the old place is put back once, if the list is long enough
+      if (
+        was &&
+        lively &&
+        !was.moved &&
+        was.key === location.key &&
+        Date.now() - pageScrollAt.current > 2000 &&
+        Math.abs(window.scrollY - was.y) > 2
+      ) {
+        const room = document.documentElement.scrollHeight - window.innerHeight;
+        if (room >= was.y) window.scrollTo({ top: was.y, behavior: "instant" });
+      }
+    }
+    wasBusy.current = swapBusy;
+  }, [swapBusy, lively, location.key]);
+  useEffect(() => {
+    if (!swapBusy) return;
+    const moved = () => {
+      if (hold.current) hold.current.moved = true;
+    };
+    const events = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const e of events) window.addEventListener(e, moved, { passive: true });
+    return () => {
+      for (const e of events) window.removeEventListener(e, moved);
+    };
+  }, [swapBusy]);
+  useEffect(() => {
+    if (keep === null) return;
+    // the height is let go 300 ms after the new list is there, and in any case after 6 s
+    const t = window.setTimeout(() => setKeep(null), swapBusy ? 6000 : 300);
+    return () => window.clearTimeout(t);
+  }, [keep, swapBusy]);
+  // each card keeps the place it cardPlaces in (--n), so a later render never changes the delay of one that is still coming in
+  const cardPlaces = useRef<{ round: number; at: Map<string, number> }>({ round: -1, at: new Map() });
+  let arriving = 0;
+  const known = cardPlaces.current.round === swap.round ? cardPlaces.current.at : null;
+  const enterOf = (id: string) => (!lively ? undefined : (known?.get(id) ?? arriving++));
+  useLayoutEffect(() => {
+    if (!lively) return;
+    const at = cardPlaces.current.round === swap.round ? cardPlaces.current.at : new Map<string, number>();
+    let next = 0;
+    for (const x of results.items) if (!at.has(x.id)) at.set(x.id, next++);
+    cardPlaces.current = { round: swap.round, at };
+  });
+  const swapProps = lively
+    ? {
+        ref: swapBox,
+        style: keep ? ({ "--keep": `${keep}px` } as CSSProperties) : undefined,
+        "data-keep": keep ? "" : undefined,
+      }
+    : {};
   // the sidebar scrolls without a bar; its edges fade while there is more
   const sidebarRef = useScrollFade<HTMLElement>();
 
@@ -432,14 +763,25 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
-      <HeroRow
-        heading={intro.h1}
-        slides={home.slides}
-        closingSoon={closingSoon}
-        maxOff={maxOff}
-        onPreorders={() => setNav("Pre-Orders")}
-        onSale={() => setNav("Sale")}
-      />
+      <Opening on={isOn("cloverTheme")}>
+        <HeroRow
+          heading={intro.h1}
+          slides={home.slides}
+          closingSoon={closingSoon}
+          maxOff={maxOff}
+          onPreorders={() => setNav("Pre-Orders")}
+          onSale={() => setNav("Sale")}
+        />
+        {wallOn && !results.error && (
+          <VarietyWall
+            items={results.items}
+            count={isOn("homeCounts") && typeof home.buyableCount === "number" ? home.buyableCount : 0}
+            currency={currency}
+            a={actions}
+            waiting={results.loading && results.items.length === 0}
+          />
+        )}
+      </Opening>
     ),
     trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
@@ -508,6 +850,8 @@ export default function Storefront() {
       </section>
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
+    under35: homeReady && isOn("under35") && <Under35 a={actions} />,
+    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} />,
     series: homeReady && !!home?.topSeries?.length && (
       <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
     ),
@@ -515,12 +859,26 @@ export default function Storefront() {
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
-          <h2 key={shopTitle} id="shop-title" className="sh-display ui-title-in">
+          {homeReady &&
+            isOn("homeCounts") &&
+            typeof home?.buyableCount === "number" &&
+            home.buyableCount > 0 &&
+            (!mixedCount ? (
+              <p className="sf-buycount">
+                <b>{home.buyableCount}</b> to buy today
+              </p>
+            ) : lively ? (
+              // keeps the line's height while the heading shows the number, so picking a sort does not push the cards down
+              <p className="sf-buycount sf-buycount--slot" aria-hidden="true">
+                &nbsp;
+              </p>
+            ) : null)}
+          <h2 key={shopTitle} id="shop-title" className={`sh-display ui-title-in${mixedCount ? " sf-shop__title--long" : ""}`}>
             <span className={page && !wishOnly && !filters.query ? "sh-visually-hidden" : ""}>
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
             </span>{" "}
             <span key={results.loading ? "" : results.total} className="sf-count">
-              {results.loading ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
+              {results.loading || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
             </span>
           </h2>
           {!!filters.query.trim() && !!results.understood?.length && (
@@ -562,15 +920,23 @@ export default function Storefront() {
               value={filters.sort}
               onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as ShopSort }))}
             >
-              {SORTS.map((s) => (
+              {(isOn("mixedGrid") ? [{ value: "mixed" as ShopSort, label: "Recommended" }, ...SORTS] : SORTS).map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
               ))}
             </select>
-            <div className="sf-seg" role="group" aria-label="Layout">
+            <div
+              className="sf-seg"
+              role="group"
+              aria-label="Layout"
+              ref={segPill ? segInd.ref : undefined}
+              data-pill={segPill && segInd.style.opacity === 1 ? "on" : undefined}
+            >
+              {segPill && <span className={`sf-seg__ind ${segInd.ready ? "is-ready" : ""}`} style={segInd.style} aria-hidden />}
               <button
                 type="button"
+                data-on={view === "grid" ? "true" : undefined}
                 className={view === "grid" ? "is-active" : ""}
                 aria-pressed={view === "grid"}
                 onClick={() => setView("grid")}
@@ -581,6 +947,7 @@ export default function Storefront() {
               </button>
               <button
                 type="button"
+                data-on={view === "compact" ? "true" : undefined}
                 className={view === "compact" ? "is-active" : ""}
                 aria-pressed={view === "compact"}
                 onClick={() => setView("compact")}
@@ -601,13 +968,14 @@ export default function Storefront() {
         )}
 
         {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
-          <div className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`} aria-busy="true" aria-label="Loading products">
+          <div
+            className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`}
+            aria-busy="true"
+            aria-label="Loading products"
+            {...swapProps}
+          >
             {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className="sf-card sf-card--skeleton">
-                <div className="sh-skeleton" style={{ aspectRatio: "1" }} />
-                <div className="sh-skeleton" style={{ height: 14, margin: "12px 12px 6px" }} />
-                <div className="sh-skeleton" style={{ height: 14, width: "50%", margin: "0 12px 14px" }} />
-              </div>
+              <SkeletonCard key={i} n={lively ? i : undefined} />
             ))}
           </div>
         ) : results.error ? (
@@ -649,27 +1017,54 @@ export default function Storefront() {
             </button>
           </div>
         ) : view !== "list" ? (
-          <div key={swap.round} className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""} ${listMotion}`}>
+          <div
+            key={swap.round}
+            className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""} ${listMotion}`}
+            data-batch={lively ? "" : undefined}
+            {...swapProps}
+          >
             {results.items.map((p) => (
-              <ProductCard key={p.id} p={p} a={actions} />
+              <ProductCard key={p.id} p={p} a={actions} enter={enterOf(p.id)} />
             ))}
+            {lively &&
+              results.loadingMore &&
+              Array.from({ length: Math.min(10, Math.max(results.total - results.items.length, 6)) }, (_, i) => (
+                <SkeletonCard key={`more-${i}`} n={i} />
+              ))}
           </div>
         ) : (
-          <div key={swap.round} className={`sf-panel sf-list ${listMotion}`}>
+          <div key={swap.round} className={`sf-panel sf-list ${listMotion}`} data-batch={lively ? "" : undefined} {...swapProps}>
             {results.items.map((p) => (
-              <ProductRow key={p.id} p={p} a={actions} />
+              <ProductRow key={p.id} p={p} a={actions} enter={enterOf(p.id)} />
             ))}
           </div>
         )}
         {!results.loading && results.cursor && (
-          <div className="sf-more">
+          <div className="sf-more" ref={moreRef}>
             <span className="sf-muted">
               Showing {results.items.length} of {results.total}
             </span>
-            <button type="button" className="sh-btn sh-btn--ghost" onClick={results.loadMore} disabled={results.loadingMore}>
-              {results.loadingMore ? "Loading…" : "Show more"}
+            {/* flag on: the new cards' places show as skeletons in the grid, the button keeps its words and its focus (aria-disabled
+                instead of disabled, so the keyboard stays on it), and a screen reader is told in words */}
+            <button
+              type="button"
+              className="sh-btn sh-btn--ghost"
+              onClick={lively && results.loadingMore ? undefined : results.loadMore}
+              disabled={lively ? undefined : results.loadingMore}
+              aria-disabled={lively && results.loadingMore ? true : undefined}
+              aria-busy={lively && results.loadingMore ? true : undefined}
+            >
+              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : "Show more"}
             </button>
+            {lively && (
+              <span className="sh-visually-hidden" role="status">
+                {results.loadingMore ? "Loading more products" : ""}
+              </span>
+            )}
           </div>
+        )}
+        {lively && !wishOnly && !results.loading && !results.cursor && results.total >= 12 && results.items.length === results.total && (
+          <EndOfGrid total={results.total} />
         )}
       </section>
     ),
@@ -769,7 +1164,10 @@ export default function Storefront() {
 
   return (
     <div
+      ref={rootRef}
       className="sh sf"
+      data-motion={isOn("actionMotion") ? "on" : undefined}
+      data-lively={isOn("livelyMotion") ? "on" : undefined}
       data-view={view}
       // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
       data-currency={currency}
@@ -823,6 +1221,8 @@ export default function Storefront() {
             className="sf-logo"
             onClick={(e) => {
               e.preventDefault();
+              pageScrollAt.current = Date.now();
+              if (hold.current) hold.current.moved = true;
               clearFilters();
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
@@ -871,6 +1271,7 @@ export default function Storefront() {
             <AccountMenu email={auth.email} user={auth.user} onSignOut={auth.signOut} />
             <button
               type="button"
+              ref={wishBtn}
               className={`sf-head-link sf-wish ${wishOnly ? "is-on" : ""}`}
               aria-pressed={wishOnly}
               onClick={() => {
@@ -881,7 +1282,7 @@ export default function Storefront() {
               aria-label={`Wishlist, ${wishlist.count} items`}
             >
               <span className="sf-red">♥</span>
-              {wishlist.count}
+              <RollNumber key={wishlist.loaded ? "l" : "w"} value={String(wishlist.count)} still={!wishlist.loaded} />
             </button>
             <button
               type="button"
@@ -906,8 +1307,9 @@ export default function Storefront() {
                 <circle cx="18" cy="20" r="1.4" />
               </svg>
               <span className="sf-cart-btn__label">Cart</span>
-              <span key={bump} className="sf-cart-btn__n">
-                {cart.count}
+              {/* with the flag on the badge stays put and its number rolls (RollNumber); off, it is replaced and pops as before */}
+              <span key={isOn("livelyMotion") ? undefined : bump} className="sf-cart-btn__n">
+                <RollNumber value={String(cart.count)} />
               </span>
             </button>
           </div>
@@ -951,7 +1353,8 @@ export default function Storefront() {
               tree={tree}
               cartQty={cart.qtyOf}
               cartSubtotal={cart.subtotal}
-              onAddQty={(p, qty) => cart.add(p, qty)}
+              cartLines={cart.lines}
+              onAddQty={(p, qty) => addToCart(p, qty)}
               onBuyNow={buyNow}
               onViewCart={() => setCartOpen(true)}
               onToast={flash}
@@ -965,7 +1368,14 @@ export default function Storefront() {
         ) : (
           <div className="sf-wrap sf-body">
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
-            {filtersOpen && <div className="sh-overlay sf-sidebar-overlay" onClick={() => setFiltersOpen(false)} />}
+            {filtersLayer.mounted && (
+              <div
+                className="sh-overlay sf-sidebar-overlay"
+                data-state={filtersLayer.closing ? "closing" : undefined}
+                inert={filtersLayer.closing || undefined}
+                onClick={() => setFiltersOpen(false)}
+              />
+            )}
             <aside ref={sidebarRef} className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`} aria-label="Filters">
               <div className="sf-sidebar__mobile-head">
                 <strong>Filters</strong>
@@ -1097,8 +1507,9 @@ export default function Storefront() {
 
       <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} />
 
-      {cartOpen && (
+      {cartLayer.mounted && (
         <CartDrawer
+          closing={cartLayer.closing}
           lines={cart.lines}
           subtotal={cart.subtotal}
           currency={currency}
@@ -1109,11 +1520,15 @@ export default function Storefront() {
             openProduct(p);
           }}
           onClose={() => setCartOpen(false)}
+          freshIds={arrival.fresh}
+          unlocked={arrival.unlocked}
+          onUnlockedPlayed={arrival.played}
         />
       )}
-      {notify && (
+      {notifyLayer.mounted && notifyShown && (
         <NotifyDialog
-          product={notify}
+          closing={notifyLayer.closing}
+          product={notifyShown}
           email={auth.email}
           onClose={() => setNotify(null)}
           onDone={(m) => {
@@ -1133,10 +1548,52 @@ export default function Storefront() {
       ) : (
         welcome && auth.user && <WelcomeCard user={auth.user} isNew={welcome.isNew} onClose={closeWelcome} />
       )}
-      {toast && !cartOpen && (
-        <div key={toast} className="sh-toast" role="status" aria-live="polite">
-          {toast}
+      {isOn("findsToast") ? (
+        // one status region that stays in the page, so screen readers announce each new message (a region created together with its
+        // text is often skipped). The toast inside keeps one element across messages, so it does not lose the pointer on a new one.
+        <div role="status" aria-live="polite">
+          {toastLayer.mounted && toastShown && (
+            <div
+              className="sh-toast sh-toast--finds"
+              data-state={toastLayer.closing ? "closing" : undefined}
+              inert={toastLayer.closing || undefined}
+              style={{ "--toast-top": `${Math.round((headerRef.current?.getBoundingClientRect().bottom ?? 56) + 8)}px` } as CSSProperties}
+              onMouseEnter={holdToast}
+              onMouseLeave={releaseToast}
+              // a tap fires mouse-enter but never mouse-leave, so a touch lets go as soon as it ends
+              onPointerUp={(e) => e.pointerType === "touch" && releaseToast()}
+              onFocus={holdToast}
+              onBlur={releaseToast}
+            >
+              {toastShown.action && lively && livelyCalm() && <ToastPeek headerRef={headerRef} />}
+              {toastShown.text}
+              {isOn("actionMotion") && toastShown.progress !== undefined && (
+                <span key={`${toastShown.text}${toastShown.progress}`} className="sh-toast__progress" aria-hidden="true">
+                  <i style={{ "--p": toastShown.progress } as CSSProperties} />
+                </span>
+              )}
+              {toastShown.action && (
+                <button
+                  type="button"
+                  className="sh-toast__action"
+                  onClick={() => {
+                    dismissToast();
+                    toastShown.action?.run();
+                  }}
+                >
+                  {toastShown.action.label}
+                </button>
+              )}
+            </div>
+          )}
         </div>
+      ) : (
+        toast &&
+        !cartOpen && (
+          <div key={toast} className="sh-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )
       )}
     </div>
   );
@@ -1191,6 +1648,84 @@ function TrustStrip({ events, year }: { events: number; year: string }) {
   );
 }
 
+/**
+ * A placeholder card with the real card's shape: a square photo, a small line for the series, two lines for the name and the price row
+ * with its round button. Flag off: the old three bars.
+ */
+function SkeletonCard({ n }: { n?: number }) {
+  const style = n === undefined ? undefined : ({ "--n": n } as CSSProperties);
+  if (!isOn("livelyMotion")) {
+    return (
+      <div className="sf-card sf-card--skeleton">
+        <div className="sh-skeleton" style={{ aspectRatio: "1" }} />
+        <div className="sh-skeleton" style={{ height: 14, margin: "12px 12px 6px" }} />
+        <div className="sh-skeleton" style={{ height: 14, width: "50%", margin: "0 12px 14px" }} />
+      </div>
+    );
+  }
+  return (
+    <div className="sf-card sf-card--skeleton" aria-hidden style={style}>
+      <div className="sf-card__media">
+        <div className="sh-skeleton sf-skel__photo" />
+      </div>
+      <div className="sf-card__body">
+        <span className="sf-card__series sh-skeleton sf-skel__series" />
+        <div className="sf-card__name sf-skel__name">
+          <span className="sh-skeleton" />
+          <span className="sh-skeleton" />
+        </div>
+        <div className="sf-card__buyrow">
+          <span className="sh-skeleton sf-skel__price" />
+          <span className="sh-skeleton sf-skel__dot" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The top of the home page. In the Clover theme the banner, the promo tiles and the wall sit on one green field that spans the whole
+ * window (storefront.scss ".sf-opening", theme-clover.scss). The field is wider than the column it is drawn in, so the box measures
+ * where the window's edges are and hands them to the style as --open-x / --open-w. In every other theme the box does not exist.
+ */
+function Opening({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      el.style.setProperty("--open-x", `${-Math.round(el.getBoundingClientRect().left)}px`);
+      el.style.setProperty("--open-w", `${document.documentElement.clientWidth}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    if (el.parentElement) ro?.observe(el.parentElement);
+    ro?.observe(document.documentElement);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [on]);
+  // the sidebar changing sides moves the box without resizing it: measure again after every render
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.setProperty("--open-x", `${-Math.round(el.getBoundingClientRect().left)}px`);
+    el.style.setProperty("--open-w", `${document.documentElement.clientWidth}px`);
+  });
+  if (!on) return <>{children}</>;
+  return (
+    <div ref={box} className="sf-opening">
+      {children}
+    </div>
+  );
+}
+
+/** Once per browser session: the banner's first showing on the home page plays its two-beat entrance (flag "livelyMotion"). */
+const HERO_INTRO_KEY = "sf-hero-intro";
+
 export function HeroRow({
   heading = homeCopy().h1,
   slides,
@@ -1206,10 +1741,55 @@ export function HeroRow({
   onPreorders: () => void;
   onSale: () => void;
 }) {
+  const hero = useRef<HTMLDivElement>(null);
+  const hasSlides = slides.length > 0;
+  // First home load of the browser session: the picture opens up (never transparent, so it paints at once), then the words rise.
+  // The class is only there while it plays; a timer takes it off whatever happens, and the elements that played are marked so
+  // taking it off starts nothing again (storefront.scss "hero entrance").
+  useLayoutEffect(() => {
+    const el = hero.current;
+    if (!el || !hasSlides || !livelyCalm() || isRestoring()) return;
+    if (typeof CSS === "undefined" || !CSS.supports("clip-path", "inset(0 round 1px)")) return;
+    try {
+      if (sessionStorage.getItem(HERO_INTRO_KEY)) return;
+    } catch {
+      return;
+    }
+    const top = el.getBoundingClientRect();
+    if (top.bottom < 0 || top.top > innerHeight) return;
+    try {
+      sessionStorage.setItem(HERO_INTRO_KEY, "1"); // marked when it starts: leaving before it ends must not replay it on Back
+    } catch {
+      return;
+    }
+    el.classList.add("is-intro");
+    let ended = 0;
+    let done = false;
+    const finish = (played: boolean) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(failsafe);
+      el.removeEventListener("animationend", onEnd);
+      if (played) {
+        for (const part of el.querySelectorAll(".sf-hero__photo, .sf-hero__text, .sf-ads__button"))
+          part.setAttribute("data-intro-done", "");
+      }
+      el.classList.remove("is-intro");
+    };
+    const onEnd = (e: AnimationEvent) => {
+      if (e.animationName === "lv-title-in" && (e.target as Element).classList.contains("sf-hero__text")) ended++;
+      if (e.animationName === "lv-hero-photo") ended++;
+      if (ended >= (el.querySelector(".sf-hero__photo") ? 2 : 1)) finish(true);
+    };
+    el.addEventListener("animationend", onEnd);
+    const failsafe = window.setTimeout(() => finish(true), 1000);
+    return () => finish(false);
+  }, [hasSlides]);
+
   if (!slides.length) return null;
 
   return (
-    <div className="sf-hero">
+    <div ref={hero} className="sf-hero">
       <BannerAds ads={slides} heading={heading} />
       <div className="sf-promos">
         <button type="button" className="sf-promo" onClick={onPreorders}>
@@ -1261,6 +1841,7 @@ function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrenc
             </a>
           )}
           <Link to="/events">Events</Link>
+          {isOn("organizerPage") && <Link to="/organizers">For event organizers</Link>}
           <Link to="/sold">Sold pieces</Link>
         </div>
         <div className="sf-footer__col">

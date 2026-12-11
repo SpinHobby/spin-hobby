@@ -22,10 +22,14 @@ import {
   type Currency,
 } from "../format";
 import { useAuth, useEscape } from "../hooks";
+import { HEART_ART } from "../mascots";
+import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
+import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
-import { productPath, purchaseCap } from "./data";
+import { livelyCalm } from "./motion";
+import { productPath, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
@@ -42,9 +46,12 @@ import {
   photoSources,
   type PhotoFrame,
 } from "../photo";
-import { addedMessage, closingLabel, shippingGap } from "./nudges";
+import { addedToast, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { SoldSimilar } from "./SoldSimilar";
+import { ReachRow } from "./ReachRow";
+import { TrustLine } from "./TrustLine";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -146,6 +153,7 @@ export function ProductPage({
   tree,
   cartQty,
   cartSubtotal,
+  cartLines,
   onAddQty,
   onBuyNow,
   onViewCart,
@@ -159,12 +167,13 @@ export function ProductPage({
   tree: CategoryTree;
   cartQty: (variationId: string) => number;
   cartSubtotal: number;
+  cartLines: CartLine[];
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
   onCategory: (categoryId: string) => void;
   onHome: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
 }) {
   // Show what the card already knew straight away, then fill in description, JAN code and fresh stock. A product opened
   // before shows its saved answer at once and is still asked for again (staleTime 0): stock and price must be current.
@@ -296,6 +305,7 @@ export function ProductPage({
       <div className="sf-pp__top">
         <Gallery p={p} />
         <BuyBox
+          key={p.id}
           p={p}
           a={a}
           inCartQty={cartQty(p.variationId)}
@@ -308,6 +318,28 @@ export function ProductPage({
           reviews={reviews?.summary}
         />
       </div>
+
+      {isOn("reachRow") && (
+        <ReachRow
+          p={p}
+          lines={cartLines}
+          subtotal={cartSubtotal}
+          currency={a.currency}
+          onAdd={(x) => {
+            onAddQty(x, 1);
+            onToast(
+              addedToast(
+                `${x.name} added to cart`,
+                cartSubtotal,
+                cartSubtotal + x.priceCents,
+                a.currency,
+                onViewCart,
+                `${x.name} is on your shelf.`,
+              ),
+            );
+          }}
+        />
+      )}
 
       <BoughtTogether
         p={p}
@@ -388,7 +420,11 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
   // how wide the square is on this screen: the photo is fetched big enough for it, its zoom and the screen's pixel density (spin-hobby#110)
   const [shown, setShown] = useState<number | null>(null);
   const measure = useRef<ResizeObserver | null>(null);
+  // flag "livelyMotion": the photo fades in from a soft blur when it has to be fetched (hooks.ts useImageWait)
+  const box = useRef<HTMLButtonElement | null>(null);
+  useImageWait(box, src, { main: true });
   const watch = useCallback((el: HTMLButtonElement | null) => {
+    box.current = el;
     measure.current?.disconnect();
     measure.current = null;
     if (!el) return;
@@ -449,6 +485,11 @@ function Gallery({ p }: { p: Product }) {
   const [zoom, setZoom] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => setI(0), [p.id]);
+  // flag livelyMotion: the photo fades in only after the shopper changed it (never as the page opens); the chosen thumb's ring is one
+  // marker that slides
+  const lively = isOn("livelyMotion");
+  const [swappedFor, setSwappedFor] = useState<string | null>(null);
+  const marker = useSlidingIndicator<HTMLDivElement>(`${p.id}|${i}|${images.length}`, "y", false, lively);
   // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
   const model = isOn("product3d") ? p.model : undefined;
   const [turning, setTurning] = useState(false);
@@ -461,7 +502,10 @@ function Gallery({ p }: { p: Product }) {
       {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
     </>
   );
-  const go = (n: number) => setI((n + images.length) % images.length);
+  const go = (n: number) => {
+    setSwappedFor(p.id);
+    setI((n + images.length) % images.length);
+  };
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
   const onScroll = () => {
@@ -469,6 +513,7 @@ function Gallery({ p }: { p: Product }) {
     if (el) setI(Math.round(el.scrollLeft / el.clientWidth));
   };
   const jump = (n: number) => {
+    setSwappedFor(p.id);
     setI(n);
     const el = stripRef.current;
     if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
@@ -503,13 +548,21 @@ function Gallery({ p }: { p: Product }) {
   return (
     <div className="sf-pp__gallery">
       {images.length > 1 && (
-        <div className="sf-pp__thumbs" role="tablist" aria-label="Photos">
+        <div
+          className="sf-pp__thumbs"
+          role="tablist"
+          aria-label="Photos"
+          ref={lively ? marker.ref : undefined}
+          data-pill={lively && marker.style.opacity === 1 ? "on" : undefined}
+        >
+          {lively && <span className={`ui-ind sf-pp__ind ${marker.ready ? "is-ready" : ""}`} style={marker.style} aria-hidden />}
           {images.map((src, n) => (
             <button
               key={src + n}
               type="button"
               role="tab"
               aria-selected={n === i}
+              data-on={n === i}
               className={n === i ? "is-active" : ""}
               onClick={() => jump(n)}
               aria-label={`Photo ${n + 1}`}
@@ -520,7 +573,7 @@ function Gallery({ p }: { p: Product }) {
         </div>
       )}
       <div className="sf-pp__stage">
-        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll}>
+        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll} data-swap={swappedFor === p.id ? "" : undefined}>
           {images.map((src, n) => (
             <Slide
               key={src + n}
@@ -685,17 +738,23 @@ function BuyBox({
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
   onCategory?: () => void;
   reviews?: ReviewSummary;
 }) {
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+  // flag livelyMotion: after an add that used up the last unit the buy row stays about 1.3 s with the button saying Added (the quantity
+  // it was added with is kept here), then it cross-fades into the "In your cart" box. `zone` = the box sits where the row was.
+  const [hold, setHold] = useState<number | null>(null);
+  const [zone, setZone] = useState(false);
   const [buyVisible, setBuyVisible] = useState(true);
   const buyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setQty(1);
     setJustAdded(false);
+    setHold(null);
+    setZone(false);
   }, [p.id]);
 
   // Phones get a sticky "Add to cart" bar once the main button scrolls out of view.
@@ -711,18 +770,71 @@ function BuyBox({
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const room = Math.max(0, purchaseCap(p) - inCartQty);
-  const n = Math.max(1, Math.min(qty, room));
+  // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
+  const holding = hold !== null;
+  const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
+  const rowLayer = usePresence(room > 0 || holding, 200);
+  // the amount shown stays as it was while the row fades out after the hold
+  const lastHeld = useRef(1);
+  if (hold !== null) lastHeld.current = hold;
+  const n = holding ? hold : room === 0 && rowLayer.mounted ? lastHeld.current : Math.max(1, Math.min(qty, room));
+  // keyboard users: if focus sat on an Add button when the hold ends, it moves to the box that takes the row's place
+  const boxRef = useRef<HTMLDivElement>(null);
+  const focusBox = useRef(false);
+  // the hold ends by a timer, and at once when the cart does not hold the whole amount (the add did not go through, or it was removed)
+  useEffect(() => {
+    if (hold === null) return;
+    if (room > 0) {
+      setHold(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      const at = document.activeElement;
+      focusBox.current = !!at && !!at.closest(".sf-pp__buyrow, .sf-pp__sticky");
+      setHold(null);
+    }, 1300);
+    return () => window.clearTimeout(t);
+  }, [hold, room]);
   const wished = a.wished(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
   const closing = s === "pre" ? closingLabel(p.orderByDate, 14) : null;
   // Free shipping, made personal: does this cart (with this item, if not already in it) ship free, and if not, how far off is it?
   const gapWith = shippingGap(cartSubtotal + (justAdded || room === 0 ? 0 : p.priceCents * n));
 
+  // the trust line replaces the "Ships in" and "100% authentic" rows, but only where it is shown
+  const trustShown = isOn("trustLine") && s !== "out" && !noPrice(p);
+  // flag livelyMotion: for a moment the button says "Added" (same width: both words sit in one grid cell) and a polite note says so
+  const lively = isOn("livelyMotion");
+  const added = useFlash();
+  const swap = (text: string) => (
+    <>
+      <span className="sf-swap__a">{text}</span>
+      <span className="sf-swap__b" aria-hidden>
+        <DrawnCheck size={16} /> Added
+      </span>
+    </>
+  );
   const add = () => {
+    if (holding) return; // the row is only showing Added; nothing can be pressed twice
+    const lastUnit = room - n <= 0;
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
-    onToast(addedMessage(`${n > 1 ? `${n} × ` : ""}${p.name} added to cart`, cartSubtotal, cartSubtotal + p.priceCents * n, a.currency));
+    if (lastUnit && livelyCalm()) {
+      setHold(n);
+      setZone(true);
+    }
+    const what = `${n > 1 ? `${n} × ` : ""}${p.name}`;
+    onToast(
+      addedToast(
+        `${what} added to cart`,
+        cartSubtotal,
+        cartSubtotal + p.priceCents * n,
+        a.currency,
+        onViewCart,
+        s === "pre" ? `Pre-order: ${what} is on your shelf.` : `${what} is on your shelf.`,
+      ),
+    );
   };
   const share = async () => {
     const url = window.location.origin + productPath(p);
@@ -737,6 +849,64 @@ function BuyBox({
       /* dismissed */
     }
   };
+
+  const buyRow = (
+    <div className="sf-pp__buyrow" data-state={rowLayer.closing ? "closing" : undefined} inert={rowLayer.closing || undefined}>
+      <div className="sf-pp__qty" role="group" aria-label="Quantity" inert={holding || undefined}>
+        <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
+          −
+        </button>
+        <span aria-live="polite">{n}</span>
+        <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
+          +
+        </button>
+      </div>
+      <button
+        type="button"
+        className={`sf-buy sf-pp__cta ${lively ? "sf-swap" : ""}`}
+        data-added={added.on || undefined}
+        aria-label={added.on ? "Added to cart" : undefined}
+        aria-disabled={holding || undefined}
+        onClick={() => {
+          add();
+          added.flash();
+        }}
+      >
+        {lively ? (
+          swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
+        ) : (
+          <>
+            {buyLabel} · {price(p.priceCents * n, a.currency)}
+          </>
+        )}
+      </button>
+      <button type="button" className="sf-buy sf-buy--now sf-pp__now" inert={holding || undefined} onClick={() => onBuyNow(p, n)}>
+        {s === "pre" ? "Pre-order now" : "Buy now"}
+      </button>
+    </div>
+  );
+  const boxInZone = justAdded && zone && room === 0 && !holding;
+  useEffect(() => {
+    if (!boxInZone || !focusBox.current) return;
+    focusBox.current = false;
+    boxRef.current?.focus({ preventScroll: true });
+  }, [boxInZone]);
+  const addedBox = (
+    <div ref={boxRef} tabIndex={-1} className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
+      <span>
+        ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
+        {room === 0 ? " · that's the limit" : ""}
+      </span>
+      <span className="sf-pp__added-links">
+        <button type="button" className="sf-link" onClick={onViewCart}>
+          View cart
+        </button>
+        <a className="sh-btn sf-pp__checkout" href="/checkout">
+          Checkout →
+        </a>
+      </span>
+    </div>
+  );
 
   return (
     <div className="sf-pp__buy">
@@ -769,15 +939,24 @@ function BuyBox({
           {off > 0 && !noPrice(p) && <s>{price(p.compareAtCents, a.currency, { code: false })}</s>}
           {off > 0 && <span className="sf-pp__off">Save {off}%</span>}
         </div>
-        <div className="sf-pp__status" style={{ color: meta.color }}>
+        <div
+          className={`sf-pp__status${isOn("trustLine") && (s === "in" || s === "low") && p.stockCount === 1 ? " sf-pp__status--single" : ""}`}
+          style={{ color: meta.color }}
+        >
           <span className="sf-dot" style={{ background: meta.color }} />
-          {statusLabel(p)}
+          {isOn("trustLine") && (s === "in" || s === "low")
+            ? p.stockCount === 1
+              ? "Single piece"
+              : p.stockCount
+                ? "Several in stock"
+                : "In stock"
+            : statusLabel(p)}
         </div>
       </div>
 
       {isOn("rewards") && <ProductPointsLine productId={p.id} />}
 
-      {(s === "in" || s === "low") && !noPrice(p) && (
+      {!isOn("trustLine") && (s === "in" || s === "low") && !noPrice(p) && (
         // the same transit days checkout shows for the shop's Standard (5–7) and Express (2–3) shipping, plus handling
         <p className="sf-pp__arrival">
           Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
@@ -828,57 +1007,51 @@ function BuyBox({
             <button type="button" className="sf-buy sf-pp__cta" onClick={() => a.onNotify(p)}>
               Notify me when it's back
             </button>
+            {isOn("soldSimilar") && <SoldSimilar p={p} a={a} />}
             <AskToFind product={p} className="sf-pp__ask" />
           </div>
-        ) : room === 0 && !justAdded ? (
+        ) : room === 0 && !justAdded && !rowLayer.mounted ? (
           <div className="sf-pp__notice">
             You already have the most you can buy ({inCartQty}) in your cart.{" "}
             <button type="button" className="sf-link" onClick={onViewCart}>
               View cart
             </button>
           </div>
-        ) : room === 0 ? null : (
-          <div className="sf-pp__buyrow">
-            <div className="sf-pp__qty" role="group" aria-label="Quantity">
-              <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
-                −
-              </button>
-              <span aria-live="polite">{n}</span>
-              <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
-                +
-              </button>
-            </div>
-            <button type="button" className="sf-buy sf-pp__cta" onClick={add}>
-              {buyLabel} · {price(p.priceCents * n, a.currency)}
-            </button>
-            <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
-              {s === "pre" ? "Pre-order now" : "Buy now"}
-            </button>
+        ) : lively ? (
+          // flag on: the row and, after the hold, the "In your cart" box share one cell so one fades out while the other rises in
+          <div className="sf-pp__swapzone">
+            {rowLayer.mounted && buyRow}
+            {boxInZone && addedBox}
           </div>
+        ) : room === 0 ? null : (
+          buyRow
         )}
       </div>
 
-      {justAdded && (
-        <div className="sf-pp__added" role="status">
-          <span>
-            ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
-            {room === 0 ? " · that's the limit" : ""}
-          </span>
-          <span className="sf-pp__added-links">
-            <button type="button" className="sf-link" onClick={onViewCart}>
-              View cart
-            </button>
-            <a className="sh-btn sf-pp__checkout" href="/checkout">
-              Checkout →
-            </a>
-          </span>
-        </div>
-      )}
+      {trustShown && <TrustLine preorder={s === "pre"} />}
+
+      {justAdded && !(zone && room === 0) && addedBox}
 
       <div className="sf-pp__secondary">
-        <button type="button" className={`sf-pp__ghost ${wished ? "is-on" : ""}`} onClick={() => a.onWish(p)} aria-pressed={wished}>
+        <button
+          type="button"
+          className={`sf-pp__ghost ${wished ? "is-on" : ""}`}
+          onClick={(e) => {
+            a.onWish(p);
+            if (!wished) markJustOn(e.currentTarget, HEART_ART);
+          }}
+          aria-pressed={wished}
+        >
           <span className="sf-red">
-            <ShopIcon name="heart" size={16} filled={wished} />
+            {lively ? (
+              <>
+                <ShopIcon name="heart" size={16} />
+                <ShopIcon name="heart" size={16} filled className="sf-heart-fill" />
+                <span className="sf-heart-fx" aria-hidden />
+              </>
+            ) : (
+              <ShopIcon name="heart" size={16} filled={wished} />
+            )}
           </span>{" "}
           {wished ? "In your wishlist" : "Add to wishlist"}
         </button>
@@ -911,31 +1084,50 @@ function BuyBox({
             )}
           </div>
         </li>
-        <li>
-          <ShopIcon name="box" size={20} />
-          <div>
-            <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
-            <span>Carefully packed for collectors</span>
-          </div>
-        </li>
-        {/* the promise a collector checks for before buying from a shop they do not know yet */}
-        <li>
-          <ShopIcon name="genuine" size={20} />
-          <div>
-            <b>100% authentic</b>
-            <span>Officially licensed. No bootlegs, ever.</span>
-          </div>
-        </li>
+        {!trustShown && (
+          <li>
+            <ShopIcon name="box" size={20} />
+            <div>
+              <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
+              <span>Carefully packed for collectors</span>
+            </div>
+          </li>
+        )}
+        {/* the promise a collector checks for before buying from a shop they do not know yet (the trust line says it when that is on) */}
+        {!trustShown && (
+          <li>
+            <ShopIcon name="genuine" size={20} />
+            <div>
+              <b>100% authentic</b>
+              <span>Officially licensed. No bootlegs, ever.</span>
+            </div>
+          </li>
+        )}
       </ul>
 
-      {!buyVisible && s !== "out" && room > 0 && !noPrice(p) && (
-        <div className="sf-pp__sticky" aria-hidden={buyVisible}>
+      {stickyLayer.mounted && (
+        <div
+          className="sf-pp__sticky"
+          aria-hidden={buyVisible}
+          data-state={stickyLayer.closing ? "closing" : undefined}
+          inert={stickyLayer.closing || undefined}
+        >
           <div>
             <b>{p.name}</b>
             <span>{price(p.priceCents, a.currency)}</span>
           </div>
-          <button type="button" className="sf-buy" onClick={add}>
-            {buyLabel}
+          <button
+            type="button"
+            className={`sf-buy ${lively ? "sf-swap" : ""}`}
+            data-added={added.on || undefined}
+            aria-label={added.on ? "Added to cart" : undefined}
+            aria-disabled={holding || undefined}
+            onClick={() => {
+              add();
+              added.flash();
+            }}
+          >
+            {lively ? swap(buyLabel) : buyLabel}
           </button>
         </div>
       )}

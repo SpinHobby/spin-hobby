@@ -1,0 +1,829 @@
+// /organizers (Organizers.tsx): a bold band, then sections that flow on the page and on one soft tint. Colours come from theme tokens only.
+.org {
+  --org-pad: clamp(18px, 5vw, 40px);
+  width: 100%;
+  overflow-x: clip;
+  color: var(--text);
+}
+.org-in {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 var(--org-pad);
+}
+.org-sec {
+  padding: clamp(32px, 6vw, 72px) 0;
+  &--tint {
+    background: var(--surface2);
+  }
+  &--tight {
+    padding-bottom: 0;
+  }
+  // the "See the range" link lands below the sticky header
+  &[id] {
+    scroll-margin-top: 80px;
+  }
+}
+.org-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4.4vw, 38px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 0 0 10px;
+  text-wrap: balance;
+}
+.org-sub {
+  max-width: 60ch;
+  margin: 0 0 28px;
+  color: var(--text2);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.org-link {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+// ---- opening band and closing band
+// on a phone: words, the two buttons, a 2 x 2 of real photos, then the numbers; wide screens put the photos beside the words
+.org-band {
+  background: var(--block);
+  color: var(--on-block);
+  padding: clamp(28px, 6vw, 72px) 0;
+  &__in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  &--end {
+    padding: clamp(40px, 7vw, 72px) 0;
+  }
+}
+.org-eyebrow {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--on-block-muted);
+}
+.org-h1 {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 8.5vw, 72px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin: 0 0 16px;
+  text-wrap: balance;
+  em {
+    font-style: italic;
+    font-weight: 700;
+  }
+}
+.org-lead {
+  max-width: 54ch;
+  margin: 0 0 8px;
+  font-size: clamp(16px, 2.2vw, 19px);
+  line-height: 1.6;
+  color: var(--on-block-muted);
+  b {
+    color: var(--on-block);
+  }
+}
+.org-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+// the numbers sit on small light chips, so they read the same on every theme
+.org-fact {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  dt {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  dd {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--text2);
+  }
+}
+.org-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 0;
+}
+.org-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--dur-fast, 150ms) ease;
+  &:hover {
+    transform: translateY(-1px);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--on-block);
+    outline-offset: 3px;
+  }
+  &--cta {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &--soft {
+    background: color-mix(in srgb, var(--on-block) 16%, transparent);
+    color: var(--on-block);
+  }
+}
+.org-talk {
+  .org-lead {
+    margin-bottom: 20px;
+  }
+}
+.org-mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 0;
+  &__addr {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 5vw, 34px);
+    font-weight: 800;
+    color: var(--on-block);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    user-select: all;
+    overflow-wrap: anywhere;
+    &:focus-visible {
+      outline: 3px solid var(--on-block);
+      outline-offset: 4px;
+    }
+  }
+}
+.org-status {
+  font-size: 14px;
+  color: var(--on-block-muted);
+}
+
+// ---- cities (opening band) and a grid of real photos
+.org-cities {
+  margin: 16px 0 0;
+  p {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: var(--on-block-muted);
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--on-block) 16%, transparent);
+    color: var(--on-block);
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+// product photos fill their square like the shop's cards; the shop's own frame crops away flat bars (photo.ts)
+@mixin org-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--fx, 50%) var(--fy, 50%);
+  transform-origin: var(--fx, 50%) var(--fy, 50%);
+  transform: scale(var(--fz, 1));
+}
+.org-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  &__photo,
+  &__wait {
+    display: block;
+    aspect-ratio: 1;
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  &__photo img {
+    @include org-photo;
+  }
+  &__wait {
+    background: color-mix(in srgb, var(--on-block) 12%, transparent);
+  }
+  &__name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--on-block);
+  }
+}
+
+// ---- what makes the shop safe to book: the rules, in the shop's own words
+.org-rule {
+  padding: clamp(22px, 4vw, 36px);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  .org-h2,
+  ul {
+    position: relative;
+  }
+  .org-h2 {
+    margin-bottom: 18px;
+  }
+  // the official mascot sits in the panel's corner on wide screens, beside the words
+  &__mascot {
+    display: none;
+  }
+  ul {
+    display: grid;
+    gap: 14px 28px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    position: relative;
+    padding-left: 34px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.45;
+    // a check mark drawn in CSS
+    &::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      width: 8px;
+      height: 14px;
+      border: solid var(--teal);
+      border-width: 0 3px 3px 0;
+      transform: rotate(45deg);
+    }
+  }
+}
+
+// ---- the range
+.org-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.org-tile {
+  min-width: 0;
+  &--wait {
+    min-height: 200px;
+    border-radius: 22px;
+    background: var(--surface2);
+  }
+}
+.org-tile__link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  padding: 8px 8px 14px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform var(--dur-ui, 240ms) var(--ease-out, ease);
+  &:hover {
+    transform: translateY(-3px);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+  }
+}
+// phone: one square photo. Wider screens: one large photo and up to two smaller ones
+.org-tile__photos {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  img {
+    @include org-photo;
+    min-height: 0;
+    background: var(--surface2);
+  }
+  span {
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--surface2);
+  }
+  span:not(:first-child) {
+    display: none;
+  }
+}
+.org-tile__name {
+  padding: 0 4px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.org-tile__count {
+  padding: 0 4px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--teal);
+}
+.org-tile__sub {
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+
+// ---- booth photos: shown whole, in a calm frame
+.org-booth {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  // every photo gets the same frame, however many there are: two a row on a phone, then three, then four
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  li {
+    min-width: 0;
+  }
+  &__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    padding: 10px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--surface2);
+    cursor: zoom-in;
+    &:focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: 3px;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 12px;
+    }
+  }
+  &__cap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 10px 4px 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text2);
+    overflow-wrap: anywhere;
+    b {
+      color: var(--text);
+    }
+  }
+  &__big {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+}
+
+// ---- where we have been: the next event as a larger card, then events by month in columns
+.org-nextcard {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 28px);
+  margin: 0 0 32px;
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  background: var(--block);
+  color: var(--on-block);
+  box-shadow: var(--shadow-card);
+  &__block {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: clamp(68px, 12vw, 104px);
+    aspect-ratio: 1;
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--text);
+    line-height: 1.05;
+    i {
+      font-style: normal;
+      font-size: clamp(12px, 1.6vw, 15px);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text2);
+    }
+    b {
+      font-family: var(--font-display);
+      font-size: clamp(30px, 5vw, 48px);
+      font-weight: 800;
+    }
+  }
+  &__text {
+    min-width: 0;
+  }
+  p,
+  h3 {
+    margin: 0;
+  }
+  &__tag {
+    display: inline-block;
+    margin-bottom: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--cta);
+    color: var(--on-cta);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  &__name {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 3.6vw, 34px);
+    font-weight: 800;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  &__when {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  &__place {
+    font-size: 15px;
+    color: var(--on-block-muted);
+    overflow-wrap: anywhere;
+  }
+}
+// phone: two narrow columns of months, the date written in words, so the long list gets shorter
+.org-months {
+  columns: 2;
+  column-gap: 20px;
+}
+.org-month {
+  break-inside: avoid;
+  margin: 0 0 20px;
+  h3 {
+    margin: 0 0 6px;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+.org-ev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.org-ev__block {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--block);
+  color: var(--on-block);
+  line-height: 1.05;
+  i {
+    font-style: normal;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-block-muted);
+  }
+  b {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+  }
+}
+.org-ev__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.org-ev__date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.org-ev__name {
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.org-ev__place {
+  font-size: 13px;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.org-next {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cta);
+  color: var(--on-cta);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+// ---- sold pieces and open pre-orders
+.org-sold,
+.org-pre {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 12px;
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+}
+.org-sold__photo,
+.org-pre__photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+  margin-bottom: 6px;
+  img {
+    @include org-photo;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+  }
+}
+.org-sold__tag {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: var(--block);
+  color: var(--on-block);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.org-sold__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.org-pre__month {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--teal);
+}
+.org-more {
+  margin: 20px 0 0;
+}
+
+@media (min-width: 560px) {
+  .org-booth {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .org-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+  }
+  .org-tile__link {
+    padding: 12px 12px 18px;
+  }
+  .org-tile__photos {
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+    aspect-ratio: 3 / 2;
+    span:first-child {
+      grid-row: 1 / 3;
+    }
+    span:not(:first-child) {
+      display: block;
+    }
+    &[data-n="1"] {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+    &[data-n="2"] {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr;
+      span:first-child {
+        grid-row: auto;
+      }
+    }
+  }
+  .org-tile__name {
+    font-size: 22px;
+  }
+  .org-tile__count,
+  .org-tile__sub {
+    font-size: 14px;
+  }
+  .org-rule ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .org-ev {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .org-ev__block {
+    display: flex;
+  }
+  .org-ev__name {
+    font-size: 17px;
+  }
+  .org-ev__place {
+    font-size: 14px;
+  }
+  .org-months {
+    column-gap: 40px;
+  }
+  .org-sold {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .org-pre {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .org-band__in {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "text pics"
+      "stats pics";
+    gap: 8px 56px;
+    align-items: center;
+  }
+  .org-band__text {
+    grid-area: text;
+    align-self: end;
+  }
+  .org-strip {
+    grid-area: pics;
+    gap: 16px;
+  }
+  .org-band__stats {
+    grid-area: stats;
+    align-self: start;
+  }
+  .org-rule {
+    position: relative;
+    &__mascot {
+      display: block;
+      position: absolute;
+      right: 32px;
+      bottom: 0;
+      width: 120px;
+      height: auto;
+    }
+    ul {
+      padding-right: 140px;
+    }
+  }
+  .org-booth {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .org-months {
+    columns: 3;
+  }
+  .org-sold {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .org-pre {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+// the closing band and the footer under it are one surface, so there is no seam between them in any theme
+html[data-shop-theme] .sl-main:has(> .org) + .sh-footer {
+  background: var(--block);
+  padding-top: 0;
+  &::after {
+    display: none;
+  }
+  .sh-footer__bottom {
+    box-shadow: none;
+    clip-path: none;
+    border-top: 1px solid color-mix(in srgb, var(--on-block) 14%, transparent);
+    background: none;
+  }
+}
+
+// one-time entrance, only for visitors who have not asked for less motion
+@media (prefers-reduced-motion: no-preference) {
+  .org-band__text,
+  .org-strip li,
+  .org-tile {
+    animation: org-rise 0.5s var(--ease-out, ease) both;
+  }
+  .org-tile {
+    animation-delay: calc(var(--i, 0) * 30ms);
+  }
+}
+@keyframes org-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .org-btn,
+  .org-tile__link {
+    transition: none;
+  }
+}

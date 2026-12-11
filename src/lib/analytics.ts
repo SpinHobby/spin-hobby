@@ -3,8 +3,26 @@
 // Admin pages aren't counted, nor browsers that ask not to be tracked (Do Not Track / Global Privacy Control). Also reports errors
 // from shoppers' browsers to the API, which passes them to the server's error reporting.
 import { API_URL } from "./api";
+import { isOn } from "../features";
 
-type Step = "visit" | "product_view" | "add_to_cart" | "checkout_view";
+type OldStep = "visit" | "product_view" | "add_to_cart" | "checkout_view";
+// The Finds and Faces names. An older server rejects a whole batch that holds a name it doesn't know, so these are only sent once the
+// "findsEvents" flag is on (the owner turns it on after the server that knows them is released).
+const NEW_STEPS = [
+  "face_pick",
+  "corner_view",
+  "toast_cart_click",
+  "reach_add",
+  "follow_submit",
+  "sold_open",
+  "home_click_fresh",
+  "home_click_under35",
+  "home_click_faces",
+  "sold_similar_click",
+] as const;
+type NewStep = (typeof NEW_STEPS)[number];
+type Step = OldStep | NewStep;
+const isNewStep = (name: Step): name is NewStep => (NEW_STEPS as readonly string[]).includes(name);
 
 const optedOut = () => {
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
@@ -36,6 +54,7 @@ function flush() {
 /** Counts one shopping step (with its product, for views and add-to-carts). Batched; sent within a few seconds or when the page closes. */
 export function track(name: Step, productId?: string) {
   if (!counted()) return;
+  if (isNewStep(name) && !isOn("findsEvents")) return;
   queue.push(productId ? { name, productId } : { name });
   timer ??= window.setTimeout(flush, 3000);
 }

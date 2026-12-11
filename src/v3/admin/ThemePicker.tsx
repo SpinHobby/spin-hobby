@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
 import type { StoreSettings } from "../types";
-import { DEFAULT_THEME, isThemeId, THEMES, themeName, type ThemeId } from "../storefront/themes";
+import { DEFAULT_THEME, isUsableTheme, usableThemes, themeName, type ThemeId } from "../storefront/themes";
 import type { Ctx } from "./Screens";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -13,7 +13,7 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went
  * this browser only, so it can be tried first.
  */
 export function ThemePicker({ ctx }: { ctx: Ctx }) {
-  const current: ThemeId = isThemeId(ctx.data.settings.storefront_theme) ? ctx.data.settings.storefront_theme : DEFAULT_THEME;
+  const current: ThemeId = isUsableTheme(ctx.data.settings.storefront_theme) ? ctx.data.settings.storefront_theme : DEFAULT_THEME;
   const [saving, setSaving] = useState<ThemeId | null>(null);
 
   const apply = async (id: ThemeId) => {
@@ -40,7 +40,7 @@ export function ThemePicker({ ctx }: { ctx: Ctx }) {
         Shoppers&apos; light and dark mode still work in every theme. Admin always keeps its own colours.
       </p>
       <div className="ad-shopthemes" role="radiogroup" aria-label="Shop theme">
-        {THEMES.map((t) => (
+        {usableThemes().map((t) => (
           <div key={t.id} className={`ad-shoptheme ${t.id === current ? "is-current" : ""}`}>
             <button
               type="button"

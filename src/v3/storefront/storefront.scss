@@ -4391,6 +4391,72 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   margin-top: 32px;
 }
 
+// "In stock now from <series>" on a sold item's page (SoldSimilar.tsx), inside the buy box above "Ask us to find one"
+.sf-pp__similar {
+  margin-top: 14px;
+  min-width: 0; // lets the row scroll inside the buy box instead of stretching it
+  h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  .sf-pre-row {
+    grid-auto-columns: minmax(140px, 160px); // two cards still fit across a 360 px phone, with the next one peeking
+  }
+}
+.sf-pp__similar-card {
+  min-width: 0; // a real box, so the row's ‹ › buttons can measure the cards
+  scroll-snap-align: start;
+}
+
+// "Reach free shipping" on a product page (ReachRow.tsx): small cards with the cart's real new total
+.sf-reach {
+  margin-top: 28px;
+  min-width: 0;
+  h2 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  &__sub {
+    margin: 0 0 10px;
+    font-size: 14px;
+  }
+  &__row {
+    grid-auto-columns: minmax(150px, 170px); // two cards still fit across a 360 px phone, with the next one peeking
+  }
+  &__card {
+    min-width: 0;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  &__name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  &__price {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  &__total {
+    font-size: 12px;
+  }
+  .sf-pick__add {
+    margin-top: auto;
+    align-self: stretch;
+  }
+}
+
 // The weekly pre-order email sign-up under the homepage's pre-orders row (PreorderDigestBox)
 .sf-digest {
   max-width: 560px;
@@ -4406,6 +4472,14 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     display: block;
     font-size: 12px;
   }
+}
+
+// the one-line trust facts under the buy buttons (TrustLine)
+.sf-trustline {
+  margin: 10px 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text2);
 }
 
 // the product page's rewards line and purchase requirement (rewards/ProductPointsLine.tsx)
@@ -5173,6 +5247,10 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 .sf-section-head h2,
 .sf-shop__head h2 {
   letter-spacing: -0.01em;
+}
+.sf-shop__head h2.sf-shop__title--long {
+  min-width: 0; // the heading with the live count wraps on a 360 px phone instead of pushing the page wide
+  overflow-wrap: anywhere;
 }
 
 // ==== Modern pass: the phone ====
@@ -6049,6 +6127,12 @@ html[data-shop-theme="water-glass"] .sh .sh-drawer {
 body:has(.sh-drawer) .sa-button {
   display: none;
 }
+// with the flag on it comes back as soon as the cart is really closed, not when the drawer's picture has gone
+@supports selector(:has(a)) {
+  html[data-lively="on"] body:has(.sh-drawer[data-state="closing"]):not(:has(.sh-drawer:not([data-state="closing"]))) .sa-button {
+    display: revert;
+  }
+}
 // A product without reviews: no empty "Reviews" block, only a one-line invite to write one (nothing at all while they load)
 .sf-reviews--none {
   margin-top: 24px;
@@ -6078,5 +6162,1630 @@ body:has(.sh-drawer) .sa-button {
 @media (max-width: 600px) {
   .sf-reviews__invite {
     border-radius: 16px;
+  }
+}
+
+// "<N> to buy today" under the hero (home) and the "Under $35" row (Under35.tsx)
+.sf-buycount {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  b {
+    color: var(--text);
+    font-size: 16px;
+  }
+}
+.sf-buycount--slot {
+  visibility: hidden;
+}
+.sf-under35 {
+  min-width: 0; // lets the row scroll inside the page instead of stretching it
+  .sf-pre-row {
+    grid-auto-columns: minmax(150px, 180px); // two cards across a 360 px phone with the next one peeking
+  }
+}
+.sf-under35__card {
+  min-width: 0; // a real box, so the row's ‹ › buttons can measure the cards
+  scroll-snap-align: start;
+}
+@media (max-width: 400px) {
+  .sf-under35 .sf-pre-row {
+    grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
+  }
+}
+
+// "Added this week" row (Fresh.tsx): same card widths as the Under $35 row, a "New" label over each photo's corner
+.sf-fresh {
+  min-width: 0;
+  .sf-pre-row {
+    grid-auto-columns: minmax(150px, 180px);
+  }
+}
+.sf-fresh__card {
+  position: relative;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+// a status badge ("low") sits in the same corner: "New" goes under it
+.sf-fresh__card:has(.sf-card__badge) .sf-fresh__new {
+  top: 36px;
+}
+.sf-fresh__new {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+@media (max-width: 400px) {
+  .sf-fresh .sf-pre-row {
+    grid-auto-columns: calc((100% - 12px) / 2 - 14px); // two whole cards at 360 and 390 px, a sliver of the third
+  }
+}
+
+// ==== Action motion (flag actionMotion; the storefront root carries data-motion="on") ====
+// Small answers to what the shopper just did, never on their own. Rules: see motion.ts. Already there and left alone: the cart
+// button's bump and count pop (sf-bump, sf-count-pop), the cards' hover lift and second photo, and the new cards' rise (ui-stagger).
+.sf[data-motion="on"] {
+  // the photo that flies to the cart button (motion.ts): fixed, ignores the pointer, removed when it lands
+  .sf-fly {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 14px;
+    background: var(--surface2);
+    box-shadow: var(--shadow-card-up);
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  // the thin free-shipping line under the add toast: scales from the left to how close the cart is
+  .sh-toast__progress {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 5px;
+    height: 3px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--on-block) 22%, transparent);
+    overflow: hidden;
+    pointer-events: none;
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--gold);
+      transform-origin: left center;
+      transform: scaleX(var(--p, 0));
+    }
+  }
+  .sh-toast--finds:has(.sh-toast__progress) {
+    padding-bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-motion="on"] .sf-ship-meter__bar i {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-motion="on"] {
+    .sh-toast__progress i {
+      animation: sf-toast-fill var(--motion-fill) var(--motion-ease) backwards;
+    }
+    .sf-ship-meter__bar i {
+      transition:
+        width var(--motion-fill) var(--motion-ease),
+        background 0.3s;
+    }
+    .sf-ship-meter {
+      &.is-reached {
+        position: relative;
+      }
+      &.is-reached::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: var(--teal);
+        pointer-events: none;
+        opacity: 0;
+        animation: sf-reached calc(var(--motion-fill) * 1.4) ease-out;
+      }
+    }
+    // cards: the lift also follows the keyboard (transform only), and a press on the photo pushes it down a little
+    .sf-card:not(.sf-card--skeleton):has(:focus-visible) .sf-card__media {
+      transform: translateY(-4px);
+    }
+    .sf-card:not(.sf-card--skeleton):has(.sf-card__open:active) .sf-card__media {
+      transform: translateY(-1px) scale(0.985);
+    }
+    // the sideways-scrolling rows clip what sticks out, so they get room above and below for the lift
+    .sf-pre-row {
+      padding-top: 6px;
+      margin-top: -6px;
+    }
+  }
+}
+@keyframes sf-toast-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sf-reached {
+  35% {
+    opacity: 0.2;
+  }
+}
+
+// ==== Lively motion (flag livelyMotion; the storefront root carries data-lively="on", <html> too while it is mounted) ====
+// Every rule here sits under the lively scope and overrides the older rule above it (nothing above is edited), so with the flag off
+// the shop is as it was. Durations, distances and easings are the --dur-* / --rise / --ease-* tokens (tokens.scss). Layers that leave
+// (usePresence in components/hooks.ts) keep data-state="closing" and inert while they play their exit; pointer-events stay off.
+
+// -- calm-down pass: the old motion that looked dated is toned down, so the new motion stands out
+.sf[data-lively="on"] {
+  // the banner's picture arrives faster
+  .sf-hero__photo {
+    animation-duration: 0.4s;
+  }
+  // the cart count no longer pops to 1.25 times its size (its change is shown by the rolling number later); the cart button's bump
+  // keeps only a small scale, no rotation
+  .sf-cart-btn__n {
+    animation: none;
+  }
+  .sf-cart-btn.is-bump-a {
+    animation: lv-bump-a var(--dur-sheet) var(--ease-out);
+  }
+  .sf-cart-btn.is-bump-b {
+    animation: lv-bump-b var(--dur-sheet) var(--ease-out);
+  }
+  // the banner's product tiles: no tilt, a short rise
+  .sf-ads__tile {
+    --tilt: 0deg;
+    animation: lv-ad-in var(--dur-moment) var(--ease-out) backwards;
+    animation-delay: calc(var(--i) * var(--stagger));
+  }
+}
+@keyframes lv-bump-a {
+  35% {
+    transform: scale(1.03);
+  }
+}
+@keyframes lv-bump-b {
+  35% {
+    transform: scale(1.03);
+  }
+}
+@keyframes lv-ad-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--drop) + 12px)) rotate(var(--tilt));
+  }
+}
+// hover: a 2 px lift and a thin line instead of a shadow that grows (the Manga theme keeps its own flat shadow)
+@media (hover: hover) {
+  html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-card:hover .sf-card__media {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}
+html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
+  &:hover,
+  &:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}
+// sections ease in a little closer to where they end (12 px, not 22)
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] :is(.sf-series, .sf-sold, .sf-about, .sf-events) {
+      animation-name: lv-section-in;
+    }
+  }
+}
+@keyframes lv-section-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(12px);
+  }
+}
+
+// -- things that enter and leave: cart drawer, filter sheet, dialog, toast, menu, suggestions, the phone buy bar
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    // the dimmed page behind a layer fades in and out
+    .sh-overlay {
+      animation: lv-fade-in 180ms var(--ease-out) both;
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // cart drawer
+    .sh-drawer {
+      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) both;
+      &[data-state="closing"] {
+        animation: lv-drawer-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // filter sheet (it is always there; it slides by its own transform): in with the sheet's time, out a little quicker
+    &[data-ready] .sf-sidebar {
+      transition: transform var(--dur-sheet) var(--ease-out);
+      &:not(.is-open) {
+        transition-duration: var(--dur-exit);
+        transition-timing-function: var(--ease-in);
+      }
+    }
+    // "Notify me" dialog: centred by transform, so it grows and rises with the separate scale and translate properties
+    .sf-dialog {
+      animation: lv-dialog-in var(--dur-ui) var(--ease-spring-snap) backwards;
+      &[data-state="closing"] {
+        animation: lv-dialog-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // the toast: drops in, leaves upward
+    .sh-toast {
+      animation: lv-toast-in var(--dur-ui) var(--ease-spring-snap) backwards;
+      &[data-state="closing"] {
+        animation: lv-toast-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+    // the phone buy bar slides up, and down again when the main button is back in view
+    .sf-pp__sticky {
+      animation: lv-sticky-in var(--dur-ui) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-sticky-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+  // behind the cart drawer on a computer with a mouse: the page blurs a little (the overlay's own layer; never on the Water Glass theme,
+  // never for people who asked for less transparency)
+  @supports (backdrop-filter: blur(1px)) {
+    @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+      html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] .sf-cart-overlay {
+        backdrop-filter: blur(6px);
+      }
+    }
+  }
+  // menu and search suggestions open downward as a reveal (no transform: the menu is measured, and nudged on screen, by script). The
+  // sides and bottom stay open a little so the shadow is not cut while it opens.
+  @supports (clip-path: inset(0 round 1px)) {
+    .sf[data-lively="on"] :is(.sf-menu, .sf-suggest__list) {
+      animation: lv-reveal var(--dur-ui) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-reveal-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+  @supports not (clip-path: inset(0 round 1px)) {
+    .sf[data-lively="on"] :is(.sf-menu, .sf-suggest__list) {
+      animation: lv-fade-in var(--dur-fast) var(--ease-out) backwards;
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+        pointer-events: none;
+      }
+    }
+  }
+}
+@keyframes lv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lv-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lv-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes lv-drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes lv-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 var(--rise);
+  }
+}
+@keyframes lv-dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 var(--rise);
+  }
+}
+@keyframes lv-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+@keyframes lv-toast-out {
+  to {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+@keyframes lv-sticky-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-sticky-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 -40px 100% -40px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 -40px -40px -40px);
+  }
+}
+@keyframes lv-reveal-out {
+  from {
+    opacity: 1;
+    clip-path: inset(0 -40px -40px -40px);
+  }
+  to {
+    opacity: 0;
+    clip-path: inset(0 -40px 100% -40px);
+  }
+}
+
+// ==== Lively motion, moving between places (flag livelyMotion) ====
+// The photo becomes the page: the tapped photo (named sf-photo only while the change starts, hooks.ts runPhotoTransition) flies to
+// the product page's main photo; the rest of the page fades out fast and the new page comes in with a short rise. Where the
+// browser cannot do this, the page changes at once (and keeps its own entrance); the reduced-motion rule above switches all of it off.
+@keyframes lv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+@supports (view-transition-name: x) {
+  :root[data-lively="on"] {
+    &::view-transition-group(sf-photo) {
+      animation-duration: 300ms;
+      animation-timing-function: var(--ease-spring-soft);
+    }
+    &::view-transition-old(root) {
+      animation: lv-fade-out 100ms var(--ease-in) both;
+    }
+    &::view-transition-new(root) {
+      animation: lv-rise var(--dur-ui) var(--ease-out) both;
+    }
+  }
+}
+
+// Quiet return: while Back puts a list back (data-restoring, Storefront.tsx) its entrances finish at once instead of playing again.
+// The duration and delay are shortened (the animation itself stays), so taking the mark off later starts nothing.
+.sf[data-lively="on"][data-restoring] {
+  :is(.sf-card, .sf-pre, .sf-hcard, .sf-series__tile, .sf-ads__tile, .sf-hero__photo, .sf-hero__text, .sf-landing, .sf-count),
+  :is(.ui-stagger, .ui-title-in) > * {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+  }
+}
+
+// The header grows into itself while the page scrolls (desktop and tablet): the glass layer fills in, a hairline appears and the
+// logo settles a little smaller. Tied to the scroll, linear; the header's height never changes. Phones keep the tucking header.
+@keyframes lv-glass {
+  from {
+    opacity: 0.55;
+    box-shadow: inset 0 -1px 0 transparent;
+  }
+  to {
+    opacity: 1;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+}
+@keyframes lv-logo {
+  to {
+    transform: scale(0.92);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] {
+      .sf-header::before {
+        animation: lv-glass linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 96px;
+      }
+      .sf-logo {
+        transform-origin: left center;
+        animation: lv-logo linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 96px;
+      }
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf[data-lively="on"] .sf-header {
+    transition: transform var(--dur-ui) var(--ease-out);
+  }
+}
+
+// Sliding indicators: the section line glides a little faster and the Grid / Compact choice gets a pill that glides between them
+// (a 1px bar stretched by a transform). Until the pill is placed (data-pill), the chosen button keeps its own fill as before.
+.sf[data-lively="on"] {
+  .sf-nav__ind.is-ready {
+    transition:
+      transform var(--dur-sheet) var(--ease-out),
+      width var(--dur-sheet) var(--ease-out),
+      opacity 0.2s;
+  }
+  .sf-seg {
+    position: relative;
+    background: var(--surface);
+    button {
+      position: relative;
+      z-index: 1;
+    }
+    .sf-seg__ind {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      transform-origin: 0 0;
+      background: var(--primary);
+      pointer-events: none;
+      z-index: 0;
+      &.is-ready {
+        transition:
+          transform var(--dur-sheet) var(--ease-out),
+          opacity 0.2s;
+      }
+    }
+    &[data-pill="on"] button {
+      background: transparent;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-seg .sf-seg__ind.is-ready,
+  .sf[data-lively="on"] .sf-nav__ind.is-ready {
+    transition: none;
+  }
+}
+
+// ==== Lively motion, things arriving (flag livelyMotion) ====
+// The banner's first showing, grids that swap without a jump, photos that fade in, skeletons that match, titles that reveal as they are
+// scrolled to, and numbers that roll. Everything is under the lively scope; a hidden or moved start state exists only while a script or
+// a scroll timeline is running the animation (and a timer takes the script's marks off), so nothing can stay invisible.
+
+// one rise for titles and the banner's words: a short rise with a touch of blur (it only plays once, never on many cards)
+@keyframes lv-title-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-title, 10px));
+    filter: blur(var(--blur-in, 3px));
+  }
+}
+
+// -- the banner's first showing in a browser session (Storefront.tsx HeroRow adds .is-intro and takes it off again): the picture opens
+// up from a slightly shorter shape and settles (never transparent, so it paints at once), then the words rise and the button follows
+@keyframes lv-hero-photo {
+  from {
+    clip-path: inset(0 0 10% 0 round 18px);
+    transform: scale(1.03);
+  }
+  to {
+    clip-path: inset(0 round 18px);
+    transform: scale(1);
+  }
+}
+@supports (clip-path: inset(0 round 1px)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"] .sf-hero.is-intro {
+      .sf-hero__photo {
+        animation: lv-hero-photo var(--dur-moment) var(--ease-out) backwards;
+      }
+      .sf-hero__text {
+        animation: lv-title-in 420ms var(--ease-out) 120ms backwards;
+      }
+      .sf-ads__button {
+        animation: lv-title-in 360ms var(--ease-out) 180ms backwards;
+      }
+    }
+  }
+}
+// what played its entrance stays as it is when the mark comes off (the slide's usual fade would otherwise start again)
+.sf[data-lively="on"] .sf-hero [data-intro-done] {
+  animation: none;
+}
+
+// -- grids that swap without a jump
+// the list keeps its height while it is swapped (Storefront.tsx lets go 300 ms after the new list is there)
+.sf[data-lively="on"] [data-keep] {
+  min-height: var(--keep);
+}
+// the browser's scroll anchoring must not pick a new anchor among the cards that are being replaced
+.sf[data-lively="on"] :is(.sf-grid, .sf-list) {
+  overflow-anchor: none;
+}
+// the old cards fade out fast
+.sf[data-lively="on"] .ui-leaving {
+  transition-duration: 120ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  // new cards rise 8 px and fade in, one after another from the first new one (--n is set on the cards that were not on screen yet,
+  // so Show more only animates its own batch); the doubled class wins over the old rise and its numbered delays
+  .sf[data-lively="on"] .ui-stagger.ui-stagger[data-batch] > * {
+    animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
+    animation-delay: 0ms;
+  }
+  @supports (animation-delay: calc(min(1, 2) * 1ms)) {
+    .sf[data-lively="on"] .ui-stagger.ui-stagger[data-batch] > * {
+      animation-delay: calc(min(var(--n, 0), 8) * var(--stagger));
+    }
+  }
+  .sf[data-lively="on"] .sf-empty {
+    animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
+  }
+}
+.sf[data-lively="on"] .sf-more .sh-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+// -- photos that fade in: a card photo arrives from a hair larger, the product page's big photo from a soft blur as well. The mark
+// (data-wait) is only on the box while the photo is really on its way (hooks.ts useImageWait); the hover zoom keeps its own speed
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-img > img:not(.sf-img__alt) {
+      transition:
+        opacity var(--dur-sheet) var(--ease-out),
+        transform 0.45s $sf-ease,
+        filter var(--dur-sheet) var(--ease-out);
+    }
+    .sf-img[data-wait] > img:not(.sf-img__alt) {
+      transition: none;
+      opacity: 0;
+      transform: scale(calc(var(--fz, 1) * 1.02));
+    }
+    .sf-pp__slide > img {
+      transition:
+        opacity var(--dur-sheet) var(--ease-out),
+        transform var(--dur-sheet) var(--ease-out),
+        filter var(--dur-sheet) var(--ease-out);
+    }
+    .sf-pp__slide[data-wait] > img {
+      transition: none;
+      opacity: 0;
+      transform: scale(calc(var(--fz, 1) * 1.02));
+      filter: blur(var(--blur-photo));
+    }
+  }
+}
+
+// -- skeletons: the real card's shape, and a shimmer that is a light layer sliding across (transform only) and rests after about 7 s
+.sf[data-lively="on"] {
+  .sh-skeleton {
+    background: var(--surface2);
+    position: relative;
+    overflow: hidden;
+    animation: none;
+  }
+  .sf-skel__photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+    transform: translateX(-100%);
+  }
+  .sf-card--skeleton {
+    pointer-events: none;
+  }
+  .sf-skel__photo {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 0;
+  }
+  .sf-skel__series {
+    display: block;
+    width: 38%;
+    height: 10px;
+    margin: 3px 0;
+    border-radius: 6px;
+  }
+  .sf-skel__name {
+    display: grid;
+    align-content: start;
+    gap: 0.34em;
+    padding-top: 0.2em;
+    span {
+      display: block;
+      height: 0.85em;
+      border-radius: 6px;
+      &:last-child {
+        width: 62%;
+      }
+    }
+  }
+  .sf-skel__price {
+    display: block;
+    width: 46%;
+    height: 18px;
+    border-radius: 6px;
+  }
+  .sf-skel__dot {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+  }
+  .sf-grid--compact .sf-skel__dot {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-width: 640px) {
+  .sf[data-lively="on"] .sf-grid:not(.sf-grid--compact) .sf-skel__dot {
+    width: 38px;
+    height: 38px;
+  }
+}
+@keyframes lv-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-skel__photo::after {
+    animation: lv-shimmer 1.8s linear 4;
+  }
+}
+
+// -- section titles reveal as they are scrolled to (scroll-tied, so nothing is held: at rest, or when the scroll stops, the text is
+// whole). The About and Events panels used to ease in as a whole; their title does it now instead of both together.
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf[data-lively="on"]
+      :is(.sf-shop__head h2, .sf-about > h2, .sf-events__head h2, .sf-reviews .sf-section-head h2, .sf-pp__related .sf-section-head h2) {
+      animation: lv-title-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+    .sf[data-lively="on"] :is(.sf-about, .sf-events) {
+      animation: none;
+    }
+  }
+}
+
+// -- numbers that roll (components/RollNumber.tsx): the real value is plain text for screen readers; the picture is only the old and the
+// new digit, sliding in a window one line tall, the right-most changed digit first
+.sf[data-lively="on"] {
+  .sf-roll {
+    display: inline-flex;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: pre;
+  }
+  .sf-roll__vis {
+    display: inline-flex;
+  }
+  .sf-roll__cell {
+    position: relative;
+    display: inline-block;
+    height: 1.2em;
+    clip-path: inset(0);
+  }
+  .sf-roll__in {
+    display: inline-block;
+  }
+  .sf-roll__out {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+  }
+}
+@keyframes lv-roll-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-roll-in-down {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes lv-roll-out-up {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+}
+@keyframes lv-roll-out-down {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-roll__cell {
+    --roll-delay: calc(var(--r, 0) * var(--stagger));
+    &[data-dir="up"] {
+      .sf-roll__in {
+        animation: lv-roll-in-up var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) backwards;
+      }
+      .sf-roll__out {
+        animation: lv-roll-out-up var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) both;
+      }
+    }
+    &[data-dir="down"] {
+      .sf-roll__in {
+        animation: lv-roll-in-down var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) backwards;
+      }
+      .sf-roll__out {
+        animation: lv-roll-out-down var(--dur-ui) var(--ease-spring-snap) var(--roll-delay) both;
+      }
+    }
+  }
+}
+
+// ==== Lively motion, things you touch (flag livelyMotion) ====
+// Presses, Add turning into Added, the wishlist heart, the piece landing in the cart, light on cards, the photo gallery and the search
+// field. Everything sits under the lively scope; moving parts also sit in prefers-reduced-motion: no-preference, so for "reduce motion"
+// the states simply change (colour, or a short cross-fade).
+
+// -- C1: a press answers within 60 ms and springs back in 200 ms; big targets only (the card's Add, the product page buttons, chips)
+.sf[data-lively="on"] {
+  :is(.sf-buy, .sf-pills button, .sf-filter-btn) {
+    touch-action: manipulation;
+  }
+  .sf-buy.is-added {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-buy {
+      transition:
+        transform var(--dur-release) var(--ease-spring-snap),
+        filter 0.2s,
+        background 0.2s,
+        color 0.2s,
+        border-color 0.2s;
+    }
+    :is(.sf-pills button, .sf-filter-btn) {
+      transition:
+        transform var(--dur-release) var(--ease-spring-snap),
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+    :is(.sf-buy, .sf-pills button, .sf-filter-btn):not(:disabled):active {
+      transform: scale(0.97);
+      transition-duration: var(--dur-press);
+      transition-timing-function: var(--ease-out);
+    }
+  }
+}
+
+// -- C1: the round Add on a card. The plus and a check that draws itself sit in one cell; a teal fill spreads from the middle
+.sf[data-lively="on"] .sf-buy--dot {
+  isolation: isolate;
+  .sf-add__plus,
+  .sf-add__check {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: 1;
+  }
+  .sf-add__check {
+    opacity: 0;
+    path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+    }
+  }
+  &.is-added {
+    .sf-add__plus {
+      opacity: 0;
+    }
+    .sf-add__check {
+      opacity: 1;
+      path {
+        stroke-dashoffset: 0;
+      }
+    }
+  }
+}
+@supports (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--teal);
+      clip-path: circle(0 at 50% 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    &.is-added {
+      background: var(--cta);
+      &::after {
+        clip-path: circle(150% at 50% 50%);
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    .sf-add__plus {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+    &.is-added .sf-add__plus {
+      transform: scale(0.5);
+    }
+    .sf-add__check {
+      transition: opacity var(--dur-press) var(--ease-out);
+      path {
+        transition: stroke-dashoffset 240ms var(--ease-out) 80ms;
+      }
+    }
+    &::after {
+      transition: clip-path var(--dur-ui) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-buy--dot {
+    .sf-add__plus,
+    .sf-add__check {
+      transition: opacity var(--dur-press) var(--ease-out);
+    }
+  }
+}
+
+// -- C1: the product page's button says Added for a moment. Both words sit in one grid cell, so the button never changes width
+.sf[data-lively="on"] .sf-swap {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  > .sf-swap__a,
+  > .sf-swap__b {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: 1;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  > .sf-swap__b {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+    color: var(--on-primary);
+    .sf-add__check path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+    }
+  }
+  &[data-added] {
+    > .sf-swap__a {
+      opacity: 0;
+    }
+    > .sf-swap__b {
+      opacity: 1;
+      .sf-add__check path {
+        stroke-dashoffset: 0;
+      }
+    }
+  }
+}
+@supports (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-swap {
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--teal);
+      clip-path: circle(0 at 50% 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    &[data-added]::before {
+      clip-path: circle(150% at 50% 50%);
+    }
+  }
+}
+@supports not (clip-path: circle(0 at 50% 50%)) {
+  .sf[data-lively="on"] .sf-swap[data-added] {
+    background: var(--teal);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-swap {
+    &::before {
+      transition: clip-path var(--dur-ui) var(--ease-out);
+    }
+    > .sf-swap__a {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+    &[data-added] > .sf-swap__a {
+      transform: translateY(-6px);
+    }
+    > .sf-swap__b {
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-ui) var(--ease-spring-snap);
+      transform: translateY(6px);
+    }
+    &[data-added] > .sf-swap__b {
+      transform: none;
+    }
+    .sf-add__check path {
+      transition: stroke-dashoffset 240ms var(--ease-out) 80ms;
+    }
+  }
+}
+
+// -- C1b: a single piece. The buy row stays while the button says Added (the stepper and Buy now are inert and dimmed), then it fades
+// out while the "In your cart" box rises in; both sit in one grid cell so nothing below them jumps
+.sf[data-lively="on"] .sf-pp__swapzone {
+  display: grid;
+  > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    align-self: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-pp__buyrow {
+      :is(.sf-pp__qty, .sf-pp__now) {
+        transition: opacity var(--dur-fast) var(--ease-out);
+      }
+      &[inert]:not([data-state="closing"]) :is(.sf-pp__qty, .sf-pp__now) {
+        opacity: 0.5;
+      }
+      &[data-state="closing"] {
+        pointer-events: none;
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+      }
+    }
+    .sf-pp__added--in {
+      animation: lv-rise var(--dur-ui) var(--ease-out) backwards;
+    }
+  }
+}
+
+// -- C2: the wishlist heart. The outline is always there; a red heart wipes up inside it when the item is saved, and gives a small
+// pop only for a press (data-just-on, set by the click and taken off again), never as a page opens
+.sf[data-lively="on"] {
+  :is(.sf-card__wish, .sf-pp__ghost .sf-red) {
+    .sf-heart-fill {
+      grid-area: 1 / 1;
+      color: var(--red);
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .sf-heart-fx {
+      // the place for the hand-drawn hearts (D2): empty, fills the heart's box, never takes a press
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .sh-icon:not(.sf-heart-fill) {
+      grid-area: 1 / 1;
+    }
+  }
+  .sf-card__wish.is-on,
+  .sf-row__wish.is-on,
+  .sf-pp__ghost.is-on .sf-red {
+    animation: none;
+  }
+  .sf-card__wish.is-on .sf-heart-fill,
+  .sf-pp__ghost.is-on .sf-heart-fill {
+    opacity: 1;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+  .sf-pp__ghost .sf-red {
+    position: relative;
+  }
+  .sf-heart-fx {
+    display: block;
+  }
+}
+@supports (clip-path: inset(0 round 1px)) {
+  .sf[data-lively="on"] {
+    .sf-heart-fill {
+      clip-path: inset(100% 0 0 0);
+      transition:
+        opacity var(--dur-fast) var(--ease-out),
+        clip-path 0s linear var(--dur-fast);
+    }
+    .sf-card__wish.is-on .sf-heart-fill,
+    .sf-pp__ghost.is-on .sf-heart-fill {
+      clip-path: inset(0);
+      transition:
+        opacity var(--dur-press) var(--ease-out),
+        clip-path 0s;
+    }
+    // the red wipe only for a press (data-just-on); a heart that is already saved as the page opens simply shows
+    .sf-card__wish.is-on[data-just-on] .sf-heart-fill,
+    .sf-pp__ghost.is-on[data-just-on] .sf-heart-fill {
+      transition:
+        opacity var(--dur-press) var(--ease-out),
+        clip-path var(--dur-ui) var(--ease-out);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-card__wish.is-on[data-just-on],
+    .sf-row__wish.is-on[data-just-on],
+    .sf-card-action.is-wished[data-just-on],
+    .sf-pp__ghost.is-on[data-just-on] .sf-red {
+      animation: lv-heart-pop 340ms var(--ease-spring-snap);
+    }
+    // the header heart: a small nudge when the saved count goes up
+    .sf-wish[data-react] .sf-red {
+      display: inline-block;
+      animation: lv-heart-react 300ms var(--ease-spring-snap);
+    }
+  }
+}
+@keyframes lv-heart-pop {
+  0% {
+    transform: scale(0.88);
+  }
+  45% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes lv-heart-react {
+  40% {
+    transform: scale(1.03);
+  }
+}
+
+// -- C3: the piece lands in the cart. Only the line that just came in rises; free shipping reached plays once (data-reached="just"
+// for 1.4 s); the two sentences sit in one cell and cross-fade, so nothing shifts
+.sf[data-lively="on"] {
+  .sf-cart-line {
+    animation: none;
+  }
+  .sf-ship-meter {
+    &.is-reached::after {
+      content: none;
+    }
+    &__text {
+      display: grid;
+    }
+    &__a,
+    &__b {
+      grid-area: 1 / 1;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    &__b {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      pointer-events: none;
+      .sf-add__check {
+        color: var(--teal);
+      }
+    }
+    &.is-done {
+      .sf-ship-meter__a {
+        opacity: 0;
+      }
+      .sf-ship-meter__b {
+        opacity: 1;
+      }
+    }
+    &__bar {
+      position: relative;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-cart-line[data-fresh] {
+      animation: lv-line-rise var(--dur-ui) var(--ease-out) backwards;
+    }
+    .sf-ship-meter[data-reached="just"] {
+      .sf-ship-meter__b .sf-add__check path {
+        stroke-dasharray: 1 1;
+        animation: lv-draw 300ms var(--ease-out) 120ms backwards;
+      }
+      .sf-ship-meter__bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+        transform: translateX(-100%);
+        animation: lv-glint 600ms var(--ease-out) backwards;
+      }
+    }
+  }
+}
+@keyframes lv-line-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+@keyframes lv-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes lv-glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+// -- C4: light that follows the mouse inside a card's photo (a mouse that hovers only; the card's 2 px lift and thin line are above).
+// The script writes --gx and --gy on the photo; it stays inside the photo's box and under the badges
+@media (hover: hover) and (pointer: fine) {
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .sf[data-lively="on"] .sf-img::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        circle at var(--gx, 50%) var(--gy, 50%),
+        color-mix(in srgb, var(--surface) 28%, transparent),
+        transparent 55%
+      );
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .sf[data-lively="on"] :is(.sf-card, .sf-pre):hover .sf-img::after {
+      opacity: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-img::after {
+    display: none;
+  }
+}
+
+// -- C5: the big photo fades in (and settles from a hair larger) after the shopper picked another; the chosen thumb's ring is one marker
+// that slides
+@media (prefers-reduced-motion: no-preference) and (min-width: 901px) {
+  .sf[data-lively="on"] .sf-pp__main[data-swap] .sf-pp__slide.is-active > img {
+    animation: lv-photo-swap 220ms var(--ease-out) backwards;
+  }
+}
+@keyframes lv-photo-swap {
+  from {
+    opacity: 0;
+    transform: scale(calc(var(--fz, 1) * 1.02));
+  }
+}
+.sf[data-lively="on"] .sf-pp__thumbs {
+  position: relative;
+  .sf-pp__ind {
+    left: 4px;
+    width: 72px;
+    border-radius: 12px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    &.is-ready {
+      transition:
+        transform var(--dur-sheet) var(--ease-out),
+        height var(--dur-sheet) var(--ease-out),
+        opacity 0.2s;
+    }
+  }
+  &[data-pill="on"] button.is-active {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf[data-lively="on"] .sf-pp__thumbs .sf-pp__ind.is-ready {
+    transition: none;
+  }
+}
+
+// -- C6: chips ease their colours (the search field is left as it was, so its focus ring keeps its own colour)
+.sf[data-lively="on"] {
+  .sf-check {
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+}
+
+// -- Batch D: the shop's own mascot at a few earned moments. Every picture is decoration (no alt, aria-hidden, no pointer events),
+// fixed in size and absolutely placed, so nothing shifts. None of it exists under reduced motion (the scripts do not create it); the
+// two stylesheet-only ones (end of the grid, empty states) are simply there. Nothing loops.
+
+// D1: she peeks over the free-shipping bar's right end when the line is crossed; the clip box lets only the part above the bar show
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-ship-meter {
+      position: relative;
+    }
+    .sf-ship-cheer {
+      position: absolute;
+      right: 14px;
+      bottom: 18px; // the bar's top edge: 12 px of padding and the 6 px bar
+      width: 72px;
+      height: 44px;
+      pointer-events: none;
+      z-index: 1;
+      &__clip {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 37px;
+        height: 44px;
+        overflow: hidden;
+        img {
+          display: block;
+          width: 37px;
+          height: 44px;
+          animation: lv-cheer-rise var(--dur-sheet) var(--ease-spring-soft) backwards;
+        }
+      }
+      &__s {
+        position: absolute;
+        height: auto;
+        animation: lv-cheer-pop var(--dur-fast) var(--ease-spring-snap) backwards;
+        &--1 {
+          left: 22px;
+          bottom: 30px;
+          animation-delay: 120ms;
+        }
+        &--2 {
+          left: 8px;
+          bottom: 14px;
+          animation-delay: 180ms;
+        }
+        &--3 {
+          right: -12px;
+          top: 6px;
+          animation-delay: 240ms;
+        }
+      }
+      &[data-state="closing"] {
+        animation: lv-fade-out var(--dur-exit) var(--ease-in) both;
+      }
+    }
+  }
+}
+@keyframes lv-cheer-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes lv-cheer-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+// D2: two hand-drawn hearts leave a heart that was just turned on (made by markJustOn, removed when they end), toward the inside of
+// the photo; each goes about 12 px
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-heart-fx__h {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: auto;
+    margin: -6px 0 0 -6px;
+    opacity: 0;
+    pointer-events: none;
+    animation: lv-heart-leave 420ms var(--ease-out) var(--d, 0ms) backwards;
+  }
+}
+@keyframes lv-heart-leave {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(1);
+  }
+}
+
+// D3: the end of the grid. Picture and line are simply there; the entrance plays once, when the observer says it came into view
+.sf[data-lively="on"] .sf-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 18px;
+  &__mascot {
+    flex: none;
+    width: 96px;
+    height: auto;
+  }
+  p {
+    margin: 0;
+    max-width: 28ch;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-end {
+    &[data-enter="wait"] {
+      opacity: 0;
+    }
+    &[data-enter="in"] {
+      animation: lv-end-rise var(--dur-moment) var(--ease-out) backwards;
+      .sf-end__mascot {
+        animation: lv-end-turn var(--dur-moment) var(--ease-out) backwards;
+      }
+    }
+  }
+}
+@keyframes lv-end-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes lv-end-turn {
+  from {
+    rotate: -5deg;
+  }
+}
+
+// D4: her head over the add toast's top edge at its left corner; the box is 20 px tall, so no more than 20 px shows above the edge
+.sf[data-lively="on"] .sf-toast-peek {
+  position: absolute;
+  left: 16px;
+  bottom: 100%;
+  width: 29px;
+  height: 20px;
+  overflow: hidden;
+  pointer-events: none;
+  img {
+    display: block;
+    width: 29px;
+    height: 34px;
+  }
+}
+.sf[data-lively="on"] .sh-toast[data-state="closing"] .sf-toast-peek {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-toast-peek img {
+    animation: lv-peek var(--dur-ui) var(--ease-spring-soft) backwards;
+  }
+}
+@keyframes lv-peek {
+  from {
+    transform: translateY(60%);
+  }
+}
+
+// D5: empty states arrive with her. The picture slides in from the side; the words rise after 80 ms. The search box's own rise (B3)
+// is replaced by these two, so no element has two animations
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] {
+    .sf-empty.sf-empty--mascot {
+      animation: none;
+    }
+    :is(.sf-cart-empty, .sf-empty--mascot) > img {
+      animation: lv-empty-in var(--dur-moment) var(--ease-out) backwards;
+    }
+    :is(.sf-cart-empty, .sf-empty--mascot) > :not(img) {
+      animation: lv-rise var(--dur-ui) var(--ease-out) 80ms backwards;
+    }
+  }
+}
+@keyframes lv-empty-in {
+  from {
+    opacity: 0;
+    translate: -10px 0;
+    rotate: -4deg;
+  }
+}
+
+// Where a card is drawn outside the lively scope (the admin's preview stages), the layered heart and the drawn check show as the plain
+// heart and plain plus did: only one layer at a time. Inside a lively root these rules do not apply.
+.sf:not([data-lively="on"]) {
+  .sf-heart-fill,
+  .sf-heart-fx,
+  .sf-add__check {
+    display: none;
+  }
+  .sf-card__wish.is-on .sf-heart-fill,
+  .sf-pp__ghost.is-on .sf-heart-fill {
+    display: inline-block;
+  }
+  .sf-card__wish.is-on:has(.sf-heart-fill) .sh-icon:not(.sf-heart-fill),
+  .sf-pp__ghost.is-on:has(.sf-heart-fill) .sh-icon:not(.sf-heart-fill) {
+    display: none;
+  }
+}
+
+// The top of the home page: only the Clover theme draws a box here (Storefront.tsx Opening); in every other theme it is not there
+.sf-opening {
+  display: contents;
+}
+
+// "The wall" under the home banner (VarietyWall.tsx): small photos of items to buy. Phones: two rows that scroll sideways, the next
+// column peeking past the edge. Wide screens: one calm grid, 12 to a row. The photos are the content, so everything else is quiet.
+.sf-wall {
+  min-width: 0;
+  margin: 14px 0 18px;
+}
+// while the list is on its way the wall is a frame of empty tiles of the same shape, so nothing below it moves when the photos arrive
+.sf-wall[data-wait] .sf-wall__grid {
+  overflow: hidden;
+}
+.sf-wall[data-wait] .sf-wall__photo {
+  aspect-ratio: 1; // the empty photo is as tall as a finished one (the border-box width), so the wall keeps its height
+}
+.sf-wall[data-wait] .sf-wall__photo,
+.sf-wall[data-wait] .sf-wall__price {
+  background: var(--surface2);
+  border-color: transparent;
+}
+.sf-wall__head {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.sf .sf-wall__head .sf-link {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.sf-wall__count {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  b {
+    color: var(--text);
+    font-size: 16px;
+  }
+}
+.sf-wall__grid {
+  list-style: none;
+  margin: 0;
+  padding: 5px; // room for the focus ring (2px line, 2px gap) inside the scrolling box
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 102px); // a 76px photo and its price line
+  grid-auto-columns: 76px;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 5px;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+.sf-wall__tile {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.sf-wall__link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border-radius: 10px;
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.sf-wall__photo {
+  display: block;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--well, var(--surface));
+  overflow: hidden;
+  .sf-img {
+    background-color: var(--well, var(--surface));
+  }
+}
+// the price: small and quiet, one line under the photo
+.sf-wall__price {
+  display: block;
+  height: 22px;
+  line-height: 22px;
+  border-radius: 999px;
+  padding-inline: 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text2);
+  white-space: nowrap;
+  // never cut: a narrow tile lets the pill grow past its photo, centred
+  width: max-content;
+  min-width: 100%;
+  align-self: center;
+}
+@media (min-width: 901px) {
+  .sf-wall__grid {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    // whole rows only: 24 tiles are three rows of eight, or two rows of twelve on a wide screen
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+}
+@media (min-width: 1200px) {
+  .sf-wall__grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+// a short one-time entrance, only with the lively motion layer; none for "reduce motion"
+@media (prefers-reduced-motion: no-preference) {
+  .sf[data-lively="on"] .sf-wall {
+    animation: lv-section-in var(--dur-moment) var(--ease-out) both;
   }
 }

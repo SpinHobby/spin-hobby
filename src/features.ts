@@ -35,6 +35,58 @@ const FEATURES = {
   /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
    *  model in its admin page: on staging for testing, not on the live site until the owner says. */
   product3d: { local: true, staging: true, production: false },
+  /** Sending the Finds and Faces analytics events (face_pick, corner_view...). An older server rejects a whole batch that holds a name it
+   *  doesn't know, so this stays off on the live site until the owner turns it on after the server is released. */
+  findsEvents: { local: true, staging: true, production: false },
+  /** "In stock now from <series>" cards on a sold-out product's page, above "Ask us to find one": on staging for testing, not on the live
+   *  site until the owner says. */
+  soldSimilar: { local: true, staging: true, production: false },
+  /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
+   *  stock" instead of a count, and no Canada-only wording near the buy area: on staging for testing, not on the live site until the owner says. */
+  trustLine: { local: true, staging: true, production: false },
+  /** "Reach free shipping" on a product page (below the buy area): add-on items that take the cart to free shipping, each with the cart's
+   *  real new total. Only while the cart is not empty and below the free-shipping amount. On staging for testing, not on the live site
+   *  until the owner says. */
+  reachRow: { local: true, staging: true, production: false },
+  /** After ADD TO CART the toast reads "On your shelf." with the real amount left to free shipping and a "View cart" button, stays 5
+   *  seconds (paused while hovered or focused), and sits at the top on phones: on staging for testing, not on the live site until the owner says. */
+  findsToast: { local: true, staging: true, production: false },
+  /** Product cards in lists and rows offer small copies of a Square photo (320, 480, 800 px, through the image service) for the browser to
+   *  choose from, instead of one 480 px copy; the original is the fallback if one fails. Not the product page. On staging for testing,
+   *  not on the live site until the owner says. */
+  smallPhotos: { local: true, staging: true, production: false },
+  /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
+   *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
+  under35: { local: true, staging: true, production: false },
+  /** "Added this week" row on the home page (items to buy first added in the last 7 days, else 14; each marked "New"; shown with four or
+   *  more) and its Page layout block: on staging for testing, not on the live site until the owner says. Needs the server that knows since. */
+  freshRow: { local: true, staging: true, production: false },
+  /** "<N> to buy today" on the home page, N counted by the server (shown only when the server sends it): on staging for testing, not on
+   *  the live site until the owner says. */
+  homeCounts: { local: true, staging: true, production: false },
+  /** The home page's big product grid starts in a mixed order from the server (sort=variety: the buyable first, spread across series and
+   *  categories) until the shopper picks a sort, filter, category or search, and its heading shows the live count when the server sends
+   *  one: on staging for testing, not on the live site until the owner says. Needs the server that knows sort=variety. */
+  mixedGrid: { local: true, staging: true, production: false },
+  /** A few small animations that answer something the shopper just did: the item's photo flies to the cart button, the free-shipping
+   *  bar fills (and the add toast shows it), cards press down and lift on keyboard focus. Never on their own, off for "reduce motion":
+   *  on staging for testing, not on the live site until the owner says. */
+  actionMotion: { local: true, staging: true, production: false },
+  /** The shop's modern motion layer: calmer old motion, things that enter and leave gracefully (cart drawer, filters, dialogs, toast,
+   *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
+   *  motion": on staging for testing, not on the live site until the owner says. */
+  livelyMotion: { local: true, staging: true, production: false },
+  /** The Clover shop theme (logo green on warm paper, bright and dark): offered in Admin > Homepage > Theme and by ?theme=clover on
+   *  staging for testing, not on the live site until the owner says. While off, a saved "clover" shows Classic. The server already
+   *  accepts the id. */
+  cloverTheme: { local: true, staging: true, production: false },
+  /** "The wall" under the home page banner (24 small photos of items to buy, from the big grid's own first page, each opening its product,
+   *  with "See them all"), and the big grid loading its next page by itself (at most twice) as "Show more" comes near. Only on the plain
+   *  home page; needs mixedGrid. On staging for testing, not on the live site until the owner says. */
+  varietyWall: { local: true, staging: true, production: false },
+  /** The "For event organizers" page (/organizers) for convention exhibitor forms, and its link in the footer: the range by product type,
+   *  where the shop has been, sold pieces, booth photos the owner uploaded. On staging for testing, not on the live site until the owner says. */
+  organizerPage: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

@@ -1,19 +1,61 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { isOn } from "../features";
 
-/** A short message shown for a moment (pass `toast` to PanelLayout, call `flash("Saved")`). */
+/** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
+export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
+
+/** How long a toast with a button stays: long enough to read it and reach the button. */
+const ACTION_TOAST_MS = 5000;
+
+/**
+ * A short message shown for a moment (pass `toast` to PanelLayout, call `flash("Saved")`). `flash` also takes
+ * `{ text, actionLabel, onAction }`; `action` then holds the button, and `hold` / `release` pause the timer while the toast is
+ * hovered or has keyboard focus, so nobody loses the button just as they reach it.
+ */
 export function useToast(duration = 2200) {
-  const [toast, setToast] = useState("");
+  const [state, setState] = useState<{ text: string; actionLabel?: string; onAction?: () => void; progress?: number }>({ text: "" });
   const timer = useRef<number | undefined>(undefined);
+  const lastMs = useRef(duration);
+  const held = useRef(false);
+  const shown = useRef(false);
+  const start = useCallback((ms: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      shown.current = false;
+      setState({ text: "" });
+    }, ms);
+  }, []);
   const flash = useCallback(
-    (message: string) => {
-      setToast(message);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setToast(""), duration);
+    (message: ToastInput) => {
+      const t = typeof message === "string" ? { text: message } : message;
+      const ms = t.actionLabel && t.onAction ? Math.max(duration, ACTION_TOAST_MS) : duration;
+      lastMs.current = ms;
+      // a toast that was not on screen cannot still be hovered (its mouse-leave never came)
+      if (!shown.current) held.current = false;
+      shown.current = true;
+      setState(t);
+      // a new message under the pointer waits for it to leave, so the toast does not vanish from under it
+      if (!held.current) start(ms);
     },
-    [duration],
+    [duration, start],
   );
+  const hold = useCallback(() => {
+    held.current = true;
+    window.clearTimeout(timer.current);
+  }, []);
+  const release = useCallback(() => {
+    held.current = false;
+    start(lastMs.current);
+  }, [start]);
+  const dismiss = useCallback(() => {
+    held.current = false;
+    shown.current = false;
+    window.clearTimeout(timer.current);
+    setState({ text: "" });
+  }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return { toast, flash };
+  const action = state.actionLabel && state.onAction ? { label: state.actionLabel, run: state.onAction } : null;
+  return { toast: state.text, progress: state.progress, action, flash, hold, release, dismiss };
 }
 
 /** Calls `onEscape` when Escape is pressed (null: not listening). Drawers and dialogs close with it. */
@@ -56,6 +98,61 @@ export function useTheme() {
 /** True when the person asked their device for less motion: skip decorative animation then. */
 export function prefersReducedMotion() {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Lets something that was just closed finish leaving the screen. `open` is the real state: it decides everything at once (focus, Escape,
+ * what a screen reader hears). Only the picture lingers: when `open` turns false the node stays `ms` more milliseconds (at most 250) with
+ * `closing` true, so the caller puts `data-state="closing"`, `inert` and no pointer events on it, and CSS plays the exit. Gone on its own
+ * after that, whatever the animation does. With the flag "livelyMotion" off, or for "reduce motion", there is no delay at all: `mounted`
+ * is exactly `open`.
+ */
+export function usePresence(open: boolean, ms = 200) {
+  const animate = isOn("livelyMotion") && !prefersReducedMotion();
+  const [lingering, setLingering] = useState(false);
+  if (open && lingering) setLingering(false);
+  const closing = !open && animate && lingering;
+  // the exit starts in the same render that `open` turns false (no frame of the open picture in between)
+  const wasOpen = useRef(open);
+  const startsClosing = !open && animate && wasOpen.current && !lingering;
+  useLayoutEffect(() => {
+    wasOpen.current = open;
+    if (startsClosing) setLingering(true);
+  }, [open, startsClosing]);
+  useEffect(() => {
+    if (!closing) return;
+    const t = window.setTimeout(() => setLingering(false), Math.min(ms, 250));
+    return () => window.clearTimeout(t);
+  }, [closing, ms]);
+  return { mounted: open || closing || startsClosing, closing: closing || startsClosing };
+}
+
+/** The latest value that was not empty: what a layer keeps showing while it plays its exit after the real value has gone. */
+export function useHeld<T>(value: T | null | undefined | false): T | null {
+  const held = useRef<T | null>(null);
+  if (value) held.current = value;
+  return value || held.current;
+}
+
+/**
+ * Puts keyboard focus back where it was when a layer (drawer, dialog, sheet) closes: the moment `open` turns false, not when its exit
+ * picture ends. Only with the flag "livelyMotion" on. Does nothing when the shopper has since moved focus somewhere real.
+ */
+export function useReturnFocus(open: boolean) {
+  const opener = useRef<HTMLElement | null>(null);
+  const was = useRef(open);
+  if (open && !was.current && typeof document !== "undefined") {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useLayoutEffect(() => {
+    if (was.current && !open && isOn("livelyMotion")) {
+      const el = opener.current;
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !!now.closest('[inert], [data-state="closing"]');
+      if (lost && el?.isConnected) el.focus({ preventScroll: true });
+    }
+    was.current = open;
+  }, [open]);
 }
 
 /**
@@ -146,6 +243,25 @@ let pageTransition = false;
 /** True while a page transition is being drawn: the page's own entrance animation stands down so the two don't fight. */
 export const inPageTransition = () => pageTransition;
 
+/** True when the modern motion layer (flag "livelyMotion") may run its scripted effects: the flag is on and nobody asked for less motion. */
+export const livelyOn = () => isOn("livelyMotion") && !prefersReducedMotion();
+
+let restoring = false;
+/** True while Back is putting a list back as it was (flag "livelyMotion"): the page's own entrance stands down to a short fade. */
+/** True when the product page's main photo has loaded (or there is none to wait for), so the shared-photo move lands on a picture. */
+export const mainPhotoReady = () => {
+  const m = document.querySelector<HTMLImageElement>(".sf-pp__main img");
+  return !m || m.complete;
+};
+export const isRestoring = () => restoring;
+export const setRestoring = (on: boolean) => {
+  restoring = on;
+};
+
+let opening = false;
+/** True while a product page is being opened by runPhotoTransition, so a second layer of code does not start a second one. */
+export const isOpeningPage = () => opening;
+
 type TransitionDocument = Document & {
   startViewTransition?: (update: () => Promise<void> | void) => { finished: Promise<void> };
 };
@@ -161,16 +277,22 @@ export function runPageTransition(update: () => void, shown: () => boolean, limi
     return Promise.resolve();
   }
   pageTransition = true;
-  const transition = doc.startViewTransition(
-    () =>
-      new Promise<void>((resolve) => {
-        update();
-        const started = performance.now();
-        // a timer, not animation frames: the browser draws no frames while it waits for this update
-        const check = () => (shown() || performance.now() - started > limit ? resolve() : window.setTimeout(check, 16));
-        window.setTimeout(check, 0);
-      }),
-  ) as { finished: Promise<void>; ready?: Promise<void>; updateCallbackDone?: Promise<void> };
+  let transition: { finished: Promise<void>; ready?: Promise<void>; updateCallbackDone?: Promise<void> };
+  try {
+    transition = doc.startViewTransition(
+      () =>
+        new Promise<void>((resolve) => {
+          update();
+          const started = performance.now();
+          // a timer, not animation frames: the browser draws no frames while it waits for this update
+          const check = () => (shown() || performance.now() - started > limit ? resolve() : window.setTimeout(check, 16));
+          window.setTimeout(check, 0);
+        }),
+    ) as typeof transition;
+  } catch (e) {
+    pageTransition = false;
+    throw e;
+  }
   // a transition the browser skips (the tab went to the background, another one started) still changes the page: not an error
   transition.ready?.catch(() => undefined);
   transition.updateCallbackDone?.catch(() => undefined);
@@ -178,6 +300,98 @@ export function runPageTransition(update: () => void, shown: () => boolean, limi
     pageTransition = false;
   };
   return transition.finished.then(done, done);
+}
+
+/**
+ * Opens a product page with its photo travelling from where it was tapped (flag "livelyMotion"; the caller checks livelyOn()).
+ * `source` is the photo that was tapped: it carries the shared name only while the transition starts, and the name is taken off
+ * again as soon as the old picture is taken, when the update runs, whatever happens after. A photo that is off screen is not named
+ * (the page still cross-fades). Not named either from a product page, whose own main photo already has the name.
+ */
+export function runPhotoTransition(update: () => void, shown: () => boolean, source: HTMLElement | null, limit = 400): Promise<void> {
+  const box = source?.getBoundingClientRect();
+  const visible =
+    !!box && box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
+  const named = visible && !document.querySelector(".sf-pp__main") ? source : null;
+  const clear = () => named?.style.removeProperty("view-transition-name");
+  let called = false;
+  const run = () => {
+    clear();
+    called = true;
+    opening = true;
+    try {
+      update();
+    } finally {
+      opening = false;
+    }
+  };
+  named?.style.setProperty("view-transition-name", "sf-photo");
+  try {
+    return runPageTransition(run, shown, limit).finally(clear);
+  } catch {
+    clear();
+    if (!called) run();
+    return Promise.resolve();
+  }
+}
+
+/**
+ * A photo that is still on its way fades in when it arrives instead of popping (flag "livelyMotion"). Put `ref` on the box that holds
+ * the <img> as its direct child. While the photo is loading, and only if it would be seen soon (eager, or lazy and near the screen),
+ * the box carries `data-wait` (the stylesheet hides the picture then); it is taken off after the photo's load and one more frame (so
+ * the frame and crop were applied first), on an error, and after 2.5 s whatever happens. Never for a photo that is already there.
+ * `key` names the photo: a different one starts again.
+ */
+export function useImageWait<T extends HTMLElement>(ref: { current: T | null }, key: unknown, { main = false } = {}) {
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || !livelyOn()) return;
+    // the product page's own photo during a photo transition: the card's photo is flying onto it, so it must not be hidden
+    if (main && (inPageTransition() || isOpeningPage())) return;
+    const img = box.querySelector<HTMLImageElement>(":scope > img:not(.sf-img__alt)");
+    if (!img || img.complete) return;
+    let frame = 0;
+    let done = false;
+    let failsafe = 0;
+    function clear() {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(failsafe);
+      img!.removeEventListener("load", onLoad);
+      img!.removeEventListener("error", clear);
+      box!.removeAttribute("data-wait");
+    }
+    function onLoad() {
+      frame = requestAnimationFrame(clear);
+    }
+    const arm = () => {
+      if (done) return;
+      failsafe = window.setTimeout(clear, 2500);
+      box.setAttribute("data-wait", "");
+      img.addEventListener("load", onLoad);
+      img.addEventListener("error", clear);
+    };
+    if (img.loading === "lazy") {
+      // positions are all read first and the attributes written after (one batch per commit), still before the first paint
+      pending.push({ img, arm, cancelled: () => done });
+      if (pending.length === 1) queueMicrotask(flushPending);
+    } else arm();
+    return clear;
+  }, [ref, key, main]);
+}
+
+const pending: { img: HTMLImageElement; arm: () => void; cancelled: () => boolean }[] = [];
+function flushPending() {
+  const batch = pending.splice(0);
+  const near = batch.map(({ img, cancelled }) => {
+    if (cancelled()) return false;
+    const r = img.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > -200 && r.top < innerHeight + 300 && r.right > -200 && r.left < innerWidth + 200;
+  });
+  batch.forEach((b, n) => {
+    if (near[n] && !b.img.complete) b.arm();
+  });
 }
 
 /**
@@ -195,6 +409,11 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
     }
     const el = ref.current;
     if (!el?.animate || prefersReducedMotion() || inPageTransition()) return;
+    if (isRestoring()) {
+      // Back to a list already seen: nothing rises again, the page only fades in for a moment
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+      return;
+    }
     el.animate(
       [
         { opacity: 0, transform: `translateY(${rise}px)` },
@@ -214,7 +433,7 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
  * the chosen item with `data-on="true"`, and render `<span className="ui-ind ..." style={style} />` inside the list. `axis` is the
  * direction the list runs. The first placement doesn't animate (`ready` turns on after it), so nothing slides in from a corner.
  */
-export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x") {
+export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x", scaled = false, enabled = true) {
   const ref = useRef<T>(null);
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0 });
   const [ready, setReady] = useState(false);
@@ -227,6 +446,12 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
         setStyle({ opacity: 0 });
         return;
       }
+      if (scaled) {
+        // the indicator is 1px wide and stretched with a transform, so gliding never changes the layout; hidden while its box has no size
+        if (!on.offsetWidth) setStyle({ opacity: 0 });
+        else setStyle({ transform: `translateX(${on.offsetLeft}px) scaleX(${on.offsetWidth})`, opacity: 1 });
+        return;
+      }
       setStyle(
         axis === "y"
           ? { transform: `translateY(${on.offsetTop}px)`, height: on.offsetHeight, opacity: 1 }
@@ -237,10 +462,91 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     ro?.observe(list);
     return () => ro?.disconnect();
-  }, [active, axis]);
+  }, [active, axis, scaled]);
   useEffect(() => {
+    if (!enabled) return;
     const id = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(id);
-  }, []);
+  }, [enabled]);
   return { ref, style, ready };
+}
+
+/**
+ * Marks a wishlist heart that the shopper has just turned on (flag "livelyMotion"), so its pop plays for a press and never on page load.
+ * `data-just-on` is taken off again when the animation ends, and after 900 ms whatever happens, so nothing is left marked. The empty
+ * `.sf-heart-fx` element inside each heart is where the hand-drawn hearts (D2) are meant to go.
+ */
+export function markJustOn(el: HTMLElement | null, art?: HeartArt) {
+  if (!el || !livelyOn()) return;
+  el.removeAttribute("data-just-on");
+  void el.offsetWidth; // a second press in a row plays it again
+  el.setAttribute("data-just-on", "");
+  const clear = () => {
+    window.clearTimeout(timer);
+    el.removeEventListener("animationend", onEnd);
+    el.removeAttribute("data-just-on");
+  };
+  const onEnd = (e: AnimationEvent) => {
+    if (e.target === el) clear();
+  };
+  const timer = window.setTimeout(clear, 900);
+  el.addEventListener("animationend", onEnd);
+  if (art) doodleHearts(el, art);
+}
+
+/**
+ * Two hand-drawn hearts leave a wishlist heart that was just turned on (flag "livelyMotion", never under reduced motion): created on
+ * the press inside the button's `.sf-heart-fx`, each takes a short path (the card's heart sits in the photo's top right corner, so
+ * its hearts go left and down, into the photo; the product page's go up) and is removed when its animation ends, with a 700 ms
+ * failsafe. Pure decoration: no alt, hidden from screen readers, never takes a press, fixed size.
+ */
+type HeartArt = { pink: string; red: string };
+function doodleHearts(button: HTMLElement, art: HeartArt) {
+  const fx = button.querySelector<HTMLElement>(".sf-heart-fx");
+  if (!fx || !livelyOn()) return;
+  fx.replaceChildren();
+  window.clearTimeout(Number(fx.dataset.t));
+  const onCard = button.classList.contains("sf-card__wish");
+  const paths = onCard
+    ? [
+        { src: art.pink, w: 12, h: 12, dx: -9, dy: 8, delay: 0 },
+        { src: art.red, w: 12, h: 11, dx: -3, dy: 12, delay: 50 },
+      ]
+    : [
+        { src: art.pink, w: 12, h: 12, dx: -8, dy: -9, delay: 0 },
+        { src: art.red, w: 12, h: 11, dx: 8, dy: -9, delay: 50 },
+      ];
+  for (const d of paths) {
+    const img = document.createElement("img");
+    img.src = d.src;
+    img.alt = "";
+    img.width = d.w;
+    img.height = d.h;
+    img.decoding = "async";
+    img.setAttribute("aria-hidden", "true");
+    img.className = "sf-heart-fx__h";
+    img.style.setProperty("--dx", `${d.dx}px`);
+    img.style.setProperty("--dy", `${d.dy}px`);
+    img.style.setProperty("--d", `${d.delay}ms`);
+    img.addEventListener("animationend", () => img.remove(), { once: true });
+    fx.appendChild(img);
+  }
+  fx.dataset.t = String(window.setTimeout(() => fx.replaceChildren(), 700));
+}
+
+/**
+ * A short "it worked" flag for a button (flag "livelyMotion"): `flash()` turns `on` true for `ms` and back to false. One timer, cleared on
+ * unmount and restarted by a second press. Never true when motion is off.
+ */
+export function useFlash(ms = 1600) {
+  const [on, setOn] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const flash = () => {
+    if (!isOn("livelyMotion")) return;
+    window.clearTimeout(timer.current);
+    setOn(true);
+    timer.current = window.setTimeout(() => setOn(false), ms);
+  };
+  return { on, flash };
 }

@@ -2,6 +2,7 @@ import { track } from "../../lib/analytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { isOn } from "../../features";
 import { errorMessage } from "../../lib/query";
 import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
@@ -52,7 +53,8 @@ export const AVAIL = [
 ] as const;
 export type AvailName = (typeof AVAIL)[number]["name"];
 
-export type ShopSort = SortKey | "featured";
+/** "mixed" is the home page's own starting order (shown as "Featured" in the picker); it is only used while the mixedGrid flag is on. */
+export type ShopSort = SortKey | "featured" | "mixed";
 export const SORTS: { value: ShopSort; label: string }[] = [
   { value: "featured", label: "Featured" },
   { value: "new", label: "Newest" },
@@ -80,8 +82,24 @@ export const DEFAULT_AVAIL: Filters["avail"] = { "In stock": true, "Pre-order": 
 // 30, not 24: the shop page shows more before "Show more" (the owner, 2026-11-24), and 30 fills whole rows at 2, 3, 5 and 6 a row
 const PAGE = 30;
 
+/** The plain home page: no search, category, series, price or availability change, not the wishlist. */
+export function isPlainHome(f: Filters, wishlistIds: string[] | null = null) {
+  return (
+    f.nav === "Home" &&
+    f.category === ALL &&
+    !f.categoryId &&
+    !f.query.trim() &&
+    !f.series &&
+    f.price === "Any" &&
+    AVAIL.every((a) => f.avail[a.name] === DEFAULT_AVAIL[a.name]) &&
+    !wishlistIds
+  );
+}
+
 function toQuery(f: Filters, wishlistIds: string[] | null) {
-  const q = new URLSearchParams({ limit: String(PAGE), sort: f.sort });
+  // the mixed order only where the shopper has chosen nothing; anywhere else it is the usual "featured"
+  const sort = f.sort === "mixed" ? (isOn("mixedGrid") && isPlainHome(f, wishlistIds) ? "variety" : "featured") : f.sort;
+  const q = new URLSearchParams({ limit: String(PAGE), sort });
   const group = NAV_GROUP[f.nav];
   if (group) q.set("group", group);
   if (f.categoryId) q.set("categoryId", f.categoryId);
@@ -107,6 +125,8 @@ export interface Facets {
 export type HomeData = Omit<Homepage, "success"> & {
   promos?: { closingSoon: number; maxDiscountPct: number };
   freeShippingThresholdCents?: number;
+  /** How many items can be bought now, counted by the server; only sent when the server's HOME_COUNTS is on. */
+  buyableCount?: number;
 };
 
 /** Homepage sections + sidebar counts: shared by every page that asks, and refreshed when a shopper comes back to them. */
@@ -322,6 +342,8 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
 export function useWishlist(userId: string | null, onError: (message: string) => void) {
   const [guest, setGuest] = useLocalState<string[]>(GUEST_WISHLIST_KEY, []);
   const [account, setAccount] = useState<string[]>([]);
+  // the account whose list has arrived (so a count that jumps from 0 to the saved number is not mistaken for a press)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const guestNow = useRef(guest);
   guestNow.current = guest;
   const previousUser = useRef<string | null>(userId);
@@ -329,6 +351,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   useEffect(() => {
     const before = previousUser.current;
     previousUser.current = userId;
+    setLoadedFor(null);
     if (!userId) {
       setAccount([]);
       if (before) setGuest([]); // just signed out
@@ -349,8 +372,11 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       if (!live) return;
       setAccount([...moved.filter((id): id is string => id !== null), ...saved]);
       setGuest([]);
+      setLoadedFor(userId);
     })().catch(() => {
-      if (live) onError("Your wishlist couldn't be loaded. Try again in a moment.");
+      if (!live) return;
+      setLoadedFor(userId);
+      onError("Your wishlist couldn't be loaded. Try again in a moment.");
     });
     return () => {
       live = false;
@@ -381,5 +407,5 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   );
 
   const set = useMemo(() => new Set(ids), [ids]);
-  return { ids: set, list: ids, count: ids.length, toggle };
+  return { ids: set, list: ids, count: ids.length, loaded: !userId || loadedFor === userId, toggle };
 }
