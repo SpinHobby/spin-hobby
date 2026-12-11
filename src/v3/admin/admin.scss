@@ -1903,6 +1903,17 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+.ad-imports__retry {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+  font-size: 13px;
+  .ad-imports__row {
+    margin-top: 6px;
+    align-items: center;
+  }
+}
 .ad-imports__health {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1965,6 +1976,50 @@
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
+}
+// Admin > Gleamshelf: the connected computers and what they do for the shop
+// a status dot (green on, gold off) wherever Gleamshelf's state is shown
+.ad-gleam__computer .ad-dot,
+.ad-redo__status .ad-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: baseline;
+  margin-right: 4px;
+}
+.ad-gleam__computers,
+.ad-gleam__uses {
+  padding: 16px;
+  margin: 4px 0 12px;
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    line-height: 1.7;
+  }
+}
+.ad-gleam__computer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  &:last-child {
+    border-bottom: 0;
+  }
+  .ad-dot {
+    margin-top: 6px;
+  }
+}
+// Products > Redo with Gleamshelf
+.ad-redo__parts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ad-redo__status {
+  margin: 4px 0 12px;
 }
 .ad-check {
   display: flex;
@@ -2131,6 +2186,11 @@
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
+  // as in the 3D section: the progress bar's 240px is a width in a row, and became a height in this column
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+    align-self: stretch;
+  }
 }
 .ad-photoq__zoom {
   position: fixed;
@@ -2598,6 +2658,13 @@
     white-space: nowrap;
   }
 }
+.ad-bglib__starters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .ad-bglib__actions {
   display: flex;
   gap: 12px;
@@ -2606,6 +2673,38 @@
     color: var(--red);
     font-weight: 700;
   }
+}
+/* a product's own background (its Photos), and every product's at once (the shop background panel) */
+.ad-pbg,
+.ad-pbgall {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ad-pbg {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ad-pbg__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  select {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+.ad-pbg__art {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: center / cover no-repeat;
 }
 .ad-bglib__older {
   display: flex;
@@ -2680,6 +2779,14 @@
     background: transparent !important;
     border-radius: 0 !important;
     filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.22));
+    /* the product already blended into its background: the whole square */
+    &.is-blended {
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
+      filter: none;
+    }
   }
 }
 .ad-photos__bg {
@@ -2944,6 +3051,221 @@
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+// a product's 3D model (ProductModel3D.tsx), below its photos
+.ad-model3d {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ad-model3d__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+// "Start 3D" (ModelJobPanel.tsx): the photo computer's 3D job for this product, above the fields set by hand
+.ad-model3d__byhand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  &[open] > summary {
+    margin-bottom: 4px;
+  }
+}
+.ad-modeljob {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .sh-btn,
+  .ad-link {
+    min-height: 44px;
+  }
+  .ad-row-gap {
+    align-items: center;
+  }
+  // the progress bar is made for a row, where its 240px is a width: in this column that basis became a height and left a tall gap
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+  }
+}
+.ad-modeljob__head {
+  margin: 0;
+  font-size: 15px;
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+// the line for "Asking the photo computer…" keeps its height, so nothing below it jumps when it comes and goes
+.ad-modeljob__busy {
+  min-height: 1.4em;
+}
+.ad-modeljob__verdict {
+  margin: 0;
+  font-weight: 600;
+}
+.ad-modeljob__notes {
+  margin: 0;
+  padding-left: 18px;
+}
+.ad-modeljob__say {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--surface2);
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+.ad-modeljob__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    margin-bottom: 6px;
+  }
+}
+.ad-modeljob__photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  > img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--ph1);
+    border-radius: 6px;
+  }
+  &.is-on {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  &.is-unusable > img {
+    opacity: 0.55;
+  }
+}
+.ad-modeljob__order {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.ad-modeljob__line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ad-modeljob__tick,
+.ad-modeljob__engine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  > input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--muted);
+  }
+}
+.ad-modeljob__engines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    padding: 0;
+    font-weight: 600;
+  }
+}
+.ad-modeljob__height {
+  max-width: 420px;
+}
+.ad-modeljob__sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ad-modeljob__danger {
+  color: var(--red);
+}
+// a shop page's photos matched by title only: the sentence and the box staff tick (never pre-ticked) before Generate
+.ad-modeljob__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+// "From the page you gave: <host>" under the heading (contract amendment A4): long hosts break instead of widening the panel
+.ad-modeljob__given {
+  overflow-wrap: anywhere;
+}
+// "Know the product's page?": a small block set apart by a line, the address field and "Use this page" in one row that wraps on a phone.
+// Its own class only, so the progress bar (.ad-modeljob > .ad-jobprogress) and the photo grid keep their sizes
+.ad-modeljob__page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ad-modeljob__pagehead {
+  margin: 0;
+  font-size: 14px;
+}
+.ad-modeljob__pageform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  > .sh-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 520px;
+    min-height: 44px;
+  }
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
@@ -3056,6 +3378,10 @@
 }
 
 // Descriptions: one proposal per card (the product's photo beside the editable proposal)
+// a part left unticked is not applied: its field is dimmed
+.ad-describe__main :is(input, textarea, select):disabled {
+  opacity: 0.5;
+}
 .ad-describe {
   display: grid;
   grid-template-columns: 140px minmax(0, 1fr);
@@ -3737,4 +4063,389 @@
 }
 .ad-check.ad-check--sub {
   margin-left: 26px;
+}
+
+// ------------------------------------------------------------ banner ads (Homepage > Banner ads; Screens.tsx SlideRow)
+.ad-ads__help {
+  margin: 0;
+  padding: 12px 18px 0;
+  max-width: 70ch;
+}
+.ad-ads {
+  &.is-off .ad-slide__fields > :not(.ad-ads__state) {
+    opacity: 0.6;
+  }
+  .ad-slide__fields {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ad-ads__state {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text2);
+  transition: color 0.2s;
+  &.is-live {
+    color: var(--teal);
+  }
+}
+.ad-ads__dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text2);
+  }
+  > span {
+    flex: 1 1 200px;
+  }
+}
+.ad-ads__behind,
+.ad-ads__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ad-ads__behind > b {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.ad-ads__picked,
+.ad-ads__found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  img,
+  i {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--surface2);
+  }
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    text-align: left;
+  }
+  em {
+    font-size: 11.5px;
+    color: var(--text2);
+  }
+}
+.ad-ads__picked li,
+.ad-ads__found button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  animation: sh-fade 0.2s;
+}
+.ad-ads__picked li.is-extra {
+  opacity: 0.6;
+}
+.ad-ads__picked .ad-ads__face {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text2);
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+  &:hover,
+  &[aria-pressed="true"] {
+    border-color: var(--primary);
+    color: var(--text);
+  }
+}
+.ad-ads__picked button {
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  &:hover {
+    color: var(--red);
+  }
+}
+.ad-ads__found button {
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+  &:hover,
+  &:focus-visible {
+    border-color: var(--primary);
+    background: var(--surface2);
+  }
+}
+
+// ------------------------------------------------------------ face focus (PhotoFocusEditor.tsx): mark the face in a photo
+.ad-focus__whole {
+  width: min(280px, 100%);
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: none;
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.ad-focus__photo {
+  position: relative;
+  display: block;
+  line-height: 0;
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: 8px;
+    user-select: none;
+    pointer-events: none;
+  }
+}
+.ad-focus__ring {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  box-shadow:
+    0 0 0 2px var(--block),
+    inset 0 0 0 2px var(--block);
+  pointer-events: none;
+  transition:
+    left 0.12s,
+    top 0.12s;
+}
+.ad-focus__tile {
+  display: block;
+  width: 108px;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface);
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--fx, 50%) var(--fy, 50%);
+    transform-origin: var(--fx, 50%) var(--fy, 50%);
+    transform: scale(var(--fz, 1));
+    transition: transform 0.2s;
+  }
+}
+
+// ------------------------------------------------------------ requests (Requests.tsx): "Ask us to find one" on sold items
+.ad-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  > p {
+    margin: 0;
+    max-width: 80ch;
+  }
+}
+.ad-request__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  img,
+  i {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 8px;
+    object-fit: cover;
+    background: var(--surface2);
+  }
+  span {
+    display: flex;
+    flex-direction: column;
+  }
+  b {
+    font-size: 12px;
+    color: var(--text2);
+  }
+}
+.ad-request {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.ad-request__people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  em {
+    color: var(--text2);
+  }
+}
+.ad-request__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ad-request__picked {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+/* making a background from Poly Haven's free library (PolyHavenMaker) */
+.ad-phaven {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ad-phaven__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  button {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &.is-on {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px var(--gold) inset;
+      font-weight: 700;
+    }
+  }
+}
+.ad-phaven__body {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ad-phaven__make,
+.ad-phaven__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ad-phaven__preview {
+  position: relative;
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2, rgba(127, 127, 127, 0.1));
+  }
+}
+.ad-phaven__note {
+  position: absolute;
+  inset: auto 8px 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--bg, rgba(127, 127, 127, 0.2));
+  color: var(--muted);
+}
+.ad-phaven__slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  input {
+    width: 100%;
+  }
+}
+.ad-phaven__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ad-phaven__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.ad-phaven__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 7px;
+  }
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &.is-on {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold) inset;
+  }
 }

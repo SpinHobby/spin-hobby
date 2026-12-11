@@ -4,7 +4,7 @@ import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
-import { handlingLabel, paymentLabel, price, normalizeStatus, type Currency } from "../format";
+import { handlingLabel, price, normalizeStatus, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
@@ -13,6 +13,12 @@ import "../../components/styles/motion.scss";
 import { ScrollRow } from "../../components/layout/ScrollRow";
 import { useDocumentHead } from "../seo";
 import type { Product } from "../types";
+import { BannerAds } from "../../components/shop/BannerAds";
+import { MASCOTS } from "../mascots";
+import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
+import { RecentlySold } from "../../components/shop/RecentlySold";
+import { SeriesTiles } from "../../components/shop/SeriesTiles";
+import type { BannerAd } from "../../components/shop/adRules";
 import { freeShippingLabel, useStoreConfig } from "../storeConfig";
 import { DEFAULT_LAYOUT, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
@@ -40,7 +46,7 @@ import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
 import { CategoryNav } from "./CategoryNav";
 import { ShopPlaylistNav } from "./ShopPlaylist";
-import { buildTree, indentLabel } from "../categoryTree";
+import { buildTree } from "../categoryTree";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "../links";
 import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from "./ProductViews";
 import { RecentlyViewed } from "./RecentlyViewed";
@@ -375,6 +381,7 @@ export default function Storefront() {
       );
     },
     onBuyNow: (p) => buyNow(p),
+    onViewCart: () => setCartOpen(true),
     onNotify: setNotify,
     onWish: wishlist.toggle,
     onOpen: openProduct,
@@ -434,9 +441,10 @@ export default function Storefront() {
         onSale={() => setNav("Sale")}
       />
     ),
-    trust: homeReady && <TrustStrip />,
+    trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
     preorders: homeReady && preorders.length > 0 && (
-      <section aria-labelledby="pre-title">
+      // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
+      <section className="sf-preorders" data-few={preorders.length <= 3 ? preorders.length : undefined} aria-labelledby="pre-title">
         <div className="sf-section-head">
           <h2 id="pre-title" className="sh-display">
             New pre-orders <span className="sf-jp">予約受付中</span>
@@ -450,6 +458,26 @@ export default function Storefront() {
             <PreorderCard key={p.id} p={p} a={actions} />
           ))}
         </ScrollRow>
+        {/* one or two pre-orders leave room beside them: what a pre-order means here, in the shop's own words elsewhere
+            (the product page, Support), and the way to the rest */}
+        {preorders.length <= 2 && (
+          <div className="sf-preorders__how">
+            <b>How pre-orders work</b>
+            <ol>
+              <li>Reserve it today. You are charged when you check out.</li>
+              <li>The maker sets the release date, and it can move.</li>
+              <li>It ships the day it reaches us, and we email you when it is on its way.</li>
+            </ol>
+            <div className="sf-preorders__links">
+              <button type="button" className="sf-link" onClick={() => setNav("Pre-Orders")}>
+                See all pre-orders →
+              </button>
+              <Link to="/support#preorders" className="sf-link">
+                Pre-order policy →
+              </Link>
+            </div>
+          </div>
+        )}
         <PreorderDigestBox email={auth.email} />
       </section>
     ),
@@ -480,6 +508,10 @@ export default function Storefront() {
       </section>
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
+    series: homeReady && !!home?.topSeries?.length && (
+      <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
+    ),
+    sold: homeReady && !!home?.recentlySold?.length && <RecentlySold items={home.recentlySold} />,
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
@@ -542,8 +574,10 @@ export default function Storefront() {
                 className={view === "grid" ? "is-active" : ""}
                 aria-pressed={view === "grid"}
                 onClick={() => setView("grid")}
+                title="Larger cards"
               >
-                Grid
+                <ShopIcon name="grid" size={18} />
+                <span className="sf-seg__label">Grid</span>
               </button>
               <button
                 type="button"
@@ -552,19 +586,19 @@ export default function Storefront() {
                 onClick={() => setView("compact")}
                 title="Smaller cards, more products per screen"
               >
-                Compact
-              </button>
-              <button
-                type="button"
-                className={view === "list" ? "is-active" : ""}
-                aria-pressed={view === "list"}
-                onClick={() => setView("list")}
-              >
-                List
+                <ShopIcon name="gridDense" size={18} />
+                <span className="sf-seg__label">Compact</span>
               </button>
             </div>
           </div>
         </div>
+        {/* how soon an order leaves the shop: said once for the whole list (the cards no longer repeat it), not on the home page,
+            where the row under the banner says it */}
+        {!isHome && results.items.length > 0 && (
+          <p className="sf-shop__ships">
+            <ShopIcon name="truck" size={15} /> Items in stock ship in {handlingLabel()}.
+          </p>
+        )}
 
         {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
           <div className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`} aria-busy="true" aria-label="Loading products">
@@ -683,7 +717,10 @@ export default function Storefront() {
       <section id="events" className="sf-panel sf-events" aria-labelledby="events-title">
         <div className="sf-events__head">
           <h2 id="events-title" className="sh-display">
-            Meet us at the con
+            {/* no confirmed event (winter): what is true is where the shop has been, which is the proof it is real */}
+            {upcomingEvents.length || !pastEvents.length
+              ? "Meet us at the con"
+              : `Seen at ${pastEvents.length} convention${pastEvents.length === 1 ? "" : "s"} in ${pastYear}`}
           </h2>
           <Link to="/events" className="sf-events__all">
             See all events →
@@ -702,7 +739,11 @@ export default function Storefront() {
             ))}
           </div>
         ) : (
-          <p className="sf-events__note">No upcoming events right now. New dates are announced on Discord and Instagram.</p>
+          <p className="sf-events__note">
+            {pastEvents.length
+              ? "A real shop you can meet in person. The next dates are announced on Discord and Instagram once they are confirmed."
+              : "No upcoming events right now. New dates are announced on Discord and Instagram."}
+          </p>
         )}
         {pastEvents.length > 0 && (
           <>
@@ -730,6 +771,8 @@ export default function Storefront() {
     <div
       className="sh sf"
       data-view={view}
+      // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
+      data-currency={currency}
       data-ready={config ? "" : undefined}
       // the owner's sidebar choice (Admin > Homepage > Page layout) applies to every shop page, the homepage included: without
       // the category bar the homepage looked lopsided (user, 2026-11-14)
@@ -787,29 +830,6 @@ export default function Storefront() {
             <ShopLogo />
           </a>
           <form ref={searchRef} className="sf-search" role="search" onSubmit={submitSearch}>
-            <label className="sh-visually-hidden" htmlFor="sf-cat">
-              Category
-            </label>
-            <select
-              id="sf-cat"
-              value={filters.categoryId ? `id:${filters.categoryId}` : filters.category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value={ALL}>{ALL}</option>
-              {hasTree
-                ? tree.flat
-                    .filter((n) => categoryTotals.get(n.id))
-                    .map((n) => (
-                      <option key={n.id} value={`id:${n.id}`}>
-                        {indentLabel(n)}
-                      </option>
-                    ))
-                : categories.map(([c]) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-            </select>
             <label className="sh-visually-hidden" htmlFor="sf-q">
               Search
             </label>
@@ -827,7 +847,21 @@ export default function Storefront() {
               onSeries={(name) => go(seriesPath(name))}
               onCategory={(id) => go(categoryPath(tree, id))}
             />
-            <button type="submit">Search</button>
+            <button type="submit" aria-label="Search">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.6-3.6" />
+              </svg>
+            </button>
           </form>
           <div className="sf-header__actions">
             <button type="button" className="sh-icon-btn" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle dark mode">
@@ -1012,7 +1046,11 @@ export default function Storefront() {
 
               {notFound && (
                 <div className="sf-notfound" role="status">
-                  <b>We couldn't find that page.</b> It may have moved, or the link has a typo. Here's the shop instead.
+                  <img src={MASCOTS.clover} alt="" width={64} height={64} />
+                  <div>
+                    <b>We couldn't find that page.</b>
+                    <span>It may have moved, or the link has a typo. Here's the shop instead: search above, or pick a section.</span>
+                  </div>
                 </div>
               )}
               {page && !wishOnly && (
@@ -1104,25 +1142,51 @@ export default function Storefront() {
   );
 }
 
-/** Four reasons to buy here, right under the hero: what a first-time visitor wants to know before trusting a shop. */
-function TrustStrip() {
-  const items = [
-    { icon: "✦", title: "100% authentic", text: "Officially licensed goods only" },
-    { icon: "🚚", title: `Free shipping over ${freeShippingLabel()}`, text: "Tracked, Canada & US" },
-    { icon: "📦", title: `Ships in ${handlingLabel()}`, text: "Packed with care for collectors" },
-    { icon: "🔒", title: "Secure checkout", text: `Pay by ${paymentLabel()}` },
+/**
+ * Who the shop is, right under the banner: what a first-time visitor wants to know before trusting a shop they have not heard of.
+ * A real place and real events come first (any shop can write "authentic"), then the two promises. The first two lead to the
+ * pages that back them up. `events` is how many events the shop has been at this year (events/data.ts).
+ */
+function TrustStrip({ events, year }: { events: number; year: string }) {
+  const items: { icon: ShopIconName; title: string; text: string; to?: string }[] = [
+    { icon: "pin", title: "Based in Calgary, Alberta", text: "From fans, for fans, since 2022", to: "/about" },
+    events > 0
+      ? {
+          icon: "booth",
+          title: `At ${events} event${events === 1 ? "" : "s"} in ${year}`,
+          text: "Across Western Canada",
+          to: "/events",
+        }
+      : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
+    { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
+    { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
   ];
   return (
-    <ul className="sf-trust" aria-label="Why shop with us">
-      {items.map((t) => (
-        <li key={t.title}>
-          <span aria-hidden>{t.icon}</span>
-          <div>
-            <b>{t.title}</b>
-            <span>{t.text}</span>
-          </div>
-        </li>
-      ))}
+    <ul className="sf-trust" aria-label="About the shop">
+      {items.map((t) => {
+        const inner = (
+          <>
+            <span className="sf-trust__icon">
+              <ShopIcon name={t.icon} size={20} />
+            </span>
+            <div>
+              <b>{t.title}</b>
+              <span>{t.text}</span>
+            </div>
+          </>
+        );
+        return (
+          <li key={t.title}>
+            {t.to ? (
+              <Link to={t.to} className="sf-trust__link">
+                {inner}
+              </Link>
+            ) : (
+              inner
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -1136,74 +1200,17 @@ export function HeroRow({
   onSale,
 }: {
   heading?: string;
-  slides: { id: string; headline: string; subheading: string | null; image_url: string | null; link_url: string | null }[];
+  slides: BannerAd[];
   closingSoon: number;
   maxOff: number;
   onPreorders: () => void;
   onSale: () => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const [autoplay, setAutoplay] = useState(true);
-  const [hovered, setHovered] = useState(false);
-  const count = slides.length;
-
-  useEffect(() => {
-    if (!autoplay || hovered || count < 2) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % count), 7000);
-    return () => window.clearInterval(timer);
-  }, [autoplay, hovered, count]);
-
-  const slide = slides[Math.min(index, count - 1)];
-  if (!slide) return null;
-  const Banner = slide.link_url ? "a" : "div";
+  if (!slides.length) return null;
 
   return (
     <div className="sf-hero">
-      <Banner
-        className="sf-hero__banner"
-        {...(slide.link_url ? { href: slide.link_url } : {})}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        aria-roledescription="carousel"
-      >
-        {slide.image_url ? (
-          <img key={slide.id} className="sf-hero__photo" src={slide.image_url} alt="" />
-        ) : (
-          <>
-            <div className="sf-hero__sun" />
-            <img className="sf-hero__mascot" src={MASCOT} alt="Spin Hobby mascot" />
-          </>
-        )}
-        <div className="sf-hero__copy" aria-live="polite">
-          {/* the page's one h1: what the shop is, for people and search engines; the slide headline changes */}
-          <h1 className="sf-hero__eyebrow">{heading}</h1>
-          <div key={slide.id} className="sf-hero__text">
-            <h2 className="sh-display">{slide.headline}</h2>
-            {slide.subheading && <p>{slide.subheading}</p>}
-          </div>
-          {count > 1 && (
-            <div className="sf-hero__dots" role="tablist" aria-label="Slides">
-              {slides.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === index}
-                  aria-label={`Slide ${i + 1}`}
-                  className={i === index ? "is-active" : ""}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setAutoplay(false);
-                    setIndex(i);
-                  }}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </Banner>
+      <BannerAds ads={slides} heading={heading} />
       <div className="sf-promos">
         <button type="button" className="sf-promo" onClick={onPreorders}>
           <span className="sf-promo__eyebrow" style={{ color: "var(--blue)" }}>
@@ -1254,6 +1261,7 @@ function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrenc
             </a>
           )}
           <Link to="/events">Events</Link>
+          <Link to="/sold">Sold pieces</Link>
         </div>
         <div className="sf-footer__col">
           <span className="sf-footer__h">Help</span>

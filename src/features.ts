@@ -32,6 +32,9 @@ const FEATURES = {
   /** "Get new pre-orders first" on a product page (email when a new pre-order opens for the product's series or character): on staging for
    *  testing, off on the live site for the first stable version (owner, 2026-11-19). The server keeps taking follows either way. */
   preorderFollow: { local: true, staging: true, production: false },
+  /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
+   *  model in its admin page: on staging for testing, not on the live site until the owner says. */
+  product3d: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

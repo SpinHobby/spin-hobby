@@ -2415,6 +2415,165 @@ h1.sf-hero__eyebrow {
   }
 }
 
+// a product's 3D model (features.ts product3d): the "3D" button over the photos (top right, the corner nothing else uses), and the
+// full-screen view it opens (ModelDialog.tsx, also the admin's Preview). Colours are tokens only.
+.sf-pp__3d {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+  font: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  b {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  small {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text2);
+  }
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.sf-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface2);
+  color: var(--text);
+  animation: sh-fade 0.15s;
+  outline: none; // focusable only so focus stays inside; its buttons show their own focus ring
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  &__name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__kind {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  &__close {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  &__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  &__viewer {
+    display: block;
+    width: 100%;
+    height: 100%;
+    // dragging turns the model, it never scrolls or zooms the page
+    touch-action: none;
+    background: var(--surface2);
+    --poster-color: var(--surface2);
+    --progress-bar-color: var(--primary);
+  }
+  &__status {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    p {
+      margin: 0;
+    }
+    .sh-btn {
+      min-height: 44px;
+    }
+  }
+  &__info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    p {
+      margin: 0;
+      max-width: 70ch;
+    }
+  }
+  &__label {
+    font-size: 14px;
+    color: var(--text2);
+  }
+  &__size {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  &__ar {
+    min-height: 44px;
+  }
+  &__note {
+    font-size: 13px;
+    color: var(--muted);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-3d {
+    animation: none;
+  }
+}
+
 // buy box
 .sf-pp__buy {
   display: flex;
@@ -4289,4 +4448,1635 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 .sf-pp-req__ok {
   color: var(--text);
   font-weight: 600;
+}
+
+// ------------------------------------------------------------ Redesign (2026-11; mock-up "Redesign B", spin-hobby#119 to #127)
+// The look decided with the owner: the frame stays navy and white, the buttons that ask for the sale are the one bright colour
+// (--cta: amber in the classic look), sale labels are red, cards are rounder with the photo set in, and more cards fit in a row.
+// State changes take 0.2 s. Colours come from the tokens only (tokens.scss, themes.scss).
+.sf-search > button,
+.sf-buy,
+.sf .sf-cart-foot__cta,
+.sf .sf-pp__checkout {
+  background: var(--cta);
+  color: var(--on-cta);
+}
+.sf-buy {
+  transition:
+    filter 0.2s,
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    transform 0.08s;
+  &.is-added {
+    background: var(--teal);
+    color: var(--on-primary);
+  }
+  &.is-out {
+    background: transparent;
+    color: var(--text2);
+  }
+}
+// a card's button always reads as a button (a phone has no "point at the card"), softly; it turns full colour when pointed at
+.sf-buy--card {
+  background: color-mix(in srgb, var(--cta) 18%, var(--surface));
+  color: var(--text);
+  border-color: transparent;
+  .sf-card:hover &:not(.is-added):not(.is-out),
+  &:focus-visible:not(.is-added):not(.is-out) {
+    background: var(--cta);
+    color: var(--on-cta);
+    border-color: var(--cta);
+  }
+}
+.sf-buy--now {
+  background: transparent;
+  color: var(--primary);
+}
+
+// cards: rounder, the photo set into the card with its own corners, the price in the display face
+// (a phone keeps its two cards per row: the rule above for small screens)
+@media (min-width: 641px) {
+  .sf-grid:not(.sf-grid--compact) {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 14px;
+  }
+}
+.sf-card {
+  border-radius: 18px;
+  padding: 8px 8px 0;
+  &__media {
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  &__body {
+    padding: 10px 4px 0;
+  }
+  &__foot {
+    padding: 10px 4px 10px;
+  }
+  &__price strong {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  &__badge,
+  &__off {
+    border-radius: 999px;
+  }
+  // money off is the red label; amber is kept for the buttons
+  &__off {
+    background: var(--red);
+    color: var(--on-red);
+  }
+}
+.sf-grid--compact .sf-card {
+  border-radius: 12px;
+  padding: 5px 5px 0;
+  &__media {
+    border-radius: 8px;
+  }
+  &__price strong {
+    font-size: 15px;
+  }
+}
+.sf-pre {
+  border-radius: 18px;
+}
+.sf-section-head h2,
+.sf-about h2,
+.sf-events__head h2 {
+  font-size: 24px;
+}
+
+// bands: "About the shop" is a navy block like the banner and the footer; the events band is tinted with the label red
+.sf .sf-about {
+  background: var(--block);
+  border-color: transparent;
+  color: var(--on-block);
+  h2 {
+    color: var(--on-block);
+  }
+  p {
+    color: var(--on-block-muted);
+  }
+  .sh-eyebrow {
+    color: var(--gold);
+  }
+}
+.sf-about__links a {
+  background: transparent;
+  border-color: var(--on-block-muted);
+  color: var(--on-block);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+  &:hover {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--on-gold);
+  }
+}
+.sf .sf-events {
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--red) 22%, var(--surface));
+}
+.sf-event {
+  background: var(--surface);
+}
+
+// ------------------------------------------------------------ Home page structure (2026-11; the mock-up's order)
+// Products come right after the banner: the banner takes the full width, the two promo boxes become one slim row under it, and the
+// four reasons to trust the shop become a single quiet line instead of four boxes.
+.sf-hero {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.sf-hero__banner {
+  flex: none;
+  min-height: 250px;
+}
+.sf-promos {
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: 10px;
+}
+.sf-promo {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+  &:hover {
+    transform: translateY(-1px);
+  }
+  &__eyebrow {
+    flex: none;
+  }
+  &__title {
+    font-size: 15px;
+    min-width: 0;
+  }
+}
+.sf-trust {
+  gap: 0;
+  padding: 2px 0;
+  li {
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    border-left: 1px solid var(--border);
+  }
+  li:first-child {
+    border-left: 0;
+    padding-left: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .sf-trust li:nth-child(odd) {
+    border-left: 0;
+    padding-left: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .sf-hero__banner {
+    min-height: 240px;
+  }
+  // a phone has little height before the first product: the two promos share one row (their small labels go), and each reason
+  // to trust the shop keeps its headline only
+  .sf-promos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    gap: 8px;
+  }
+  .sf-promo {
+    padding: 9px 12px;
+    &__eyebrow {
+      display: none;
+    }
+    &__title {
+      font-size: 13px;
+      line-height: 1.25;
+    }
+  }
+  .sf-trust {
+    li {
+      padding: 3px 10px;
+    }
+    div span {
+      display: none;
+    }
+    b {
+      font-size: 12.5px;
+      white-space: normal;
+    }
+  }
+}
+
+// ------------------------------------------------------------ Header, search and product page finish (2026-11; the mock-up)
+// The header stays at the top and lets the page show through, blurred, so the shop feels like one surface. The blur sits on a
+// layer behind the header's content, not on the header itself: a blur on the header would trap anything fixed inside it.
+.sf-header {
+  background: transparent;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+}
+// a browser without the blur gets the solid header back
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sf-header::before {
+    background: var(--surface);
+  }
+}
+// the search box is a pill
+.sf-search {
+  border-radius: 999px;
+  select {
+    border-radius: 999px 0 0 999px;
+    padding-left: 16px;
+  }
+  input {
+    padding-left: 16px;
+  }
+  > button {
+    border-radius: 0 999px 999px 0;
+    padding: 0 22px;
+    transition:
+      filter 0.2s,
+      background 0.2s;
+    &:hover {
+      filter: brightness(1.06);
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf-search input {
+    padding-left: 18px;
+  }
+}
+
+// product page: the photo lifts off the page, and the email sign-up is a navy band with the amber button
+.sf-pp__main {
+  box-shadow: var(--shadow-card);
+}
+.sf-pp__thumbs button {
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+  &:hover {
+    transform: translateY(-2px);
+  }
+}
+.sf .sf-follow {
+  border: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--block);
+  color: var(--on-block);
+  .sf-muted,
+  .sf-follow__small,
+  p {
+    color: var(--on-block-muted);
+  }
+  .sf-follow__title {
+    color: var(--on-block);
+    font-family: var(--font-display);
+    font-size: 18px;
+  }
+  .sf-follow__options input {
+    accent-color: var(--gold);
+  }
+  .sh-btn {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &.is-done {
+    border: 0;
+    color: var(--on-block);
+  }
+}
+
+// ------------------------------------------------------------ Motion between pages, and blends between sections (2026-11)
+// Opening a product: where the browser can (hooks.ts runPageTransition), the page cross-fades and the product's photo travels
+// from its card to the product page, growing as it goes. The card's photo and the page's main photo share one name for that.
+.sf-pp__main {
+  view-transition-name: sf-photo;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.24s;
+  animation-timing-function: ease;
+}
+::view-transition-group(sf-photo) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+// the photo keeps its shape while it travels: both pictures are cropped the same way, not squashed into each other's box
+::view-transition-old(sf-photo),
+::view-transition-new(sf-photo) {
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+// Changing category or filter: the cards of the new list come in a touch smaller and settle, one after another (motion.scss
+// ui-stagger gives the order and the fade), and the count beside the title ticks in.
+.sf-grid.ui-stagger > * {
+  transform-origin: 50% 60%;
+}
+.sf-count {
+  display: inline-block;
+  animation: sf-rise 0.3s $sf-ease both;
+}
+// a pressed chip, tab or tree row answers at once
+.sh-chip,
+.sf-nav button,
+.sf-nav a,
+.sf-tree__row {
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    transform 0.12s;
+}
+.sh-chip:active,
+.sf-nav button:active,
+.sf-nav a:active {
+  transform: scale(0.96);
+}
+
+// Blends between sections. Each navy band lets a little of its colour fall onto the page under it, so a band and the section
+// after it read as one page, not stacked boxes. Always the band's own colour fading to nothing: no second hue.
+.sf-ads,
+.sf-series,
+.sf .sf-about,
+.sf .sf-follow {
+  box-shadow: 0 26px 44px -30px color-mix(in srgb, var(--block) 62%, transparent);
+}
+// the navy bands are lit from the top, very slightly, so they have depth without a second colour
+.sf-ads,
+.sf-series,
+.sf .sf-about {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--on-block) 7%, transparent), transparent 46%);
+}
+// a section title sits on a hairline that fades out to the right, tying it to the section before
+.sf-section-head {
+  position: relative;
+  padding-bottom: 8px;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent 70%);
+  }
+}
+.sf-series .sf-section-head::after {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--on-block) 28%, transparent), transparent 70%);
+}
+// the page's top is tinted with the frame's navy and fades into the page colour, so the header, the banner and the first
+// products share one light
+.sf-main {
+  position: relative;
+  isolation: isolate; // so the tint below stays behind the page's content and in front of the page colour
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -20px -20px auto;
+    height: 360px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--block) 9%, transparent), transparent);
+    border-radius: 24px;
+  }
+}
+// sections ease in as they are scrolled to, where the browser supports it (a plain page elsewhere)
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sf-series,
+    .sf-sold,
+    .sf .sf-about,
+    .sf .sf-events {
+      animation: sf-section-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 38%;
+    }
+  }
+}
+@keyframes sf-section-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(22px);
+  }
+}
+
+// ==== Modern pass (2026-12): one slim glass bar, the design's header ====
+// The category dropdown left the search box (the menu and the category panel already do that job), the Search button is a round icon
+// inside the pill, and from 1280 px the logo, the sections, the search and the buttons sit in one row.
+.sf-utility {
+  font-size: 12px;
+  &__inner {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+}
+.sf-header {
+  border-bottom: 0;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+  &__row {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    gap: 16px;
+    flex-wrap: nowrap;
+  }
+}
+.sf-logo img {
+  height: 40px;
+}
+.sf .sf-search {
+  flex: 1 1 320px;
+  max-width: 560px;
+  min-width: 0;
+  margin-inline: auto;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    box-shadow 0.2s;
+  &:focus-within {
+    border-color: var(--primary);
+    background: var(--surface);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  input {
+    padding: 9px 4px 9px 18px;
+    font-size: 14px;
+    background: transparent;
+  }
+  > button {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    margin: 3px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+}
+.sf-header__actions {
+  gap: 2px;
+  flex: none;
+}
+.sf-navrow {
+  padding-bottom: 2px;
+}
+.sf-nav {
+  font-size: 13.5px;
+  a,
+  button {
+    padding: 8px 12px;
+  }
+}
+@media (min-width: 1360px) {
+  .sf-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(200px, 260px) auto auto;
+    align-items: center;
+    column-gap: 18px;
+    padding-inline: max(20px, calc((100vw - 1400px) / 2 + 20px));
+    min-height: 60px;
+    > .sf-wrap {
+      display: contents;
+    }
+  }
+  .sf[data-width="wide"] .sf-header {
+    padding-inline: max(20px, calc((100vw - 1680px) / 2 + 20px));
+  }
+  .sf[data-width="full"] .sf-header {
+    padding-inline: 20px;
+  }
+  .sf-logo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .sf-navrow .sf-nav {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    align-items: center;
+  }
+  .sf .sf-search {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    max-width: none;
+  }
+  .sf-header__actions {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  // the music button has its own place between the search and the other round buttons
+  .sf-navrow > .sf-music-btn,
+  .sf-navrow > .sf-music-nav {
+    grid-column: 4;
+    grid-row: 1;
+    margin: 0;
+  }
+}
+@media (max-width: 640px) {
+  .sf-header__row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .sf-logo img {
+    height: 34px;
+  }
+  .sf .sf-search {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .sf-header__actions {
+    margin-left: auto;
+  }
+  .sf-nav a,
+  .sf-nav button {
+    padding: 7px 10px;
+  }
+}
+// the section menu drops "Home" in the one-row header: the logo is the way home, and "Sale" must stay in sight
+@media (min-width: 1360px) {
+  .sf-header .sf-nav > a:first-of-type {
+    display: none;
+  }
+  .sf-header .sf-nav {
+    font-size: 13px;
+  }
+  .sf-header .sf-nav a,
+  .sf-header .sf-nav button {
+    padding: 8px 9px;
+  }
+}
+
+// ==== Modern pass: surfaces without outlines ====
+// Space and a soft fill carry the layout; the hairlines round every panel, card and list are gone.
+.sf .sf-panel,
+.sf .sf-list-card {
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: 20px;
+}
+.sf-sidebar .sf-panel {
+  background: transparent;
+  padding: 2px 0 14px;
+  border-radius: 0;
+}
+.sf-sidebar .sf-panel + .sf-panel {
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  padding-top: 16px;
+}
+.sf-tree,
+.sf-cats {
+  font-size: 13.5px;
+}
+
+// product cards: the photo is the card; the words sit under it on the page itself
+.sf .sf-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 18px;
+  padding: 0;
+  overflow: visible;
+  &:hover {
+    box-shadow: none;
+    transform: none;
+  }
+}
+.sf .sf-card__media {
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.25s;
+}
+@media (hover: hover) {
+  .sf .sf-card:hover .sf-card__media {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-card);
+  }
+}
+.sf .sf-card__body {
+  padding: 10px 4px 0;
+}
+.sf .sf-card__status {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf .sf-card__foot {
+  padding: 10px 4px 2px;
+}
+// the buy button on a card: a slim amber pill (it was a grey outline that only took its colour on hover)
+.sf .sf-buy--card {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 0;
+  font-size: 13.5px;
+  &:not(.is-added):not(.is-out) {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &:hover:not(.is-added):not(.is-out) {
+    filter: brightness(1.07);
+  }
+}
+// the Discord card in the side panel is a quiet block, not a slab of amber
+.sf .sf-discord {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  border: 0;
+  strong,
+  span {
+    color: inherit;
+  }
+}
+// pre-order cards in the row at the top
+.sf .sf-pre {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.sf .sf-pre__media {
+  border-radius: 18px;
+  overflow: hidden;
+}
+.sf .sf-pre__body {
+  padding: 10px 4px 0;
+}
+// the email line under the pre-orders: one slim band across, the words on the left and the box on the right
+.sf .sf-digest {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 6px;
+  padding: 16px 22px;
+  .sf-follow__title {
+    margin: 0;
+  }
+  .sf-follow__row {
+    margin: 0;
+  }
+  .sf-follow__small {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .sf .sf-digest {
+    grid-template-columns: 1fr;
+  }
+}
+.sf-section-head h2,
+.sf-shop__head h2 {
+  letter-spacing: -0.01em;
+}
+
+// ==== Modern pass: the phone ====
+// Less before the first product: the top strip is one line, the banner is shorter, the two lists show their top three, and the
+// series are one row to swipe.
+@media (max-width: 640px) {
+  .sf-utility__links {
+    display: none;
+  }
+  .sf-utility__ship {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sf-hero__banner {
+    min-height: 0;
+  }
+  .sf-hero__copy {
+    padding: 18px 18px 16px;
+  }
+  .sf-hero__text {
+    font-size: clamp(22px, 7vw, 28px);
+    line-height: 1.12;
+  }
+  .sf-duo .sf-mini:nth-of-type(n + 5) {
+    display: none;
+  }
+  .sf .sf-series {
+    padding: 16px 0 16px 16px;
+  }
+  .sf .sf-series__list {
+    display: flex;
+    grid-template-columns: none;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-right: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    li {
+      flex: 0 0 42%;
+      scroll-snap-align: start;
+    }
+    li:nth-child(n + 7) {
+      display: block;
+    }
+  }
+  // two cards a row, each with room for its name
+  .sf .sf-card__name {
+    font-size: 13.5px;
+  }
+  .sf .sf-buy--card {
+    padding: 9px 0;
+  }
+}
+// the assistant's round button is smaller on a phone, where it sat over a card's price
+@media (max-width: 640px) {
+  .sa-button {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// ==== Modern pass: the product page ====
+// The same idea as the shop: fills and space, no outlines. The buy box is the one thing that stands out.
+.sf .sf-pp__notice {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 16px;
+}
+.sf .sf-pp__qty {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.sf .sf-pp__cta,
+.sf .sf-pp__now {
+  border-radius: 999px;
+}
+.sf .sf-pp__ghost {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.sf .sf-pp__perks li {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  &.is-good {
+    background: color-mix(in srgb, var(--teal) 12%, transparent);
+  }
+}
+.sf .sf-pp__details {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.sf .sf-pp__specs {
+  border: 0;
+  border-radius: 14px;
+}
+// "You may also like" is one row: a second row of two looked like leftovers
+@media (min-width: 901px) {
+  .sf-pp__related-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+    > :nth-child(n + 7) {
+      display: none;
+    }
+  }
+}
+// the one-row header keeps "Sale" in sight when the music button is there too
+@media (min-width: 1360px) {
+  .sf-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(170px, 230px) auto auto;
+    column-gap: 14px;
+  }
+}
+// ==== Client design pass (2026-12): the shop a collector browses ====
+// One section for this pass; later rules win over the passes above. Colours only from the tokens (tokens.scss, themes.scss).
+// The idea: photos and prices carry the page. Buttons, labels and lines are there when they are needed and quiet otherwise.
+
+// ---- shared pieces
+// a line icon sits on the text's baseline and takes the text's colour (components/shop/Icons.tsx)
+.sh-icon {
+  flex: none;
+  vertical-align: -0.18em;
+}
+
+// ---- product cards (home, a category, a series, search, the wishlist, "You may also like")
+// The photo, the name, then one row: the price on the left and a small round button that adds to the cart on the right. A page
+// of products was a wall of amber bars; now the amber is a dot beside each price and the photos lead.
+.sf .sf-grid:not(.sf-grid--compact) {
+  gap: 26px 16px;
+}
+.sf .sf-card__media {
+  border-radius: 16px;
+}
+.sf .sf-card__body {
+  padding: 10px 2px 0;
+  gap: 2px;
+}
+.sf .sf-card__series {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf .sf-card__name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.32;
+  min-height: calc(2 * 1.32em);
+}
+.sf .sf-card__buyrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 36px;
+}
+.sf .sf-card__price {
+  margin-top: 0;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 0;
+  min-width: 0;
+  strong {
+    font-size: 17px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  s {
+    font-size: 12px;
+  }
+}
+// the round button: amber for "add to cart", green once added, a quiet ring for "notify me" and "ask us"
+.sf .sf-buy--dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 14%, transparent);
+  // the circle is drawn at 36 px; a finger gets 44 by 44 (the area reaches 4 px past the circle on every side)
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+  }
+  // keyboard focus: a ring in the text colour, which stands out from the page in every theme (the shop's gold ring round a
+  // gold dot was close to invisible on the classic theme's white)
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  &:not(.is-added):not(.is-out) {
+    background: var(--cta);
+    color: var(--on-cta);
+  }
+  &.is-added {
+    background: var(--teal);
+    color: var(--on-primary);
+  }
+  &.is-out {
+    background: transparent;
+    color: var(--text2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+  }
+}
+@media (hover: hover) {
+  .sf .sf-buy--dot:hover {
+    transform: scale(1.08);
+    filter: none;
+  }
+  .sf .sf-buy--dot.is-out:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+// "in stock, ships in 2-3 days" on every card said nothing new thirty times; the line stays for what a shopper must know
+.sf .sf-card[data-status="in"] .sf-card__status,
+.sf .sf-card[data-status="low"] .sf-card__status {
+  display: none;
+}
+.sf .sf-card__status {
+  margin-top: 2px;
+  font-weight: 600;
+}
+// the heart: an outline on the photo's corner, solid red once saved
+.sf .sf-card__wish {
+  color: var(--text2);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 16%, transparent);
+  // 32 px drawn, 44 to touch: the area reaches the card's own corner and no further, well clear of the add button below
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  &.is-on {
+    color: var(--red);
+  }
+}
+// the small labels on a photo: one shape, one size
+.sf .sf-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 14%, transparent);
+  .sh-icon {
+    vertical-align: 0;
+  }
+  &--closing {
+    color: var(--on-red);
+  }
+}
+// Water Glass and Manga draw a frame round each card (themes.scss): there the words keep clear of the frame
+html[data-shop-theme="water-glass"] .sf .sf-card__body,
+html[data-shop-theme="manga"] .sf .sf-card__body {
+  padding: 10px 10px 10px;
+}
+// Compact view: the same card, smaller
+.sf .sf-grid--compact {
+  gap: 18px 10px;
+  .sf-card__media {
+    border-radius: 12px;
+  }
+  .sf-card__body {
+    padding: 6px 1px 0;
+  }
+  .sf-card__name {
+    font-size: 12.5px;
+    min-height: calc(2 * 1.32em);
+  }
+  .sf-card__buyrow {
+    margin-top: 3px;
+    min-height: 30px;
+  }
+  .sf-card__price strong {
+    font-size: 14.5px;
+  }
+  .sf-buy--dot {
+    width: 30px;
+    height: 30px;
+    &::before {
+      inset: -7px; // 30 drawn, 44 to touch
+    }
+    .sh-icon {
+      width: 15px;
+      height: 15px;
+    }
+  }
+  .sf-card__wish::before {
+    inset: -4px -4px -14px -14px; // 26 drawn, 44 to touch: the photo's corner cuts it off above and to the right, so it grows inward
+  }
+}
+@media (max-width: 640px) {
+  .sf .sf-grid:not(.sf-grid--compact) {
+    gap: 22px 12px;
+  }
+  .sf .sf-card__name {
+    font-size: 13.5px;
+  }
+  // three small cards across: the price keeps its room beside the button without "CAD" (the shop's own currency, said in the
+  // footer and at checkout). A shopper who picked USD keeps "USD": that price is an estimate and must say so; it may take two lines.
+  .sf[data-currency="CAD"] .sf-grid--compact .sf-card__price .sf-price__code {
+    display: none;
+  }
+  .sf .sf-grid--compact .sf-card__price strong {
+    white-space: normal;
+  }
+  // a thumb needs a bigger target than a mouse
+  .sf .sf-grid:not(.sf-grid--compact) .sf-buy--dot {
+    width: 38px;
+    height: 38px;
+    &::before {
+      inset: -3px;
+    }
+  }
+}
+
+// a photo on a white background keeps its edge on a pale page: a hairline inside the photo's own corners
+.sf .sf-card__media::after,
+.sf .sf-pre__media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  pointer-events: none;
+}
+.sf .sf-pre__media {
+  position: relative;
+  border-radius: 16px;
+}
+
+// ---- home: who the shop is, under the banner
+// Four facts in one row, each with a line icon in a soft tile: where the shop is, the events it has been at, authentic, shipping.
+// The first two are links to the pages that back them up. A phone shows two by two, headlines only.
+.sf .sf-trust {
+  gap: 0;
+  padding: 6px 0 2px;
+  li {
+    padding: 0 16px;
+    gap: 12px;
+    align-items: center;
+    border-left: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  li:first-child {
+    border-left: 0;
+    padding-left: 2px;
+  }
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: inherit;
+    border-radius: 12px;
+    &:hover b {
+      color: var(--blue);
+    }
+  }
+  &__icon {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: inherit;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  b {
+    font-size: 14px;
+    transition: color 0.2s;
+  }
+  div span {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 900px) {
+  .sf .sf-trust {
+    row-gap: 12px;
+    li:nth-child(odd) {
+      border-left: 0;
+      padding-left: 2px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sf .sf-trust {
+    row-gap: 10px;
+    li {
+      padding: 0 0 0 10px;
+      gap: 9px;
+    }
+    &__link {
+      gap: 9px;
+    }
+    &__icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      .sh-icon {
+        width: 17px;
+        height: 17px;
+      }
+    }
+    b {
+      font-size: 12.5px;
+      line-height: 1.25;
+    }
+  }
+  // the mascot banner: the words keep clear of the mascot's circle
+  .sf-ads[data-back="mascot"] .sf-hero__copy {
+    max-width: 62%;
+  }
+  .sf-ads[data-back="mascot"] .sf-hero__sun {
+    width: 150px;
+    height: 150px;
+    right: -34px;
+  }
+  .sf-ads[data-back="mascot"] .sf-hero__mascot {
+    width: 132px;
+    right: -16px;
+  }
+}
+
+// ---- home: "Weekly ranking" and "Just arrived"
+// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns.
+@media (min-width: 901px) {
+  .sf .sf-duo > .sf-list-card:only-child {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 28px;
+    .sf-list-card__head {
+      grid-column: 1 / -1;
+    }
+    .sf-mini:nth-of-type(n + 7) {
+      display: none;
+    }
+  }
+}
+// a row's quick-add: the price, then the same round button as a card (it was a grey pill reading "$70.00 CAD +")
+.sf .sf-mini__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  position: relative;
+  border-radius: 999px;
+  // the row's button is the price and the dot together: wide enough, and 44 px tall to touch (the dot is drawn at 30)
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
+  }
+  .sf-mini__dot {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--cta);
+    color: var(--on-cta);
+    transition: transform 0.2s;
+  }
+  &.is-added .sf-mini__dot {
+    background: var(--teal);
+    color: var(--on-primary);
+  }
+  &:hover .sf-mini__dot {
+    transform: scale(1.08);
+  }
+}
+
+// on a phone a row's name may take two lines: the price and the dot together are wider than the old pill, and the names were cut
+@media (max-width: 640px) {
+  .sf .sf-duo .sf-mini__name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
+  }
+}
+
+// ---- product page: the promises under the buy box
+// A short list with line icons (shipping, packing, authentic) in place of two boxes with emoji.
+.sf .sf-pp__perks {
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: 6px;
+  li,
+  li.is-good {
+    align-items: center;
+    gap: 12px;
+    padding: 11px 2px;
+    border-radius: 0;
+    background: transparent;
+    border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  li:first-child {
+    border-top: 0;
+  }
+  li > .sh-icon {
+    color: var(--primary);
+  }
+  li.is-good > .sh-icon,
+  li.is-good b {
+    color: var(--teal);
+  }
+}
+.sf .sf-pp__closing .sh-icon {
+  vertical-align: -0.2em;
+}
+.sf .sf-pp__ghost .sf-red {
+  display: inline-grid;
+  vertical-align: -0.2em;
+}
+
+// ---- cart: the checkout button's lock is a line icon
+.sf .sf-cart-foot__cta .sh-icon {
+  margin-right: 4px;
+}
+
+// ---- home: new pre-orders
+// With one to three pre-orders the row was mostly empty and the email box sat under the gap. Now the box stands beside the cards
+// at their height, so the section is one full band. With more pre-orders the row scrolls as before and the box goes under it.
+@media (min-width: 901px) {
+  .sf .sf-preorders[data-few] {
+    display: grid;
+    // the cards, then how pre-orders work (with one or two cards), then the email box at the width of its own content
+    grid-template-columns: auto minmax(0, 1fr) minmax(300px, 372px);
+    column-gap: 22px;
+    align-items: stretch;
+    > .sf-section-head {
+      grid-column: 1 / -1;
+    }
+    > .ui-scrollrow {
+      min-width: 0;
+    }
+    > .sf-digest {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: stretch;
+      gap: 10px;
+      padding: 22px 24px;
+      border-radius: 20px;
+      // a soft panel, not a third navy block between the banner and the series band
+      background: color-mix(in srgb, var(--text) 5%, transparent);
+      color: var(--text);
+      box-shadow: none;
+      .sf-follow__small,
+      .sf-muted,
+      p {
+        color: var(--muted);
+      }
+      .sf-follow__title {
+        font-family: var(--font-display);
+        font-size: 20px;
+        line-height: 1.2;
+        color: var(--text);
+      }
+    }
+  }
+  // three cards: no room for the explainer, and the email box takes what is left
+  .sf .sf-preorders[data-few="3"] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+// "How pre-orders work": three short steps and the two ways on, beside one or two pre-order cards (a computer only: on a phone
+// the cards and the email box already fill the screen)
+.sf .sf-preorders__how {
+  display: none;
+}
+@media (min-width: 901px) {
+  .sf .sf-preorders__how {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 4px 4px 6px;
+    font-size: 14px;
+    color: var(--text2);
+    b {
+      font-family: var(--font-display);
+      font-size: 18px;
+      color: var(--text);
+    }
+    ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: how;
+      display: grid;
+      gap: 8px;
+    }
+    li {
+      counter-increment: how;
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      line-height: 1.45;
+      &::before {
+        content: counter(how);
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 10%, transparent);
+      }
+    }
+  }
+  .sf .sf-preorders__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 2px;
+    font-weight: 700;
+  }
+}
+
+// ---- one rhythm for the page
+// Every section title is the same size (24, 20 on a phone) and sections stand the same distance apart, so the page reads as one
+// column of chapters, not boxes of different makes.
+.sf .sf-section-head h2,
+.sf .sf-list-card__head h2,
+.sf .sf-events__head h2,
+.sf .sf-shop__head h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.sf .sf-main {
+  gap: 36px;
+}
+// how soon orders leave the shop, once, under the count of a category, series or search (Storefront.tsx)
+.sf .sf-shop__ships {
+  margin: -4px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+  .sh-icon {
+    margin-right: 4px;
+  }
+}
+// Grid / Compact: words where there is room, the two small pictures on a phone (the words stay for screen readers)
+.sf .sf-seg .sh-icon {
+  display: none;
+}
+.sf .sf-noresults__title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .sf .sf-section-head h2,
+  .sf .sf-list-card__head h2,
+  .sf .sf-events__head h2,
+  .sf .sf-shop__head h2,
+  .sf .sf-about h2 {
+    font-size: 20px;
+  }
+  .sf .sf-main {
+    gap: 28px;
+  }
+}
+
+// ---- home: the "Your Canadian shop" band
+// Its words were white on a pale panel and could not be read: the Modern pass gave every panel a soft fill, and this band kept
+// the white text of the navy block it used to be. It is a soft panel with dark text now, like the lists above it; the navy is
+// kept for the banner, the series band and the footer.
+.sf .sf-about {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  h2 {
+    color: var(--text);
+  }
+  p {
+    color: var(--text2);
+    max-width: 78ch;
+  }
+  .sh-eyebrow {
+    color: var(--muted);
+  }
+}
+.sf .sf-about__links a {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+  &:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+}
+
+// ---- a page that does not exist
+// The shop still opens under it; the notice is now something a shopper sees (the mascot, a clear line), not a thin grey strip.
+.sf .sf-notfound {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  img {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+  }
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  b {
+    font-family: var(--font-display);
+    font-size: 18px;
+    color: var(--text);
+  }
+}
+
+// ---- phone: a shorter home page
+// The products are the page. What comes after them takes one screen each, not three: recently sold is one row to swipe, the
+// events band shows the latest six (the Events page has them all), and the footer's links sit in two columns.
+@media (max-width: 640px) {
+  .sf .sf-sold__list {
+    display: flex;
+    grid-template-columns: none;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    margin-right: -16px;
+    padding-right: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .sf .sf-sold__item {
+    flex: 0 0 42%;
+    scroll-snap-align: start;
+  }
+  .sf .sf-events__list .sf-event.is-past:nth-child(n + 7) {
+    display: none;
+  }
+  .sf .sf-footer__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 16px;
+    padding-top: 28px;
+  }
+  .sf .sf-footer__brand {
+    grid-column: 1 / -1;
+  }
+}
+
+// ---- phone: the tools above the products are one row (Filters, the sort order, Grid or Compact), not two
+// Grid and Compact are two small pictures here, so the sort order keeps the room its longest name needs ("Price: low to high")
+// from 360 px up. Narrower than that (a 320 px phone), the sort order's name is cut short but the row still holds.
+@media (max-width: 640px) {
+  .sf .sf-shop__tools {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+  .sf .sf-shop__tools .sf-select {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    font-size: 14px;
+    padding-left: 8px;
+    padding-right: 4px;
+    text-overflow: ellipsis;
+  }
+  .sf .sf-shop__tools .sf-filter-btn,
+  .sf .sf-shop__tools .sf-seg {
+    flex: none;
+  }
+  .sf .sf-shop__tools .sf-seg button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+  }
+  .sf .sf-seg .sh-icon {
+    display: block;
+  }
+  .sf .sf-seg__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+// ---- Water Glass theme: the cart and filter drawers
+// The theme's see-through white let the whole page show through a drawer, sharp, so the cart could not be read over the banner.
+// A drawer is frosted like the theme's other panels, and denser, because it lies over a busy page.
+html[data-shop-theme="water-glass"] .sh .sh-drawer {
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+
+// ---- phone: the assistant's round button
+// It floats over the bottom right corner, where a card's price and add button are. While the shopper scrolls down (reading), it
+// slides out of the way with the logo row (headerTuck.ts sets is-tucked on the header); scrolling up brings both back.
+@media (max-width: 640px) {
+  // hidden for the keyboard and for screen readers too while it is out of sight (visibility), and never while it has
+  // keyboard focus: a focused button stays where it can be seen
+  .sa-button {
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.25s,
+      visibility 0s;
+  }
+  body:has(.sf-header.is-tucked) .sa-button[aria-expanded="false"]:not(:focus-visible) {
+    transform: translateY(160%);
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.25s,
+      visibility 0s 0.25s;
+  }
+}
+
+// the assistant's button steps aside while a drawer is open: it sat over the cart's last line
+body:has(.sh-drawer) .sa-button {
+  display: none;
+}
+// A product without reviews: no empty "Reviews" block, only a one-line invite to write one (nothing at all while they load)
+.sf-reviews--none {
+  margin-top: 24px;
+  &:empty {
+    margin: 0;
+  }
+}
+.sf-reviews__invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 12px 12px 18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  p {
+    margin: 0;
+    color: var(--text2);
+    font-size: 14px;
+  }
+}
+.sf-reviews__write-title {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+@media (max-width: 600px) {
+  .sf-reviews__invite {
+    border-radius: 16px;
+  }
 }

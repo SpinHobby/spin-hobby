@@ -42,7 +42,10 @@ export default function About() {
         <div>
           <p className="sh-eyebrow">About us</p>
           <h1 className="sh-display">Anime merch from fans, for fans, since 2022</h1>
-          <p className="ab-lead">{homeCopy().intro}</p>
+          {/* where the shop is: the home page says "Based in Calgary, Alberta" and links here (the city only, never an address) */}
+          <p className="ab-lead">
+            <b>We are based in Calgary, Alberta.</b> {homeCopy().intro}
+          </p>
         </div>
         <img className="ab-hero__mascot" src={MASCOTS.full} alt="The Spin Hobby mascot" width={580} height={800} />
       </div>

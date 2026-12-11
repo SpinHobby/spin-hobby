@@ -13,7 +13,7 @@ export function shippingGap(subtotalCents: number) {
 export function addedMessage(base: string, beforeCents: number, afterCents: number, currency: Currency) {
   const gap = shippingGap(afterCents);
   if (gap > 0) return `${base} · ${price(gap, currency)} away from free shipping`;
-  if (shippingGap(beforeCents) > 0) return `${base} · you've unlocked free shipping 🎉`;
+  if (shippingGap(beforeCents) > 0) return `${base} · you've unlocked free shipping`;
   return base;
 }
 

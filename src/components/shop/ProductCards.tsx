@@ -3,8 +3,10 @@
  * an account page). Each takes a `Product` and the shop's `CardActions` (add to cart, wishlist, open...). See README.md and
  * http://localhost:3000/ui-kit (Shop tab) for each one live.
  *
- * - Each card's one button adds to the cart. Grid cards stop there (one clear action per product reads calmer than a wall of
- *   buttons; "Buy now" is on the product page). List cards also show "Buy now" when the page gives `onBuyNow`.
+ * - Each card's one button adds to the cart. On a grid card it is a small round button beside the price (a cart with a plus;
+ *   its words are still there for screen readers), so a page of products shows photos and prices, not a wall of buttons, and
+ *   "Buy now" is on the product page. List cards keep the button with its words, and show "Buy now" when the page gives
+ *   `onBuyNow`.
  * - ProductCard: the main card. `layout="vertical"` (default: the photo on top, for grids) or `layout="horizontal"` (the photo on
  *   the left, for lists like the wishlist), where `meta`, `actions` and `onRemove` add a page's own line and buttons.
  * - PreorderCard: the slim card in the homepage's "New pre-orders" row.
@@ -13,6 +15,7 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
+import { runPageTransition } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -29,8 +32,10 @@ import type { MouseEvent, ReactNode } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
 import { productPhoto } from "../../v3/photo";
+import { shortName } from "./productName";
 import { closingLabel } from "../../v3/storefront/nudges";
 import { askHref, noPrice } from "./priceOnRequest";
+import { ShopIcon, type ShopIconName } from "./Icons";
 import "../../v3/storefront/storefront.scss";
 import "../styles/shop.scss";
 
@@ -44,6 +49,11 @@ export interface CardActions {
   onNotify: (p: Product) => void;
   onWish: (p: Product) => void;
   onOpen: (p: Product) => void;
+  /**
+   * Shows the cart. With it, the round button of a product that is already in the cart opens the cart; without it, that button
+   * adds another one, as before. Most items are one of a kind, so a second tap should not quietly add a second.
+   */
+  onViewCart?: (p: Product) => void;
 }
 
 /** A real link to the product page (so new-tab and copy-link work); plain clicks stay in the app. */
@@ -63,7 +73,16 @@ export function ProductLink({
   const open = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    a.onOpen(p);
+    // The card's photo carries the shared name for the move to the product page (hooks.ts runPageTransition; storefront.scss
+    // "sf-photo"). Not from a product page: its own main photo already has the name, and two elements may not share it.
+    const card = e.currentTarget.closest("article, li, .sf-card, .sf-pre, .sf-hcard, .sf-row, .sf-mini") ?? e.currentTarget;
+    const picture = card.querySelector<HTMLElement>(".sf-img");
+    const named = picture && !document.querySelector(".sf-pp__main") ? picture : null;
+    if (named) named.style.setProperty("view-transition-name", "sf-photo");
+    void runPageTransition(
+      () => a.onOpen(p),
+      () => location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main") && !named?.isConnected,
+    ).then(() => named?.style.removeProperty("view-transition-name"));
   };
   return (
     <a href={productPath(p)} className={`sf-open ${className}`} onClick={open} aria-label={label}>
@@ -106,8 +125,18 @@ export function ProductImage({
 function Highlight({ p, inline = false }: { p: Product; inline?: boolean }) {
   const cls = `sf-card__chip ${inline ? "sf-card__chip--inline" : ""}`;
   const closing = normalizeStatus(p.status) === "pre" ? closingLabel(p.orderByDate) : null;
-  if (closing) return <span className={`${cls} sf-card__chip--closing`}>⏳ {closing}</span>;
-  if (p.rank && p.rank <= 5 && normalizeStatus(p.status) !== "out") return <span className={cls}>🔥 #{p.rank} this week</span>;
+  if (closing)
+    return (
+      <span className={`${cls} sf-card__chip--closing`}>
+        <ShopIcon name="clock" size={12} /> {closing}
+      </span>
+    );
+  if (p.rank && p.rank <= 5 && normalizeStatus(p.status) !== "out")
+    return (
+      <span className={cls}>
+        <ShopIcon name="trend" size={12} /> #{p.rank} this week
+      </span>
+    );
   return null;
 }
 
@@ -126,12 +155,14 @@ export function ProductPrice({ p, currency }: { p: Product; currency: Currency }
   return <PriceTag cents={p.priceCents} currency={currency} />;
 }
 
-function buttonState(p: Product, a: CardActions) {
+function buttonState(p: Product, a: CardActions): { label: string; cls: string; icon: ShopIconName; onClick: () => void } {
   const s = normalizeStatus(p.status);
-  if (s === "out") return { label: "Notify me", cls: "is-out", onClick: () => a.onNotify(p) };
-  if (noPrice(p)) return { label: "Ask us", cls: "is-out", onClick: () => window.location.assign(askHref(p)) };
-  if (a.inCart(p)) return { label: "Added ✓", cls: "is-added", onClick: () => a.onAdd(p) };
-  return { label: s === "pre" ? "Pre-order" : "Add to cart", cls: "", onClick: () => a.onAdd(p) };
+  if (s === "out") return { label: "Notify me", cls: "is-out", icon: "bell", onClick: () => a.onNotify(p) };
+  if (noPrice(p)) return { label: "Ask us", cls: "is-out", icon: "chat", onClick: () => window.location.assign(askHref(p)) };
+  if (a.inCart(p)) return { label: "Added ✓", cls: "is-added", icon: "check", onClick: () => a.onAdd(p) };
+  // a pre-order is a place held for a date, so its button shows a calendar, not the cart
+  if (s === "pre") return { label: "Pre-order", cls: "", icon: "calendar", onClick: () => a.onAdd(p) };
+  return { label: "Add to cart", cls: "", icon: "cartAdd", onClick: () => a.onAdd(p) };
 }
 
 /** "Buy now" (like Amazon's): checkout for this one item. Not for sold-out items, or where the page gives no `onBuyNow`. */
@@ -168,15 +199,22 @@ export function ProductCard(props: ProductCardProps) {
   return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} />;
 }
 
-/** The grid card: photo on top, then series, name, price, status and the main button. */
+/**
+ * The grid card: the photo, then series and name, then the price with a small round button that adds to the cart. A status line
+ * shows only when it says something a shopper must know (a pre-order's dates, sold out): "in stock" is what a shop is expected
+ * to be, so those cards stay quiet (storefront.scss hides the line by `data-status`). Once the product is in the cart the button
+ * turns green with a tick, and pressing it again shows the cart (where the page gives `onViewCart`).
+ */
 function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const btn = buttonState(p, a);
   const wished = a.wished(p);
+  const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
+  const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
   return (
-    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`}>
+    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s}>
       <div className="sf-card__media">
         <ProductLink p={p} a={a} className="sf-card__open" label={p.name}>
           <ProductImage p={p} hover />
@@ -195,28 +233,34 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
           aria-pressed={wished}
           aria-label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
         >
-          {wished ? "♥" : "♡"}
+          <ShopIcon name="heart" size={17} filled={wished} />
         </button>
       </div>
       <div className="sf-card__body">
         <span className="sf-card__series">{p.series ?? p.category ?? "Spin Hobby"}</span>
         <h3 className="sf-card__name" title={p.name}>
           <ProductLink p={p} a={a}>
-            {p.name}
+            {shortName(p)}
           </ProductLink>
         </h3>
-        <div className="sf-card__price">
-          <ProductPrice p={p} currency={a.currency} />
-          {off > 0 && <s>{price(p.compareAtCents, a.currency, { code: false })}</s>}
+        <div className="sf-card__buyrow">
+          <div className="sf-card__price">
+            <ProductPrice p={p} currency={a.currency} />
+            {off > 0 && <s>{price(p.compareAtCents, a.currency, { code: false })}</s>}
+          </div>
+          <button
+            type="button"
+            className={`sf-buy sf-buy--card sf-buy--dot ${btn.cls}`}
+            onClick={viewCart ? () => viewCart(p) : btn.onClick}
+            title={dotLabel}
+            aria-label={viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`}
+          >
+            <ShopIcon name={btn.icon} size={18} />
+          </button>
         </div>
         <span className="sf-card__status" style={{ color: meta.color }}>
           {statusLabel(p)}
         </span>
-      </div>
-      <div className="sf-card__foot">
-        <button type="button" className={`sf-buy sf-buy--card ${btn.cls}`} onClick={btn.onClick}>
-          {btn.label}
-        </button>
       </div>
     </article>
   );
@@ -251,7 +295,7 @@ function HorizontalCard({ p, a, meta, actions, onRemove }: ProductCardProps) {
           <span className="sf-card__series">{p.series ?? p.category ?? "Spin Hobby"}</span>
           <h3 className="sf-hcard__name" title={p.name}>
             <ProductLink p={p} a={a}>
-              {p.name}
+              {shortName(p)}
             </ProductLink>
           </h3>
           <span className="sf-hcard__status" style={{ color: status.color }}>
@@ -346,7 +390,7 @@ export function ProductRow({ p, a }: { p: Product; a: CardActions }) {
         <div className="sf-row__meta">{[p.series, p.category].filter(Boolean).join(" · ")}</div>
         <div className="sf-row__name">
           <ProductLink p={p} a={a}>
-            {p.name}
+            {shortName(p)}
           </ProductLink>
         </div>
         <div className="sf-row__status" style={{ color: meta.color }}>
@@ -387,7 +431,7 @@ export function PreorderCard({ p, a }: { p: Product; a: CardActions }) {
       </ProductLink>
       <div className="sf-pre__body">
         <ProductLink p={p} a={a} className="sf-pre__name">
-          {p.name}
+          {shortName(p)}
         </ProductLink>
         <ProductPrice p={p} currency={a.currency} />
         {discountPct(p) > 0 && <s className="sf-muted">{price(p.compareAtCents, a.currency, { code: false })}</s>}
@@ -414,7 +458,7 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
       </ProductLink>
       <div className="sf-mini__main">
         <ProductLink p={p} a={a} className="sf-mini__name">
-          {p.name}
+          {shortName(p)}
         </ProductLink>
         <div className="sf-mini__status" style={{ color: STATUS_META[s].color }}>
           {statusShort(p)}
@@ -424,10 +468,13 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
         <button
           type="button"
           className={`sf-mini__add ${added ? "is-added" : ""}`}
-          onClick={() => a.onAdd(p)}
-          aria-label={`Add ${p.name} to cart`}
+          onClick={() => (added && a.onViewCart ? a.onViewCart(p) : a.onAdd(p))}
+          aria-label={added ? `${p.name} is in your cart${a.onViewCart ? ". View cart" : ""}` : `Add ${p.name} to cart`}
         >
-          {added ? "Added ✓" : `${price(p.priceCents, a.currency)} +`}
+          {price(p.priceCents, a.currency)}
+          <span className="sf-mini__dot">
+            <ShopIcon name={added ? "check" : "cartAdd"} size={15} />
+          </span>
         </button>
       ) : (
         <span className="sf-mini__price">{noPrice(p) ? "Ask for price" : price(p.priceCents, a.currency)}</span>

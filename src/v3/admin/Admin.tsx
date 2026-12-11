@@ -24,12 +24,14 @@ import { AccountsScreen } from "./Accounts";
 import { DiscountsScreen } from "./Discounts";
 import { RewardsScreen } from "./Rewards";
 import { ReviewsScreen } from "./Reviews";
+import { RequestsScreen } from "./Requests";
 import { SearchScreen } from "./SearchScreen";
 import { AuditScreen } from "./Audit";
 import { CategoriesScreen } from "./Categories";
 import { ImportsScreen } from "./Imports";
 import { PhotosScreen } from "./PhotoQueue";
 import { DescriptionsScreen } from "./Descriptions";
+import { GleamshelfScreen } from "./Gleamshelf";
 import { BarcodesScreen } from "./Barcodes";
 import { isOn } from "../../features";
 import { preloadPhotoEditor } from "./photoEditorChunk";
@@ -183,10 +185,12 @@ export default function Admin() {
       {screen === "Imports" && <ImportsScreen ctx={ctx} />}
       {screen === "Photos" && <PhotosScreen ctx={ctx} />}
       {screen === "Descriptions" && <DescriptionsScreen ctx={ctx} />}
+      {screen === "Gleamshelf" && <GleamshelfScreen ctx={ctx} />}
       {screen === "Barcodes" && <BarcodesScreen ctx={ctx} />}
       {screen === "Categories" && <CategoriesScreen ctx={ctx} />}
       {screen === "Orders" && <OrdersScreen ctx={ctx} />}
       {screen === "Reviews" && <ReviewsScreen ctx={ctx} />}
+      {screen === "Requests" && <RequestsScreen ctx={ctx} />}
       {screen === "Search" && <SearchScreen ctx={ctx} />}
       {screen === "Homepage" && <HomepageScreen ctx={ctx} />}
       {screen === "Settings" && <SettingsScreen ctx={ctx} />}

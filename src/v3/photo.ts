@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
+import { blendInto } from "./blend/blend";
 
 /**
  * Product photos synced from Square are large originals (about 1920 px, ~500 KB each). Netlify's image service
@@ -7,12 +8,26 @@ import { useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "r
  * our own images are used as they are.
  */
 const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
+/** Whether a photo is kept by Square (a page of ours cannot read its pixels directly: the admin asks the shop to hand it over). */
+export const isSquarePhoto = (url: string) => SQUARE_PHOTOS.test(url);
 
 /** The shop background: every transparent product photo is shown on it (null: plain white). Set once the store settings arrive. */
 let shopBackground: string | null = null;
 export function setShopBackground(url: string | null) {
   shopBackground = url;
 }
+
+/**
+ * The products that show on a background of their own instead (Admin > Backgrounds, or a product's Photos): product id to the background's
+ * address, null for plain white. A product not listed shows on the shop background. Set with the store settings.
+ */
+let ownBackgrounds: Record<string, string | null> = {};
+export function setProductBackgrounds(items: Record<string, string | null>) {
+  ownBackgrounds = items;
+}
+/** The background behind a product's transparent photos: its own when it has one, else the shop background (null: plain white). */
+export const backgroundOf = (productId: string | null | undefined): string | null =>
+  productId && productId in ownBackgrounds ? ownBackgrounds[productId]! : shopBackground;
 
 /**
  * Where a photo sits in its square. Product photos always fill their square (cropped, never shrunk with a margin); an admin can move one
@@ -251,13 +266,13 @@ export function lookAtUrl(url: string) {
 
 /** The frame an admin gave `url` on this product, if any. */
 /** Props for a product photo: `photo()` plus the photo's frame and cut-out background. */
-export function productPhoto(p: { cutouts?: string[]; frames?: Record<string, PhotoFrame> }, url: string, width: number) {
-  return framedPhoto(url, width, isCutout(p, url), frameOf(p, url));
+export function productPhoto(p: { id?: string; cutouts?: string[]; frames?: Record<string, PhotoFrame> }, url: string, width: number) {
+  return framedPhoto(url, width, isCutout(p, url), frameOf(p, url), p.id);
 }
 
 /** `photo()` with a frame (for a photo known only by its address, like a cart line's). */
-export function framedPhoto(url: string, width: number, cutout = false, frame?: PhotoFrame) {
-  const base = photo(url, width, cutout);
+export function framedPhoto(url: string, width: number, cutout = false, frame?: PhotoFrame, productId?: string | null) {
+  const base = photo(url, width, cutout, productId);
   return {
     ...base,
     style: { ...base.style, ...frameStyle(frame, cutout ? undefined : fitOf(url)) } as CSSProperties,
@@ -265,11 +280,36 @@ export function framedPhoto(url: string, width: number, cutout = false, frame?: 
     onLoad: cutout ? undefined : (e: SyntheticEvent<HTMLImageElement>) => lookAtPhoto(url, e.currentTarget, frame),
     // a photo the browser already had can finish loading before the page listens for it: look at it as soon as it is on the page
     ref: cutout
-      ? undefined
+      ? base.ref
       : (el: HTMLImageElement | null) => {
           if (el?.complete) lookAtPhoto(url, el, frame);
         },
   };
+}
+
+/* ---------- Face focus ----------
+ * A card shows the whole product. A picture shown large and cropped (behind a home page banner ad) is framed on the character's face
+ * instead: the point kept in view (x, y: 0-100 % across and down the photo file) and how far in. An admin sets it per photo
+ * (Admin > product > Photos > Face, or on a banner ad's picked products); the shop sends it with the product (`focus`). */
+
+/**
+ * The frame used when no admin has marked the face: the middle of the photo, a little above centre, not zoomed. A zoomed guess at
+ * the upper middle showed plain backdrop on real boxed-figure photos (staging, 2026-11-24), which is worse than no framing.
+ */
+export const GUESSED_FOCUS: PhotoFrame = { x: 50, y: 40, zoom: 1 };
+
+/** Where the face is in `url`: the admin's point, or the guess. */
+export const focusOf = (p: { focus?: Record<string, PhotoFrame> }, url: string | null | undefined): PhotoFrame =>
+  (url && p.focus?.[url]) || GUESSED_FOCUS;
+
+/** The CSS variables that frame a picture on `focus` (see .sf-ads__tile img: object-position, then scaled round the same point). */
+export const focusStyle = (focus: PhotoFrame): CSSProperties =>
+  ({ "--fx": `${focus.x}%`, "--fy": `${focus.y}%`, "--fz": String(focus.zoom) }) as CSSProperties;
+
+/** Props for an <img> that shows a product photo framed on the face. */
+export function focusPhoto(p: { id?: string; cutouts?: string[]; focus?: Record<string, PhotoFrame> }, url: string, width: number) {
+  const base = photo(url, width, isCutout(p, url), p.id);
+  return { ...base, style: { ...base.style, ...focusStyle(focusOf(p, url)) } as CSSProperties };
 }
 
 /** Whether `url` is one of the product's transparent cut-out photos. */
@@ -309,12 +349,21 @@ export function resized(url: string, width: number): string {
  * Props for an <img> showing a product photo at about `width` pixels wide (use ~2x the size on screen for sharp
  * photos on phones). If the resizing service ever fails, the image falls back to the original photo, so a shopper
  * never sees a broken picture. A transparent cut-out (`cutout`) is drawn on the shop background: the picture's own
- * background shows through its see-through parts only, so changing the shop background changes every such photo.
+ * background shows through its see-through parts only, so changing the shop background changes every such photo. A product with a
+ * background of its own (`productId`) is drawn on that one. Once made, a blended copy replaces it: the product standing in the background
+ * with a contact shadow and matching light (blend/blend.ts); until then, or if it cannot be made, the picture over the background shows.
  */
-export function photo(url: string, width: number, cutout = false) {
+export function photo(url: string, width: number, cutout = false, productId?: string | null) {
+  const background = cutout ? backgroundOf(productId) : null;
   return {
     src: resized(url, width),
-    ...(cutout ? { style: { background: `${shopBackground ? `url("${shopBackground}") center / cover no-repeat, ` : ""}#fff` } } : {}),
+    ...(cutout
+      ? {
+          style: { background: `${background ? `url("${background}") center / cover no-repeat, ` : ""}#fff` },
+          // then blended into that background (shadow, light, standing on the table) once a copy is made: blend/blendCore.ts
+          ref: (el: HTMLImageElement | null) => blendInto(el, background, width),
+        }
+      : {}),
     onError: (e: SyntheticEvent<HTMLImageElement>) => {
       if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
     },

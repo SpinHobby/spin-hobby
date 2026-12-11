@@ -12,6 +12,7 @@ import { PriceTag } from "./ProductViews";
 import { useAddOns } from "./suggestionData";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
+import { ShopIcon } from "../../components/shop/Icons";
 
 const NO_PRODUCTS: Product[] = [];
 
@@ -95,7 +96,7 @@ export function CartDrawer({
                       Add <b>{price(remaining, currency)}</b> for free shipping
                     </>
                   ) : (
-                    <b>You've unlocked free shipping 🎉</b>
+                    <b>You've unlocked free shipping</b>
                   )}
                 </span>
                 <div className="sf-ship-meter__bar">
@@ -105,7 +106,7 @@ export function CartDrawer({
               {lines.map((l) => (
                 <div className="sf-cart-line" key={l.variationId}>
                   <div className={`sh-thumb ${l.imageUrl ? "" : "sh-ph sh-ph--sm"}`} style={{ width: 56, height: 56 }}>
-                    {l.imageUrl && <img {...framedPhoto(l.imageUrl, 112, !!l.imageCutout, l.imageFrame)} alt="" />}
+                    {l.imageUrl && <img {...framedPhoto(l.imageUrl, 112, !!l.imageCutout, l.imageFrame, l.itemId)} alt="" />}
                   </div>
                   <div className="sf-cart-line__main">
                     <div className="sf-cart-line__name">{l.name}</div>
@@ -164,7 +165,7 @@ export function CartDrawer({
                   : "Shipping and taxes are calculated at checkout."}
               </span>
               <a href="/checkout" className="sh-btn sf-cart-foot__cta sf-center">
-                🔒 Secure checkout · {price(subtotal, currency)}
+                <ShopIcon name="lock" size={17} /> Secure checkout · {price(subtotal, currency)}
               </a>
               <span className="sf-muted sf-center">Secure payment by {paymentLabel()}. Your cart is saved on this device.</span>
             </div>

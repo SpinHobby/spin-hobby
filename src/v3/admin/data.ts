@@ -19,10 +19,12 @@ export type Screen =
   | "Imports"
   | "Photos"
   | "Descriptions"
+  | "Gleamshelf"
   | "Barcodes"
   | "Categories"
   | "Orders"
   | "Reviews"
+  | "Requests"
   | "Search"
   | "Homepage"
   | "Settings"
@@ -37,10 +39,12 @@ export const SCREENS: Screen[] = [
   "Imports",
   "Photos",
   "Descriptions",
+  "Gleamshelf",
   "Barcodes",
   "Categories",
   "Orders",
   "Reviews",
+  "Requests",
   "Search",
   "Homepage",
   "Settings",
