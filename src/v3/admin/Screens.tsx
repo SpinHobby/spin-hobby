@@ -52,6 +52,7 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PageLayoutCard } from "./PageLayout";
+import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
@@ -1981,6 +1982,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             </div>
           </Card>
           <EventsCard ctx={ctx} />
+          {isOn("organizerPage") && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
         </div>
       </div>

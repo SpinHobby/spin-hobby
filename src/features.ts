@@ -84,6 +84,9 @@ const FEATURES = {
    *  with "See them all"), and the big grid loading its next page by itself (at most twice) as "Show more" comes near. Only on the plain
    *  home page; needs mixedGrid. On staging for testing, not on the live site until the owner says. */
   varietyWall: { local: true, staging: true, production: false },
+  /** The "For event organizers" page (/organizers) for convention exhibitor forms, and its link in the footer: the range by product type,
+   *  where the shop has been, sold pieces, booth photos the owner uploaded. On staging for testing, not on the live site until the owner says. */
+  organizerPage: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

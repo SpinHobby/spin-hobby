@@ -1801,6 +1801,7 @@ function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrenc
             </a>
           )}
           <Link to="/events">Events</Link>
+          {isOn("organizerPage") && <Link to="/organizers">For event organizers</Link>}
           <Link to="/sold">Sold pieces</Link>
         </div>
         <div className="sf-footer__col">
