@@ -155,22 +155,51 @@ export async function apiBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
+/** Extras for apiFile; each is off unless asked for, so the photo tools keep their behaviour. */
+export interface ApiFileOptions {
+  /** The message when the server's error has none of its own (default: "The photo could not be processed."). */
+  fallbackError?: string;
+  /** Token revoked or expired early: refresh once and retry, as api() does. */
+  retryOn401?: boolean;
+  /** Watched, as api() requests are: a sleeping or booting server shows the "waking up" banner (see serverStatus.ts). */
+  watched?: boolean;
+}
+
 /** Sends a request (usually a photo as a form) and returns the file that comes back plus the response headers. */
-export async function apiFile(path: string, init: ApiRequest = {}): Promise<{ blob: Blob; headers: Headers }> {
+export async function apiFile(
+  path: string,
+  init: ApiRequest = {},
+  options: ApiFileOptions = {},
+): Promise<{ blob: Blob; headers: Headers }> {
+  const send = async (token: string | null) => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    let response: Response;
+    try {
+      response = options.watched
+        ? await watchedFetch(API_URL, `${API_URL}${path}`, { ...init, headers })
+        : await fetch(`${API_URL}${path}`, { ...init, headers });
+    } catch {
+      throw new Error("Can't reach the shop server. Check your connection and try again.");
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(payload.error ?? options.fallbackError ?? "The photo could not be processed."), {
+        status: response.status,
+      });
+    }
+    return { blob: await response.blob(), headers: response.headers };
+  };
   const token = await accessToken();
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
-  } catch {
-    throw new Error("Can't reach the shop server. Check your connection and try again.");
+    return await send(token);
+  } catch (error) {
+    if (options.retryOn401 && token && (error as { status?: number }).status === 401) {
+      const next = await refreshSession();
+      if (next) return send(next.accessToken);
+    }
+    throw error;
   }
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error ?? "The photo could not be processed.");
-  }
-  return { blob: await response.blob(), headers: response.headers };
 }
 
 // ---------------------------------------------------------------- sign-in
