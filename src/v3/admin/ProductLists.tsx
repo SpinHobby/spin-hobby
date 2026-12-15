@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { api, apiFile } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
 import { Banner, Button, Card, ConfirmDialog, DataTable, Dialog, EmptyState, SearchInput, Toolbar, type Column } from "../../components";
@@ -9,6 +9,9 @@ import { photo } from "../photo";
 import { checkUpc } from "./barcode";
 import { useDebounced } from "./catalog";
 import type { Ctx } from "./Screens";
+
+// the camera scanner (and its barcode reader) only loads when a 📷 button is pressed
+const BarcodeScanner = lazy(() => import("./BarcodeScanner"));
 
 /** One sellable variation, as the product-lists API gives it (most products have just one). */
 interface ProductListRow {
@@ -66,6 +69,35 @@ const skuPreview = (variationIds: string[]) =>
   api<SkuPreview>(`${BASE}/skus/preview`, { method: "POST", body: JSON.stringify({ variationIds }) });
 const KEY = ["product-lists"] as const;
 const DEFAULT_SHARE = "65";
+
+/** The spreadsheet's columns, in the sheet's order (keys as the server takes them). */
+const SHEET_COLUMNS = [
+  { key: "photo", label: "Photo" },
+  { key: "itemId", label: "Item ID (SKU)" },
+  { key: "upc", label: "UPC / JAN" },
+  { key: "name", label: "Product name" },
+  { key: "series", label: "Series" },
+  { key: "category", label: "Category" },
+  { key: "quantity", label: "Quantity" },
+  { key: "srp", label: "SRP (price)" },
+  { key: "cost", label: "Consignment cost" },
+] as const;
+type SheetColumn = (typeof SHEET_COLUMNS)[number]["key"];
+const ALL_COLUMNS: SheetColumn[] = SHEET_COLUMNS.map((c) => c.key);
+/** This browser remembers the last columns picked, so a partner's usual sheet needs no new ticks. */
+const COLUMNS_STORAGE = "spinhobby.productLists.columns";
+function loadColumns(): SheetColumn[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COLUMNS_STORAGE) ?? "null");
+    if (Array.isArray(saved)) {
+      const picked = ALL_COLUMNS.filter((k) => saved.includes(k));
+      if (picked.length) return picked;
+    }
+  } catch {
+    // no storage, or something unreadable in it: all columns
+  }
+  return ALL_COLUMNS;
+}
 /** The most products the server takes in one export, SKU preview or saved list. */
 const MAX_SELECTION = 1000;
 const OVER_LIMIT_HINT = `At most ${MAX_SELECTION} products: untick some.`;
@@ -149,8 +181,20 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
   const q = useDebounced(search.trim());
   const [categoryId, setCategoryId] = useState("");
   const [inStock, setInStock] = useState(true);
+  const [upcFilter, setUpcFilter] = useState<"" | "has" | "missing">("");
   const [partner, setPartner] = useState("");
   const [share, setShare] = useState(DEFAULT_SHARE);
+  const [sheetColumns, setSheetColumns] = useState<SheetColumn[]>(loadColumns);
+  const toggleColumn = (key: SheetColumn, on: boolean) => {
+    const next = ALL_COLUMNS.filter((k) => (k === key ? on : sheetColumns.includes(k)));
+    setSheetColumns(next);
+    try {
+      localStorage.setItem(COLUMNS_STORAGE, JSON.stringify(next));
+    } catch {
+      // private browsing: just not remembered
+    }
+  };
+  const withCost = sheetColumns.includes("cost");
   const shareValue = parseShare(share);
   // the ticked rows by variation id; kept while the filters change, so a list can be built from several searches
   const [selected, setSelected] = useState<Map<string, ProductListRow>>(new Map());
@@ -167,9 +211,10 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
 
   const tree = useMemo(() => buildTree(ctx.data.categories), [ctx.data.categories]);
   const items = useQuery({
-    queryKey: [...KEY, "items", q, categoryId, inStock],
+    queryKey: [...KEY, "items", q, categoryId, inStock, upcFilter],
     queryFn: () => {
       const p = new URLSearchParams({ inStock: String(inStock) });
+      if (upcFilter) p.set("upc", upcFilter);
       if (q) p.set("q", q);
       if (categoryId) p.set("categoryId", categoryId);
       return api<ItemsResponse>(`${BASE}/items?${p}`);
@@ -209,7 +254,9 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
     [selectedIds, missingIds, listOrder],
   );
   const overLimit = selectedRows.length > MAX_SELECTION;
-  const canExport = selectedRows.length > 0 && !overLimit && !!partner.trim() && shareValue != null;
+  // the share matters only when the sheet has the cost column
+  const canExport =
+    selectedRows.length > 0 && !overLimit && !!partner.trim() && sheetColumns.length > 0 && (!withCost || shareValue != null);
   const totalQty = selectedRows.reduce((sum, r) => sum + (r.stock ?? 0), 0);
   const untracked = selectedRows.filter((r) => r.stock == null).length;
 
@@ -301,7 +348,12 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
     setExporting(true);
     setSkippedNote(null);
     // what to send is fixed at the click; only the UPCs saved meanwhile (a box left by this click) are waited for
-    const body = JSON.stringify({ variationIds: selectedIds, partner: partner.trim(), sharePercent: shareValue });
+    const body = JSON.stringify({
+      variationIds: selectedIds,
+      partner: partner.trim(),
+      sharePercent: shareValue ?? Number(DEFAULT_SHARE),
+      columns: sheetColumns,
+    });
     try {
       await Promise.allSettled([...pendingUpc.current]);
       const { blob, headers } = await apiFile(
@@ -440,6 +492,31 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
             {untracked > 0 && <span className="ad-muted ad-sm">{untracked} with untracked stock (counted as 0)</span>}
           </div>
         </div>
+        <fieldset className="ad-plist__columns">
+          <legend>Columns in the spreadsheet</legend>
+          {SHEET_COLUMNS.map((c) => (
+            <label key={c.key} className="ad-plist__inline-check">
+              <input type="checkbox" checked={sheetColumns.includes(c.key)} onChange={(e) => toggleColumn(c.key, e.target.checked)} />{" "}
+              {c.label}
+            </label>
+          ))}
+          <button
+            type="button"
+            className="ad-link"
+            onClick={() => {
+              setSheetColumns(ALL_COLUMNS);
+              try {
+                localStorage.removeItem(COLUMNS_STORAGE);
+              } catch {
+                // nothing to forget
+              }
+            }}
+            disabled={sheetColumns.length === ALL_COLUMNS.length}
+          >
+            All columns
+          </button>
+          {!sheetColumns.length && <span className="ad-error ad-sm">Tick at least one column to download.</span>}
+        </fieldset>
         <div className="ad-plist__actions">
           <Button onClick={exportSheet} disabled={!canExport} loading={exporting}>
             {exporting ? "Making the spreadsheet…" : "Download .xlsx"}
@@ -522,6 +599,17 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
             ))}
           </select>
         )}
+        <select
+          className="sh-input ad-cat-filter"
+          value={upcFilter}
+          onChange={(e) => setUpcFilter(e.target.value as "" | "has" | "missing")}
+          aria-label="Filter by UPC / JAN"
+          disabled={showingList}
+        >
+          <option value="">Any UPC / JAN</option>
+          <option value="has">Has UPC / JAN</option>
+          <option value="missing">No UPC / JAN</option>
+        </select>
         <label className="ad-plist__inline-check">
           <input type="checkbox" checked={inStock} disabled={showingList} onChange={(e) => setInStock(e.target.checked)} /> In stock only
         </label>
@@ -576,7 +664,8 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
 /**
  * A row's UPC / JAN box. Enter saves it (a USB scanner types the digits and presses Enter) and moves to the next row's box at once, so
  * the next scan lands in the next row even while this one is still saving; leaving the box saves a change too. The box is never
- * disabled while saving, so the digits of a fast scan are not lost. Each box shows its own "Saving…", error or warning.
+ * disabled while saving, so the digits of a fast scan are not lost. Each box shows its own "Saving…", error or warning. The 📷 button
+ * reads the barcode with a phone's (or computer's) camera, or from a photo of it, and saves what it reads.
  */
 function UpcInput({
   row,
@@ -607,8 +696,11 @@ function UpcInput({
     if (!saving && value === savedUpc) setValue(row.upc ?? "");
   }
 
-  const check = checkUpc(value);
-  const save = async (moveOn: boolean) => {
+  const [scanning, setScanning] = useState(false);
+  const shown = checkUpc(value);
+  // `raw` is the box's text, or a code the camera just read (the box's state hasn't caught up with it yet)
+  const save = async (moveOn: boolean, raw: string = value) => {
+    const check = checkUpc(raw);
     // Nothing changed: move on without checking the format, as a stored code can be one this box wouldn't take (a 14-digit JAN).
     if (check.digits === savedUpc) {
       setError(null);
@@ -625,7 +717,7 @@ function UpcInput({
       if (moveOn && check.digits === inFlight.current) onNext(row.variationId);
       return;
     }
-    const sent = value;
+    const sent = raw;
     // set before moving on, so the blur that causes doesn't start a second save
     inFlight.current = check.digits;
     setSaving(true);
@@ -652,37 +744,61 @@ function UpcInput({
     }
   };
 
-  const dirty = check.digits !== savedUpc;
+  const dirty = shown.digits !== savedUpc;
   // while a code is being typed, only say why it can't be saved once more digits won't help
-  const hopeless = check.error && (!/^\d*$/.test(check.digits) || check.digits.length > 13);
+  const hopeless = shown.error && (!/^\d*$/.test(shown.digits) || shown.digits.length > 13);
   const hintId = `upc-hint-${row.variationId}`;
   return (
     <span className="ad-plist__upc">
-      <input
-        ref={(el) => register(row.variationId, el)}
-        className="sh-input"
-        inputMode="numeric"
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        placeholder="Scan or type"
-        aria-label={`UPC / JAN for ${fullName(row)}`}
-        aria-invalid={!!error || !!hopeless}
-        aria-describedby={hintId}
-        aria-busy={saving || undefined}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setError(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          void save(true);
-        }}
-        onBlur={() => {
-          if (dirty && inFlight.current == null) void save(false);
-        }}
-      />
+      <span className="ad-plist__upc-row">
+        <input
+          ref={(el) => register(row.variationId, el)}
+          className="sh-input"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder="Scan or type"
+          aria-label={`UPC / JAN for ${fullName(row)}`}
+          aria-invalid={!!error || !!hopeless}
+          aria-describedby={hintId}
+          aria-busy={saving || undefined}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            void save(true);
+          }}
+          onBlur={() => {
+            if (dirty && inFlight.current == null) void save(false);
+          }}
+        />
+        <button
+          type="button"
+          className="sh-btn sh-btn--ghost ad-plist__scan"
+          aria-label={`Scan the barcode of ${fullName(row)} with the camera`}
+          title="Scan with the camera"
+          onClick={() => setScanning(true)}
+        >
+          📷
+        </button>
+      </span>
+      {scanning && (
+        <Suspense fallback={null}>
+          <BarcodeScanner
+            onClose={() => setScanning(false)}
+            onCode={(code) => {
+              setScanning(false);
+              setValue(code);
+              setError(null);
+              void save(false, code);
+            }}
+          />
+        </Suspense>
+      )}
       <span id={hintId} className="ad-plist__upc-note" aria-live="polite">
         {saving ? (
           <span className="ad-muted">Saving…</span>
@@ -691,11 +807,11 @@ function UpcInput({
         ) : dirty ? (
           <>
             {hopeless ? (
-              <span className="ad-error">Not saved: {check.error}</span>
+              <span className="ad-error">Not saved: {shown.error}</span>
             ) : (
               <span className="ad-muted">Not saved: Enter saves it</span>
             )}
-            {check.warning && <span className="ad-plist__warn">⚠ {check.warning}</span>}
+            {shown.warning && <span className="ad-plist__warn">⚠ {shown.warning}</span>}
           </>
         ) : (
           warnings.map((w) => (
