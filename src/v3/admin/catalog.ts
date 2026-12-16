@@ -258,12 +258,13 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>) {
 
 /** Below this the table becomes a list of cards; above it, columns drop away one by one as space shrinks. */
 // Widths are what each column set needs (columns + gaps + padding, see admin.scss) so a row never scrolls sideways.
-export const CARD_BELOW = 954;
+// every step is 56 px wider than before the "On site" column took the Zero & hide button
+export const CARD_BELOW = 1010;
 export type Density = "full" | "wide" | "medium" | "narrow" | "cards";
 export function densityFor(width: number): Density {
-  if (width === 0 || width >= 1354) return "full";
-  if (width >= 1194) return "wide"; // drops "Release / order by"
-  if (width >= 1084) return "medium"; // ...and "Added"
+  if (width === 0 || width >= 1410) return "full";
+  if (width >= 1250) return "wide"; // drops "Release / order by"
+  if (width >= 1140) return "medium"; // ...and "Added"
   if (width >= CARD_BELOW) return "narrow"; // ...and "Category"
   return "cards";
 }

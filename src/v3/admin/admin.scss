@@ -882,16 +882,16 @@
   min-width: 0;
 }
 .ad-table--products .ad-tr {
-  grid-template-columns: 28px 44px minmax(190px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 128px 80px 64px 144px;
+  grid-template-columns: 28px 44px minmax(190px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 128px 80px 120px 144px;
 }
 .ad-table--products[data-density="wide"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(170px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 80px 64px 144px;
+  grid-template-columns: 28px 44px minmax(170px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 80px 120px 144px;
 }
 .ad-table--products[data-density="medium"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(150px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 64px 144px;
+  grid-template-columns: 28px 44px minmax(150px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 120px 144px;
 }
 .ad-table--products[data-density="narrow"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(140px, 2fr) 120px 80px 92px 104px 64px 144px;
+  grid-template-columns: 28px 44px minmax(140px, 2fr) 120px 80px 92px 104px 120px 144px;
 }
 .ad-table--products[data-density="wide"] .c-rel,
 .ad-table--products[data-density="medium"] .c-rel,
@@ -4447,5 +4447,204 @@
   &.is-on {
     border-color: var(--gold);
     box-shadow: 0 0 0 1px var(--gold) inset;
+  }
+}
+
+// ------------------------------------------------------------ product lists (ProductLists.tsx): catalogues for consignment partners
+.ad-plist {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ad-plist__setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 18px;
+  padding: 14px 18px 0;
+  .ad-field {
+    flex: 1 1 220px;
+    max-width: 340px;
+  }
+}
+.ad-zh {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  .sh-btn,
+  .ui-btn {
+    white-space: nowrap;
+  }
+}
+.ad-zh__note {
+  max-width: 26ch;
+  font-size: 11.5px;
+  line-height: 1.3;
+  &.is-ok {
+    color: var(--sh-success, #1a7f37);
+  }
+  &.is-warn {
+    color: var(--sh-warning, #9a6700);
+  }
+  &.is-error {
+    color: var(--sh-danger, #cf222e);
+  }
+}
+.ad-plist__columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 12px 18px 0;
+  padding: 0;
+  border: 0;
+  legend {
+    float: left;
+    margin-right: 4px;
+    font-weight: 600;
+  }
+}
+.ad-plist__share.ad-field {
+  flex: 0 1 200px;
+}
+.ad-plist__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: auto;
+  padding-top: 22px;
+  text-align: right;
+}
+.ad-plist__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px 14px;
+}
+.ad-plist__inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ad-plist__code {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+// an older, non 5-digit SKU (an SH- code from Labels): shown as it is, marked quietly
+.ad-plist__legacy {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.ad-plist__upc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  .sh-input {
+    width: 100%;
+    padding-block: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.ad-plist__upc-row {
+  display: flex;
+  gap: 4px;
+  .sh-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ad-plist__scan {
+  flex: none;
+  padding: 4px 8px;
+}
+.ad-plist__upc-note {
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  line-height: 1.3;
+  .ad-error {
+    font-size: 11.5px;
+  }
+}
+// "saved, but check this": amber, dark enough to read on white
+.ad-plist__warn {
+  color: color-mix(in srgb, var(--gold) 55%, var(--text));
+  font-weight: 600;
+}
+.ad-plist__saved {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.ad-plist__save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  .ad-field {
+    flex: 1 1 260px;
+    max-width: 420px;
+  }
+}
+.ad-plist__lists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    &.is-open b {
+      color: var(--blue);
+    }
+  }
+}
+.ad-plist__dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ad-plist__results {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  li {
+    padding: 2px 0;
+  }
+}
+@media (max-width: 640px) {
+  .ad-plist__summary {
+    margin-left: 0;
+    padding-top: 0;
+    text-align: left;
+  }
+}
+
+// Products table, "On site" cell: the switch above the Zero & hide button
+.ad-onsite {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  .ad-zh__note {
+    max-width: 112px;
   }
 }
