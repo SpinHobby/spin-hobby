@@ -8,6 +8,7 @@ import { dateLabel, money } from "../format";
 import { photo } from "../photo";
 import { checkUpc } from "./barcode";
 import { useDebounced } from "./catalog";
+import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import type { Ctx } from "./Screens";
 
 // the camera scanner (and its barcode reader) only loads when a 📷 button is pressed
@@ -29,6 +30,8 @@ interface ProductListRow {
   upc: string | null;
   imageUrl: string | null;
   source: "square" | "manual";
+  /** Shown on the website. */
+  visible: boolean;
 }
 interface ItemsResponse {
   items: ProductListRow[];
@@ -306,6 +309,23 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
     );
   };
 
+  /**
+   * After "Zero & hide" or "Unarchive & show" (which act on the whole product, every variation): the rows on screen change in place, not
+   * by reloading, so a row the "In stock only" filter would now drop stays in view with its ✓ or ✗ until the next search.
+   */
+  const zeroHideDone = (itemId: string) => (r: ZeroHideResult) => {
+    const patch = (row: ProductListRow) =>
+      row.itemId === itemId ? { ...row, visible: r.visible, ...(r.stock === 0 ? { stock: 0 } : {}) } : row;
+    queryClient.setQueriesData<ItemsResponse>({ queryKey: [...KEY, "items"] }, (d) => d && { ...d, items: d.items.map(patch) });
+    queryClient.setQueriesData<SavedListDetail>({ queryKey: [...KEY, "saved"] }, (d) =>
+      d && "rows" in d ? { ...d, rows: d.rows.map(patch) } : d,
+    );
+    setSelected((prev) => {
+      if (![...prev.values()].some((row) => row.itemId === itemId)) return prev;
+      return new Map([...prev].map(([id, row]) => [id, patch(row)]));
+    });
+  };
+
   const openList = async (id: string) => {
     try {
       const d = await queryClient.fetchQuery({
@@ -447,6 +467,21 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
       header: "UPC / JAN",
       width: "minmax(170px, 1.4fr)",
       render: (r) => <UpcInput row={r} register={registerUpc} track={trackUpc} onSaved={upcSaved} onNext={focusNextUpc} />,
+    },
+    {
+      key: "offSale",
+      header: "Off sale",
+      width: "150px",
+      render: (r) => (
+        <ZeroHideButton
+          id={r.itemId}
+          name={r.variationCount > 1 ? `${r.name} (all ${r.variationCount} variations)` : r.name}
+          shown={r.visible}
+          source={r.source}
+          onDone={zeroHideDone(r.itemId)}
+          flash={ctx.flash}
+        />
+      ),
     },
   ];
 
@@ -638,7 +673,7 @@ export function ProductListsScreen({ ctx }: { ctx: Ctx }) {
           selection={selection}
           onSelectionChange={onSelectionChange}
           loading={showingList ? detail.isPending : items.isPending}
-          minWidth={1080}
+          minWidth={1230}
           empty={
             showingList
               ? "This list has no products for sale."
