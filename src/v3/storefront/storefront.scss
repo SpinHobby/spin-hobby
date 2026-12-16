@@ -200,6 +200,107 @@
   }
 }
 
+// "Which series?" under search results (SearchSeries.tsx, flag searchSeries): one choice per series the results fall in, a photo, the
+// character over the series, the count. One row that scrolls sideways on a phone; the page itself never does.
+.sf-series-pick {
+  flex-basis: 100%;
+  order: 3;
+  min-width: 0;
+  &__title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text2);
+  }
+  &__list {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 2px 2px 6px;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    > li {
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+    }
+  }
+  &__choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 260px;
+    padding: 6px 12px 6px 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface2);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color 0.15s ease;
+    &:hover {
+      border-color: var(--primary);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
+  &__img {
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: var(--border);
+  }
+  &__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.3;
+    // a long series name wraps to a second line rather than losing its end ("The Quintessential Quintuplets")
+    b,
+    span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    span {
+      color: var(--text2);
+    }
+    small {
+      color: var(--text2);
+      font-size: 12px;
+    }
+  }
+  // "Only The Quintessential Quintuplets. Show every series": the search after a choice
+  &__narrowed {
+    flex-basis: 100%;
+    order: 3;
+    margin: 0;
+    font-size: 13px;
+    color: var(--text2);
+    b {
+      color: var(--text);
+    }
+    a {
+      color: var(--primary);
+      font-weight: 600;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-series-pick__choice {
+    transition: none;
+  }
+}
+
 // the search box's suggestions (SearchField.tsx): recent searches, series, categories, products, "See all results"
 .sf-suggest {
   flex: 1;

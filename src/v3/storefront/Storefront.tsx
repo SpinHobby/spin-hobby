@@ -95,6 +95,7 @@ import {
   titleFromSlug,
 } from "./landing";
 import { slugify } from "./data";
+import { SearchSeries } from "./SearchSeries";
 import { ShopLogo } from "../ShopLogo";
 
 /** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
@@ -118,7 +119,17 @@ function startFilters(): Filters {
   if (landing?.kind === "section") return { ...base, nav: landing.nav };
   if (landing?.kind === "series") return { ...base, series: landing.slug };
   if (landing) return base;
-  return { ...base, query: (new URLSearchParams(window.location.search).get("q") ?? "").trim().slice(0, 100) };
+  const params = new URLSearchParams(window.location.search);
+  const query = (params.get("q") ?? "").trim().slice(0, 100);
+  return { ...base, query, series: seriesOfSearch(query, params) };
+}
+
+/** flag searchSeries: a search narrowed to one series ("Which series?") carries it as ?series=<slug> next to ?q=. */
+function seriesOfSearch(query: string, params: URLSearchParams): string | null {
+  if (!isOn("searchSeries") || !query) return null;
+  // read as the /series/<slug> page reads it: running slugify again would strip the end dash of a slug cut at 60 letters
+  const slug = (params.get("series") ?? "").trim().toLowerCase().slice(0, 100);
+  return slug || null;
 }
 
 export default function Storefront() {
@@ -408,6 +419,7 @@ export default function Storefront() {
   const landingCategory = landing?.kind === "category" ? categoryBySlug(tree, landing.slug) : null;
   // A search lives in the address (/?q=miku), so it can be shared, bookmarked and undone with Back.
   const urlQuery = productId || landing ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
+  const urlSeries = productId || landing ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
   useEffect(() => {
     if (productId) return;
     setWishOnly(false);
@@ -426,10 +438,10 @@ export default function Storefront() {
         category: f.categoryId ? ALL : f.category,
         categoryId: null,
         query: urlQuery,
-        series: null,
+        series: urlSeries,
       }));
     }
-  }, [productId, landing, landingCategory, urlQuery]);
+  }, [productId, landing, landingCategory, urlQuery, urlSeries]);
 
   const facets = store.facets;
   const results = useProducts(filters, wishOnly ? wishlist.list : null);
@@ -680,7 +692,7 @@ export default function Storefront() {
   // Changing tab, category, search or wishlist: the old products fade out, then the new ones rise in one after another.
   // A product page is not another list: the list's name stays as it was, so Back from a product finds the list as it was left.
   const listKey = useRef("");
-  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}`;
+  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}|${filters.series}`;
   const swap = useContentSwap(listKey.current, results.items);
   // The old list is only hidden while its replacement is really on the way. A list kept from before (Back, Forward) is
   // there at once, and hiding it then would leave an empty space until the swap gave up waiting.
@@ -907,6 +919,26 @@ export default function Storefront() {
               )}
             </p>
           )}
+          {isOn("searchSeries") &&
+            !!filters.query.trim() &&
+            !wishOnly &&
+            !results.loading &&
+            !results.error &&
+            (!!filters.series || results.items.length > 0) && (
+              <SearchSeries
+                query={filters.query}
+                matches={filters.series ? undefined : results.seriesMatches}
+                narrowed={
+                  filters.series
+                    ? (results.items.find((p) => p.series && slugify(p.series) === filters.series)?.series ?? titleFromSlug(filters.series))
+                    : null
+                }
+                onOpen={(path) => {
+                  go(path);
+                  scrollShop();
+                }}
+              />
+            )}
           <div className="sf-shop__tools">
             <button type="button" className="sf-filter-btn" onClick={() => setFiltersOpen(true)}>
               Filters{hasFilters ? " •" : ""}

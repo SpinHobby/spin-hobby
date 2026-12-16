@@ -87,6 +87,10 @@ const FEATURES = {
   /** The "For event organizers" page (/organizers) for convention exhibitor forms, and its link in the footer: the range by product type,
    *  where the shop has been, sold pieces, booth photos the owner uploaded. On staging for testing, not on the live site until the owner says. */
   organizerPage: { local: true, staging: true, production: false },
+  /** "Which series?" under search results (a search for "miku" offers Hatsune Miku and Miku Nakano from The Quintessential Quintuplets),
+   *  each choice narrowing the search to that series (/?q=miku&series=...), and "Only <series>" with a way back. Needs the server that
+   *  sends seriesMatches. On staging for testing, not on the live site until the owner says. */
+  searchSeries: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
