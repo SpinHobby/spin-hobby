@@ -60,6 +60,7 @@ import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
+import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
 
 export interface Ctx {
@@ -312,6 +313,7 @@ function ProductCardRow({
   onMove,
   onToggleVisible,
   visibilityBusy,
+  onZeroHide,
   arrange,
 }: {
   ctx: Ctx;
@@ -326,6 +328,7 @@ function ProductCardRow({
   onMove: () => void;
   onToggleVisible: () => void;
   visibilityBusy: boolean;
+  onZeroHide: (result: ZeroHideResult) => void;
   /** Set while arranging the homepage order: this product's controls. */
   arrange?: { first: boolean; last: boolean; busy: boolean; onMove: (direction: -1 | 1) => void };
 }) {
@@ -375,6 +378,15 @@ function ProductCardRow({
             <VisibilityToggle p={p} busy={visibilityBusy} onToggle={onToggleVisible} />
             <span>On website</span>
           </label>
+          <ZeroHideButton
+            id={p.id}
+            name={p.name}
+            shown={isShown(p)}
+            source={p.source === "manual" ? "manual" : "square"}
+            retired={p.state === "retired"}
+            onDone={onZeroHide}
+            flash={ctx.flash}
+          />
         </div>
         <div className="ad-pcard__facts">
           <b>{p.priceCents == null ? "—" : money(p.priceCents)}</b>
@@ -600,6 +612,18 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
     }
   };
 
+  /** After "Zero & hide" or "Unarchive & show": our copy of the product matches what the server did. */
+  const afterZeroHide = (p: Product) => (r: ZeroHideResult) => {
+    const status = r.stock === 0 ? stockStatus(0, ctx.data.settings.low_stock_threshold) : p.status;
+    update(p.id, {
+      isVisible: r.visible,
+      state: r.visible ? (status as AdminState) : "hidden",
+      ...(r.stock === 0 ? { stockCount: 0, status } : {}),
+    });
+    refresh();
+    ctx.reload();
+  };
+
   const toggleFeatured = async (p: Product) => {
     const next = !p.isFeatured;
     update(p.id, { isFeatured: next });
@@ -785,6 +809,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
                 onMove={() => setMoving(p)}
                 onToggleVisible={() => toggleVisible(p)}
                 visibilityBusy={visibilityBusy.has(p.id)}
+                onZeroHide={afterZeroHide(p)}
                 arrange={
                   canArrange
                     ? { first: i === 0, last: i === rows.length - 1, busy: arrangeBusy, onMove: (d) => moveFront(i, d) }
@@ -887,8 +912,17 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
                   <span className="ad-text2 ad-sm c-upd" title={addedLabel(p)?.title}>
                     {addedLabel(p)?.short ?? "—"}
                   </span>
-                  <span onClick={(e) => e.stopPropagation()}>
+                  <span className="ad-onsite" onClick={(e) => e.stopPropagation()}>
                     <VisibilityToggle p={p} busy={visibilityBusy.has(p.id)} onToggle={() => toggleVisible(p)} />
+                    <ZeroHideButton
+                      id={p.id}
+                      name={p.name}
+                      shown={isShown(p)}
+                      source={p.source === "manual" ? "manual" : "square"}
+                      retired={p.state === "retired"}
+                      onDone={afterZeroHide(p)}
+                      flash={ctx.flash}
+                    />
                   </span>
                   <span className="ad-front" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -981,6 +1015,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
           onMove={() => setMoving(open)}
           onToggleVisible={() => toggleVisible(open)}
           visibilityBusy={visibilityBusy.has(open.id)}
+          onZeroHide={afterZeroHide(open)}
         />
       )}
       {adding && (
@@ -1017,6 +1052,7 @@ function ProductDrawer({
   onMove,
   onToggleVisible,
   visibilityBusy,
+  onZeroHide,
 }: {
   ctx: Ctx;
   p: Product;
@@ -1025,6 +1061,7 @@ function ProductDrawer({
   onMove: () => void;
   onToggleVisible: () => void;
   visibilityBusy: boolean;
+  onZeroHide: (result: ZeroHideResult) => void;
 }) {
   useEscape(onClose);
   const [form, setForm] = useState({
@@ -1246,6 +1283,20 @@ function ProductDrawer({
                 <VisibilityToggle p={p} busy={visibilityBusy} onToggle={onToggleVisible} />
                 <span>{isShown(p) ? "Shown" : "Hidden"}</span>
               </span>
+            </div>
+            <div className="ad-where__row">
+              <span className="ad-label" style={{ margin: 0 }}>
+                Take off sale
+              </span>
+              <ZeroHideButton
+                id={p.id}
+                name={p.name}
+                shown={isShown(p)}
+                source={p.source === "manual" ? "manual" : "square"}
+                retired={p.state === "retired"}
+                onDone={onZeroHide}
+                flash={ctx.flash}
+              />
             </div>
             <div className="ad-muted ad-sm">
               {manual
