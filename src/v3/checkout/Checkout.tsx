@@ -13,7 +13,7 @@ import { useAuth, useLocalState, useTheme } from "../hooks";
 import { SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
 import { useStoreConfigState } from "../storeConfig";
-import { BUY_NOW_PATH, useBuyNow, useCart } from "../storefront/data";
+import { BUY_NOW_PATH, lineCap, useBuyNow, useCart } from "../storefront/data";
 import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Payments";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
@@ -800,7 +800,7 @@ export default function Checkout() {
                             type="button"
                             onClick={() => cart.setQty(l.variationId, l.quantity + 1)}
                             aria-label="Increase"
-                            disabled={l.maxPerCustomer != null && l.quantity >= l.maxPerCustomer}
+                            disabled={l.quantity >= lineCap(l)}
                           >
                             +
                           </button>

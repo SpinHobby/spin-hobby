@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import "./siteFooter.scss";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "./links";
 import { ShopLogo } from "./ShopLogo";
+import { isOn } from "../features";
 
 /** Footer for the standalone pages (support, legal). The storefront has its own richer one. */
 export default function SiteFooter() {
@@ -16,6 +17,7 @@ export default function SiteFooter() {
           <span className="sh-footer__h">Shop</span>
           <a href="/">Back to the store</a>
           <Link to="/events">Events</Link>
+          {isOn("organizerPage") && <Link to="/organizers">For event organizers</Link>}
           <Link to="/sold">Sold pieces</Link>
           {SHOW_EBAY_STORE && (
             <a href={EBAY_URL} target="_blank" rel="noreferrer">
