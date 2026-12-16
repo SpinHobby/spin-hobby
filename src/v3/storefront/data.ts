@@ -217,7 +217,13 @@ export interface CartLine {
   quantity: number;
   isPreorder: boolean;
   maxPerCustomer: number | null;
+  /** The most of this item the cart may hold: the per-customer limit or the stock seen when it was added (see purchaseCap). Lines saved
+   *  before this field existed have none, and fall back to the per-customer limit. The server's price check stays the final word. */
+  cap?: number;
 }
+
+/** The most a cart line's quantity may be raised to. */
+export const lineCap = (l: CartLine): number => l.cap ?? l.maxPerCustomer ?? 99;
 
 // ---------------------------------------------------------------- product pages
 /** /product/<id>/<name-slug>. Only the id matters; the slug is for people reading the link. */
@@ -261,6 +267,7 @@ function cartLine(p: Product, qty: number): CartLine {
     quantity: Math.min(qty, purchaseCap(p)),
     isPreorder: p.status === "pre",
     maxPerCustomer: p.maxPerCustomer,
+    cap: purchaseCap(p),
   };
 }
 
@@ -300,7 +307,7 @@ function useLines(key: string) {
         const existing = current.find((l) => l.variationId === p.variationId);
         if (existing) {
           const cap = purchaseCap(p);
-          return current.map((l) => (l.variationId === p.variationId ? { ...l, quantity: Math.min(l.quantity + qty, cap) } : l));
+          return current.map((l) => (l.variationId === p.variationId ? { ...l, quantity: Math.min(l.quantity + qty, cap), cap } : l));
         }
         return [...current, cartLine(p, qty)];
       });
@@ -312,7 +319,7 @@ function useLines(key: string) {
       setLines((current) =>
         quantity <= 0
           ? current.filter((l) => l.variationId !== variationId)
-          : current.map((l) => (l.variationId === variationId ? { ...l, quantity: Math.min(quantity, l.maxPerCustomer ?? 99) } : l)),
+          : current.map((l) => (l.variationId === variationId ? { ...l, quantity: Math.min(quantity, lineCap(l)) } : l)),
       );
     },
     [setLines],

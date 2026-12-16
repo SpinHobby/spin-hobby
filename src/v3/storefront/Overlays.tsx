@@ -5,7 +5,7 @@ import { greetingName, paymentLabel, price, storeFormat, type Currency } from ".
 import { useEscape } from "../hooks";
 import { livelyOn, prefersReducedMotion, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
-import type { CartLine } from "./data";
+import { lineCap, type CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
 import { PriceTag } from "./ProductViews";
 import { useShippingPicks } from "./shippingPicks";
@@ -184,7 +184,7 @@ export function CartDrawer({
                         type="button"
                         onClick={() => onQty(l.variationId, l.quantity + 1)}
                         aria-label="Increase"
-                        disabled={l.maxPerCustomer != null && l.quantity >= l.maxPerCustomer}
+                        disabled={l.quantity >= lineCap(l)}
                       >
                         +
                       </button>
