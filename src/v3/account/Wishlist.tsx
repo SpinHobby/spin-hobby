@@ -37,7 +37,9 @@ export function Wishlist() {
     wished: () => true,
     onAdd: (p) => {
       cart.add(p);
-      flash(addedMessage(p.status === "pre" ? "Pre-order added to cart" : "Added to cart", cart.subtotal, cart.subtotal + p.priceCents, "CAD"));
+      flash(
+        addedMessage(p.status === "pre" ? "Pre-order added to cart" : "Added to cart", cart.subtotal, cart.subtotal + p.priceCents, "CAD"),
+      );
     },
     onNotify: setNotify,
     onWish: wishlist.toggle,
@@ -97,7 +99,14 @@ export function Wishlist() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <EmptyState title="Nothing saved yet" action={<Button variant="ghost" onClick={() => navigate("/")}>Browse the shop</Button>}>
+        <EmptyState
+          title="Nothing saved yet"
+          action={
+            <Button variant="ghost" onClick={() => navigate("/")}>
+              Browse the shop
+            </Button>
+          }
+        >
           Tap ♡ on any product to save it here.
         </EmptyState>
       ) : (
