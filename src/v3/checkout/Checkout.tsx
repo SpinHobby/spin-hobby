@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { visitSource } from "../../lib/attribution";
 import { MASCOTS } from "../mascots";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
 import { isOn } from "../../features";
@@ -383,6 +384,7 @@ export default function Checkout() {
           shipping: pickup ? contact : toServerAddress(ship),
           billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
           ...giftBody(gift),
+          source: visitSource(), // where the visit came from, for the owner's report (none if the browser asks not to be tracked)
         }),
       },
     );
