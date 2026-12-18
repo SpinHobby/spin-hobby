@@ -1304,9 +1304,19 @@ h1.sf-hero__eyebrow {
 }
 
 // ------------------------------------------------------------ catalog
-// the home rows' place while /homepage loads: a screen tall, so the grid waits below the fold instead of being pushed down
+// the home rows' place while /homepage loads: a screen tall, so the grid waits below the fold instead of being pushed down. It shows
+// a banner-shaped placeholder and a few placeholder cards (the banner's own height and corners) so the first screen is not blank.
 .sf-home-wait {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sf-home-wait__banner {
+  flex: none;
+  min-height: 260px;
+  border-radius: 20px;
 }
 .sf-shop {
   scroll-margin-top: 130px;
