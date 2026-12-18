@@ -1,0 +1,175 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
+import { Button, LinkButton, TextField } from "../../components";
+import { api } from "../../lib/api";
+import { queryClient } from "../../lib/query";
+import "./emailSignup.scss";
+
+/** What the server says the form must show (the words are stored with each sign-up, so they come from the server, never from here). */
+interface MailingListTerms {
+  enabled: boolean;
+  consent: { version: string; text: string };
+}
+
+const TERMS_KEY = ["mailing-list", "terms"];
+const loadTerms = () => api<MailingListTerms>("/mailing-list", { unwatched: true });
+
+/** The same check as the server's: something@something.something, no spaces. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type State = { step: "idle" } | { step: "sending" } | { step: "sent"; email: string } | { step: "failed"; message: string };
+
+/**
+ * "New arrivals and sales by email": the shop's email list sign-up (double opt-in: the server emails a link, and only that link adds
+ * the address). Shows nothing until the server has said joining is open and given the words of consent, so a server with the
+ * switch off (EMAIL_SIGNUP) never shows a form that would refuse. `source` records where the form was shown.
+ */
+export function EmailSignup({ source }: { source: "footer" | "home" }) {
+  const id = useId();
+  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: 10 * 60_000 });
+  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  /** The hidden field only a bot fills in (the server then sends nothing). */
+  const [website, setWebsite] = useState("");
+  // the confirmation page has its own "Yes, sign me up": no second form under it
+  const onEmailPage = useLocation().pathname.startsWith("/email/");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [state, setState] = useState<State>({ step: "idle" });
+  /** The email box, to put the cursor back in it after a mistake. */
+  const focusEmail = () => document.getElementById(`${id}-email`)?.focus();
+  const sentNote = useRef<HTMLParagraphElement>(null);
+
+  // the form is replaced by the message: move focus there so a keyboard or screen reader user lands on it
+  useEffect(() => {
+    if (state.step === "sent") sentNote.current?.focus();
+  }, [state.step]);
+
+  if (!terms.data?.enabled || onEmailPage) return null;
+  const { consent } = terms.data;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const address = email.trim();
+    if (!EMAIL.test(address)) {
+      setFieldError("Enter an email address like name@example.com.");
+      focusEmail();
+      return;
+    }
+    setFieldError(null);
+    setState({ step: "sending" });
+    try {
+      await api("/mailing-list", {
+        method: "POST",
+        body: JSON.stringify({
+          email: address,
+          firstName: firstName.trim() || undefined,
+          source,
+          consentVersion: consent.version,
+          website: website || undefined,
+        }),
+      });
+      setState({ step: "sent", email: address });
+    } catch (error) {
+      const { status, payload } = error as { status?: number; payload?: { code?: string } };
+      if (status === 400) {
+        setState({ step: "idle" });
+        setFieldError((error as Error).message || "Enter a valid email address.");
+        focusEmail();
+        return;
+      }
+      if (payload?.code === "CONSENT_CHANGED") void queryClient.invalidateQueries({ queryKey: TERMS_KEY });
+      setState({
+        step: "failed",
+        message:
+          status === 429
+            ? "Too many tries from here. Please wait a few minutes and try again."
+            : payload?.code === "CONSENT_CHANGED"
+              ? "The wording below was just updated. Please read it and try again."
+              : "We couldn't sign you up just now. Please try again in a few minutes.",
+      });
+    }
+  }
+
+  if (state.step === "sent")
+    return (
+      <section className="email-signup" aria-labelledby={`${id}-h`}>
+        <h2 className="email-signup__h" id={`${id}-h`}>
+          Check your inbox
+        </h2>
+        <p ref={sentNote} tabIndex={-1} role="status" className="email-signup__sent">
+          If {state.email} isn&apos;t on the list yet, we&apos;ve sent it a link to confirm. You&apos;re not signed up until you click it.
+        </p>
+        <LinkButton
+          onClick={() => {
+            setState({ step: "idle" });
+            setEmail("");
+            requestAnimationFrame(() => focusEmail());
+          }}
+        >
+          Use a different address
+        </LinkButton>
+      </section>
+    );
+
+  const sending = state.step === "sending";
+  return (
+    <section className="email-signup" aria-labelledby={`${id}-h`}>
+      <h2 className="email-signup__h" id={`${id}-h`}>
+        New arrivals and sales by email
+      </h2>
+      <form className="email-signup__form" onSubmit={submit} noValidate>
+        <div className="email-signup__fields">
+          <TextField
+            id={`${id}-email`}
+            label="Email"
+            error={fieldError}
+            type="email"
+            name="email"
+            autoComplete="email"
+            inputMode="email"
+            required
+            maxLength={254}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={fieldError ? true : undefined}
+            readOnly={sending}
+          />
+          <TextField
+            label="First name (optional)"
+            name="firstName"
+            autoComplete="given-name"
+            maxLength={60}
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            readOnly={sending}
+          />
+        </div>
+        {/* a trap for bots: hidden from people, screen readers and the Tab key */}
+        <div className="email-signup__trap" aria-hidden="true">
+          <label>
+            Website
+            <input name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </label>
+        </div>
+        <div className="email-signup__send">
+          <Button type="submit" variant="gold" loading={sending} aria-describedby={`${id}-consent`}>
+            {sending ? "Sending…" : "Sign me up"}
+          </Button>
+          <p className="email-signup__consent" id={`${id}-consent`}>
+            {consent.text}
+          </p>
+        </div>
+        {/* announced as it changes: "Sending…" while waiting, then a failure (the success replaces the form) */}
+        <p className="email-signup__live" role="status" aria-live="polite">
+          {sending ? "Sending your sign-up…" : ""}
+        </p>
+        {state.step === "failed" && (
+          <p className="email-signup__error" role="alert">
+            {state.message}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
