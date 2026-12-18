@@ -38,7 +38,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
-    "test:seo": "node --test scripts/seo-condition.test.mjs",
+    "test:seo": "node --test scripts/seo-condition.test.mjs scripts/seo-rules.test.mjs",
     "dev:gleamshelf": "vite --mode gleamshelf",
     "gleamshelf:update": "node scripts/update-gleamshelf.mjs"
   },

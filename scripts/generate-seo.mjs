@@ -5,14 +5,15 @@
 //     Google's first pass) read real content. React replaces that content when the app starts.
 //   - app.html: the untouched app, served for every other address (see netlify.toml / public/_redirects).
 //   - sitemap.xml, and google-shopping.xml (a product feed for Google Merchant Center's free listings).
-//   - 404.html (a "not found" page that crawlers are told not to list) and, in _redirects, the rules that send unknown product,
-//     series and category addresses to it and old or slug-less product addresses to the product's real address (see notFoundRules).
+//   - 404.html (a "not found" page that crawlers are told not to list) and, in _redirects, the rules that send unknown series and
+//     category addresses to it and old or slug-less product addresses to the product's real address (see scripts/seo-rules.mjs).
 // An item's condition (new, open box, used…) comes from src/seo/condition.js, for every output here.
 // See src/v3/seo.ts and src/v3/storefront/landing.ts (the in-app equivalents; keep the copy and addresses in step).
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
+import { notFoundRules, withRules } from "./seo-rules.mjs";
 
 const DIST = join(process.cwd(), "dist");
 // Keep in step with DEFAULT_API in src/lib/api.ts.
@@ -355,7 +356,9 @@ function merchantFeed(products) {
 
 // ---------------------------------------------------------------- main
 async function main() {
-  const template = await readFile(join(DIST, "index.html"), "utf8");
+  // The untouched app: index.html as Vite wrote it, or app.html when this step already ran on this dist/ (it has since made
+  // index.html the home page), so running it twice gives the same pages.
+  const template = await readFile(join(DIST, "app.html"), "utf8").catch(() => readFile(join(DIST, "index.html"), "utf8"));
   // every address without a page of its own gets the plain app (Netlify falls back to it); index.html becomes the home page
   await writeFile(join(DIST, "app.html"), template, "utf8");
 
@@ -516,7 +519,7 @@ async function main() {
   }
 
   // ---- series. One with at least two products is a page of its own in the sitemap. One with a single product gets a page too, so its
-  // address answers (unknown /series/ addresses are "not found", see notFoundRules), but search engines are asked not to list it: a
+  // address answers (unknown /series/ addresses are "not found", see scripts/seo-rules.mjs), but search engines are asked not to list it: a
   // single item makes a thin page, and its product page covers it.
   const bySeries = new Map();
   for (const p of products)
@@ -672,9 +675,9 @@ async function main() {
     urls.push({ path: page.path });
   }
 
-  // ---- not found: a page for addresses that have none, and the rules that send them to it (see notFoundRules)
+  // ---- not found: a page for addresses that have none, and the rules that send them to it (see scripts/seo-rules.mjs)
   await writeFile(join(DIST, "404.html"), notFoundPage(template), "utf8");
-  const rules = notFoundRules(products, productPath);
+  const rules = notFoundRules(products, categories, productPath);
   await writeRules(rules);
 
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
@@ -825,28 +828,7 @@ function notFoundPage(template) {
   });
 }
 
-/**
- * Hosting rules (Netlify _redirects), written into dist/_redirects just before its catch-all line ("/*  /app.html  200"):
- *   1. /product/<id> and /product/<id>/<anything>  →  301 to the product's one address (/product/<id>/<slug>). An address that
- *      has a page is served from it instead: Netlify applies a rule that isn't forced ("!") only when no file answers the address.
- *      So a link without the name, or with an old name, moves to the page search engines know, instead of being a duplicate.
- *   2. /product/*, /series/*, /category/*  →  404.html, status 404: the address of a product, series or category that has no page.
- * Other addresses (/figures, /events, /account …) still go to the app through the catch-all.
- */
-function notFoundRules(products, pathOf) {
-  const rules = [];
-  for (const p of products) {
-    const to = pathOf(p);
-    for (const id of new Set([p.id.toLowerCase(), p.id])) {
-      const from = `/product/${encodeURIComponent(id)}`;
-      rules.push(`${from}  ${to}  301`, `${from}/*  ${to}  301`);
-    }
-  }
-  rules.push("/product/*  /404.html  404", "/series/*  /404.html  404", "/category/*  /404.html  404");
-  return rules;
-}
-
-/** Puts the rules into dist/_redirects (copied from public/_redirects by the build) before its catch-all, or at the end without one. */
+/** Puts the hosting rules (see scripts/seo-rules.mjs) into dist/_redirects, which the build copies from public/_redirects. */
 async function writeRules(rules) {
   const file = join(DIST, "_redirects");
   let text = "";
@@ -855,12 +837,7 @@ async function writeRules(rules) {
   } catch {
     /* no file yet */
   }
-  const lines = text.split(/\r?\n/);
-  const catchAll = lines.findIndex((l) => /^\/\*\s/.test(l.trim()));
-  const block = ["# Written by scripts/generate-seo.mjs: product addresses and not-found pages (see notFoundRules there).", ...rules];
-  if (catchAll === -1) lines.push(...block);
-  else lines.splice(catchAll, 0, ...block);
-  await writeFile(file, lines.join("\n"), "utf8");
+  await writeFile(file, withRules(text, rules), "utf8");
 }
 
 main().catch((error) => {
