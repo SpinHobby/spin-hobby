@@ -1,3 +1,4 @@
+import { isCarrierHoliday } from "./carrierHolidays";
 import type { Product, ProductStatus } from "./types";
 
 export type Currency = "CAD" | "USD";
@@ -20,13 +21,16 @@ export function paymentLabel() {
   return storeFormat.paypal ? "card or PayPal" : "card";
 }
 
-/** The day `days` business days (Monday to Friday; holidays not counted) after `from`. */
+/**
+ * The day `days` business days after `from`: Monday to Friday, skipping the days Canadian couriers are closed for a holiday
+ * (carrierHolidays.ts: Christmas, Boxing Day, New Year's Day and the rest, worked out for any year).
+ */
 export function addBusinessDays(from: Date, days: number) {
   const d = new Date(from);
   let left = days;
   while (left > 0) {
     d.setDate(d.getDate() + 1);
-    if (d.getDay() !== 0 && d.getDay() !== 6) left--;
+    if (d.getDay() !== 0 && d.getDay() !== 6 && !isCarrierHoliday(d)) left--;
   }
   return d;
 }

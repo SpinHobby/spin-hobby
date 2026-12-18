@@ -21,6 +21,8 @@ import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
 import { ShopLogo } from "../ShopLogo";
+import { HolidayNotice } from "../HolidayNotice";
+import { checkoutChoices } from "../holidayDelivery";
 
 const MASCOT = MASCOTS.chibi;
 
@@ -633,6 +635,9 @@ export default function Checkout() {
                 </div>
               ) : (
                 <p className="co-note">{quoting ? "Finding delivery options…" : "Delivery options show once your cart is priced."}</p>
+              )}
+              {isOn("holidayNotice") && cart.lines.every((l) => !l.isPreorder) && (
+                <HolidayNotice where="checkout" choices={checkoutChoices(options, ship.country)} />
               )}
               {!quote?.shippingLive && !postalReady && (
                 <p className="co-note">Enter your postal code to see couriers and delivery times for your address.</p>
