@@ -12,6 +12,16 @@
 .co-duties {
   padding-top: 4px;
 }
+// the copy by the pay button is for phones and narrow windows only, where the order summary (and the note in it) folds away
+.co-duties--pay {
+  display: none;
+  margin: 0 0 12px;
+}
+@media (max-width: 960px) {
+  .co-duties--pay {
+    display: block;
+  }
+}
 
 // the confirmation page's details, under the thank-you
 .co-confirm {
