@@ -17,7 +17,7 @@ import { BUY_NOW_PATH, useBuyNow, useCart } from "../storefront/data";
 import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Payments";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
-import { regionMismatch } from "./addressCheck";
+import { regionMismatch, regionNoteId } from "./addressCheck";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
@@ -129,7 +129,7 @@ function addressErrors(a: Address) {
   if (!a.city.trim()) e.city = "Required";
   if (!POSTAL_RE[a.country].test(a.postalCode.trim())) e.postalCode = a.country === "CA" ? "Use A1A 1A1" : "Use 12345";
   // tax follows the address, so the server refuses a postal code that isn't in the province chosen; say so here first
-  else if (regionMismatch(a)) e.postalCode = "Check"; // RegionNote, under the fields, says why
+  else if (regionMismatch(a)) e.postalCode = regionMismatch(a)?.field; // RegionNote, under the fields, says why
   return e;
 }
 
@@ -1099,9 +1099,11 @@ function AddressForm({
           autoCapitalize="characters"
           inputMode={value.country === "US" ? "numeric" : "text"}
           placeholder={value.country === "CA" ? "A1A 1A1" : "12345"}
+          aria-invalid={!!errors("postalCode") || undefined}
+          aria-describedby={regionMismatch(value) ? regionNoteId(prefix) : undefined}
         />
       </Field>
-      <RegionNote address={value} />
+      <RegionNote id={regionNoteId(prefix)} address={value} />
       {phone && (
         <Field label="Phone (optional)" className="co-c6">
           <input
