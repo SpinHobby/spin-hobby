@@ -92,7 +92,10 @@ export default defineConfig(({ mode, command }) => {
     },
     build: {
       outDir: "dist",
-      assetsDir: "assets",
+      // Built files (code, styles, imported pictures and fonts) all carry a content hash in their names, so they get a folder of their
+      // own that netlify.toml lets browsers keep for a year. Not plain /assets: public/assets holds unhashed files (the mascot,
+      // the email icons) that can be replaced under the same name.
+      assetsDir: "assets/build",
       sourcemap: false,
       rollupOptions: {
         output: {
