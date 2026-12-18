@@ -7,4 +7,7 @@ http://spinhobby.ca/*           https://spinhobby.com/:splat  301!
 http://www.spinhobby.ca/*       https://spinhobby.com/:splat  301!
 https://spinhobby.netlify.app/* https://spinhobby.com/:splat  301!
 
+# A missing file under /assets/ (an old release's code) is a real 404, not the app with 200; files that exist are served as
+# normal. Must come before the catch-all below (see netlify.toml, which repeats both rules in the same order).
+/assets/*  /app.html  404
 /* /app.html 200
