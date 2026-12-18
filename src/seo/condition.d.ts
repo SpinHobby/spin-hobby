@@ -3,7 +3,7 @@ export interface ItemCondition {
   /** Google Merchant Center's value: "refurbished" is never derived. */
   condition: "new" | "used";
   isNew: boolean;
-  /** A short label for copy: "New", "Open box", "No box", "Used", "Junk / damaged". */
+  /** A short label for copy: "New", "Open box", "No box", "Box damaged", "Used", "Junk / damaged". */
   label: string;
   /** Which rule caught the item (null when new). */
   rule: string | null;
