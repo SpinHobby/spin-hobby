@@ -1,4 +1,16 @@
-import { FormEvent, Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  FormEvent,
+  Fragment,
+  lazy,
+  Suspense,
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { isOn } from "../../features";
 import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
@@ -63,7 +75,6 @@ import {
 } from "./data";
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
 import { useCartArrival } from "./cartArrival";
-import { Welcome } from "../welcome/Welcome";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
 import { CategoryNav } from "./CategoryNav";
@@ -101,6 +112,9 @@ import {
 import { slugify } from "./data";
 import { SearchSeries } from "./SearchSeries";
 import { ShopLogo } from "../ShopLogo";
+
+// the first-sign-in welcome is fetched only for an account that has not seen it yet, not with every page
+const Welcome = lazy(() => import("../welcome/Welcome").then((m) => ({ default: m.Welcome })));
 
 /** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
 const RESTORE_MS = 500;
@@ -1648,13 +1662,15 @@ export default function Storefront() {
         />
       )}
       {needsWelcome && auth.user ? (
-        <Welcome
-          user={auth.user}
-          onClose={() => {
-            setWelcomeDone(true);
-            setWelcome(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <Welcome
+            user={auth.user}
+            onClose={() => {
+              setWelcomeDone(true);
+              setWelcome(null);
+            }}
+          />
+        </Suspense>
       ) : (
         welcome && auth.user && <WelcomeCard user={auth.user} isNew={welcome.isNew} onClose={closeWelcome} />
       )}
