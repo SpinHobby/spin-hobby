@@ -58,9 +58,10 @@ const ANNOUNCEMENT_MAX_LINK = 500;
 
 const two = (n: number) => String(n).padStart(2, "0");
 
-/** "2d 04h 12m 09s" (seconds left out for shoppers who ask for less motion). Always the same width for the same number of days. */
+/** "2d 04h 12m 09s" (seconds left out for shoppers who ask for less motion). Always the same width for the same number of days.
+ *  Without seconds the minutes round up, so the last minute reads "00h 01m", never "00h 00m" while time is left. */
 export function timeLeft(ms: number, seconds: boolean): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
+  const total = Math.max(0, seconds ? Math.floor(ms / 1000) : Math.ceil(ms / 60_000) * 60);
   const d = Math.floor(total / 86400);
   const h = Math.floor((total % 86400) / 3600);
   const m = Math.floor((total % 3600) / 60);
