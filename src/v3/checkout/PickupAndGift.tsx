@@ -1,6 +1,7 @@
 // Local pickup in Calgary and the gift note at checkout, behind the localPickup flag (src/features.ts). Checkout.tsx only hooks
 // these in; the server prices pickup (free, Alberta tax) and refuses it unless its own switch is on and the owner's instructions
 // are set, which is also when /checkout/config sends `pickupInstructions`.
+import { useId } from "react";
 import { GIFT_MESSAGE_MAX, giftOffered, type Delivery, type Gift } from "./pickup";
 import "./pickupAndGift.scss";
 
@@ -90,34 +91,44 @@ export function PickupContact({
   );
 }
 
-/** "This is a gift": leaves prices off the packing slip, and opens an optional note (plain text, up to 200 characters). */
+/**
+ * The gift choices, each on its own: an optional note printed on the packing slip that goes in the box (plain text, up to 200
+ * characters), and "this is a gift", which keeps the receipt and prices out of the box.
+ */
 export function GiftFields({ value, onChange }: { value: Gift; onChange: (g: Gift) => void }) {
+  const id = useId();
   if (!giftOffered()) return null;
+  const left = GIFT_MESSAGE_MAX - value.message.length;
   return (
     <div className="co-gift">
       <label className="co-check">
         <input type="checkbox" checked={value.isGift} onChange={(e) => onChange({ ...value, isGift: e.target.checked })} />
-        <span>This is a gift: leave prices off the packing slip</span>
+        <span>This is a gift: leave the receipt and prices out of the box</span>
       </label>
-      {value.isGift && (
-        <label className="co-field">
-          <span>
-            Gift note (optional)
-            <span className="co-gift__count" aria-live="polite">
-              {value.message.length}/{GIFT_MESSAGE_MAX}
-            </span>
+      <label className="co-field">
+        <span>
+          Gift note (optional)
+          <span className="co-gift__count" id={`${id}-count`}>
+            {value.message.length}/{GIFT_MESSAGE_MAX}
           </span>
-          <textarea
-            className="sh-input"
-            rows={3}
-            maxLength={GIFT_MESSAGE_MAX}
-            value={value.message}
-            onChange={(e) => onChange({ ...value, message: e.target.value })}
-            placeholder="Happy holidays! Love, Aki"
-          />
-          <span className="co-note">Printed on the packing slip. Only our staff and you see it.</span>
-        </label>
-      )}
+        </span>
+        <textarea
+          className="sh-input"
+          rows={3}
+          maxLength={GIFT_MESSAGE_MAX}
+          value={value.message}
+          onChange={(e) => onChange({ ...value, message: e.target.value })}
+          placeholder="Happy holidays! Love, Aki"
+          aria-describedby={`${id}-count ${id}-help`}
+        />
+        <span className="co-note" id={`${id}-help`}>
+          Printed on the packing slip that goes in the box.
+        </span>
+        {/* read out near the limit only (twice at most), never on every keystroke */}
+        <span className="sh-visually-hidden" aria-live="polite">
+          {left <= 0 ? `You've reached ${GIFT_MESSAGE_MAX} characters` : left <= 20 ? "Fewer than 20 characters left" : ""}
+        </span>
+      </label>
     </div>
   );
 }
