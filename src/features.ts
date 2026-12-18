@@ -17,6 +17,10 @@ const FEATURES = {
   /** /account (a shopper's own page: orders, wishlist...) and the "Your Account" link in the account menu: still being built, so on
    *  staging for testing but not on the live site yet. */
   account: { local: true, staging: true, production: false },
+  /** "Pick up in Calgary" at checkout (free, no shipping address, Alberta tax) and the gift note with its "leave prices off the packing
+   *  slip" tick, on the checkout and its confirmation: waiting for the owner to set the pickup place and hours and to choose to offer it.
+   *  The server refuses pickup unless its own switch is on too (LOCAL_PICKUP and LOCAL_PICKUP_INSTRUCTIONS). */
+  localPickup: { local: true, staging: true, production: false },
   /** The talking shop assistant's chat button (answered by the shop's Gleamshelf computer, or with text while it is away): on staging for
    *  testing, not on the live site yet. The server has its own switch too (SHOP_ASSISTANT). */
   shopAssistant: { local: true, staging: true, production: false },
