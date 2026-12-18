@@ -110,8 +110,8 @@ const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws
 const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
 const resizedPhoto = (url, width) =>
   SQUARE_PHOTOS.test(url) ? `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78` : url;
-/** How wide the main photo is on a phone (one column; the page's side margins), where the preload is used. */
-const PHONE_PHOTO_WIDTH = "(100vw - 32px)";
+/** How wide the main photo is on a phone (one column, inside the page's 20 px side margins: .sf-wrap), where the preload is used. */
+const PHONE_PHOTO_WIDTH = "(100vw - 40px)";
 /** Phones only (one column, up to 900 px wide): on wider screens the photo's width depends on the layout, and a guess that came out
  *  different from the page's own choice would fetch the photo twice. */
 function mainPhotoPreload(p) {
