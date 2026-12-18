@@ -212,22 +212,29 @@ function brandOf(p) {
   return MAKERS.find((m) => new RegExp(`\\b${m.replace(/ /g, "\\s+")}\\b`, "i").test(p.name ?? "")) ?? null;
 }
 
-// Google's product categories (https://www.google.com/basic-pages/taxonomy.en-US.txt), by words in the shop's category or the
-// product's type and name. Google accepts the category's full name as well as its number. The first match wins; nothing matched
-// sends no category, and Google picks one itself.
+// Google's product categories (https://www.google.com/basepages/producttype/taxonomy.en-US.txt; every name below is checked
+// against it), by words in the shop's category or the product's type and name. Google accepts the category's full name as well
+// as its number. The first match wins, so the specific kinds of goods come before figures: an Ichiban Kuji towel or keychain is
+// a towel or a keychain, and "kuji" or "prize" alone says how it was sold, not what it is. Nothing matched sends no category,
+// and Google picks one itself.
 const GOOGLE_CATEGORIES = [
   [/plush|pulsh|stuffed/i, "Toys & Games > Toys > Stuffed Animals"],
-  [/trading card|\btcg\b|card game|weiss|union arena|booster/i, "Toys & Games > Games > Card Games"],
-  [/figure|figma|nendoroid|statue|figurine|kuji|prize/i, "Toys & Games > Toys > Dolls, Playsets & Toy Figures > Action & Toy Figures"],
+  [/play ?mat|sleeves?\b|deck ?(box|case)|card game/i, "Toys & Games > Games > Card Games"],
+  [
+    /trading card|\btcg\b|weiss|union arena|booster/i,
+    "Arts & Entertainment > Hobbies & Creative Arts > Collectibles > Collectible Trading Cards",
+  ],
   [/key ?chain/i, "Apparel & Accessories > Handbag & Wallet Accessories > Keychains"],
   [/poster|tapestr|picture|wall scroll/i, "Home & Garden > Decor > Artwork > Posters, Prints, & Visual Artwork"],
   [/t-shirt|apparel|hoodie|shirt/i, "Apparel & Accessories > Clothing > Shirts & Tops"],
   [/towel|towle/i, "Home & Garden > Linens & Bedding > Towels"],
   [/blanket/i, "Home & Garden > Linens & Bedding > Bedding > Blankets"],
   [/\bcup\b|\bmug\b|\bglass\b|tumbler/i, "Home & Garden > Kitchen & Dining > Tableware > Drinkware"],
+  [/acrylic|(?<!\bno\s)\bstand(ee)?\b/i, "Home & Garden > Decor"],
   [/manga|art ?book|\bbook\b|novel/i, "Media > Books"],
   [/blu-?ray|dvd/i, "Media > DVDs & Videos"],
   [/\bmusic\b|\bcd\b|vinyl/i, "Media > Music & Sound Recordings"],
+  [/figure|figma|nendoroid|statue|figurine|pop up parade/i, "Toys & Games > Toys > Dolls, Playsets & Toy Figures > Action & Toy Figures"],
 ];
 function googleCategoryOf(p) {
   const text = `${p.categoryPath ?? ""} ${p.category ?? ""} ${p.productType ?? ""} ${p.name ?? ""}`;
