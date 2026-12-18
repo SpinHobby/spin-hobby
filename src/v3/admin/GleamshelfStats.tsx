@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import { Button, Card, CardGrid } from "../../components";
 import { useAuth } from "../hooks";
 import { SalesLines, SignupsCard, UsageCard } from "./GleamshelfTraction";
-import { USAGE_WEEKS, applicationText, type Sales, type Signup, type UsageWeek } from "./tractionText";
+import { USAGE_WEEKS, applicationText, recentWeeks, type Sales, type Signup, type UsageWeek } from "./tractionText";
 
 type Field = "title" | "description" | "series" | "category" | "photos";
 
@@ -62,7 +62,7 @@ export function GleamshelfStats() {
     if (!isOwner) return;
     // a failed read shows as empty rather than an error on the dashboard
     api<UsageWeek[]>(`/gleamshelf/updates/usage?weeks=${USAGE_WEEKS}`)
-      .then(setUsage)
+      .then((weeks) => setUsage(recentWeeks(weeks)))
       .catch(() => setUsage([]));
     api<Signup[]>("/gleamshelf/signups")
       .then(setSignups)
@@ -73,19 +73,25 @@ export function GleamshelfStats() {
     const t = setTimeout(() => setCopied(""), 2500);
     return () => clearTimeout(t);
   }, [copied]);
-  const ownerCards = isOwner && (
-    <CardGrid>
-      <UsageCard weeks={usage} />
-      <SignupsCard signups={signups} />
-    </CardGrid>
-  );
-  if (error) return ownerCards || null; // an API without the numbers yet: nothing rather than an error on the dashboard
-
   const copy = () =>
     navigator.clipboard
       .writeText(applicationText({ windowDays: DAYS, sales: s?.sales ?? null, usage, signups }))
       .then(() => setCopied("done"))
       .catch(() => setCopied("failed"));
+  const copyButton = (ready: boolean) => (
+    <Button variant="ghost" size="sm" onClick={copy} disabled={!ready} aria-live="polite">
+      {copied === "done" ? "Copied" : copied === "failed" ? "Could not copy" : "Copy for the application"}
+    </Button>
+  );
+  const ownerCards = (withCopy: boolean) =>
+    isOwner && (
+      <CardGrid>
+        <UsageCard weeks={usage} action={withCopy && copyButton(usage !== null && signups !== null)} />
+        <SignupsCard signups={signups} />
+      </CardGrid>
+    );
+  // an API without the numbers yet: nothing rather than an error on the dashboard; the owner keeps usage, sign-ups and the copy button
+  if (error) return ownerCards(true) || null;
 
   const decided = s ? s.added + s.restocked + s.rejected : 0;
   const topChanges = s
@@ -98,17 +104,7 @@ export function GleamshelfStats() {
 
   return (
     <>
-      <Card
-        title={`Gleamshelf, last ${DAYS} days`}
-        padded
-        action={
-          isOwner && (
-            <Button variant="ghost" size="sm" onClick={copy} disabled={!s || usage === null || signups === null} aria-live="polite">
-              {copied === "done" ? "Copied" : copied === "failed" ? "Could not copy" : "Copy for the application"}
-            </Button>
-          )
-        }
-      >
+      <Card title={`Gleamshelf, last ${DAYS} days`} padded action={isOwner && copyButton(!!s && usage !== null && signups !== null)}>
         <p className="ad-muted ad-sm" style={{ margin: "0 0 12px" }}>
           How much listing work the photo app saves. &ldquo;Added unedited&rdquo; means staff added the draft exactly as Gleamshelf wrote it
           (price and stock aside). Only counts are kept, never who did what.
@@ -189,7 +185,7 @@ export function GleamshelfStats() {
         )}
         {s?.sales && <SalesLines sales={s.sales} windowDays={DAYS} />}
       </Card>
-      {ownerCards}
+      {ownerCards(false)}
     </>
   );
 }
