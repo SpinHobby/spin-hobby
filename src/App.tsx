@@ -24,6 +24,8 @@ const About = lazy(() => import("./v3/about/About"));
 const Sold = lazy(() => import("./v3/sold/Sold"));
 const Rewards = lazy(() => import("./v3/rewards/Rewards"));
 const Glossary = lazy(() => import("./v3/glossary/Glossary"));
+// a wishlist someone shared by link (it lives in Wishlist.tsx, which exports it by name)
+const SharedWishlist = lazy(() => import("./v3/account/Wishlist").then((m) => ({ default: m.SharedWishlist })));
 const ResetPassword = lazy(() => import("./v3/ResetPassword"));
 // the shared building blocks shown live (local and staging only)
 const UiKit = lazy(() => import("./components/showcase/ComponentsPage"));
@@ -77,6 +79,14 @@ export default function App() {
           <Route path="/sold" element={<Sold />} />
           {isOn("rewards") && <Route path="/rewards" element={<Rewards />} />}
           <Route path="/glossary" element={<Glossary />} />
+          <Route
+            path="/wishlist/shared"
+            element={
+              <Suspense fallback={null}>
+                <SharedWishlist />
+              </Suspense>
+            }
+          />
         </Route>
         <Route
           path="/reset-password"
