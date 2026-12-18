@@ -62,6 +62,7 @@ import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSour
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
+import { OrderMoneyActions } from "./OrderMoneyActions";
 
 export interface Ctx {
   data: AdminData;
@@ -1669,15 +1670,19 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
       footerSpread
       footer={
         <>
-          <button
-            type="button"
-            className="sh-btn sh-btn--danger"
-            onClick={refund}
-            disabled={!canRefund || !ctx.isOwner || busy !== ""}
-            title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
-          >
-            {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
-          </button>
+          {isOn("orderRefundTools") ? (
+            <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
+          ) : (
+            <button
+              type="button"
+              className="sh-btn sh-btn--danger"
+              onClick={refund}
+              disabled={!canRefund || !ctx.isOwner || busy !== ""}
+              title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
+            >
+              {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
+            </button>
+          )}
           <div className="ad-row-gap">
             <button type="button" className="sh-btn sh-btn--ghost" onClick={packingSlip} disabled={busy !== ""}>
               Packing slip

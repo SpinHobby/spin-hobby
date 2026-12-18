@@ -35,6 +35,10 @@ const FEATURES = {
   /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
    *  model in its admin page: on staging for testing, not on the live site until the owner says. */
   product3d: { local: true, staging: true, production: false },
+  /** Admin > Orders, the order drawer: the refund dialog (part of an order up to what is left, "put the items back on sale") and the
+   *  Cancel order button (OrderMoneyActions). Off on the live site, which keeps the plain full-refund button, until the owner has tried it
+   *  on staging and Square's restock adjustment has been checked against the Square sandbox. Staff-facing only. */
+  orderRefundTools: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
