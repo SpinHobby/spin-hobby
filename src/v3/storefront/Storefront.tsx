@@ -773,6 +773,8 @@ export default function Storefront() {
 
   // The homepage blocks, in the order and with the visibility the owner chose (Admin > Homepage > Page layout).
   const homeReady = isHome && !!home;
+  // the home rows are still loading and some of them sit above the grid (unless the owner put the grid first)
+  const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
       <Opening on={isOn("cloverTheme")}>
@@ -1531,6 +1533,9 @@ export default function Storefront() {
                 </header>
               )}
 
+              {/* until the home rows arrive they hold a screen's height above the grid, so the grid starts below the fold and the
+                  rows take its place instead of pushing it down (that jump was a layout shift of 0.71 on phones) */}
+              {homeWaiting && <div className="sf-home-wait" aria-busy="true" aria-label="Loading the shop" />}
               {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}
             </main>
           </div>

@@ -1300,6 +1300,10 @@ h1.sf-hero__eyebrow {
 }
 
 // ------------------------------------------------------------ catalog
+// the home rows' place while /homepage loads: a screen tall, so the grid waits below the fold instead of being pushed down
+.sf-home-wait {
+  min-height: 100vh;
+}
 .sf-shop {
   scroll-margin-top: 130px;
 }
