@@ -10,12 +10,18 @@ import type { Order } from "../types";
  *    choice to put the items back on sale (ticked when the order has not shipped). Owner only, as on the server.
  *  - Cancel order: an unpaid checkout is let go at once (staff); a paid order that has not shipped is refunded in full, restocked and
  *    the buyer emailed (owner). A shipped order has no Cancel: refund it instead.
+ *  - Put items back on sale: for a fully refunded order whose items did not go back with the refund (left unticked, or Square
+ *    refused its half), owner only.
  * Each dialog sends one request key for as long as it is open, so a double press or a retry never refunds twice (POST
- * /admin/orders/:id/refund and /cancel, spin-hobby-server OrderRefundsService).
+ * /admin/orders/:id/refund, /cancel and /restock, spin-hobby-server OrderRefundsService).
  */
 
-/** The admin's order with what the server says was refunded so far. */
-type RefundableOrder = Order & { refunded_cents?: number };
+/** The admin's order with what the server says was refunded so far, and when its items went back on sale. */
+type RefundableOrder = Order & {
+  refunded_cents?: number;
+  restocked_at?: string | null;
+  provider_payment_id?: string | null;
+};
 
 interface RefundAnswer {
   status: Order["status"];
@@ -43,13 +49,17 @@ const newKey = () =>
     ? crypto.randomUUID()
     : `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+/** Where the money goes back: a local copy's test payment (no payment keys) moved no money, so its refund moves none either. */
+const via = (o: RefundableOrder) =>
+  o.provider_payment_id === `test-${o.id}` ? "a test payment (no money moved)" : o.provider === "square" ? "Square" : "PayPal";
 
 /** The flash after a refund or cancel: what happened to the money, the stock and the email. */
 function outcome(res: RefundAnswer, what: string) {
   const parts = [what];
   if (res.replayed) parts.push("already done, nothing refunded twice");
   if (res.restocked) parts.push("items back on sale");
-  if (res.restockError) parts.push(`items NOT back in Square (${res.restockError}); refund again to retry`);
+  if (res.restockError)
+    parts.push(`our own stock is back, Square's count is NOT (${res.restockError}); press "Put items back on sale" to try again`);
   if (!res.replayed) parts.push(res.customerEmailed ? "customer emailed" : "no email sent (check the email settings)");
   return parts.join(" · ");
 }
@@ -70,13 +80,14 @@ export function OrderMoneyActions({
   update: (patch: Partial<RefundableOrder>) => void;
   onClose: () => void;
 }) {
-  const [open, setOpen] = useState<"" | "refund" | "cancel">("");
+  const [open, setOpen] = useState<"" | "refund" | "cancel" | "restock">("");
   const left = leftToRefund(order);
   const canRefund = PAID.includes(order.status) && left > 0;
   const unpaid = order.status === "pending";
   const canCancel = unpaid || (PAID.includes(order.status) && !shipped(order) && left > 0);
   const ownerOnly = !unpaid && !isOwner;
-  const provider = order.provider === "square" ? "Square" : "PayPal";
+  const canRestock = order.status === "refunded" && !order.restocked_at && isOwner;
+  const provider = via(order);
 
   return (
     <div className="ad-row-gap">
@@ -88,6 +99,11 @@ export function OrderMoneyActions({
       >
         Refund
       </Button>
+      {canRestock && (
+        <Button variant="ghost" onClick={() => setOpen("restock")} disabled={disabled}>
+          Put items back on sale
+        </Button>
+      )}
       {canCancel && (
         <Button
           variant="danger"
@@ -106,8 +122,24 @@ export function OrderMoneyActions({
           onDone={(res) => {
             update({ status: res.status, refunded_cents: res.refundedCents ?? order.refunded_cents });
             flash(outcome(res, `Refund issued via ${provider}`));
+            if (res.restocked) update({ restocked_at: new Date().toISOString() });
             setOpen("");
             onClose();
+          }}
+        />
+      )}
+      {open === "restock" && (
+        <RestockDialog
+          order={order}
+          onClose={() => setOpen("")}
+          onDone={(res) => {
+            if (res.restocked) update({ restocked_at: new Date().toISOString() });
+            flash(
+              res.restocked
+                ? `Order #${order.id}'s items are back on sale`
+                : `Our own stock is back; Square's count is NOT (${res.restockError ?? "unknown error"}). Try again later.`,
+            );
+            setOpen("");
           }}
         />
       )}
@@ -173,7 +205,8 @@ function RefundDialog({
       const res = await api<RefundAnswer>(`/admin/orders/${order.id}/refund`, {
         method: "POST",
         body: JSON.stringify({
-          ...(how === "part" && !completes ? { amountCents: amount } : {}),
+          // always the amount on the button: if what is left changed meanwhile, the server refuses rather than refund a different sum
+          amountCents: amount,
           restock: completes && restock,
           requestKey: key,
         }),
@@ -193,7 +226,7 @@ function RefundDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Keep the money
+            Don't refund
           </Button>
           <Button variant="danger" onClick={submit} disabled={!valid} loading={busy}>
             {busy ? "Refunding…" : valid ? `Refund ${money(amount!)}` : "Refund"}
@@ -315,8 +348,13 @@ function CancelDialog({
           ) : (
             <>
               <p>
-                This refunds <b>{money(left)}</b> through {provider} and emails {order.billing_email} that the order was cancelled and
-                refunded. It can't be undone.
+                This refunds <b>{money(left)}</b> through {provider}
+                {order.billing_email ? (
+                  <> and emails {order.billing_email} that the order was cancelled and refunded.</>
+                ) : (
+                  <>. The order has no email address, so the buyer is not told.</>
+                )}{" "}
+                It can't be undone.
               </p>
               <CheckboxField
                 label="Put the items back on sale"
@@ -326,6 +364,61 @@ function CancelDialog({
               />
             </>
           )}
+          {error && (
+            <p className="ui-error" role="alert">
+              {error}
+            </p>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** The drawer's "Refunded so far" line under the total, once anything has been refunded. */
+export function RefundedSoFar({ order }: { order: RefundableOrder }) {
+  const refunded = order.refunded_cents ?? 0;
+  if (refunded <= 0) return null;
+  return (
+    // the same row as the drawer's Shipping and Tax lines above it
+    <div className="ad-between ad-text2" style={{ paddingTop: 6, fontSize: 13.5 }}>
+      <span>Refunded so far</span>
+      <span>−{money(refunded)}</span>
+    </div>
+  );
+}
+
+function RestockDialog({ order, onClose, onDone }: { order: RefundableOrder; onClose: () => void; onDone: (res: RefundAnswer) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const units = (order.order_items ?? []).reduce((n, it) => n + it.quantity, 0);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await api<RefundAnswer>(`/admin/orders/${order.id}/restock`, { method: "POST" }));
+    } catch (e) {
+      setError(errMsg(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ConfirmDialog
+      title={`Put order #${order.id}'s items back on sale?`}
+      confirmLabel="Put back on sale"
+      cancelLabel="Not now"
+      busy={busy}
+      onCancel={busy ? () => undefined : onClose}
+      onConfirm={confirm}
+      message={
+        <>
+          <p>
+            This order was refunded but its items did not go back on sale. This adds {units === 1 ? "its unit" : `its ${units} units`} back
+            to the shop's stock (and to Square's count for Square items), so they can sell again. Only do this if you still have
+            {units === 1 ? " it" : " them"}.
+          </p>
           {error && (
             <p className="ui-error" role="alert">
               {error}
