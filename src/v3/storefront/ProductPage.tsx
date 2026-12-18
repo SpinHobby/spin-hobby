@@ -30,7 +30,7 @@ import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
 import { livelyCalm } from "./motion";
-import { productPath, purchaseCap, type CartLine } from "./data";
+import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
@@ -196,17 +196,8 @@ export function ProductPage({
   onToast: (message: ToastInput) => void;
 }) {
   // Show what the card already knew straight away, then fill in description, JAN code and fresh stock. A product opened
-  // before shows its saved answer at once and is still asked for again (staleTime 0): stock and price must be current.
-  const loaded = useQuery({
-    queryKey: ["product", id.toLowerCase()],
-    queryFn: async () => {
-      const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
-      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
-      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
-      return res.item;
-    },
-    staleTime: 0,
-  });
+  // before shows its saved answer at once and is still asked for again (data.ts productQuery): stock and price must be current.
+  const loaded = useQuery(productQuery(id));
   const fromCard = sameId(initial, id) ? initial : null;
   // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
   const p = useMemo<Product | null>(

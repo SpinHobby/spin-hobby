@@ -1,9 +1,9 @@
 import { track } from "../../lib/analytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { isOn } from "../../features";
-import { errorMessage } from "../../lib/query";
+import { errorMessage, queryClient } from "../../lib/query";
 import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
@@ -129,10 +129,60 @@ export type HomeData = Omit<Homepage, "success"> & {
   buyableCount?: number;
 };
 
+// Each read below is defined once, for its hook and for prefetchStorefront, so a read started early is the very one the page uses.
+const homeQuery = queryOptions({ queryKey: ["homepage"], queryFn: () => api<HomeData>("/homepage"), staleTime: 60_000 });
+const facetsQuery = queryOptions({ queryKey: ["products", "facets"], queryFn: () => api<Facets>("/products/facets"), staleTime: 60_000 });
+const productsKey = (query: string) => ["products", "list", query] as const;
+const productListQuery = (query: string) =>
+  infiniteQueryOptions({
+    queryKey: productsKey(query),
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams(query);
+      if (pageParam) q.set("cursor", pageParam);
+      return api<ProductPage>(`/products?${q}`);
+    },
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
+  });
+
+/** Product ids whose page was asked for by prefetchStorefront, before the page itself was drawn. */
+const prefetchedProducts = new Set<string>();
+/** One product with its description, JAN code and fresh stock (the product page). */
+export const productQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["product", id.toLowerCase()],
+    queryFn: async () => {
+      const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
+      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
+      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
+      return res.item;
+    },
+    // Stock and price must be current, so a product opened before is asked for again each time (0). The one exception is the answer
+    // asked for while the page was loading (prefetchStorefront): it is seconds old when the page draws, so it is not asked for twice.
+    staleTime: (q) => (q.state.dataUpdateCount === 1 && prefetchedProducts.has(id.toLowerCase()) ? 10_000 : 0),
+  });
+
+/**
+ * Starts the reads the first storefront page needs (the home sections, the sidebar counts, the first list of products and, on a product
+ * page, the product) straight away, together with the store settings, instead of after them: nothing is drawn until the settings answer
+ * (App.tsx), and only then did the page ask for its own data, one round trip later. The page then finds them under the same keys.
+ */
+export function prefetchStorefront(pathname: string, search: string, filters: Filters) {
+  void queryClient.prefetchQuery(homeQuery);
+  void queryClient.prefetchQuery(facetsQuery);
+  const id = productIdFromPath(pathname);
+  // the list only where the page keeps its first filters: a section, category, series or search page changes them once it has drawn
+  if ((pathname === "/" && !search) || id) void queryClient.prefetchInfiniteQuery(productListQuery(toQuery(filters, null).toString()));
+  if (id) {
+    prefetchedProducts.add(id.toLowerCase());
+    void queryClient.prefetchQuery(productQuery(id));
+  }
+}
+
 /** Homepage sections + sidebar counts: shared by every page that asks, and refreshed when a shopper comes back to them. */
 export function useStorefront() {
-  const home = useQuery({ queryKey: ["homepage"], queryFn: () => api<HomeData>("/homepage"), staleTime: 60_000 });
-  const facets = useQuery({ queryKey: ["products", "facets"], queryFn: () => api<Facets>("/products/facets"), staleTime: 60_000 });
+  const home = useQuery(homeQuery);
+  const facets = useQuery(facetsQuery);
   // the page is drawn from both together, so neither is handed over until both have arrived
   const ready = !!home.data && !!facets.data;
   const { refetch: reloadHome } = home;
@@ -161,14 +211,7 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
   const active = seen ? query : settled;
 
   const list = useInfiniteQuery({
-    queryKey: productsKey(active),
-    queryFn: ({ pageParam }) => {
-      const q = new URLSearchParams(active);
-      if (pageParam) q.set("cursor", pageParam);
-      return api<ProductPage>(`/products?${q}`);
-    },
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
+    ...productListQuery(active),
     // the previous list stays on screen (dimmed by `loading`) until the new one arrives
     placeholderData: keepPreviousData,
   });
@@ -202,7 +245,6 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     retry,
   };
 }
-const productsKey = (query: string) => ["products", "list", query] as const;
 
 // ---------------------------------------------------------------- cart
 export interface CartLine {
