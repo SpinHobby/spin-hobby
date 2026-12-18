@@ -23,8 +23,8 @@ const FEATURES = {
   /** Admin > Avatar: the shop's live avatar (Gleamshelf's Avatar mode: voice, OBS stage, AI assistant, product videos, the website's
    *  assistant). On staging for testing, not on the live site yet. */
   avatarStudio: { local: true, staging: true, production: false },
-  /** The "New arrivals and sales by email" sign-up in the site footer, its /email/confirm and /email/unsubscribe pages, and the email
-   *  list's count and Export in Admin > Dashboard. Waits for the owner to approve the consent wording, set SHOP_MAILING_ADDRESS and turn
+  /** The "New arrivals and sales by email" sign-up in the site footer, its /email/confirm page, and the email list's count and
+   *  Export in Admin > Dashboard (the unsubscribe link is a page on the API, so it works with this off). Waits for the owner to approve the consent wording, set SHOP_MAILING_ADDRESS and turn
    *  on the server's EMAIL_SIGNUP switch on the live API. */
   emailSignup: { local: true, staging: true, production: false },
   /** /rewards (a customer's points, shared with the Spin Hobby apps) and the "Rewards" link in the account menu: on staging for testing,
