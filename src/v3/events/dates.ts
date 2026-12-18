@@ -44,7 +44,12 @@ export function recentPastEvents(events: EventInfo[], today = todayISO()): { eve
   const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
   const recent = past.filter((e) => (e.end ?? e.start) >= yearAgo);
   const years = new Set(recent.map((e) => e.start.slice(0, 4)));
-  if (recent.length) return { events: recent, label: years.size === 1 ? `in ${[...years][0]}` : "in the past year" };
+  // "in 2026" must count all of 2026, not only the part still inside the window (on 2027-07-01 that would say 11 instead of 17)
+  if (recent.length && years.size === 1) {
+    const year = [...years][0];
+    return { events: past.filter((e) => e.start.startsWith(year)), label: `in ${year}` };
+  }
+  if (recent.length) return { events: recent, label: "in the past year" };
   const lastYear = past[0]?.start.slice(0, 4);
   return { events: past.filter((e) => e.start.startsWith(lastYear ?? "-")), label: lastYear ? `in ${lastYear}` : "" };
 }
