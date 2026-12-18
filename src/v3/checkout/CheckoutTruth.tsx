@@ -55,6 +55,7 @@ interface ConfirmedOrder {
   shippingCents: number;
   taxCents: number;
   totalCents: number;
+  refundedCents: number;
   items: { name: string; imageUrl: string | null; quantity: number; unitPriceCents: number; isPreorder: boolean }[];
   shipTo: {
     firstName: string | null;
@@ -100,6 +101,14 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
  * number and the email it was placed with; the server answers only for a paid order placed within a day). Without the email, or
  * when the server says no, the page keeps its thank-you and its Order status link. Behind the checkoutTruth flag.
  */
+/** A cancelled or refunded order (or one partly refunded) mustn't read "Total paid" as if nothing happened. */
+function totalLabel(o: Pick<ConfirmedOrder, "status" | "refundedCents">) {
+  if (o.status === "cancelled") return "Total (order cancelled)";
+  if (o.status === "refunded") return "Total (refunded)";
+  if (o.refundedCents > 0) return "Total paid (part refunded)";
+  return "Total paid";
+}
+
 export function OrderConfirmation({ orderId, email }: { orderId: number; email: string }) {
   const trimmed = email.trim();
   const { data, isPending, isError } = useQuery({
@@ -152,8 +161,9 @@ export function OrderConfirmation({ orderId, email }: { orderId: number; email: 
         )}
         <Line label="Shipping" value={o.shippingCents ? price(o.shippingCents) : "Free"} />
         <Line label="Tax" value={price(o.taxCents)} />
-        <Line label="Total paid" value={price(o.totalCents)} strong />
-        {to.country === "US" && <UsDutiesNote />}
+        <Line label={totalLabel(o)} value={price(o.totalCents)} strong />
+        {o.refundedCents > 0 && <Line label="Refunded" value={`−${price(o.refundedCents)}`} />}
+        {to.country === "US" && o.status !== "cancelled" && o.status !== "refunded" && <UsDutiesNote />}
       </div>
       <div className="co-confirm__cols">
         <div>
