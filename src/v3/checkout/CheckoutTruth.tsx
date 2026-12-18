@@ -14,12 +14,19 @@ import "./checkoutTruth.scss";
  */
 
 /** Under the address fields, as soon as a complete postal code and the province disagree: what's wrong and how to fix it. */
-export function RegionNote({ address }: { address: { country: "CA" | "US"; province: string; postalCode: string } }) {
+export function RegionNote({
+  id,
+  address,
+}: {
+  /** The postal code input points at this with aria-describedby (regionNoteId), so going back to the field reads it again. */
+  id: string;
+  address: { country: "CA" | "US"; province: string; postalCode: string };
+}) {
   const problem = regionMismatch(address);
   if (!problem) return null;
   return (
-    <p className="co-c6 co-region" role="alert">
-      {problem}
+    <p id={id} className="co-c6 co-region" role="alert">
+      {problem.message}
     </p>
   );
 }

@@ -44,15 +44,27 @@ const NAME: Record<string, string> = {
 };
 
 /**
- * What is wrong, in plain words, when a complete Canadian postal code doesn't belong to the province chosen; undefined when it does
- * (or isn't complete yet).
+ * What is wrong when a complete Canadian postal code doesn't belong to the province chosen: a short label for the field and a plain
+ * sentence for under it. Undefined when it does (or isn't complete yet).
  */
-export function regionMismatch(a: { country: "CA" | "US"; province: string; postalCode: string }): string | undefined {
-  const postal = a.postalCode.trim().toUpperCase();
-  if (a.country !== "CA" || !POSTAL_RE.CA.test(postal)) return undefined;
-  const letter = postal.charAt(0);
+export function regionMismatch(a: {
+  country: "CA" | "US";
+  province: string;
+  postalCode: string;
+}): { field: string; message: string } | undefined {
+  const typed = a.postalCode.trim().toUpperCase();
+  if (a.country !== "CA" || !POSTAL_RE.CA.test(typed)) return undefined;
+  const bare = typed.replace(/[\s-]+/g, "");
+  const postal = `${bare.slice(0, 3)} ${bare.slice(-3)}`; // as Canada Post writes it, however it was typed
+  const letter = bare.charAt(0);
   const served = SERVED[letter];
-  if (!served) return `No Canadian postal code starts with ${letter}. Check the postal code.`;
+  if (!served) return { field: "Not a Canadian code", message: `No Canadian postal code starts with ${letter}. Check the postal code.` };
   if (served.includes(a.province)) return undefined;
-  return `${postal} is in ${served.map((p) => NAME[p]).join(" or ")}, but the province chosen is ${NAME[a.province] ?? a.province}. Change the province, or check the postal code.`;
+  return {
+    field: "Not in this province",
+    message: `${postal} is in ${served.map((p) => NAME[p]).join(" or ")}, but the province chosen is ${NAME[a.province] ?? a.province}. Change the province, or check the postal code.`,
+  };
 }
+
+/** The id RegionNote (CheckoutTruth.tsx) takes for an address form, for the postal code's aria-describedby. */
+export const regionNoteId = (prefix: string) => `${prefix}-region-note`;
