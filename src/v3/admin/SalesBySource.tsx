@@ -138,9 +138,9 @@ export function SalesBySource() {
               value={view}
               onChange={setView}
               items={[
-                { key: "source", label: "By source" },
-                { key: "campaign", label: "By campaign" },
-                { key: "landing", label: "By landing page" },
+                { key: "source", label: "Source" },
+                { key: "campaign", label: "Campaign" },
+                { key: "landing", label: "Landing page" },
               ]}
             />
           </div>
