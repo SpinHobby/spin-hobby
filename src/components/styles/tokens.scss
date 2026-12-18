@@ -91,6 +91,10 @@
     outline-offset: 2px;
   }
 }
+// a panel or page heading that is given focus only as a starting point (useModalFocus, RouteAnnouncer): the next Tab shows the ring
+[data-focus-start]:focus {
+  outline: none;
+}
 // the dark blocks: the bright accent shows best there
 :where(.sh) :where(.sf-utility, .sf-hero__banner, .sf-footer, .sh-footer, .sh-toast--finds, .sf-about, .sf-follow, .ad-side) {
   --focus: var(--focus-on-block);
