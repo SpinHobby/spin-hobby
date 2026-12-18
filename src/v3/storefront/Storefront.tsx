@@ -1869,7 +1869,9 @@ export function HeroRow({
               {closingSoon ? "Pre-orders closing soon" : "Pre-orders"}
             </span>
             <span className="sf-promo__title sh-display">
-              {closingSoon ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →` : "Reserve upcoming releases →"}
+              {closingSoon
+                ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →`
+                : "Reserve upcoming releases →"}
             </span>
           </button>
         )}

@@ -96,7 +96,9 @@ export default function Events() {
             <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
               Instagram
             </a>
-            .{opener && ` In ${opener.start.slice(0, 4)} the season opened with ${opener.name} on ${eventDateLabel(opener.start, opener.end)}.`}
+            .
+            {opener &&
+              ` In ${opener.start.slice(0, 4)} the season opened with ${opener.name} on ${eventDateLabel(opener.start, opener.end)}.`}
           </p>
         )}
       </section>
