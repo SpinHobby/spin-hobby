@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { Button, LinkButton, TextField } from "../../components";
 import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
@@ -29,6 +30,10 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
   const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: 10 * 60_000 });
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
+  /** The hidden field only a bot fills in (the server then sends nothing). */
+  const [website, setWebsite] = useState("");
+  // the confirmation page has its own "Yes, sign me up": no second form under it
+  const onEmailPage = useLocation().pathname.startsWith("/email/");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [state, setState] = useState<State>({ step: "idle" });
   /** The email box, to put the cursor back in it after a mistake. */
@@ -40,7 +45,7 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
     if (state.step === "sent") sentNote.current?.focus();
   }, [state.step]);
 
-  if (!terms.data?.enabled) return null;
+  if (!terms.data?.enabled || onEmailPage) return null;
   const { consent } = terms.data;
 
   async function submit(e: FormEvent) {
@@ -56,7 +61,13 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
     try {
       await api("/mailing-list", {
         method: "POST",
-        body: JSON.stringify({ email: address, firstName: firstName.trim() || undefined, source, consentVersion: consent.version }),
+        body: JSON.stringify({
+          email: address,
+          firstName: firstName.trim() || undefined,
+          source,
+          consentVersion: consent.version,
+          website: website || undefined,
+        }),
       });
       setState({ step: "sent", email: address });
     } catch (error) {
@@ -133,6 +144,13 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
             onChange={(e) => setFirstName(e.target.value)}
             readOnly={sending}
           />
+        </div>
+        {/* a trap for bots: hidden from people, screen readers and the Tab key */}
+        <div className="email-signup__trap" aria-hidden="true">
+          <label>
+            Website
+            <input name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </label>
         </div>
         <div className="email-signup__send">
           <Button type="submit" variant="gold" loading={sending} aria-describedby={`${id}-consent`}>
