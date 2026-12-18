@@ -3,6 +3,7 @@ import "./siteFooter.scss";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "./links";
 import { ShopLogo } from "./ShopLogo";
 import { isOn } from "../features";
+import { EmailSignup } from "./email/EmailSignup";
 
 /** Footer for the standalone pages (support, legal). The storefront has its own richer one. */
 export default function SiteFooter() {
@@ -45,6 +46,7 @@ export default function SiteFooter() {
           </a>
         </nav>
       </div>
+      {isOn("emailSignup") && <EmailSignup source="footer" />}
       <div className="sh-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
       </div>
