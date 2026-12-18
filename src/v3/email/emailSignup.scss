@@ -59,6 +59,15 @@
     outline: 0;
   }
 
+  // the bots' field: off screen (not display:none, which some bots skip)
+  &__trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
   // read by screen readers only; empty most of the time
   &__live {
     position: absolute;
@@ -102,5 +111,9 @@
   }
   .ui-link {
     color: var(--on-block);
+  }
+  // the inputs' own border nearly vanishes on the block in dark mode
+  .sh-input {
+    border-color: var(--on-block-muted);
   }
 }
