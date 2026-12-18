@@ -29,7 +29,10 @@ root.render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
-    <ServerStatus />
-    {IS_STAGING && <StagingBadge />}
+    {/* the banners get their own boundary: if one breaks it disappears and the page goes on working */}
+    <ErrorBoundary quiet>
+      <ServerStatus />
+      {IS_STAGING && <StagingBadge />}
+    </ErrorBoundary>
   </QueryClientProvider>,
 );
