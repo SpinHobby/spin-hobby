@@ -18,15 +18,22 @@ export function OrderPickupAndGift({
 }) {
   const order = o as WithDelivery;
   const pickup = isPickupOrder(o);
-  const [ready, setReady] = useState(false); // the buyer has had the "ready to pick up" email
+  const [ready, setReady] = useState(false); // marked ready for pickup
+  const [emailed, setEmailed] = useState(false); // and the buyer has had the "ready to pick up" email
+  const [confirmPicked, setConfirmPicked] = useState(false); // "Picked up" can't be undone: a second tap confirms it
   const [busy, setBusy] = useState<"" | "ready" | "picked">("");
 
-  // whether the ready email went out already: the order's history (the list doesn't carry it)
+  // whether it was marked ready and the email went out: the order's history (the list doesn't carry it)
   useEffect(() => {
     if (!pickup) return;
     let live = true;
-    api<{ order: { order_events?: { event_type: string }[] } }>(`/admin/orders/${o.id}`)
-      .then((r) => live && setReady(!!r.order.order_events?.some((e) => e.event_type === "pickup_ready")))
+    api<{ order: { order_events?: { event_type: string; data?: { emailed?: boolean } | null }[] } }>(`/admin/orders/${o.id}`)
+      .then((r) => {
+        if (!live) return;
+        const steps = (r.order.order_events ?? []).filter((e) => e.event_type === "pickup_ready");
+        setReady(steps.length > 0);
+        setEmailed(steps.some((e) => e.data?.emailed === true));
+      })
       .catch(() => undefined);
     return () => {
       live = false;
@@ -38,15 +45,18 @@ export function OrderPickupAndGift({
   const markReady = async () => {
     setBusy("ready");
     try {
-      const r = await api<{ alreadyReady: boolean; customerEmailed: boolean }>(`/admin/orders/${o.id}/pickup-ready`, {
-        method: "POST",
-        body: "{}",
-      });
+      const r = await api<{ alreadyReady: boolean; customerEmailed: boolean; buyerHasEmail?: boolean }>(
+        `/admin/orders/${o.id}/pickup-ready`,
+        { method: "POST", body: "{}" },
+      );
       setReady(true);
+      setEmailed(!!r.buyerHasEmail || r.customerEmailed);
       flash(
-        r.alreadyReady
-          ? `Order #${o.id} was already marked ready · no second email`
-          : `Order #${o.id} is ready for pickup${r.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+        r.customerEmailed
+          ? `Order #${o.id} is ready for pickup · customer emailed`
+          : r.alreadyReady && r.buyerHasEmail
+            ? `Order #${o.id} was already marked ready · no second email`
+            : `Order #${o.id} is ready for pickup · no email sent (check the email settings, then press it again)`,
       );
     } catch (e) {
       flash(e instanceof Error ? e.message : "Couldn't mark it ready.");
@@ -56,6 +66,10 @@ export function OrderPickupAndGift({
   };
 
   const markPickedUp = async () => {
+    if (!confirmPicked) {
+      setConfirmPicked(true);
+      return;
+    }
     setBusy("picked");
     try {
       await api(`/admin/orders/${o.id}/picked-up`, { method: "POST", body: "{}" });
@@ -63,6 +77,7 @@ export function OrderPickupAndGift({
       flash(`Order #${o.id} picked up`);
     } catch (e) {
       flash(e instanceof Error ? e.message : "Couldn't record the pickup.");
+      setConfirmPicked(false);
     } finally {
       setBusy("");
     }
@@ -76,19 +91,36 @@ export function OrderPickupAndGift({
           <div className="ad-label">Pickup in Calgary</div>
           <div className="ad-pickup__row">
             <StatusBadge tone={o.status === "shipped" ? "good" : ready ? "info" : "warn"}>
-              {o.status === "shipped" ? "Picked up" : ready ? "Ready · buyer emailed" : open ? "Get it ready" : "Not paid"}
+              {o.status === "shipped"
+                ? "Picked up"
+                : ready
+                  ? emailed
+                    ? "Ready · buyer emailed"
+                    : "Ready · email not sent"
+                  : open
+                    ? "Get it ready"
+                    : "Not paid"}
             </StatusBadge>
             {open && (
               <span className="ad-row-gap">
-                <Button variant="ghost" size="sm" onClick={markReady} loading={busy === "ready"} disabled={busy !== "" || ready}>
-                  Ready for pickup
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={markReady}
+                  loading={busy === "ready"}
+                  disabled={busy !== "" || (ready && emailed)}
+                >
+                  {ready && !emailed ? "Send the ready email" : "Ready for pickup"}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={markPickedUp} loading={busy === "picked"} disabled={busy !== ""}>
-                  Picked up
+                  {confirmPicked ? `Confirm #${o.id} picked up` : "Picked up"}
                 </Button>
               </span>
             )}
           </div>
+          {confirmPicked && open && (
+            <p className="ad-pickup__hint">Only once the buyer has it in hand: this marks the order done and can't be undone.</p>
+          )}
           <p className="ad-muted ad-pickup__hint">
             No shipping: the buyer collects it. Ready emails them the pickup instructions, once. Mark it picked up when they have it.
           </p>

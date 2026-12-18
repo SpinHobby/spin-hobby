@@ -125,7 +125,7 @@ function StorefrontPreview({ label, children, className = "" }: { label: string;
 export function DashboardScreen({ ctx }: { ctx: Ctx }) {
   const d = ctx.data.dashboard;
   const loading = ctx.data.loading;
-  const toShip = ctx.data.orders.filter((o) => o.status === "paid" || o.status === "fulfilled");
+  const toShip = ctx.data.orders.filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o));
   const ordersToday = d?.ordersToday ?? 0;
   const kpis = [
     {
@@ -1485,7 +1485,8 @@ function ProductDrawer({
 // ================================================================ Orders
 const ORDER_TABS: Record<string, (o: Order) => boolean> = {
   All: () => true,
-  "To ship": (o) => o.status === "paid" || o.status === "fulfilled",
+  "To ship": (o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o),
+  ...(isOn("localPickup") ? { "To pick up": (o: Order) => o.status === "paid" && isPickupOrder(o) } : {}),
   "Pre-order": (o) => o.status === "preorder_reserved",
   Shipped: (o) => o.status === "shipped",
   Refunded: (o) => o.status === "refunded",
