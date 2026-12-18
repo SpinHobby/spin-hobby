@@ -147,7 +147,8 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
       <Backdrop key={ad.id} ad={ad} />
       {/* no button: the whole ad is the link, under the pictures and the controls */}
       {ad.link_url && !button && <a className="sf-ads__cover" href={ad.link_url} aria-label={ad.headline} />}
-      <div className="sf-hero__copy" aria-live={autoplay ? "off" : "polite"}>
+      {/* silent only while it may move by itself; hover or focus (held) makes it live before any press, so a change by hand is read */}
+      <div className="sf-hero__copy" aria-live={autoplay && canMove && !held ? "off" : "polite"}>
         {/* the page's one h1: what the shop is, for people and search engines; the ad's headline changes */}
         {heading && <h1 className="sf-hero__eyebrow">{heading}</h1>}
         <div key={ad.id} className="sf-hero__text">
