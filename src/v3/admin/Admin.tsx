@@ -37,7 +37,9 @@ import { CharacterDataScreen } from "./CharacterData";
 import { ProductListsScreen } from "./ProductLists";
 import { isOn } from "../../features";
 import { preloadPhotoEditor } from "./photoEditorChunk";
-import { DashboardScreen, HomepageScreen, OrdersScreen, ProductsScreen, SettingsScreen, type Ctx } from "./Screens";
+import { DashboardScreen, HomepageScreen, ProductsScreen, SettingsScreen, type Ctx } from "./Screens";
+import { OrdersScreen } from "./OrdersScreen";
+import { linkedOrderId, useNewPaidOrders } from "./orderWatch";
 
 // Admin > Avatar: only fetched when opened (it brings Gleamshelf's editor package)
 const AvatarScreen = lazy(() => import("./AvatarScreen"));
@@ -71,6 +73,7 @@ export default function Admin() {
 
   const [screen, setScreenState] = useState<Screen>(() => {
     const hash = decodeURIComponent(window.location.hash.slice(1));
+    if (linkedOrderId() !== null) return "Orders"; // /admin#Orders/1234 opens that order (orderWatch.ts)
     return (SCREENS as string[]).includes(hash) ||
       hash === "Audit" ||
       hash === "Accounts" ||
@@ -80,6 +83,8 @@ export default function Admin() {
       ? (hash as Screen)
       : "Dashboard";
   });
+  // orders paid since the Orders list was last seen: a "new" badge on its tab
+  const newPaid = useNewPaidOrders(isStaff, screen === "Orders");
   const [productFilter, setProductFilter] = useState("All");
   const [orderTab, setOrderTab] = useState("All");
   const [syncing, setSyncing] = useState(false);
@@ -134,7 +139,12 @@ export default function Admin() {
     <PanelLayout
       tag="ADMIN"
       navLabel="Admin"
-      tabs={screens.map((n) => ({ key: n, label: n, badge: n === "Orders" ? toShipCount : n === "Products" ? lowCount : 0 }))}
+      tabs={screens.map((n) => ({
+        key: n,
+        label: n,
+        badge: n === "Orders" ? toShipCount : n === "Products" ? lowCount : 0,
+        alert: n === "Orders" && newPaid > 0 ? `${newPaid} new` : undefined,
+      }))}
       active={screen}
       onSelect={(n) => go(n)}
       title={screen}
