@@ -7,7 +7,7 @@ import "./storefront.scss";
 import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent } from "../events/dates";
-import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
+import { useAuth, useLocalState, useTheme, useToast } from "../hooks";
 import {
   useContentSwap,
   useEnterAnimation,
@@ -19,8 +19,10 @@ import {
   mainPhotoReady,
   runPhotoTransition,
   setRestoring,
+  type ToastInput,
+  useAnnouncer,
+  useModalFocus,
   usePresence,
-  useReturnFocus,
   useScrollFade,
   useSlidingIndicator,
 } from "../../components/hooks";
@@ -138,11 +140,21 @@ export default function Storefront() {
     toast,
     progress: toastProgress,
     action: toastAction,
-    flash,
+    flash: showToast,
     hold: holdToast,
     release: releaseToast,
     dismiss: dismissToast,
   } = useToast(2400);
+  // every message is also said once through the site's one polite live region (the toast itself is not a live region, so nothing is
+  // read twice and nothing is missed because the toast was created together with its text)
+  const say = useAnnouncer();
+  const flash = useCallback(
+    (message: ToastInput) => {
+      showToast(message);
+      say(typeof message === "string" ? message : message.text);
+    },
+    [showToast, say],
+  );
   const auth = useAuth();
   const store = useStorefront();
   const cart = useCart();
@@ -173,9 +185,6 @@ export default function Storefront() {
   const filtersLayer = usePresence(filtersOpen, 200);
   const notifyLayer = usePresence(!!notify, 200);
   const notifyShown = useHeld(notify);
-  useReturnFocus(cartOpen);
-  useReturnFocus(filtersOpen);
-  useReturnFocus(!!notify);
   // the add-to-cart toast: a new message replaces the old one in the same element at once (it never waits for an exit); it only
   // lingers, inert, when it goes away with nothing behind it
   const toastNow = !!toast && !cartOpen;
@@ -201,6 +210,14 @@ export default function Storefront() {
     lastCount.current = cart.count;
   }, [cart.count]);
   useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
+  // changes made inside the open cart (a quantity, an add-on) are said too, as the new count and subtotal
+  const cartSaid = useRef({ count: cart.count, subtotal: cart.subtotal });
+  useEffect(() => {
+    const was = cartSaid.current;
+    cartSaid.current = { count: cart.count, subtotal: cart.subtotal };
+    if (!cartOpen || (was.count === cart.count && was.subtotal === cart.subtotal)) return;
+    say(`Cart: ${cart.count} ${cart.count === 1 ? "item" : "items"}, ${price(cart.subtotal, currency)}.`);
+  }, [cart.count, cart.subtotal, cartOpen, currency, say]);
   const rootRef = useRef<HTMLDivElement>(null);
   // flag livelyMotion: which cart lines are new and whether free shipping was just reached, for the drawer (it only exists while open)
   const arrival = useCartArrival(cart.lines, cart.subtotal, storeFormat.freeShippingThresholdCents, cartOpen);
@@ -496,7 +513,6 @@ export default function Storefront() {
     hashScrolled.current = true;
     target.scrollIntoView({ block: "start" });
   }, [location.hash, home, results.loading]);
-  useEscape(filtersOpen ? () => setFiltersOpen(false) : null);
   const scrollShop = useCallback(() => {
     pageScrollAt.current = Date.now();
     if (hold.current) hold.current.moved = true;
@@ -599,7 +615,11 @@ export default function Storefront() {
         return;
       }
       addToCart(p);
-      flash(
+      const count = cart.count + 1;
+      say(
+        `${p.status === "pre" ? "Pre-order added" : "Added"}: ${p.name}. Cart: ${count} ${count === 1 ? "item" : "items"}, ${price(cart.subtotal + p.priceCents, currency)}.`,
+      );
+      showToast(
         addedToast(
           p.status === "pre" ? "Pre-order added to cart" : "Added to cart",
           cart.subtotal,
@@ -769,7 +789,18 @@ export default function Storefront() {
       }
     : {};
   // the sidebar scrolls without a bar; its edges fade while there is more
-  const sidebarRef = useScrollFade<HTMLElement>();
+  const fadeRef = useScrollFade<HTMLElement>();
+  // on phones the sidebar is a sheet over the page: a modal while it is open (focus in, Tab inside, Escape, focus back to Filters)
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const sheetBackdrop = useRef<HTMLDivElement>(null);
+  const sidebarRef = useCallback(
+    (el: HTMLElement | null) => {
+      sheetRef.current = el;
+      fadeRef(el);
+    },
+    [fadeRef],
+  );
+  useModalFocus(sheetRef, { open: filtersOpen, onClose: () => setFiltersOpen(false), keep: [sheetBackdrop] });
 
   // The homepage blocks, in the order and with the visibility the owner chose (Admin > Homepage > Page layout).
   const homeReady = isHome && !!home;
@@ -1320,7 +1351,8 @@ export default function Storefront() {
               type="button"
               className={`sf-cart-btn ${bump ? (bump % 2 ? "is-bump-a" : "is-bump-b") : ""}`}
               onClick={() => setCartOpen(true)}
-              aria-label={`Cart, ${cart.count} items`}
+              // begins with what is on the button ("Cart", the count), so voice control ("click Cart") finds it
+              aria-label={`Cart ${cart.count} ${cart.count === 1 ? "item" : "items"}`}
             >
               <svg
                 width="17"
@@ -1338,7 +1370,7 @@ export default function Storefront() {
                 <circle cx="9" cy="20" r="1.4" />
                 <circle cx="18" cy="20" r="1.4" />
               </svg>
-              <span className="sf-cart-btn__label">Cart</span>
+              <span className="sf-cart-btn__label">Cart</span>{" "}
               {/* with the flag on the badge stays put and its number rolls (RollNumber); off, it is replaced and pops as before */}
               <span key={isOn("livelyMotion") ? undefined : bump} className="sf-cart-btn__n">
                 <RollNumber value={String(cart.count)} />
@@ -1402,13 +1434,20 @@ export default function Storefront() {
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
             {filtersLayer.mounted && (
               <div
+                ref={sheetBackdrop}
                 className="sh-overlay sf-sidebar-overlay"
                 data-state={filtersLayer.closing ? "closing" : undefined}
                 inert={filtersLayer.closing || undefined}
                 onClick={() => setFiltersOpen(false)}
               />
             )}
-            <aside ref={sidebarRef} className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`} aria-label="Filters">
+            <aside
+              ref={sidebarRef}
+              className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`}
+              aria-label="Filters"
+              role={filtersOpen ? "dialog" : undefined}
+              aria-modal={filtersOpen || undefined}
+            >
               <div className="sf-sidebar__mobile-head">
                 <strong>Filters</strong>
                 <button type="button" className="sh-icon-btn" onClick={() => setFiltersOpen(false)} aria-label="Close filters">
@@ -1581,9 +1620,9 @@ export default function Storefront() {
         welcome && auth.user && <WelcomeCard user={auth.user} isNew={welcome.isNew} onClose={closeWelcome} />
       )}
       {isOn("findsToast") ? (
-        // one status region that stays in the page, so screen readers announce each new message (a region created together with its
-        // text is often skipped). The toast inside keeps one element across messages, so it does not lose the pointer on a new one.
-        <div role="status" aria-live="polite">
+        // the message is announced through the site's live region (flash above); the toast inside keeps one element across messages,
+        // so it does not lose the pointer on a new one
+        <div>
           {toastLayer.mounted && toastShown && (
             <div
               className="sh-toast sh-toast--finds"
@@ -1622,7 +1661,7 @@ export default function Storefront() {
       ) : (
         toast &&
         !cartOpen && (
-          <div key={toast} className="sh-toast" role="status" aria-live="polite">
+          <div key={toast} className="sh-toast">
             {toast}
           </div>
         )
