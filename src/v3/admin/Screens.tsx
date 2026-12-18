@@ -62,7 +62,7 @@ import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSour
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
-import { OrderMoneyActions } from "./OrderMoneyActions";
+import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
 
 export interface Ctx {
   data: AdminData;
@@ -1755,6 +1755,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           <span>Total</span>
           <span>{money(o.total_cents)}</span>
         </div>
+        {isOn("orderRefundTools") && <RefundedSoFar order={o} />}
       </div>
       {o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
