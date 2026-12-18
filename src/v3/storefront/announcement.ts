@@ -14,7 +14,10 @@ const MAX_WAIT = 60_000;
  */
 export function announcementHref(link: string | null | undefined): { path: string } | { url: string } | null {
   if (!link) return null;
-  if (/^\/(?![/\\])\S*$/.test(link)) return { path: link };
+  // the characters the server refuses too (announcement.ts there), so the admin marks the field instead of failing on Save
+  // eslint-disable-next-line no-control-regex
+  if (/[\s\u0000-\u001f\u007f<>"`]/.test(link)) return null;
+  if (/^\/(?![/\\])/.test(link)) return { path: link };
   try {
     const url = new URL(link);
     return url.protocol === "https:" && !url.username && !url.password ? { url: url.href } : null;
@@ -23,9 +26,13 @@ export function announcementHref(link: string | null | undefined): { path: strin
   }
 }
 
+/** Whether the text has something to read: text of only spaces and invisible characters (zero-width spaces, direction marks) is
+ *  no message, as the server stores it. */
+export const announcementHasText = (text: string | null | undefined): boolean => !!text && /[^\s\p{Cf}]/u.test(text);
+
 /** Whether the announcement shows at `now`: inside its dates, decided as the home banner's ads are (adTiming). */
 export function announcementLive(a: Announcement | null | undefined, now = new Date()): a is Announcement {
-  return !!a?.text && adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }, now) === "live";
+  return !!a && announcementHasText(a.text) && adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }, now) === "live";
 }
 
 /**
@@ -46,6 +53,9 @@ export function useLiveAnnouncement(a: Announcement | null | undefined): Announc
   return announcementLive(a, now) ? a : null;
 }
 
+/** The longest link the server takes (announcement.ts there). */
+const ANNOUNCEMENT_MAX_LINK = 500;
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** "2d 04h 12m 09s" (seconds left out for shoppers who ask for less motion). Always the same width for the same number of days. */
@@ -64,7 +74,9 @@ export function announcementProblems(a: Announcement | null | undefined): Partia
   const problems: Partial<Record<"text" | "link" | "endsAt", string>> = {};
   if (/[<>]/.test(a.text)) problems.text = "Plain words only: < and > are not allowed.";
   else if (a.text.length > ANNOUNCEMENT_MAX_TEXT) problems.text = `At most ${ANNOUNCEMENT_MAX_TEXT} characters.`;
-  if (a.link && !announcementHref(a.link)) problems.link = "A page of the shop (starting with /) or an address starting with https://.";
+  if (a.link && a.link.length > ANNOUNCEMENT_MAX_LINK) problems.link = `At most ${ANNOUNCEMENT_MAX_LINK} characters.`;
+  else if (a.link && !announcementHref(a.link))
+    problems.link = "A page of the shop (starting with /) or an address starting with https://.";
   if (a.startsAt && a.endsAt && Date.parse(a.endsAt) <= Date.parse(a.startsAt)) problems.endsAt = "The end must be after the start.";
   return problems;
 }
