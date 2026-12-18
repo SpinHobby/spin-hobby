@@ -29,6 +29,8 @@ export interface StoreConfig {
   layout?: StorefrontLayout;
   /** The storefront's look (Admin > Homepage > Theme); see storefront/themes.ts. */
   theme?: string;
+  /** Local pickup in Calgary: the owner's instructions while the server offers it, else null (older servers send nothing). */
+  pickupInstructions?: string | null;
 }
 
 /** One saved answer for the whole site (src/lib/query.ts); asked again when it is older than five minutes. */
