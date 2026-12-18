@@ -49,6 +49,7 @@ import {
   SORTS,
   productIdFromPath,
   productPath,
+  purchaseCap,
   startBuyNow,
   BUY_NOW_PATH,
   useCart,
@@ -612,6 +613,12 @@ export default function Storefront() {
     onAdd: (p) => {
       if (normalizeStatus(p.status) === "out") {
         setNotify(p);
+        return;
+      }
+      // the cart caps a line at purchaseCap (most stock is one of a kind): a line already full gains nothing, so say that instead
+      const held = cart.lines.find((l) => l.variationId === p.variationId)?.quantity ?? 0;
+      if (held >= purchaseCap(p)) {
+        flash(`Already in your cart: ${p.name}.`);
         return;
       }
       addToCart(p);
