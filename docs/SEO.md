@@ -28,12 +28,21 @@ Staging is never indexed: its build writes a `robots.txt` that disallows everyth
 ## Addresses that don't exist
 
 The build writes `404.html` (the app, with `noindex`, the title "Page not found" and links onward) and adds these rules to
-`dist/_redirects`, just before its catch-all line `/* /app.html 200` (so after any other rule there, such as `/assets/*`):
+`dist/_redirects` (scripts/seo-rules.mjs, tested by `npm run test:seo`), just before its catch-all line `/* /app.html 200`, so
+after any other rule there, such as `/assets/*`:
 
 1. `/product/<id>` and `/product/<id>/*` → 301 to the product's one address. Netlify only applies a rule that is not forced
    (`!`) when no file answers the address, so the real page is served as it is, and a link without the name or with an old
    name moves to it instead of being a duplicate.
-2. `/product/*`, `/series/*`, `/category/*` → `404.html` with status 404: a product, series or category without a page.
+2. `/series/*`, `/category/*` → `404.html` with status 404: a series or category without a page. Only written when the build
+   could read the products (for series) and the categories, so a build whose API didn't answer never turns every address into a 404.
+
+**Product addresses without a page are deliberately not a 404.** The site is rebuilt at most every 6 hours after the stock
+changes (`SITE_REBUILD_MIN_HOURS` on the server, and only when `SITE_BUILD_HOOK_URL` is set), so a product added since the last
+build has no page yet. Its address gets the app with status 200, as before, so Google, Merchant Center and link previews
+(Discord, Facebook, Instagram) can read it straight away; the app shows "This product isn't available" for an id that never
+existed. The cost: such an address is a soft 404 to crawlers. A new series or category does answer 404 until the next build
+(rarer, and its products are reachable on their own).
 
 Everything else still gets the app with status 200 (`/figures`, `/account`, and also unknown top-level addresses: a real 404
 for those needs the app's routes listed in `_redirects` and the catch-all changed to a 404).
