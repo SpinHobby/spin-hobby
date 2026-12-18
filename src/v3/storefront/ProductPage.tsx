@@ -475,6 +475,9 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
         style={{ ...base.style, ...(frameStyle(frame, fit) as CSSProperties) }}
         alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
         loading={n === 0 ? "eager" : "lazy"}
+        // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
+        // page's head, scripts/generate-seo.mjs)
+        fetchPriority={n === 0 ? "high" : undefined}
         draggable={false}
       />
     </button>

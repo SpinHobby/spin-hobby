@@ -102,10 +102,34 @@ async function getAll(params, max = 2000) {
   }
 }
 
+// ---------------------------------------------------------------- the product page's main photo
+// The page draws its first photo from script, so without help the browser only finds it once the code has run and the product has
+// loaded. A preload in the head lets a phone fetch it at once, with the same choices the page will make (src/v3/photo.ts: resized(),
+// PHOTO_WIDTHS, photoSources(); ProductPage.tsx Slide), so the page finds it already there. Keep these in step with photo.ts.
+const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
+const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
+const resizedPhoto = (url, width) =>
+  SQUARE_PHOTOS.test(url) ? `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78` : url;
+/** How wide the main photo is on a phone (one column; the page's side margins), where the preload is used. */
+const PHONE_PHOTO_WIDTH = "(100vw - 32px)";
+/** Phones only (one column, up to 900 px wide): on wider screens the photo's width depends on the layout, and a guess that came out
+ *  different from the page's own choice would fetch the photo twice. */
+function mainPhotoPreload(p) {
+  const url = p.images?.[0];
+  if (!url) return "";
+  const media = 'media="(max-width: 900px)"';
+  if (!SQUARE_PHOTOS.test(url)) return `<link rel="preload" as="image" fetchpriority="high" ${media} href="${escapeHtml(url)}" />`;
+  // as the page does before the photo has been looked at: the admin's zoom only (photo.ts frameScale without a fit)
+  const scale = Math.max(1, p.frames?.[url]?.zoom ?? 1);
+  const srcset = PHOTO_WIDTHS.map((w) => `${resizedPhoto(url, w)} ${w}w`).join(", ");
+  const sizes = `calc(${PHONE_PHOTO_WIDTH} * ${Math.round(scale * 1000) / 1000})`;
+  return `<link rel="preload" as="image" fetchpriority="high" ${media} imagesrcset="${escapeHtml(srcset)}" imagesizes="${sizes}" />`;
+}
+
 // ---------------------------------------------------------------- page building
 // `image` is a product's photo (the page is a product); `shareImage` is the picture for any other page's link preview.
 // `noindex` keeps a page out of search results (a thin page, the not-found page) while it still works for visitors.
-function withPage(template, { title, description, path, image, shareImage, jsonLd, body, ogType, noindex }) {
+function withPage(template, { title, description, path, image, shareImage, jsonLd, body, ogType, noindex, preload }) {
   const url = `${SITE_URL}${path}`;
   const ld = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
   const preview = image ?? shareImage;
@@ -118,6 +142,7 @@ function withPage(template, { title, description, path, image, shareImage, jsonL
     `<meta property="og:type" content="${ogType ?? (image ? "product" : "website")}" />`,
     `<meta property="og:locale" content="en_CA" />`,
     preview ? `<meta property="og:image" content="${escapeHtml(preview)}" />` : "",
+    preload ?? "",
     // the shop's square logo suits the small card; a product photo the large one
     `<meta name="twitter:card" content="${preview && preview !== SHOP_IMAGE ? "summary_large_image" : "summary"}" />`,
     ...ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`),
@@ -608,6 +633,7 @@ async function main() {
           : null,
         jsonLd: [productJsonLd(p), breadcrumbJsonLd(crumbs)],
         body,
+        preload: mainPhotoPreload(p),
       }),
     );
     urls.push({ path: productPath(p), lastmod: p.updatedAt ?? p.createdAt ?? undefined });
