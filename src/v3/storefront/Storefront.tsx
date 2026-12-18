@@ -582,6 +582,22 @@ export default function Storefront() {
   const closingSoon = home?.promos?.closingSoon ?? 0;
   const maxOff = home?.promos?.maxDiscountPct ?? 0;
   const storeEmpty = facets !== null && facets.total === 0;
+  // Sale and Pre-Orders lead to empty pages while nothing is on sale or open for pre-order, so their menu tab and the links to them
+  // are hidden while the shop's own counts say so (none on sale: the home promos; no pre-orders: the facets), and come back by
+  // themselves when items exist. Before the counts arrive, the last ones seen on this device decide, so a return visit doesn't show
+  // a tab and then take it away. The section's own address keeps working (its page says why it is empty), and so does its tab there.
+  const [lastEmptyNav, setLastEmptyNav] = useLocalState<NavKey[]>("sf-empty-sections", []);
+  const emptyNav = useMemo<NavKey[] | null>(() => {
+    if (!home || !facets) return null;
+    return [
+      ...(facets.status.pre === 0 ? (["Pre-Orders"] as const) : []),
+      ...(home.promos && home.promos.maxDiscountPct === 0 ? (["Sale"] as const) : []),
+    ];
+  }, [home, facets]);
+  useEffect(() => {
+    if (emptyNav) setLastEmptyNav(emptyNav);
+  }, [emptyNav, setLastEmptyNav]);
+  const navShown = (n: NavKey) => filters.nav === n || !(emptyNav ?? lastEmptyNav).includes(n);
 
   /** "Buy now": checkout for just this item; the cart stays as it is for later. */
   const buyNow = (p: Product, qty = 1) => {
@@ -785,7 +801,7 @@ export default function Storefront() {
           slides={home.slides}
           closingSoon={closingSoon}
           maxOff={maxOff}
-          onPreorders={() => setNav("Pre-Orders")}
+          onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
           onSale={() => setNav("Sale")}
         />
         {wallOn && !results.error && (
@@ -1042,6 +1058,19 @@ export default function Storefront() {
               search(text);
             }}
           />
+        ) : results.items.length === 0 && !wishOnly && !hasFilters && (filters.nav === "Sale" || filters.nav === "Pre-Orders") ? (
+          // a direct visit to Sale or Pre-Orders while it is empty (the menu hides the tab then): why, and where to go instead
+          <div className="sf-empty">
+            <strong>{filters.nav === "Sale" ? "Nothing is on sale right now" : "No pre-orders are open right now"}</strong>
+            <span>
+              {filters.nav === "Sale"
+                ? "Sales show up here and on the home page when they start. Everything in stock is in the shop today."
+                : "New pre-orders open here when makers announce new releases. Everything in stock is in the shop today."}
+            </span>
+            <button type="button" className="sh-btn" onClick={clearFilters}>
+              Shop what's in stock
+            </button>
+          </div>
         ) : results.items.length === 0 ? (
           <div className="sf-empty">
             <strong>{wishOnly ? "Your wishlist is empty" : "Nothing matches these filters"}</strong>
@@ -1112,7 +1141,7 @@ export default function Storefront() {
         <p>{intro.intro}</p>
         <div className="sf-about__links">
           <span className="sh-eyebrow">Shop by type</span>
-          {SECTIONS.map((sct) => (
+          {SECTIONS.filter((sct) => navShown(sct.nav)).map((sct) => (
             <a
               key={sct.path}
               href={sct.path}
@@ -1354,7 +1383,7 @@ export default function Storefront() {
         <div className="sf-wrap sf-navrow">
           <nav ref={navInd.ref} className="sf-nav" aria-label="Shop sections">
             <span className={`sf-nav__ind ${navInd.ready ? "is-ready" : ""}`} style={navInd.style} aria-hidden />
-            {NAV.map((n) => (
+            {NAV.filter(navShown).map((n) => (
               <a
                 key={n}
                 href={sectionPath(n)}
@@ -1546,7 +1575,7 @@ export default function Storefront() {
         )}
       </div>
 
-      <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} />
+      <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} navShown={navShown} />
 
       {cartLayer.mounted && (
         <CartDrawer
@@ -1779,7 +1808,8 @@ export function HeroRow({
   slides: BannerAd[];
   closingSoon: number;
   maxOff: number;
-  onPreorders: () => void;
+  /** Opens the pre-orders; without it (none open) there is no pre-orders card. */
+  onPreorders?: () => void;
   onSale: () => void;
 }) {
   const hero = useRef<HTMLDivElement>(null);
@@ -1833,14 +1863,16 @@ export function HeroRow({
     <div ref={hero} className="sf-hero">
       <BannerAds ads={slides} heading={heading} />
       <div className="sf-promos">
-        <button type="button" className="sf-promo" onClick={onPreorders}>
-          <span className="sf-promo__eyebrow" style={{ color: "var(--blue)" }}>
-            {closingSoon ? "Pre-orders closing soon" : "Pre-orders"}
-          </span>
-          <span className="sf-promo__title sh-display">
-            {closingSoon ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →` : "Reserve upcoming releases →"}
-          </span>
-        </button>
+        {onPreorders && (
+          <button type="button" className="sf-promo" onClick={onPreorders}>
+            <span className="sf-promo__eyebrow" style={{ color: "var(--blue)" }}>
+              {closingSoon ? "Pre-orders closing soon" : "Pre-orders"}
+            </span>
+            <span className="sf-promo__title sh-display">
+              {closingSoon ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →` : "Reserve upcoming releases →"}
+            </span>
+          </button>
+        )}
         {maxOff > 0 ? (
           <button type="button" className="sf-promo sf-promo--sale" onClick={onSale}>
             <span className="sf-promo__eyebrow">Sale</span>
@@ -1857,7 +1889,18 @@ export function HeroRow({
   );
 }
 
-function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrency: (c: Currency) => void; onNav: (n: NavKey) => void }) {
+function Footer({
+  currency,
+  onCurrency,
+  onNav,
+  navShown,
+}: {
+  currency: Currency;
+  onCurrency: (c: Currency) => void;
+  onNav: (n: NavKey) => void;
+  /** Whether a section's link is shown (Sale and Pre-Orders are hidden while empty). */
+  navShown: (n: NavKey) => boolean;
+}) {
   const go = (n: NavKey) => (e: React.MouseEvent) => {
     e.preventDefault();
     onNav(n);
@@ -1871,7 +1914,7 @@ function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrenc
         </div>
         <div className="sf-footer__col">
           <span className="sf-footer__h">Shop</span>
-          {SECTIONS.map((sct) => (
+          {SECTIONS.filter((sct) => navShown(sct.nav)).map((sct) => (
             <a key={sct.path} href={sct.path} onClick={go(sct.nav)}>
               {sct.h1}
             </a>
