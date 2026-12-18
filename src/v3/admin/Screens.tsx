@@ -1593,7 +1593,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
   const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = o.status === "paid" || o.status === "fulfilled";
+  const canShip = o.status === "paid" || o.status === "preorder_reserved" || o.status === "fulfilled";
   const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
   const provider = o.provider === "square" ? "Square" : "PayPal";
   const update = (patch: Partial<Order>) =>
