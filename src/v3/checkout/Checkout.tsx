@@ -22,7 +22,7 @@ import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
 import { ShopLogo } from "../ShopLogo";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
-import { giftBody, NO_GIFT, pickupErrors, pickupOffer, type Delivery, type Gift } from "./pickup";
+import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
 
@@ -395,6 +395,7 @@ export default function Checkout() {
       }).catch(() => undefined);
     }
     for (const l of cart.lines) cart.setQty(l.variationId, 0);
+    if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
@@ -483,7 +484,7 @@ export default function Checkout() {
   const returning = location.pathname.startsWith("/checkout/success")
     ? Number(new URLSearchParams(window.location.search).get("order"))
     : 0;
-  if (returning) return <Success orderId={returning} preorder={false} email={email} />;
+  if (returning) return <Success orderId={returning} preorder={false} email={email} pickupInstructions={recalledPickup(returning)} />;
 
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
@@ -609,7 +610,8 @@ export default function Checkout() {
                 </Field>
               </div>
               <p className="co-note">
-                Your receipt and shipping updates go here.{!auth.email && " Sign in from the shop to save orders to your account."}
+                Your receipt and {pickup ? "order" : "shipping"} updates go here.
+                {!auth.email && " Sign in from the shop to save orders to your account."}
               </p>
               <label className="co-check co-remind">
                 <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />
