@@ -246,7 +246,9 @@ function applyVars(el: HTMLImageElement, vars: Record<string, string>) {
   const transition = el.style.transition;
   el.style.transition = "none";
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
-  void el.offsetWidth; // apply now, before the animation comes back
+  // apply now, before the animation comes back. Reading a computed style only works out styles; reading a size (offsetWidth, as
+  // before) also laid out the whole page once per photo, which made each photo's arrival a long freeze on phones.
+  void getComputedStyle(el).transform;
   el.style.transition = transition;
 }
 
