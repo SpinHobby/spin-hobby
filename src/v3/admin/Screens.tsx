@@ -45,7 +45,7 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { addressLine, customerName, ORDER_STATUS, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, DataTable, Drawer, EmptyState, FilterChips, SearchInput, Skeleton, Toolbar, type Column } from "../../components";
+import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -1513,114 +1513,10 @@ function ProductDrawer({
 }
 
 // ================================================================ Orders
-const ORDER_TABS: Record<string, (o: Order) => boolean> = {
-  All: () => true,
-  "To ship": (o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o),
-  ...(isOn("localPickup") ? { "To pick up": (o: Order) => o.status === "paid" && isPickupOrder(o) } : {}),
-  "Pre-order": (o) => o.status === "preorder_reserved",
-  Shipped: (o) => o.status === "shipped",
-  Refunded: (o) => o.status === "refunded",
-};
-
-export function OrdersScreen({ ctx }: { ctx: Ctx }) {
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const handler = (e: Event) => setOpenId((e as CustomEvent<number>).detail);
-    window.addEventListener("ad:open-order", handler);
-    return () => window.removeEventListener("ad:open-order", handler);
-  }, []);
-  const orders = ctx.data.orders;
-  const q = query.trim().toLowerCase().replace(/^#/, "");
-  const rows = orders
-    .filter(ORDER_TABS[ctx.orderTab] ?? (() => true))
-    .filter((o) => !q || String(o.id).includes(q) || o.billing_email.includes(q) || customerName(o).toLowerCase().includes(q));
-  const open = orders.find((o) => o.id === openId) ?? null;
-  const columns: Column<Order>[] = [
-    { key: "id", header: "Order", width: "80px", render: (o) => <span style={{ fontWeight: 800 }}>#{o.id}</span> },
-    {
-      key: "customer",
-      header: "Customer",
-      width: "1.6fr",
-      render: (o) => (
-        <>
-          <div className="ui-ellipsis" style={{ fontWeight: 600 }}>
-            {customerName(o)}
-          </div>
-          <div className="ui-muted ui-sm ui-ellipsis">{o.billing_email}</div>
-        </>
-      ),
-    },
-    {
-      key: "items",
-      header: "Items",
-      width: "1.4fr",
-      render: (o) => (
-        <span className="ui-text2 ui-ellipsis" style={{ display: "block" }}>
-          {(o.order_items ?? []).map((i) => i.name).join(", ") || "—"}
-        </span>
-      ),
-    },
-    { key: "placed", header: "Placed", width: "110px", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
-    {
-      key: "pay",
-      header: "Pay",
-      width: "80px",
-      render: (o) => <span className="ui-text2 ui-sm">{o.provider === "square" ? "Square" : "PayPal"}</span>,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: "110px",
-      render: (o) => {
-        const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-        return (
-          <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-            {st.label}
-          </span>
-        );
-      },
-    },
-    {
-      key: "total",
-      header: "Total",
-      width: "100px",
-      align: "right",
-      render: (o) => <span style={{ fontWeight: 800 }}>{money(o.total_cents)}</span>,
-    },
-  ];
-
-  return (
-    <>
-      <Toolbar>
-        <SearchInput label="Search orders" placeholder="Search order #, email or name…" value={query} onChange={setQuery} />
-        <FilterChips
-          label="Order status"
-          value={ctx.orderTab}
-          onChange={ctx.setOrderTab}
-          options={Object.keys(ORDER_TABS).map((n) => ({ key: n, label: n, count: orders.filter(ORDER_TABS[n]).length }))}
-        />
-      </Toolbar>
-      <DataTable
-        label="Orders"
-        columns={columns}
-        rows={rows}
-        rowKey={(o) => o.id}
-        onRowClick={(o) => setOpenId(o.id)}
-        selectedKey={openId}
-        loading={ctx.data.loading}
-        minWidth={780}
-        roomy
-        empty={orders.length ? "No orders in this view." : "No orders yet. Paid web orders appear here automatically."}
-      />
-      {open && <OrderDrawer key={open.id} ctx={ctx} o={open} onClose={() => setOpenId(null)} />}
-    </>
-  );
-}
-
+// The Orders list is OrdersScreen.tsx (pages, refresh, batch slips, export); one order's drawer is here.
 const CARRIERS = ["Canada Post", "UPS", "Purolator", "FedEx", "USPS", "Other"];
 
-function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
+export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
   const [tracking, setTracking] = useState(o.tracking_number ?? "");
   const [carrier, setCarrier] = useState(o.carrier ?? "Canada Post");
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
