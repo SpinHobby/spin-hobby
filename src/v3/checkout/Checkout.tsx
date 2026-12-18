@@ -23,6 +23,8 @@ import type { Product } from "../types";
 import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices } from "../holidayDelivery";
+import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
+import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
 
@@ -164,6 +166,9 @@ export default function Checkout() {
   const [codeInput, setCodeInput] = useState("");
   const [appliedCode, setAppliedCode] = useState(""); // sent with every quote while it applies
   const [codeMessage, setCodeMessage] = useState("");
+  // ship or pick up in Calgary, and the gift note (PickupAndGift.tsx; behind the localPickup flag)
+  const [delivery, setDelivery] = useState<Delivery>("ship");
+  const [gift, setGift] = useState<Gift>(NO_GIFT);
 
   useEffect(() => {
     if (!email && auth.email) setEmail(auth.email);
@@ -248,6 +253,10 @@ export default function Checkout() {
   const settings = useStoreConfigState();
   const config: CheckoutConfig | null = settings ?? (settings === null && ENV_PAYPAL_ID ? ENV_PAYPAL_CONFIG : null);
   const configError = settings === null && !ENV_PAYPAL_ID ? "Online payment isn't available right now." : "";
+  // pickup: offered by the server and the flag, chosen, and no pre-order in the cart (those ship on release)
+  const offer = pickupOffer(settings);
+  const hasPreorder = cart.lines.some((l) => l.isPreorder);
+  const pickup = !!offer && delivery === "pickup" && !hasPreorder;
 
   // the postal code goes with the quote once it looks complete: couriers price to it
   const postalReady = POSTAL_RE[ship.country].test(ship.postalCode.trim());
@@ -257,11 +266,12 @@ export default function Checkout() {
       shippingMethod: "standard" as const,
       country: ship.country,
       province: ship.province,
-      ...(postalReady ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
-      ...(option ? { shippingOption: option } : {}),
+      ...(postalReady && !pickup ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
+      ...(option && !pickup ? { shippingOption: option } : {}),
       ...(appliedCode ? { discountCode: appliedCode } : {}),
+      ...(pickup ? { delivery: "pickup" as const } : {}),
     }),
-    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode],
+    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode, pickup],
   );
 
   // The priced cart (GET-like: nothing is saved by asking). A short pause after each change, so typing a postal code
@@ -302,8 +312,8 @@ export default function Checkout() {
     } else if (answer.discount) setCodeMessage("");
   }, [answer]);
 
-  const shipErrors = addressErrors(ship);
-  const billErrors = billingSame ? {} : addressErrors(bill);
+  const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
+  const billErrors = billingSame || pickup ? {} : addressErrors(bill);
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0;
@@ -311,7 +321,7 @@ export default function Checkout() {
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
     !emailOk && "your email",
-    Object.keys(shipErrors).length > 0 && "your shipping address",
+    Object.keys(shipErrors).length > 0 && (pickup ? "your name and phone" : "your shipping address"),
     Object.keys(billErrors).length > 0 && "your billing address",
   ].filter((m): m is string => Boolean(m));
   const missingText = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
@@ -357,6 +367,8 @@ export default function Checkout() {
     setPayError("");
     setTouched(true);
     if (!canPay) throw new Error("Complete your details first.");
+    // a pickup order sends who collects it, never an address
+    const contact = { firstName: ship.firstName.trim(), lastName: ship.lastName.trim(), phone: phoneWithCountry(ship.phone) };
     const res = await api<{ orderId: number; provider: "paypal" | "square" | "test"; paypalOrderId?: string; amountCents?: number }>(
       "/checkout/intent",
       {
@@ -364,17 +376,18 @@ export default function Checkout() {
         body: JSON.stringify({
           quote: quoteInput,
           email: email.trim(),
-          shipping: toServerAddress(ship),
-          billing: toServerAddress(billingSame ? ship : bill),
+          shipping: pickup ? contact : toServerAddress(ship),
+          billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
+          ...giftBody(gift),
         }),
       },
     );
     orderIdRef.current = res.orderId;
     return res;
-  }, [canPay, quoteInput, email, ship, bill, billingSame]);
+  }, [canPay, quoteInput, email, ship, bill, billingSame, pickup, gift]);
 
   const finish = (orderId: number, status: string) => {
-    if (auth.email && saveForNext) {
+    if (auth.email && saveForNext && !pickup) {
       const a = toServerAddress(ship);
       // best effort: the order is placed either way
       void api("/account/address", {
@@ -395,6 +408,7 @@ export default function Checkout() {
       }).catch(() => undefined);
     }
     for (const l of cart.lines) cart.setQty(l.variationId, 0);
+    if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
@@ -472,11 +486,19 @@ export default function Checkout() {
     }
   };
 
-  if (done) return <Success orderId={done.orderId} preorder={done.status === "preorder_reserved"} email={email} />;
+  if (done)
+    return (
+      <Success
+        orderId={done.orderId}
+        preorder={done.status === "preorder_reserved"}
+        email={email}
+        pickupInstructions={pickup ? offer : null}
+      />
+    );
   const returning = location.pathname.startsWith("/checkout/success")
     ? Number(new URLSearchParams(window.location.search).get("order"))
     : 0;
-  if (returning) return <Success orderId={returning} preorder={false} email={email} />;
+  if (returning) return <Success orderId={returning} preorder={false} email={email} pickupInstructions={recalledPickup(returning)} />;
 
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
@@ -548,7 +570,8 @@ export default function Checkout() {
                   <span>{emailOk ? "✓" : "1"}</span>Contact
                 </li>
                 <li className={shipOk ? "is-done" : ""}>
-                  <span>{shipOk ? "✓" : "2"}</span>Shipping
+                  <span>{shipOk ? "✓" : "2"}</span>
+                  {pickup ? "Pickup" : "Shipping"}
                 </li>
                 <li className={canPay ? "is-done" : ""}>
                   <span>{canPay ? "✓" : "3"}</span>Payment
@@ -576,7 +599,11 @@ export default function Checkout() {
                     placeholder="you@example.com"
                   />
                 </Field>
-                <Field label="Phone (optional)" className="co-c3">
+                <Field
+                  label={pickup ? "Phone" : "Phone (optional)"}
+                  className="co-c3"
+                  error={pickup ? show(shipErrors, "shipping", "phone") : undefined}
+                >
                   {/* Canada and the US share +1, so it's shown, not chosen; the box holds the local number */}
                   <div className="co-phone">
                     <span className="co-phone__code" title="Canada and the US">
@@ -591,12 +618,14 @@ export default function Checkout() {
                       aria-label="Phone number after +1"
                       value={ship.phone}
                       onChange={(e) => setShip({ ...ship, phone: localPhone(e.target.value) })}
+                      onBlur={() => leave("shipping.phone")}
                     />
                   </div>
                 </Field>
               </div>
               <p className="co-note">
-                Your receipt and shipping updates go here.{!auth.email && " Sign in from the shop to save orders to your account."}
+                Your receipt and {pickup ? "order" : "shipping"} updates go here.
+                {!auth.email && " Sign in from the shop to save orders to your account."}
               </p>
               <label className="co-check co-remind">
                 <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />
@@ -608,25 +637,36 @@ export default function Checkout() {
 
             <section className="co-section" aria-labelledby="co-h-ship">
               <h2 id="co-h-ship">
-                <i>2</i>Shipping
+                <i>2</i>
+                {pickup ? "Pickup" : "Shipping"}
               </h2>
-              <AddressForm
-                value={ship}
-                onChange={setShip}
-                errors={(k) => show(shipErrors, "shipping", k)}
-                onBlur={(k) => leave(`shipping.${k}`)}
-                regions={regions}
-                prefix="shipping"
-                phone={false}
-              />
-              {auth.email && (
+              <DeliveryChoice offer={offer} delivery={delivery} onChange={setDelivery} hasPreorder={hasPreorder} />
+              {pickup ? (
+                <PickupContact
+                  value={ship}
+                  onChange={(patch) => setShip({ ...ship, ...patch })}
+                  errors={(k) => show(shipErrors, "shipping", k)}
+                  onBlur={(k) => leave(`shipping.${k}`)}
+                />
+              ) : (
+                <AddressForm
+                  value={ship}
+                  onChange={setShip}
+                  errors={(k) => show(shipErrors, "shipping", k)}
+                  onBlur={(k) => leave(`shipping.${k}`)}
+                  regions={regions}
+                  prefix="shipping"
+                  phone={false}
+                />
+              )}
+              {auth.email && !pickup && (
                 <label className="co-check">
                   <input type="checkbox" checked={saveForNext} onChange={(e) => setSaveForNext(e.target.checked)} />
                   <span>Save this address and phone for next time</span>
                 </label>
               )}
-              <h3>Delivery</h3>
-              {options.length ? (
+              {!pickup && <h3>Delivery</h3>}
+              {pickup ? null : options.length ? (
                 <div className="co-methods" role="radiogroup" aria-label="Delivery">
                   {options.map((o) => {
                     const on = (chosen?.id ?? options[0]!.id) === o.id;
@@ -648,16 +688,17 @@ export default function Checkout() {
               ) : (
                 <p className="co-note">{quoting ? "Finding delivery options…" : "Delivery options show once your cart is priced."}</p>
               )}
-              {isOn("holidayNotice") && cart.lines.every((l) => !l.isPreorder) && (
+              {!pickup && isOn("holidayNotice") && cart.lines.every((l) => !l.isPreorder) && (
                 <HolidayNotice where="checkout" choices={checkoutChoices(options, ship.country)} />
               )}
-              {!quote?.shippingLive && !postalReady && (
+              {!pickup && !quote?.shippingLive && !postalReady && (
                 <p className="co-note">Enter your postal code to see couriers and delivery times for your address.</p>
               )}
-              {freeLeft > 0 && <p className="co-note">Add {price(freeLeft)} more for free shipping.</p>}
-              {quote?.shippingLive && freeLeft === 0 && options.length > 1 && (
+              {!pickup && freeLeft > 0 && <p className="co-note">Add {price(freeLeft)} more for free shipping.</p>}
+              {!pickup && quote?.shippingLive && freeLeft === 0 && options.length > 1 && (
                 <p className="co-note">The cheapest courier is free on this order; faster ones cost only the difference.</p>
               )}
+              <GiftFields value={gift} onChange={setGift} />
             </section>
 
             <section className="co-section" aria-labelledby="co-h-pay">
@@ -747,12 +788,14 @@ export default function Checkout() {
                   )}
                 </div>
               )}
-              <h3>Billing address</h3>
-              <label className="co-check">
-                <input type="checkbox" checked={billingSame} onChange={(e) => setBillingSame(e.target.checked)} />
-                Same as the shipping address
-              </label>
-              {!billingSame && (
+              {!pickup && <h3>Billing address</h3>}
+              {!pickup && (
+                <label className="co-check">
+                  <input type="checkbox" checked={billingSame} onChange={(e) => setBillingSame(e.target.checked)} />
+                  Same as the shipping address
+                </label>
+              )}
+              {!billingSame && !pickup && (
                 <AddressForm
                   value={bill}
                   onChange={setBill}
@@ -850,7 +893,7 @@ export default function Checkout() {
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}
-              <div className="co-meter">
+              <div className="co-meter" hidden={pickup}>
                 <span>
                   {goods >= threshold ? (
                     <b>You've unlocked free standard shipping 🎉</b>
@@ -889,7 +932,7 @@ export default function Checkout() {
                   <Row label={`Discount${quote.discount ? ` (${quote.discount.code})` : ""}`} value={`−${price(quote.discountCents)}`} />
                 )}
                 <Row
-                  label={`Shipping${chosen ? ` (${optionName(chosen)})` : ""}`}
+                  label={pickup ? "Pickup in Calgary" : `Shipping${chosen ? ` (${optionName(chosen)})` : ""}`}
                   value={quote ? (quote.shippingCents ? price(quote.shippingCents) : "Free") : "—"}
                 />
                 <Row label="Tax" value={quote ? price(quote.taxCents) : "—"} />
@@ -1145,7 +1188,17 @@ function AddressForm({
   );
 }
 
-function Success({ orderId, preorder, email }: { orderId: number; preorder: boolean; email: string }) {
+function Success({
+  orderId,
+  preorder,
+  email,
+  pickupInstructions = null,
+}: {
+  orderId: number;
+  preorder: boolean;
+  email: string;
+  pickupInstructions?: string | null;
+}) {
   return (
     <div className="sh co">
       <header className="co-bar">
@@ -1161,12 +1214,16 @@ function Success({ orderId, preorder, email }: { orderId: number; preorder: bool
           Order confirmed
         </span>
         <h1 className="sh-display">Thank you! Order #{orderId}</h1>
-        <p>
-          {preorder
-            ? "Your pre-order is reserved. We'll ship it as soon as it's released and email tracking to "
-            : "We're packing it up now. Tracking will be emailed to "}
-          <b>{email || "your inbox"}</b>.
-        </p>
+        {pickupInstructions ? (
+          <PickupConfirmation instructions={pickupInstructions} email={email} />
+        ) : (
+          <p>
+            {preorder
+              ? "Your pre-order is reserved. We'll ship it as soon as it's released and email tracking to "
+              : "We're packing it up now. Tracking will be emailed to "}
+            <b>{email || "your inbox"}</b>.
+          </p>
+        )}
         <p className="co-note">
           Follow it any time on <a href={`/order-status?order=${orderId}`}>Order status</a>. Questions? Email{" "}
           <a href={`mailto:${SUPPORT_EMAIL}?subject=Order%20%23${orderId}`}>{SUPPORT_EMAIL}</a> with your order number.
