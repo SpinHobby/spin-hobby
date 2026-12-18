@@ -35,9 +35,10 @@ export function RegionNote({
  * Near the total when the order ships to the US: since the US ended its duty-free allowance for small parcels, the carrier can
  * collect duties and fees at the door. Nothing promised, no estimate. Behind the checkoutTruth flag.
  */
-export function UsDutiesNote() {
+export function UsDutiesNote({ byPay = false }: { byPay?: boolean }) {
+  // byPay: the copy above the pay button, shown only where the order summary (and the note in it) folds away, on phones
   return (
-    <p className="co-note co-duties">
+    <p className={`co-note co-duties ${byPay ? "co-duties--pay" : ""}`}>
       The price shown doesn&apos;t include US import duties, taxes or carrier fees. The carrier may collect them on delivery.{" "}
       <Link to="/support#shipping">Shipping and duties</Link>
     </p>

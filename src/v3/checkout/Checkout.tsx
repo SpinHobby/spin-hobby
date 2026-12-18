@@ -674,6 +674,7 @@ export default function Checkout() {
               ) : (
                 <div className="co-paybox">
                   {!formValid && touched && <div className="co-alert">Check the highlighted fields above.</div>}
+                  {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
                   {config.provider === "paypal" && config.paypalClientId ? (
                     <PayPalPay
                       clientId={config.paypalClientId}
