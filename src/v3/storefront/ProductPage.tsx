@@ -145,6 +145,24 @@ const RELATED = 8;
 /** The same product, whatever the case of the id: links carry it in lower case, Square's ids are upper case. */
 const sameId = (x: Product | null | undefined, id: string) => !!x && x.id.toLowerCase() === id.toLowerCase();
 
+/**
+ * "You may also like" from the related searches, most related first: never the product being viewed (the page's id is the link's
+ * lower case, Square's is upper case, so they are compared in one case), each item once, and only what can be bought (the row is
+ * there to sell; sold-out items have "In stock now from <series>" and the Sold page).
+ */
+function relatedPicks(viewedId: string, items: Product[], max = RELATED) {
+  const seen = new Set([viewedId.toLowerCase()]);
+  const picked: Product[] = [];
+  for (const item of items) {
+    const key = item.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (normalizeStatus(item.status) === "out") continue; // sold out, or a closed pre-order
+    picked.push(item);
+  }
+  return picked.slice(0, max);
+}
+
 /** Full product page at /product/<id>: gallery, buy box, details and "You may also like". */
 export function ProductPage({
   id,
@@ -204,7 +222,7 @@ export function ProductPage({
     rememberViewed(viewedId); // "Recently viewed", kept in this browser only
   }, [viewedId]);
 
-  // Related: same category, then same series, then featured. Uses the normal product search.
+  // Related: same category, then same series, then featured. Uses the normal product search, asking only for what can be bought.
   const categoryId = p?.categoryId ?? null;
   const series = p?.series ?? null;
   const hasProduct = !!p;
@@ -214,7 +232,7 @@ export function ProductPage({
     staleTime: 60_000,
     queryFn: async () => {
       const search = (params: Record<string, string>) =>
-        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", ...params })}`)
+        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", status: "in,low,pre", ...params })}`)
           .then((r) => r.items)
           .catch(() => [] as Product[]);
       const lists = await Promise.all([
@@ -222,16 +240,7 @@ export function ProductPage({
         series ? search({ q: series }) : Promise.resolve([]),
         search({}),
       ]);
-      const seen = new Set([id]);
-      const picked: Product[] = [];
-      for (const item of lists.flat()) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        picked.push(item);
-      }
-      // Keep the order (most related first) but push sold-out items to the end.
-      const avail = picked.filter((x) => normalizeStatus(x.status) !== "out");
-      return [...avail, ...picked.filter((x) => normalizeStatus(x.status) === "out")].slice(0, RELATED);
+      return relatedPicks(id, lists.flat());
     },
   });
 
