@@ -775,6 +775,8 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   // the home rows are still loading and some of them sit above the grid (unless the owner put the grid first)
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
+  // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
+  const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
       <Opening on={isOn("cloverTheme")}>
@@ -1533,6 +1535,8 @@ export default function Storefront() {
                 </header>
               )}
 
+              {/* the home page's one h1 is the banner's; without a banner (loading, no slides, or hidden in Page layout) it is here */}
+              {isHome && !heroHasH1 && <h1 className="sh-visually-hidden">{intro.h1}</h1>}
               {/* until the home rows arrive they hold a screen's height above the grid, so the grid starts below the fold and the
                   rows take its place instead of pushing it down (that jump was a layout shift of 0.71 on phones) */}
               {homeWaiting && <div className="sf-home-wait" aria-busy="true" aria-label="Loading the shop" />}
