@@ -1,5 +1,6 @@
 // Design tokens from design_handoff_spinhobby_storefront / _admin (v3). Storefront themes override them in themes.scss.
 @use "themes";
+@use "theme-clover";
 .sh {
   --bg: #f4f5f8;
   --surface: #ffffff;
@@ -18,6 +19,10 @@
   --ph1: #eceef4;
   --ph2: #e4e7ef;
   --shadow-card: 0 12px 28px -16px rgba(15, 20, 45, 0.35);
+  --shadow-card-up: 0 18px 34px -16px rgba(15, 20, 45, 0.45); // one step stronger, for a lifted card (actionMotion)
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fly: 600ms;
+  --motion-fill: 500ms;
   // text on the dark blocks (top bar, hero, footer) and on the gold accent; themes change all three with the colours behind them
   --on-block: #ffffff;
   --on-block-muted: #d6dae7;
@@ -298,6 +303,51 @@ body {
   max-width: calc(100vw - 32px);
   animation: sh-toast-in 0.2s ease-out;
 }
+// The toast with a "View cart" button (findsToast). Theme colours only; the plain toast above keeps its old look. On phones it sits at
+// the top, under the sticky header (set by the shop as --toast-top from the header's real bottom edge).
+.sh-toast--finds {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--block);
+  color: var(--on-block);
+  .sh-toast__action {
+    flex: none;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    &:hover {
+      background: var(--gold);
+      color: var(--on-gold);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sh-toast--finds {
+    top: var(--toast-top, 64px);
+    bottom: auto;
+    width: calc(100vw - 24px);
+    padding: 10px 12px;
+    font-size: 13px;
+    animation-name: sh-toast-in-top;
+  }
+}
+@keyframes sh-toast-in-top {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
 @keyframes sh-toast-in {
   from {
     opacity: 0;
@@ -381,6 +431,47 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+// ---- the modern motion layer (flag livelyMotion): one set of durations, distances and easings. They exist only inside the lively scope
+// (the storefront root, and <html> while the shop is mounted, for the page-change pictures), so with the flag off nothing here applies.
+// Springs only on what the shopper presses or earns; fades use --ease-out; exits use --ease-in at --dur-exit. Rules: motion.ts.
+.sf[data-lively="on"],
+:root[data-lively="on"] {
+  --dur-press: 60ms;
+  --dur-release: 200ms;
+  --dur-fast: 150ms;
+  --dur-ui: 240ms;
+  --dur-sheet: 280ms;
+  --dur-exit: 160ms;
+  --dur-moment: 520ms;
+  --stagger: 30ms; // a whole list is capped at 240ms
+  --rise: 8px;
+  --rise-title: 10px;
+  --blur-in: 3px;
+  --blur-photo: 8px;
+  --ease-out: var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); // exits only
+  // plain curves first; the springs below replace them where the browser can draw a linear() easing
+  --ease-spring-soft: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --ease-spring-snap: cubic-bezier(0.25, 1, 0.5, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .sf[data-lively="on"],
+  :root[data-lively="on"] {
+    // about 3% overshoot: sheets, the photo's flight, things that arrive
+    --ease-spring-soft: linear(0, 0.18 6%, 0.46 14%, 0.7 24%, 0.87 36%, 0.97 50%, 1.025 62%, 1.03 70%, 1.018 80%, 1.005 90%, 1);
+    // about 2% overshoot: presses, Add, the heart, the badge
+    --ease-spring-snap: linear(0, 0.35 8%, 0.72 20%, 0.93 34%, 1.018 48%, 1.022 58%, 1.008 76%, 1);
+  }
+}
+// no movement at all for people who ask for less (the .sh guard below covers the shop; the page-change pictures sit outside it)
+@media (prefers-reduced-motion: reduce) {
+  :root[data-lively="on"]::view-transition-group(*),
+  :root[data-lively="on"]::view-transition-old(*),
+  :root[data-lively="on"]::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
