@@ -1568,7 +1568,17 @@ export default function Storefront() {
               {isHome && !heroHasH1 && <h1 className="sh-visually-hidden">{intro.h1}</h1>}
               {/* until the home rows arrive they hold a screen's height above the grid, so the grid starts below the fold and the
                   rows take its place instead of pushing it down (that jump was a layout shift of 0.71 on phones) */}
-              {homeWaiting && <div className="sf-home-wait" aria-busy="true" aria-label="Loading the shop" />}
+              {homeWaiting && (
+                <div className="sf-home-wait" role="status" aria-busy="true">
+                  <span className="sh-visually-hidden">Loading the shop</span>
+                  <div className="sh-skeleton sf-home-wait__banner" aria-hidden />
+                  <div className="sf-grid" aria-hidden>
+                    {Array.from({ length: 4 }, (_, i) => (
+                      <SkeletonCard key={i} n={lively ? i : undefined} />
+                    ))}
+                  </div>
+                </div>
+              )}
               {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}
             </main>
           </div>
