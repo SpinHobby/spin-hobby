@@ -58,6 +58,8 @@ import { ImprovePhotosDialog } from "./PhotoQueue";
 import { RedoDialog } from "./Redo";
 import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
+import { OrderPickupAndGift } from "./OrderPickup";
+import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
@@ -1593,7 +1595,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
   const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = o.status === "paid" || o.status === "fulfilled";
+  const canShip = (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o);
   const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
   const provider = o.provider === "square" ? "Square" : "PayPal";
   const update = (patch: Partial<Order>) =>
@@ -1717,6 +1719,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
       </div>
+      <OrderPickupAndGift o={o} flash={ctx.flash} update={update} />
       <div>
         <div className="ad-label">Items</div>
         {(o.order_items ?? []).map((it) => (
@@ -1737,7 +1740,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
         <div className="ad-between ad-text2" style={{ paddingTop: 10, fontSize: 13.5 }}>
-          <span>Shipping ({o.shipping_method === "express" ? "Express" : "Standard"})</span>
+          <span>{pickupLabel(o) ?? `Shipping (${o.shipping_method === "express" ? "Express" : "Standard"})`}</span>
           <span>{o.shipping_cents ? money(o.shipping_cents) : "Free"}</span>
         </div>
         {o.tax_cents > 0 && (
@@ -1751,7 +1754,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           <span>{money(o.total_cents)}</span>
         </div>
       </div>
-      {o.status === "shipped" && o.tracking_number ? (
+      {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
           <span>
             Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
