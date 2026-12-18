@@ -21,14 +21,18 @@ export function HolidayNotice({ where, choices = SHOP_CHOICES }: { where: "produ
       : "Order today and it should arrive in Canada before Christmas, even with standard shipping.";
   else if (outlook.kind === "choose")
     text = checkout
-      ? `${outlook.cheapest} may arrive after Christmas. Choose ${outlook.choice} above to get it there by December 24.`
-      : "Standard shipping may arrive after Christmas. Choose Express at checkout and it should arrive in Canada by December 24.";
+      ? `${outlook.cheapest} ${outlook.cheapestLate ? "arrives" : "may arrive"} after Christmas. Choose ${outlook.choice} above to get it there by December 24.`
+      : `Standard shipping ${outlook.cheapestLate ? "arrives" : "may arrive"} after Christmas. Choose Express at checkout and it should arrive in Canada by December 24.`;
+  else if (outlook.kind === "maybe")
+    text = checkout
+      ? `${outlook.choice} might just make it by Christmas Eve, but we can't promise it.`
+      : `${outlook.choice} might just make it to Canadian addresses by Christmas Eve, but we can't promise it.`;
   else
     text = checkout
-      ? "This order will most likely arrive after Christmas, even with the fastest option. We're sorry we can't promise it in time!"
-      : "Orders placed today will most likely arrive after Christmas, even with Express. We're sorry we can't promise it in time!";
+      ? "This order arrives after Christmas, even with the fastest option. Sorry we can't get it there in time!"
+      : "Orders placed today arrive after Christmas, even with Express. Sorry we can't get it there in time!";
   return (
-    <p className={`holiday-notice holiday-notice--${outlook.kind}`} aria-live={checkout ? "polite" : undefined}>
+    <p className={`holiday-notice holiday-notice--${outlook.kind}`}>
       <ShopIcon name="gift" size={16} />
       <span>
         <b>Christmas gift?</b> {text}
