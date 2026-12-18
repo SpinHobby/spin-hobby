@@ -70,6 +70,212 @@ export function useEscape(onEscape: (() => void) | null) {
   }, [onEscape]);
 }
 
+// ---- modal layers: drawers, dialogs and sheets that hold the keyboard while they are open
+
+const FOCUSABLE =
+  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/** What Tab can reach inside `root`, in order: enabled, shown, and not in an inert part. */
+export function focusablesIn(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.getClientRects().length > 0 && !el.closest("[inert]") && getComputedStyle(el).visibility !== "hidden",
+  );
+}
+
+type ModalLayer = { panel: HTMLElement; keep: (HTMLElement | null)[]; inerted: HTMLElement[]; onClose: () => void };
+/** The modal layers open now, newest last. Only the newest one holds Tab, answers Escape and has the page behind it made inert. */
+const modalStack: ModalLayer[] = [];
+/** The panels of the layers open now, modal or not. */
+const openPanels = new Set<HTMLElement>();
+
+/**
+ * Makes everything outside the layer inert (no clicks, no Tab, hidden from screen readers): every sibling of the panel and of each of
+ * its ancestors up to <body>, except the layer's own pieces (its backdrop) and the live region that announces things.
+ */
+function inertOutside(layer: ModalLayer) {
+  let node: HTMLElement = layer.panel;
+  while (node.parentElement && node !== document.body) {
+    for (const sibling of Array.from(node.parentElement.children)) {
+      if (
+        sibling === node ||
+        !(sibling instanceof HTMLElement) ||
+        layer.keep.includes(sibling) ||
+        sibling.hasAttribute("inert") ||
+        sibling.hasAttribute("data-announcer") ||
+        ["SCRIPT", "STYLE", "LINK"].includes(sibling.tagName)
+      )
+        continue;
+      sibling.setAttribute("inert", "");
+      layer.inerted.push(sibling);
+    }
+    node = node.parentElement;
+  }
+}
+function releaseOutside(layer: ModalLayer) {
+  // a layer that is playing its exit sets its own inert (React owns that one), so it is left alone
+  for (const el of layer.inerted) if (el.getAttribute("data-state") !== "closing") el.removeAttribute("inert");
+  layer.inerted = [];
+}
+
+function onModalKey(e: KeyboardEvent) {
+  const top = modalStack[modalStack.length - 1];
+  if (!top) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    top.onClose();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const items = focusablesIn(top.panel);
+  const now = document.activeElement;
+  if (items.length === 0) {
+    e.preventDefault();
+    top.panel.focus();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const inside = now instanceof Node && top.panel.contains(now);
+  if (e.shiftKey && (!inside || now === first || now === top.panel)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (!inside || now === last)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * Makes `ref` a proper modal while `open` (WCAG 2.1.2, 2.4.3): focus moves into it (to an element marked `data-autofocus`, else the
+ * panel itself, which then needs no tabIndex of its own), Tab and Shift+Tab cycle inside it, Escape calls `onClose`, the rest of the page
+ * is inert and hidden from screen readers, and when it closes focus goes back to whatever opened it (or to `fallback()` if that is gone).
+ * `keep` lists the layer's own pieces that sit beside the panel and must stay live (its backdrop, so a click on it still closes).
+ *
+ * `modal: false` is for a popover that is not a modal (the account panel): focus in, Escape and focus back, but no trap and no inert page.
+ * Pass `open: false` while a layer only plays its exit picture. Drawer and Dialog already use it; use it for any new overlay.
+ */
+export function useModalFocus(
+  ref: { current: HTMLElement | null },
+  {
+    open = true,
+    onClose,
+    modal = true,
+    keep = [],
+    fallback,
+  }: {
+    open?: boolean;
+    onClose?: (() => void) | null;
+    modal?: boolean;
+    keep?: { current: HTMLElement | null }[];
+    fallback?: () => HTMLElement | null;
+  } = {},
+) {
+  const latest = useRef({ onClose, keep, fallback });
+  latest.current = { onClose, keep, fallback };
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    const opener =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const close = () => latest.current.onClose?.();
+    if (!panel.contains(document.activeElement)) {
+      const target = panel.querySelector<HTMLElement>("[data-autofocus]") ?? panel;
+      if (target === panel && !panel.hasAttribute("tabindex")) {
+        panel.setAttribute("tabindex", "-1");
+        panel.setAttribute("data-focus-start", ""); // focused only as a starting point: no ring round the whole panel
+      }
+      target.focus({ preventScroll: true });
+    }
+    openPanels.add(panel);
+    let layer: ModalLayer | null = null;
+    let escape: ((e: KeyboardEvent) => void) | null = null;
+    if (modal) {
+      layer = { panel, keep: latest.current.keep.map((k) => k.current), inerted: [], onClose: close };
+      const below = modalStack[modalStack.length - 1];
+      if (below) releaseOutside(below);
+      else document.addEventListener("keydown", onModalKey);
+      modalStack.push(layer);
+      inertOutside(layer);
+    } else {
+      escape = (e: KeyboardEvent) => {
+        if (e.key === "Escape" && !modalStack.some((l) => !l.panel.contains(panel))) close();
+      };
+      document.addEventListener("keydown", escape);
+    }
+    return () => {
+      if (escape) document.removeEventListener("keydown", escape);
+      if (layer) {
+        const at = modalStack.indexOf(layer);
+        const wasTop = at === modalStack.length - 1;
+        if (at >= 0) modalStack.splice(at, 1);
+        releaseOutside(layer);
+        const top = modalStack[modalStack.length - 1];
+        if (wasTop && top) inertOutside(top);
+        if (!top) document.removeEventListener("keydown", onModalKey);
+      }
+      openPanels.delete(panel);
+      // back to the opener, unless the person has already put focus somewhere else that is still live. After the commit: React puts
+      // back the focus it saw before a commit, which would undo a move made here, in the middle of it
+      queueMicrotask(() => {
+        if (openPanels.has(panel)) return; // opened again straight away (React's development double run)
+        const now = document.activeElement;
+        const lost = !now || now === document.body || panel.contains(now) || !!now.closest('[inert], [data-state="closing"]');
+        if (!lost) return;
+        const back = opener?.isConnected && !opener.closest("[inert]") ? opener : latest.current.fallback?.();
+        back?.focus({ preventScroll: true });
+      });
+    };
+  }, [open, modal, ref]);
+}
+
+// ---- one polite live region for the whole site
+
+let liveEl: HTMLElement | null = null;
+let liveTimer: number | undefined;
+
+/**
+ * The site's one polite status region, made once and kept in <body> outside the app (so a modal never makes it inert). Screen readers
+ * only read a region that already existed before its text changed, so it is created early (by useAnnouncer) and only its text changes.
+ */
+function liveRegion() {
+  if (liveEl?.isConnected) return liveEl;
+  liveEl = document.createElement("div");
+  liveEl.setAttribute("role", "status");
+  liveEl.setAttribute("aria-live", "polite");
+  liveEl.setAttribute("aria-atomic", "true");
+  liveEl.setAttribute("data-announcer", "");
+  Object.assign(liveEl.style, {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+  });
+  document.body.appendChild(liveEl);
+  return liveEl;
+}
+
+/** Says `text` once to screen-reader users, politely (after what they are hearing now). The same text twice is said twice. */
+export function announce(text: string) {
+  const el = liveRegion();
+  window.clearTimeout(liveTimer);
+  el.textContent = "";
+  // emptied first and filled a moment later, so a repeat of the last message still counts as a change
+  liveTimer = window.setTimeout(() => {
+    el.textContent = text;
+  }, 150);
+}
+
+/** Puts the live region in the page now, ahead of the first message, and returns `announce`. */
+export function useAnnouncer() {
+  useEffect(() => {
+    liveRegion();
+  }, []);
+  return announce;
+}
+
 const THEME_KEY = "spinhobby-theme"; // same key the existing app + index.html use
 
 export type Theme = "light" | "dark";

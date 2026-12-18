@@ -1142,7 +1142,7 @@ h1.sf-hero__eyebrow {
   &--sale {
     background: var(--red);
     border-color: var(--red);
-    color: #fff !important;
+    color: var(--on-red) !important;
   }
   &--gold {
     background: var(--gold);
@@ -1298,7 +1298,7 @@ h1.sf-hero__eyebrow {
     }
     &.is-added {
       background: var(--teal);
-      color: #fff;
+      color: var(--on-teal);
     }
   }
 }
@@ -1614,7 +1614,7 @@ h1.sf-hero__eyebrow {
   }
   &.is-added {
     background: var(--teal);
-    color: #fff;
+    color: var(--on-teal);
   }
   &.is-out {
     background: transparent;
@@ -2754,7 +2754,7 @@ h1.sf-hero__eyebrow {
 }
 .sf-pp__off {
   background: var(--red);
-  color: #fff;
+  color: var(--on-red);
   font-size: 12px;
   font-weight: 700;
   padding: 4px 9px;
@@ -3313,7 +3313,7 @@ $sf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   backdrop-filter: blur(4px);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   &--closing {
-    color: #fff;
+    color: var(--on-red);
     background: var(--red);
   }
 }

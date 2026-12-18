@@ -7,14 +7,19 @@
   --surface2: #eef0f5;
   --text: #171a2b;
   --text2: #4a4e61;
-  --muted: #6b6f80;
+  --muted: #656979; // 4.5:1 on --surface2 and the grey panels, where muted notes and counts sit too
   --border: #e3e5ec;
   --primary: #1d2a53;
   --on-primary: #ffffff;
   --block: #1d2a53;
   --gold: #f3b72f;
-  --red: #d93f44;
-  --teal: #1f8a67;
+  // the keyboard focus ring: the logo's amber, deepened until it stands out 3:1 on the page and on white panels (WCAG 1.4.11). On the
+  // dark blocks (top bar, hero, footer, toast) the bright --gold already does, so they use --focus-on-block. Themes set both.
+  --focus: #b27e0a;
+  --focus-on-block: var(--gold);
+  // red and teal are also small text (prices off, "Only 1 left") and fills under white letters: dark enough for 4.5:1 both ways
+  --red: #d42a30;
+  --teal: #1c7b5c;
   --blue: #3f57a3;
   --ph1: #eceef4;
   --ph2: #e4e7ef;
@@ -31,8 +36,9 @@
   // the classic look uses the logo's amber, so that button is the brightest thing on a navy and white page (themes.scss)
   --cta: var(--primary);
   --on-cta: var(--on-primary);
-  // text on the red labels
+  // text on the red and teal labels (dark themes, where red and teal are light, use dark letters)
   --on-red: #ffffff;
+  --on-teal: #ffffff;
   // a picture behind the whole page (themes; none in the classic look)
   --bg-art: none;
   --bg-art-size: auto;
@@ -81,9 +87,17 @@
     max-width: 100%;
   }
   :focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+}
+// a panel or page heading that is given focus only as a starting point (useModalFocus, RouteAnnouncer): the next Tab shows the ring
+[data-focus-start]:focus {
+  outline: none;
+}
+// the dark blocks: the bright accent shows best there
+:where(.sh) :where(.sf-utility, .sf-hero__banner, .sf-footer, .sh-footer, .sh-toast--finds, .sf-about, .sf-follow, .ad-side) {
+  --focus: var(--focus-on-block);
 }
 
 html[data-theme="dark"] .sh {
@@ -99,6 +113,9 @@ html[data-theme="dark"] .sh {
   --block: #182036;
   --red: #f06a6e;
   --teal: #3fbf92;
+  --on-red: #2a0508;
+  --on-teal: #0f1a14;
+  --focus: var(--gold);
   --blue: #93aae0;
   --ph1: #1f222b;
   --ph2: #252832;
@@ -327,7 +344,7 @@ body {
       color: var(--on-gold);
     }
     &:focus-visible {
-      outline: 2px solid var(--gold);
+      outline: 2px solid var(--focus-on-block);
       outline-offset: 2px;
     }
   }
