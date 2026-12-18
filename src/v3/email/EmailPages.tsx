@@ -10,7 +10,7 @@ type Step = "ready" | "working" | "done" | { failed: string };
 
 /**
  * One step from an email's link: a heading, what pressing the button does, the button, then the answer. The button is a deliberate
- * step on purpose: mail scanners open links in emails, and a link that acted on its own would confirm or unsubscribe for them.
+ * step on purpose: mail scanners open links in emails, and a link that acted on its own would confirm for them.
  */
 function LinkStep({
   title,
@@ -66,7 +66,8 @@ function LinkStep({
           <div className="sp-card" role="alert">
             <p>{step.failed}</p>
             <p className="sp-hint">
-              You can sign up again with the form at the bottom of this page, or <Link to="/support">ask us for help</Link>.
+              You can ask for a new link with the sign-up form at the bottom of our other pages, or{" "}
+              <Link to="/support">ask us for help</Link>.
             </p>
           </div>
         </>
@@ -105,32 +106,10 @@ export function ConfirmEmailPage() {
         title: "You're on the list",
         body: (
           <>
-            <p>Thanks! We&apos;ve sent you a short welcome email. Most of what we sell is one of a kind, so the list hears first.</p>
+            <p>Thanks! You&apos;ll get a short welcome email. Most of what we sell is one of a kind, so the list hears first.</p>
             <p>
               <Link to="/new-arrivals">See what just came in</Link>
             </p>
-          </>
-        ),
-      }}
-    />
-  );
-}
-
-/** /email/unsubscribe?token=…: every list email's Unsubscribe link (through the API's /mailing-list/stop) lands here. */
-export function UnsubscribePage() {
-  return (
-    <LinkStep
-      title="Unsubscribe from Spin Hobby news?"
-      path="/email/unsubscribe"
-      lead="You'll stop getting emails about new arrivals and sales. Emails about your orders still come."
-      action="Unsubscribe"
-      run={(token) => api(`/mailing-list/stop?token=${encodeURIComponent(token)}`, { method: "POST" })}
-      done={{
-        title: "You're unsubscribed",
-        body: (
-          <>
-            <p>You won&apos;t get these emails from us any more.</p>
-            <p className="sp-hint">Changed your mind? Sign up again with the form at the bottom of this page.</p>
           </>
         ),
       }}
