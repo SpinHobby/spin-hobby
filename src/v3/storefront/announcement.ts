@@ -1,0 +1,70 @@
+// The owner's top-bar message (Admin > Homepage > Page layout): when it shows, where its link may go, how the time left reads, and
+// what the server would refuse. The bar itself is AnnouncementBar.tsx; the fields are admin/AnnouncementFields.tsx.
+import { useEffect, useState } from "react";
+import { adTiming } from "../../components/shop/adRules";
+import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "./layout";
+
+/** The longest the bar waits before looking at the clock again: a long timer can run late after a computer sleeps, so a page left
+ *  open overnight still changes within a minute of the start or the end. */
+const MAX_WAIT = 60_000;
+
+/**
+ * Where an announcement's link goes, checked again here although the server already did: a path on this site opens in the shop,
+ * an https:// address as a plain link; anything else (javascript:, //elsewhere) is no link at all.
+ */
+export function announcementHref(link: string | null | undefined): { path: string } | { url: string } | null {
+  if (!link) return null;
+  if (/^\/(?![/\\])\S*$/.test(link)) return { path: link };
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" && !url.username && !url.password ? { url: url.href } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the announcement shows at `now`: inside its dates, decided as the home banner's ads are (adTiming). */
+export function announcementLive(a: Announcement | null | undefined, now = new Date()): a is Announcement {
+  return !!a?.text && adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }, now) === "live";
+}
+
+/**
+ * The announcement while it is live, else null. Re-checks itself at the start and at the end, so a page left open switches to
+ * the message when it begins and back to the free-shipping line when it ends, without a reload.
+ */
+export function useLiveAnnouncement(a: Announcement | null | undefined): Announcement | null {
+  const [now, setNow] = useState(() => new Date());
+  const startsAt = a?.startsAt ? Date.parse(a.startsAt) : NaN;
+  const endsAt = a?.endsAt ? Date.parse(a.endsAt) : NaN;
+  useEffect(() => {
+    const at = Date.now();
+    const next = [startsAt, endsAt].filter((t) => t > at).sort((x, y) => x - y)[0];
+    if (next === undefined) return;
+    const timer = window.setTimeout(() => setNow(new Date()), Math.min(next - at + 50, MAX_WAIT));
+    return () => window.clearTimeout(timer);
+  }, [startsAt, endsAt, now]);
+  return announcementLive(a, now) ? a : null;
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** "2d 04h 12m 09s" (seconds left out for shoppers who ask for less motion). Always the same width for the same number of days. */
+export function timeLeft(ms: number, seconds: boolean): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${d ? `${d}d ` : ""}${two(h)}h ${two(m)}m${seconds ? ` ${two(s)}s` : ""}`;
+}
+
+/** What is wrong with an announcement, field by field, as the server would refuse it (announcement.ts there); empty when it is fine. */
+export function announcementProblems(a: Announcement | null | undefined): Partial<Record<"text" | "link" | "endsAt", string>> {
+  if (!a) return {};
+  const problems: Partial<Record<"text" | "link" | "endsAt", string>> = {};
+  if (/[<>]/.test(a.text)) problems.text = "Plain words only: < and > are not allowed.";
+  else if (a.text.length > ANNOUNCEMENT_MAX_TEXT) problems.text = `At most ${ANNOUNCEMENT_MAX_TEXT} characters.`;
+  if (a.link && !announcementHref(a.link)) problems.link = "A page of the shop (starting with /) or an address starting with https://.";
+  if (a.startsAt && a.endsAt && Date.parse(a.endsAt) <= Date.parse(a.startsAt)) problems.endsAt = "The end must be after the start.";
+  return problems;
+}

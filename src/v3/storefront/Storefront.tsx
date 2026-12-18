@@ -63,6 +63,7 @@ import {
 } from "./data";
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
 import { useCartArrival } from "./cartArrival";
+import { AnnouncementSlot } from "./AnnouncementBar";
 import { Welcome } from "../welcome/Welcome";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
@@ -1299,22 +1300,25 @@ export default function Storefront() {
       {layout.announcementBar && (
         <div className="sf-utility">
           <div className="sf-wrap sf-utility__inner">
-            {/* once the cart has something, say how close it is to free shipping (a goal close at hand is motivating) */}
-            <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
-              {!cart.count ? (
-                <>
-                  <span className="sf-gold">●</span> Free shipping on orders over {freeShippingLabel()} · Canada &amp; US
-                </>
-              ) : gap ? (
-                <>
-                  <span className="sf-gold">●</span> You're <b>{price(gap, currency)}</b> away from free shipping
-                </>
-              ) : (
-                <>
-                  <span className="sf-gold">✓</span> Your order ships free
-                </>
-              )}
-            </span>
+            {/* the owner's own message while it is live (Admin > Homepage > Page layout), in place of the free-shipping line */}
+            <AnnouncementSlot announcement={isOn("announcement") ? layout.announcement : null}>
+              {/* once the cart has something, say how close it is to free shipping (a goal close at hand is motivating) */}
+              <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
+                {!cart.count ? (
+                  <>
+                    <span className="sf-gold">●</span> Free shipping on orders over {freeShippingLabel()} · Canada &amp; US
+                  </>
+                ) : gap ? (
+                  <>
+                    <span className="sf-gold">●</span> You're <b>{price(gap, currency)}</b> away from free shipping
+                  </>
+                ) : (
+                  <>
+                    <span className="sf-gold">✓</span> Your order ships free
+                  </>
+                )}
+              </span>
+            </AnnouncementSlot>
             {/* two site links; eBay, Discord and Instagram are in the footer, so the top of the page stays calm */}
             <div className="sf-utility__links">
               <Link to="/events">Events</Link>
