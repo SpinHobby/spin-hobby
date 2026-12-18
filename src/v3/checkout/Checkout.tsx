@@ -17,6 +17,8 @@ import { BUY_NOW_PATH, useBuyNow, useCart } from "../storefront/data";
 import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Payments";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
+import { regionMismatch } from "./addressCheck";
+import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
@@ -126,6 +128,8 @@ function addressErrors(a: Address) {
   if (!a.address1.trim()) e.address1 = "Required";
   if (!a.city.trim()) e.city = "Required";
   if (!POSTAL_RE[a.country].test(a.postalCode.trim())) e.postalCode = a.country === "CA" ? "Use A1A 1A1" : "Use 12345";
+  // tax follows the address, so the server refuses a postal code that isn't in the province chosen; say so here first
+  else if (regionMismatch(a)) e.postalCode = "Check"; // RegionNote, under the fields, says why
   return e;
 }
 
@@ -466,7 +470,10 @@ export default function Checkout() {
 
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
-    touched || blurred.has(`${prefix}.${k}`) ? errs[k] : undefined;
+    // a postal code that isn't in the province chosen shows as soon as it's typed (RegionNote says why)
+    touched || blurred.has(`${prefix}.${k}`) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill))
+      ? errs[k]
+      : undefined;
   // free shipping is judged on the goods after any discount (as the server prices it)
   const goods = (quote?.subtotalCents ?? cart.subtotal) - (quote?.discountCents ?? 0);
   const options = quote?.shippingOptions ?? [];
@@ -872,6 +879,7 @@ export default function Checkout() {
                 />
                 <Row label="Tax" value={quote ? price(quote.taxCents) : "—"} />
                 <Row label="Total" value={totalLabel} strong />
+                {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote />}
                 {isOn("rewards") && !!quote?.rewardPoints && (
                   <p className="co-note">
                     ★{" "}
@@ -1093,6 +1101,7 @@ function AddressForm({
           placeholder={value.country === "CA" ? "A1A 1A1" : "12345"}
         />
       </Field>
+      <RegionNote address={value} />
       {phone && (
         <Field label="Phone (optional)" className="co-c6">
           <input
@@ -1136,6 +1145,7 @@ function Success({ orderId, preorder, email }: { orderId: number; preorder: bool
           Follow it any time on <a href={`/order-status?order=${orderId}`}>Order status</a>. Questions? Email{" "}
           <a href={`mailto:${SUPPORT_EMAIL}?subject=Order%20%23${orderId}`}>{SUPPORT_EMAIL}</a> with your order number.
         </p>
+        {isOn("checkoutTruth") && <OrderConfirmation orderId={orderId} email={email} />}
         <a href="/" className="sh-btn">
           Keep shopping
         </a>

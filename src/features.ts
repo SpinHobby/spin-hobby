@@ -20,6 +20,10 @@ const FEATURES = {
   /** The talking shop assistant's chat button (answered by the shop's Gleamshelf computer, or with text while it is away): on staging for
    *  testing, not on the live site yet. The server has its own switch too (SHOP_ASSISTANT). */
   shopAssistant: { local: true, staging: true, production: false },
+  /** Checkout's new words for shoppers: the US duties note near the total, and the order's details (items, money, address, delivery) on
+   *  the confirmation page after paying. On staging for testing; waiting for the owner to approve the duties wording for the live site.
+   *  (The postal code and province check is a tax fix and is on everywhere, flag or not.) */
+  checkoutTruth: { local: true, staging: true, production: false },
   /** Admin > Avatar: the shop's live avatar (Gleamshelf's Avatar mode: voice, OBS stage, AI assistant, product videos, the website's
    *  assistant). On staging for testing, not on the live site yet. */
   avatarStudio: { local: true, staging: true, production: false },
