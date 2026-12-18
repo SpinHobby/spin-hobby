@@ -23,9 +23,10 @@
   --on-block: #ffffff;
   --on-block-muted: #cdeeee;
   --gold: #3fd0c9;
+  --focus: #24928d;
   --on-gold: #04343a;
-  --red: #d94f55;
-  --teal: #0f8f7a;
+  --red: #cc2c33;
+  --teal: #0d7866;
   --blue: #0b6b74;
   --ph1: rgba(255, 255, 255, 0.5);
   --ph2: rgba(255, 255, 255, 0.3);
@@ -50,6 +51,7 @@
   --on-block: #ffffff;
   --on-block-muted: #b6e3e3;
   --gold: #3fd0c9;
+  --focus: var(--gold);
   --on-gold: #032a2e;
   --red: #ff7b7f;
   --teal: #4fd8b0;
@@ -76,9 +78,10 @@
   --on-block: #ffffff;
   --on-block-muted: #f6d3de;
   --gold: #f48fb1;
+  --focus: #ed4c82;
   --on-gold: #4a0f24;
-  --red: #d23a5c;
-  --teal: #2f8f6f;
+  --red: #d03255;
+  --teal: #297e62;
   --blue: #a3355a;
   --ph1: #fbe9ee;
   --ph2: #f8dee6;
@@ -99,6 +102,7 @@
   --on-block: #ffffff;
   --on-block-muted: #f0c9d6;
   --gold: #f48fb1;
+  --focus: var(--gold);
   --on-gold: #3a0f20;
   --red: #ff7d99;
   --teal: #5fc9a0;
@@ -123,9 +127,10 @@
   --on-block: #ffffff;
   --on-block-muted: #d9e6c6;
   --gold: #a8c95a;
+  --focus: #73902f;
   --on-gold: #1c2b0e;
-  --red: #c2453a;
-  --teal: #3f8f5a;
+  --red: #be4439;
+  --teal: #367a4d;
   --blue: #3f6b2a;
   --ph1: #ece9d6;
   --ph2: #e5e1cb;
@@ -146,6 +151,7 @@
   --on-block: #ffffff;
   --on-block-muted: #cfdcb9;
   --gold: #a8c95a;
+  --focus: var(--gold);
   --on-gold: #142007;
   --red: #ef7a6e;
   --teal: #6fcf95;
@@ -171,9 +177,10 @@
   --on-block: #ffffff;
   --on-block-muted: #d0d0d0;
   --gold: #ffe14d;
+  --focus: var(--text);
   --on-gold: #0d0d0d;
-  --red: #e02424;
-  --teal: #12805c;
+  --red: #db1f1f;
+  --teal: #127e5a;
   --blue: #0d0d0d;
   --ph1: #eeeeee;
   --ph2: #e4e4e4;
@@ -195,6 +202,7 @@
   --on-block: #ffffff;
   --on-block-muted: #cfcfcf;
   --gold: #ffe14d;
+  --focus: var(--gold);
   --on-gold: #0d0d0d;
   --red: #ff4d4d;
   --teal: #3fcf95;
@@ -224,6 +232,8 @@
   --logo: #37a783;
   --glow: #d6f0e4;
   --gold: #1b6f55;
+  --focus: var(--gold);
+  --focus-on-block: var(--on-block); // the green ring would vanish on the green blocks
   --on-gold: #ffffff;
   --cta: #f3b72f;
   --on-cta: #171a2b;
@@ -266,6 +276,7 @@
   --frame-deep: #0a1f19;
   --glow: #b4efd8;
   --gold: #8fe3c3;
+  --focus: var(--gold);
   --on-gold: #04251b;
   --cta: #f3b72f;
   --on-cta: #201602;
