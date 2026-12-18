@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { focusPhoto } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
+import { isOn } from "../../features";
 import { backdropOf, type BannerAd } from "./adRules";
 
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
@@ -47,13 +48,27 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
  * The home page banner: between one and ten ads a shopper can switch between (arrows, dots). Each ad has its own pictures behind it:
  * product photos, one photo, or the mascot. On a switch the old pictures leave, the new ones arrive one after another, then the words.
  * It moves on by itself slowly, waits while pointed at or focused, and does neither when the device asks for less motion.
+ * With the flag "livelyMotion" on it goes through the ads once (every ad is seen), then rests on the first; it also waits while a finger
+ * is on it, while it is off screen and while the tab is hidden. The dots and arrows stay as the manual control.
  */
 export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string }) {
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState<BannerAd | null>(null);
   const [autoplay, setAutoplay] = useState(true);
   const [held, setHeld] = useState(false);
+  const lively = isOn("livelyMotion");
+  // lively: what is holding it still (a pointer, a finger, keyboard focus), whether it is on screen, whether the tab is showing
+  const holds = useRef({ pointer: false, touch: false, focus: false });
+  const hold = (kind: "pointer" | "touch" | "focus", on: boolean) => {
+    holds.current[kind] = on;
+    setHeld(holds.current.pointer || holds.current.touch || holds.current.focus);
+  };
+  const [onScreen, setOnScreen] = useState(true);
+  const [tabShown, setTabShown] = useState(() => typeof document === "undefined" || !document.hidden);
+  const root = useRef<HTMLDivElement>(null);
+  const steps = useRef(0); // automatic moves made so far: a full round, then rest
   const count = ads.length;
+  const hasAds = count > 0;
   const at = Math.min(index, count - 1);
   const atRef = useRef(at);
   atRef.current = at;
@@ -69,10 +84,32 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
   goRef.current = go;
 
   useEffect(() => {
+    if (!lively) return;
+    const el = root.current;
+    const io = el && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting)) : null;
+    if (el) io?.observe(el);
+    const seen = () => setTabShown(!document.hidden);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [lively, hasAds]);
+
+  // a different set of ads starts its round again
+  useEffect(() => {
+    steps.current = 0;
+  }, [count]);
+
+  useEffect(() => {
     if (!autoplay || held || count < 2 || lessMotion()) return;
-    const timer = window.setTimeout(() => goRef.current(atRef.current + 1), STAY_MS);
+    if (lively && (!onScreen || !tabShown || steps.current >= count)) return;
+    const timer = window.setTimeout(() => {
+      steps.current += 1;
+      goRef.current(atRef.current + 1);
+    }, STAY_MS);
     return () => window.clearTimeout(timer);
-  }, [autoplay, held, count, at]);
+  }, [autoplay, held, count, at, lively, onScreen, tabShown]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -86,12 +123,18 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
 
   return (
     <div
+      ref={root}
       className="sf-hero__banner sf-ads"
       data-back={backdropOf(ad).kind}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      onMouseEnter={() => (lively ? undefined : setHeld(true))}
+      onMouseLeave={() => (lively ? undefined : setHeld(false))}
+      onFocus={() => (lively ? hold("focus", true) : setHeld(true))}
+      onBlur={() => (lively ? hold("focus", false) : setHeld(false))}
+      onPointerEnter={(e) => lively && e.pointerType !== "touch" && hold("pointer", true)}
+      onPointerLeave={(e) => lively && e.pointerType !== "touch" && hold("pointer", false)}
+      onPointerDown={(e) => lively && e.pointerType === "touch" && hold("touch", true)}
+      onPointerUp={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
+      onPointerCancel={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
       role="group"
       aria-roledescription="carousel"
       aria-label="Announcements"

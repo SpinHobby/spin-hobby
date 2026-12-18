@@ -15,7 +15,8 @@
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
-import { runPageTransition } from "../hooks";
+import { HEART_ART } from "../../v3/mascots";
+import { livelyOn, mainPhotoReady, markJustOn, runPageTransition, runPhotoTransition, useFlash, useImageWait } from "../hooks";
 import {
   dayLabel,
   discountPct,
@@ -28,10 +29,12 @@ import {
   statusShort,
   type Currency,
 } from "../../v3/format";
-import type { MouseEvent, ReactNode } from "react";
+import { useRef, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
-import { productPhoto } from "../../v3/photo";
+import { isSquarePhoto, productPhoto, resized } from "../../v3/photo";
+import { isOn } from "../../features";
+import { RollNumber } from "../RollNumber";
 import { shortName } from "./productName";
 import { closingLabel } from "../../v3/storefront/nudges";
 import { askHref, noPrice } from "./priceOnRequest";
@@ -77,6 +80,15 @@ export function ProductLink({
     // "sf-photo"). Not from a product page: its own main photo already has the name, and two elements may not share it.
     const card = e.currentTarget.closest("article, li, .sf-card, .sf-pre, .sf-hcard, .sf-row, .sf-mini") ?? e.currentTarget;
     const picture = card.querySelector<HTMLElement>(".sf-img");
+    if (livelyOn()) {
+      // flag "livelyMotion": the same move, with the name always taken off again and nothing named when the photo is off screen
+      void runPhotoTransition(
+        () => a.onOpen(p),
+        () => location.pathname === productPath(p) && !!document.querySelector(".sf-pp__main") && mainPhotoReady(),
+        picture,
+      );
+      return;
+    }
     const named = picture && !document.querySelector(".sf-pp__main") ? picture : null;
     if (named) named.style.setProperty("view-transition-name", "sf-photo");
     void runPageTransition(
@@ -91,24 +103,60 @@ export function ProductLink({
   );
 }
 
+/** Widths a list card's photo is offered at when `smallPhotos` is on: the browser takes the smallest that is sharp for its card. */
+const CARD_PHOTO_WIDTHS = [480, 800];
+/** How wide a card in a list is drawn: about half the screen on a phone (two columns), up to about 400 px elsewhere (3 per row, wide pages). */
+const CARD_PHOTO_SIZES = "(max-width: 700px) 50vw, 400px";
+
+/** The home page wall's tiles are 76 px on a phone and about 100 px on a wide screen: they only need these small copies. */
+const TINY_PHOTO_WIDTHS = [160, 240];
+const TINY_PHOTO_SIZES = "(min-width: 901px) 100px, 76px";
+
+/**
+ * Props for a product card's photo. With `smallPhotos` on, a Square-hosted photo also gets a srcSet of small copies from the image
+ * service; if one fails to load the image drops the srcSet and falls back to the original address once (photo()'s own fallback, so
+ * no loop). Off, or for a photo of ours, it is exactly `productPhoto(p, url, 480)`. The square box (.sf-img) keeps the layout still.
+ */
+function cardPhoto(p: Product, url: string, tiny = false) {
+  const base = productPhoto(p, url, tiny ? TINY_PHOTO_WIDTHS[0] : 480);
+  if (!isOn("smallPhotos") || !isSquarePhoto(url)) return base;
+  return {
+    ...base,
+    srcSet: (tiny ? TINY_PHOTO_WIDTHS : CARD_PHOTO_WIDTHS).map((w) => `${resized(url, w)} ${w}w`).join(", "),
+    sizes: tiny ? TINY_PHOTO_SIZES : CARD_PHOTO_SIZES,
+    onError: (e: SyntheticEvent<HTMLImageElement>) => {
+      const el = e.currentTarget;
+      if (!el.hasAttribute("srcset")) return; // already on the original: stop
+      el.removeAttribute("srcset");
+      el.removeAttribute("sizes");
+      el.src = url;
+    },
+  };
+}
+
 /** The product's first photo. With `hover`, a second photo (if there is one) fades in when a mouse rests on it. */
 export function ProductImage({
   p,
   className = "",
   label = true,
   hover = false,
+  tiny = false,
 }: {
   p: Product;
   className?: string;
   label?: boolean;
   hover?: boolean;
+  /** A very small tile (the home page wall): a small copy of the photo is fetched, not the card size. */
+  tiny?: boolean;
 }) {
   const src = p.images[0];
   const alt = hover ? p.images[1] : undefined;
+  const box = useRef<HTMLDivElement>(null);
+  useImageWait(box, src);
   return (
-    <div className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
+    <div ref={box} className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
       {src ? (
-        <img {...productPhoto(p, src, 480)} alt={p.name} loading="lazy" />
+        <img {...cardPhoto(p, src, tiny)} alt={p.name} loading="lazy" />
       ) : (
         label && (
           <span className="sf-img__ph" aria-hidden>
@@ -116,7 +164,7 @@ export function ProductImage({
           </span>
         )
       )}
-      {alt && <img className="sf-img__alt" {...productPhoto(p, alt, 480)} alt="" loading="lazy" aria-hidden />}
+      {alt && <img className="sf-img__alt" {...cardPhoto(p, alt)} alt="" loading="lazy" aria-hidden />}
     </div>
   );
 }
@@ -193,10 +241,50 @@ export interface ProductCardProps {
   actions?: ReactNode;
   /** Horizontal only: shows a remove (bin) button at the end instead of the wishlist heart. */
   onRemove?: (p: Product) => void;
+  /** Flag "livelyMotion": this card's place among the cards that arrive together (0 for the first), so a list that grows only animates
+   *  its new cards and they follow each other from 0 (storefront.scss "lively motion"). */
+  enter?: number;
 }
 
+/** The inline variable the entrance stagger reads (nothing without `enter`). */
+const enterStyle = (enter: number | undefined): CSSProperties | undefined =>
+  enter === undefined ? undefined : ({ "--n": enter } as CSSProperties);
+
 export function ProductCard(props: ProductCardProps) {
-  return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} />;
+  return props.layout === "horizontal" ? <HorizontalCard {...props} /> : <VerticalCard p={props.p} a={props.a} enter={props.enter} />;
+}
+
+/** A check that draws itself (flag "livelyMotion"): the path has pathLength 1, so the stylesheet moves its dash from 1 to 0. */
+export function DrawnCheck({ size }: { size: number }) {
+  return (
+    <svg
+      className="sh-icon sf-add__check"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      focusable="false"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+    </svg>
+  );
+}
+
+/** The wishlist heart's two layers (flag "livelyMotion"): the outline, and a red heart that wipes up inside it when the item is saved.
+ *  `.sf-heart-fx` is empty on purpose: the hook for the hand-drawn hearts that come on a press (data-just-on on the button). */
+function HeartLayers({ size }: { size: number }) {
+  return (
+    <>
+      <ShopIcon name="heart" size={size} />
+      <ShopIcon name="heart" size={size} filled className="sf-heart-fill" />
+      <span className="sf-heart-fx" aria-hidden />
+    </>
+  );
 }
 
 /**
@@ -205,7 +293,7 @@ export function ProductCard(props: ProductCardProps) {
  * to be, so those cards stay quiet (storefront.scss hides the line by `data-status`). Once the product is in the cart the button
  * turns green with a tick, and pressing it again shows the cart (where the page gives `onViewCart`).
  */
-function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
+function VerticalCard({ p, a, enter }: { p: Product; a: CardActions; enter?: number }) {
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
@@ -213,8 +301,17 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
   const wished = a.wished(p);
   const viewCart = btn.cls === "is-added" ? a.onViewCart : undefined;
   const dotLabel = viewCart ? "In your cart. View cart" : btn.label.replace(" ✓", "");
+  // flag livelyMotion: the round button's plus turns into a drawn check on a fill that spreads (CSS), and for a moment its name
+  // says "Added to cart" (the toast is what is announced); the add itself is exactly what it was
+  const lively = isOn("livelyMotion");
+  const stacked = lively && (btn.icon === "cartAdd" || btn.icon === "check");
+  const added = useFlash();
+  const press = () => {
+    if (stacked && btn.cls !== "is-added") added.flash();
+    (viewCart ? () => viewCart(p) : btn.onClick)();
+  };
   return (
-    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s}>
+    <article className={`sf-card ${s === "out" ? "is-dim" : ""}`} data-status={s} style={enterStyle(enter)}>
       <div className="sf-card__media">
         <ProductLink p={p} a={a} className="sf-card__open" label={p.name}>
           <ProductImage p={p} hover />
@@ -229,11 +326,14 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
         <button
           type="button"
           className={`sf-card__wish ${wished ? "is-on" : ""}`}
-          onClick={() => a.onWish(p)}
+          onClick={(e) => {
+            a.onWish(p);
+            if (!wished) markJustOn(e.currentTarget, HEART_ART);
+          }}
           aria-pressed={wished}
           aria-label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
         >
-          <ShopIcon name="heart" size={17} filled={wished} />
+          {lively ? <HeartLayers size={17} /> : <ShopIcon name="heart" size={17} filled={wished} />}
         </button>
       </div>
       <div className="sf-card__body">
@@ -251,11 +351,20 @@ function VerticalCard({ p, a }: { p: Product; a: CardActions }) {
           <button
             type="button"
             className={`sf-buy sf-buy--card sf-buy--dot ${btn.cls}`}
-            onClick={viewCart ? () => viewCart(p) : btn.onClick}
+            onClick={press}
             title={dotLabel}
-            aria-label={viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`}
+            aria-label={
+              added.on ? `Added to cart: ${p.name}` : viewCart ? `${p.name} is in your cart. View cart` : `${dotLabel}: ${p.name}`
+            }
           >
-            <ShopIcon name={btn.icon} size={18} />
+            {stacked ? (
+              <>
+                <ShopIcon name={s === "pre" ? "calendar" : "cartAdd"} size={18} className="sf-add__plus" />
+                <DrawnCheck size={18} />
+              </>
+            ) : (
+              <ShopIcon name={btn.icon} size={18} />
+            )}
           </button>
         </div>
         <span className="sf-card__status" style={{ color: meta.color }}>
@@ -324,7 +433,10 @@ function HorizontalCard({ p, a, meta, actions, onRemove }: ProductCardProps) {
                 icon
                 label={wished ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`}
                 pressed={wished}
-                onClick={() => a.onWish(p)}
+                onClick={(e) => {
+                  a.onWish(p);
+                  if (!wished) markJustOn(e.currentTarget, HEART_ART);
+                }}
                 className={wished ? "is-wished" : ""}
               >
                 {wished ? "♥" : "♡"}
@@ -350,7 +462,7 @@ export function CardAction({
   className = "",
 }: {
   children: ReactNode;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   icon?: boolean;
   label?: string;
   pressed?: boolean;
@@ -376,13 +488,13 @@ const BinIcon = () => (
   </svg>
 );
 
-export function ProductRow({ p, a }: { p: Product; a: CardActions }) {
+export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?: number }) {
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const btn = buttonState(p, a);
   return (
-    <div className={`sf-row ${s === "out" ? "is-dim" : ""}`}>
+    <div className={`sf-row ${s === "out" ? "is-dim" : ""}`} style={enterStyle(enter)}>
       <ProductLink p={p} a={a} label={p.name}>
         <Thumb p={p} size={72} />
       </ProductLink>
@@ -409,7 +521,10 @@ export function ProductRow({ p, a }: { p: Product; a: CardActions }) {
       <button
         type="button"
         className={`sf-row__wish ${a.wished(p) ? "is-on" : ""}`}
-        onClick={() => a.onWish(p)}
+        onClick={(e) => {
+          a.onWish(p);
+          if (!a.wished(p)) markJustOn(e.currentTarget, HEART_ART);
+        }}
         aria-pressed={a.wished(p)}
         aria-label="Toggle wishlist"
       >
@@ -484,7 +599,7 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
 }
 
 /** A shopper-facing price with its currency in smaller type: "$55.00 CAD", or "≈ $40.15 USD" (an estimate; checkout is in CAD). */
-export function PriceTag({ cents, currency }: { cents: number; currency: Currency }) {
+export function PriceTag({ cents, currency, roll = false }: { cents: number; currency: Currency; roll?: boolean }) {
   const p = priceParts(cents, currency);
   return (
     <strong
@@ -492,7 +607,7 @@ export function PriceTag({ cents, currency }: { cents: number; currency: Currenc
       title={p.approx ? "An estimate in US dollars. You're charged in Canadian dollars at checkout." : "Canadian dollars"}
     >
       {p.approx && "≈ "}
-      {p.amount} <span className="sf-price__code">{p.code}</span>
+      {roll ? <RollNumber value={p.amount} live /> : p.amount} <span className="sf-price__code">{p.code}</span>
     </strong>
   );
 }

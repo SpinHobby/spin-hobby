@@ -33,6 +33,7 @@ import { PhotosScreen } from "./PhotoQueue";
 import { DescriptionsScreen } from "./Descriptions";
 import { GleamshelfScreen } from "./Gleamshelf";
 import { BarcodesScreen } from "./Barcodes";
+import { CharacterDataScreen } from "./CharacterData";
 import { ProductListsScreen } from "./ProductLists";
 import { isOn } from "../../features";
 import { preloadPhotoEditor } from "./photoEditorChunk";
@@ -188,6 +189,7 @@ export default function Admin() {
       {screen === "Descriptions" && <DescriptionsScreen ctx={ctx} />}
       {screen === "Gleamshelf" && <GleamshelfScreen ctx={ctx} />}
       {screen === "Barcodes" && <BarcodesScreen ctx={ctx} />}
+      {screen === "Characters" && <CharacterDataScreen ctx={ctx} />}
       {screen === "Product lists" && <ProductListsScreen ctx={ctx} />}
       {screen === "Categories" && <CategoriesScreen ctx={ctx} />}
       {screen === "Orders" && <OrdersScreen ctx={ctx} />}

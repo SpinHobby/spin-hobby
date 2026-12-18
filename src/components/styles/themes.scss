@@ -204,6 +204,90 @@
   --shadow-card: 4px 4px 0 0 #e6e6e6;
 }
 
+// Clover: logo green on warm paper, white wells round the photos, gold only on the buttons that ask for the sale. --gold is the quiet
+// green accent here (fills, underline, focus ring); --cta is the one real gold. The extra names (--frame-deep, --logo, --glow, --well, --well-pad,
+// --glass, --drawer, --scrim, --e1..--e3, --grain, --bar) are set only here, so they exist only under Clover (theme-clover.scss uses them).
+@mixin clover-light {
+  --bg: #fffaf0;
+  --surface: color-mix(in srgb, var(--bg) 95%, var(--logo));
+  --surface2: #e8f6ef;
+  --text: #171a2b;
+  --text2: #4a4e61;
+  --muted: #5b5f6e;
+  --border: #e2e0cf;
+  --primary: #1b6f55;
+  --on-primary: #ffffff;
+  --block: #1b6f55;
+  --on-block: #ffffff;
+  --on-block-muted: #f6fcf9;
+  --frame-deep: #124b3b;
+  --logo: #37a783;
+  --glow: #d6f0e4;
+  --gold: #1b6f55;
+  --on-gold: #ffffff;
+  --cta: #f3b72f;
+  --on-cta: #171a2b;
+  --red: #c42b30;
+  --on-red: #ffffff;
+  --red-fill: #c42b30; // red as a filled label (sale, money off, closing soon)
+  --on-red-fill: #ffffff;
+  --teal: #1b6f55;
+  --blue: #1b6f55;
+  --ph1: #e8f6ef;
+  --ph2: #dff0e6;
+  --well: #ffffff;
+  --well-pad: 6px;
+  --glass: rgba(255, 250, 240, 0.8);
+  --drawer: rgba(255, 250, 240, 0.94);
+  --scrim: rgba(14, 58, 44, 0.45);
+  --e1: 0 1px 2px rgba(14, 58, 44, 0.1), 0 4px 10px -4px rgba(14, 58, 44, 0.1);
+  --e2: 0 1px 2px rgba(14, 58, 44, 0.1), 0 6px 14px -4px rgba(14, 58, 44, 0.16), 0 18px 36px -16px rgba(14, 58, 44, 0.16);
+  --e3: 0 2px 4px rgba(14, 58, 44, 0.1), 0 12px 24px -6px rgba(14, 58, 44, 0.16), 0 34px 64px -22px rgba(14, 58, 44, 0.24);
+  --shadow-card: var(--e2);
+  --shadow-card-up: var(--e3);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --bar: #1b6f55;
+  --font-display: "Bricolage Grotesque", "Clover Display Fallback", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+// The dark set is applied on top of the light one, so only what differs is listed.
+@mixin clover-dark {
+  --bg: #0e2a22;
+  --surface: #1a4034;
+  --surface2: #235042;
+  --text: #fff6e0;
+  --text2: #d8e9df;
+  --muted: #b0cbbd;
+  --border: rgba(255, 246, 224, 0.12);
+  --primary: #8fe3c3;
+  --on-primary: #04251b;
+  --block: #14604a;
+  --on-block: #ffffff;
+  --on-block-muted: #e9f6ef;
+  --frame-deep: #0a1f19;
+  --glow: #b4efd8;
+  --gold: #8fe3c3;
+  --on-gold: #04251b;
+  --cta: #f3b72f;
+  --on-cta: #201602;
+  --red: #ff8f9c;
+  --on-red: #3a0a14;
+  --red-fill: #b3272f; // a deep red with white lettering: the light red above is for text on the dark page
+  --on-red-fill: #ffffff;
+  --teal: #7fdcb8;
+  --blue: #8fe3c3;
+  --ph1: #1f4a3c;
+  --ph2: #245443;
+  --glass: rgba(20, 55, 45, 0.86);
+  --drawer: rgba(20, 55, 45, 0.86);
+  --well: color-mix(in srgb, #ffffff 86%, var(--bg));
+  --well-pad: 4px;
+  --scrim: rgba(3, 12, 9, 0.74);
+  --e1: 0 1px 2px rgba(2, 9, 7, 0.4), 0 4px 10px -4px rgba(2, 9, 7, 0.4);
+  --e2: 0 1px 2px rgba(2, 9, 7, 0.4), 0 6px 14px -4px rgba(2, 9, 7, 0.5), 0 18px 36px -16px rgba(2, 9, 7, 0.55);
+  --e3: 0 2px 4px rgba(2, 9, 7, 0.4), 0 12px 24px -6px rgba(2, 9, 7, 0.55), 0 34px 64px -22px rgba(2, 9, 7, 0.65);
+  --bar: #0e2a22;
+}
+
 // Classic in the dark, on shop pages: the logo's dark navy for the page and its panels, with a much lighter blue for links, the
 // active tab and outlines, so the two stand apart clearly (the owner, 2026-11-24). The Admin keeps the neutral dark of tokens.scss.
 // Flat colours only: no blue fade.
@@ -279,6 +363,13 @@ html[data-theme="dark"] .sh-theme-sample[data-sample="classic"] {
     @include manga-dark;
   }
 }
+@include theme("clover") using ($mode) {
+  @if $mode == light {
+    @include clover-light;
+  } @else {
+    @include clover-dark;
+  }
+}
 
 // ---------------------------------------------------------------- what a theme does beyond colour
 // Water Glass: the see-through panels blur what's behind them, like frosted glass over water.
@@ -320,6 +411,17 @@ html[data-shop-theme="manga"] .sh {
   .sh-display {
     letter-spacing: 0.01em;
   }
+}
+
+// Clover: the heading font while it loads is Arial sized to match it, so the page does not jump when the real font arrives
+// (ShopTheme.tsx loads the font only while Clover is shown).
+@font-face {
+  font-family: "Clover Display Fallback";
+  src: local("Arial");
+  size-adjust: 96%;
+  ascent-override: 92%;
+  descent-override: 24%;
+  line-gap-override: 0%;
 }
 
 // ---------------------------------------------------------------- the Admin preview tile: a tiny shop in the theme's colours
@@ -371,5 +473,34 @@ html[data-shop-theme="manga"] .sh {
     height: 8px;
     border-radius: 3px;
     background: var(--gold);
+  }
+}
+
+// Clover's tile: green frame, paper, white-well cards with a mint glow, one gold bar (the only gold on the tile).
+.sh-theme-sample[data-sample="clover"] {
+  .sh-theme-sample__bar {
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--e1);
+  }
+  .sh-theme-sample__hero {
+    border-radius: 10px;
+    font-weight: 800;
+    background: radial-gradient(60% 90% at 88% 10%, color-mix(in srgb, var(--logo) 22%, transparent), transparent 72%), var(--block);
+  }
+  .sh-theme-sample__card {
+    border: 0;
+    border-radius: 8px;
+    box-shadow: var(--e1);
+    background: radial-gradient(80% 60% at 50% 25%, color-mix(in srgb, var(--glow) 55%, transparent), transparent 75%), var(--surface);
+    &::before {
+      background: var(--well);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+    }
+  }
+  .sh-theme-sample__buy {
+    background: var(--cta);
+    border-radius: 999px;
   }
 }
