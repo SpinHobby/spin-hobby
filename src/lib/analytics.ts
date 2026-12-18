@@ -1,9 +1,11 @@
 // The website's own analytics: anonymous counts of each shopping step (a visit, a product viewed, added to the cart, checkout opened),
 // sent to our API in small batches. No cookies, no ids, nothing that identifies a person; paid orders are counted by the API itself.
 // Admin pages aren't counted, nor browsers that ask not to be tracked (Do Not Track / Global Privacy Control). Also reports errors
-// from shoppers' browsers to the API, which passes them to the server's error reporting.
+// from shoppers' browsers to the API, which passes them to the server's error reporting. Each batch also says where the visit came
+// from (src/lib/attribution.ts), so the counts can be split by source.
 import { API_URL } from "./api";
 import { isOn } from "../features";
+import { optedOut, rememberVisitSource, visitSource } from "./attribution";
 
 type OldStep = "visit" | "product_view" | "add_to_cart" | "checkout_view";
 // The Finds and Faces names. An older server rejects a whole batch that holds a name it doesn't know, so these are only sent once the
@@ -24,10 +26,6 @@ type NewStep = (typeof NEW_STEPS)[number];
 type Step = OldStep | NewStep;
 const isNewStep = (name: Step): name is NewStep => (NEW_STEPS as readonly string[]).includes(name);
 
-const optedOut = () => {
-  const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
-  return nav.doNotTrack === "1" || nav.globalPrivacyControl === true;
-};
 // npm run dev sends nothing (VITE_ANALYTICS_IN_DEV=1 to try it), so local clicking doesn't fill the funnel with half its steps
 const inDev = import.meta.env.DEV && !import.meta.env.VITE_ANALYTICS_IN_DEV;
 const counted = () => !inDev && !location.pathname.startsWith("/admin") && !optedOut();
@@ -48,7 +46,8 @@ function send(path: string, body: unknown) {
 function flush() {
   window.clearTimeout(timer);
   timer = undefined;
-  while (queue.length) send("/analytics/events", { events: queue.splice(0, 20) });
+  // an older API reads only `events`, so the source costs it nothing
+  while (queue.length) send("/analytics/events", { events: queue.splice(0, 20), source: visitSource() });
 }
 
 /** Counts one shopping step (with its product, for views and add-to-carts). Batched; sent within a few seconds or when the page closes. */
@@ -85,6 +84,8 @@ function reportError(message: string, stack?: string) {
 
 /** Starts counting (a visit) and catching errors. Called once when the site opens. */
 export function startAnalytics() {
+  // kept even in npm run dev, so a test checkout on a local copy carries a source
+  rememberVisitSource();
   if (inDev) return;
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());

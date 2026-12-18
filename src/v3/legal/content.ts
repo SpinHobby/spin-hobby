@@ -18,7 +18,7 @@ export interface LegalSection {
 
 export const LEGAL_ENTITY = "Spin Hobby";
 export const LEGAL_JURISDICTION = "the Province of Alberta, Canada";
-export const LAST_UPDATED = "October 29, 2026";
+export const LAST_UPDATED = "December 18, 2026";
 
 export const TERMS_SECTIONS: LegalSection[] = [
   {
@@ -176,7 +176,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "5. Cookies & Similar Technologies",
     body: [
       "We use essential cookies/local storage to keep you signed in, remember your cart, and remember preferences like your selected currency and light/dark theme. We don't use third-party advertising trackers.",
-      "We count visits, product views, add-to-carts and checkouts anonymously, as daily totals, to see how the shop is used. This uses no cookies and keeps nothing that identifies you. If your browser asks not to be tracked (Do Not Track or Global Privacy Control), nothing is counted. If the Site hits an error in your browser, the error message and the page address are sent to us so we can fix it.",
+      "We count visits, product views, add-to-carts and checkouts anonymously, as daily totals, to see how the shop is used. This uses no cookies and keeps nothing that identifies you. To see which places bring visitors (for example Instagram, Google, a convention sign or one of our emails), each count also notes where the visit came from: a short name of the site that linked to us, or the campaign tag on our own links, and the kind of page you arrived on. Your browser keeps that note only until you close the tab (no cookies), and with an order we keep only that same short note. We never keep the address of the page you came from. If your browser asks not to be tracked (Do Not Track or Global Privacy Control), nothing is counted or noted. If the Site hits an error in your browser, the error message and the page address are sent to us so we can fix it.",
     ],
   },
   {
