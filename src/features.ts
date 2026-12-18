@@ -17,6 +17,10 @@ const FEATURES = {
   holidayNotice: { local: true, staging: true, production: false },
   /** /ui-kit: the shared building blocks (src/components) shown live, for whoever builds a new page. Not for shoppers. */
   uiKit: { local: true, staging: true, production: false },
+  /** The product page's phone buy bar (price, stock line, Add to cart, fixed at the bottom) also shows while the page's own Add to cart
+   *  is still below the first screen, not only once it has been scrolled past; the music player keeps clear of it. Off: the bar as on
+   *  the live site today. On staging for testing, not on the live site until the owner has tried it on a real iPhone and Android phone. */
+  stickyBuyBar: { local: true, staging: true, production: false },
   /** /account (a shopper's own page: orders, wishlist...) and the "Your Account" link in the account menu: still being built, so on
    *  staging for testing but not on the live site yet. */
   account: { local: true, staging: true, production: false },

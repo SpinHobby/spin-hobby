@@ -58,6 +58,7 @@ import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
 import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
+import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
 function productJsonLd(p: Product, reviews?: ReviewSummary) {
@@ -146,6 +147,24 @@ const RELATED = 8;
 /** The same product, whatever the case of the id: links carry it in lower case, Square's ids are upper case. */
 const sameId = (x: Product | null | undefined, id: string) => !!x && x.id.toLowerCase() === id.toLowerCase();
 
+/**
+ * "You may also like" from the related searches, most related first: never the product being viewed (the page's id is the link's
+ * lower case, Square's is upper case, so they are compared in one case), each item once, and only what can be bought (the row is
+ * there to sell; sold-out items have "In stock now from <series>" and the Sold page).
+ */
+function relatedPicks(viewedId: string, items: Product[], max = RELATED) {
+  const seen = new Set([viewedId.toLowerCase()]);
+  const picked: Product[] = [];
+  for (const item of items) {
+    const key = item.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (normalizeStatus(item.status) === "out") continue; // sold out, or a closed pre-order
+    picked.push(item);
+  }
+  return picked.slice(0, max);
+}
+
 /** Full product page at /product/<id>: gallery, buy box, details and "You may also like". */
 export function ProductPage({
   id,
@@ -205,7 +224,7 @@ export function ProductPage({
     rememberViewed(viewedId); // "Recently viewed", kept in this browser only
   }, [viewedId]);
 
-  // Related: same category, then same series, then featured. Uses the normal product search.
+  // Related: same category, then same series, then featured. Uses the normal product search, asking only for what can be bought.
   const categoryId = p?.categoryId ?? null;
   const series = p?.series ?? null;
   const hasProduct = !!p;
@@ -215,7 +234,7 @@ export function ProductPage({
     staleTime: 60_000,
     queryFn: async () => {
       const search = (params: Record<string, string>) =>
-        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", ...params })}`)
+        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", status: "in,low,pre", ...params })}`)
           .then((r) => r.items)
           .catch(() => [] as Product[]);
       const lists = await Promise.all([
@@ -223,16 +242,7 @@ export function ProductPage({
         series ? search({ q: series }) : Promise.resolve([]),
         search({}),
       ]);
-      const seen = new Set([id]);
-      const picked: Product[] = [];
-      for (const item of lists.flat()) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        picked.push(item);
-      }
-      // Keep the order (most related first) but push sold-out items to the end.
-      const avail = picked.filter((x) => normalizeStatus(x.status) !== "out");
-      return [...avail, ...picked.filter((x) => normalizeStatus(x.status) === "out")].slice(0, RELATED);
+      return relatedPicks(id, lists.flat());
     },
   });
 
@@ -758,11 +768,17 @@ function BuyBox({
     setZone(false);
   }, [p.id]);
 
-  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view.
+  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view. Flag stickyBuyBar: also while the button is still
+  // below the first screen (on a phone it usually is, under the photos), not only once it has been scrolled past. A button peeking into
+  // the bottom band the bar takes (about 80 px) counts as out of view: the bar would cover it.
   useEffect(() => {
     const el = buyRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) => setBuyVisible(entry.isIntersecting || entry.boundingClientRect.top > 0));
+    const early = isOn("stickyBuyBar");
+    const io = new IntersectionObserver(
+      ([entry]) => setBuyVisible(entry.isIntersecting || (!early && entry.boundingClientRect.top > 0)),
+      early ? { rootMargin: "0px 0px -80px 0px" } : undefined,
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -774,6 +790,27 @@ function BuyBox({
   // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
   const holding = hold !== null;
   const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
+  // flag stickyBuyBar: while the bar is up, the room it takes at the bottom is given to the page (--sf-bottom-room), so the floating
+  // music player keeps clear of it (ShopPlaylist.tsx); the assistant's button already moves up (storefront.scss)
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const barUp = stickyLayer.mounted && isOn("stickyBuyBar");
+  useEffect(() => {
+    const el = stickyRef.current;
+    if (!barUp || !el) return;
+    const root = document.documentElement;
+    const tell = () => {
+      root.style.setProperty("--sf-bottom-room", `${el.offsetHeight}px`);
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+    tell();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(tell) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty("--sf-bottom-room");
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+  }, [barUp]);
   const rowLayer = usePresence(room > 0 || holding, 200);
   // the amount shown stays as it was while the row fades out after the hold
   const lastHeld = useRef(1);
@@ -797,6 +834,15 @@ function BuyBox({
     return () => window.clearTimeout(t);
   }, [hold, room]);
   const wished = a.wished(p);
+  // the stock line under the price (and in the phone buy bar)
+  const stockText =
+    isOn("trustLine") && (s === "in" || s === "low")
+      ? p.stockCount === 1
+        ? "Single piece"
+        : p.stockCount
+          ? "Several in stock"
+          : "In stock"
+      : statusLabel(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
   const closing = s === "pre" ? closingLabel(p.orderByDate, 14) : null;
   // Free shipping, made personal: does this cart (with this item, if not already in it) ship free, and if not, how far off is it?
@@ -945,13 +991,7 @@ function BuyBox({
           style={{ color: meta.color }}
         >
           <span className="sf-dot" style={{ background: meta.color }} />
-          {isOn("trustLine") && (s === "in" || s === "low")
-            ? p.stockCount === 1
-              ? "Single piece"
-              : p.stockCount
-                ? "Several in stock"
-                : "In stock"
-            : statusLabel(p)}
+          {stockText}
         </div>
       </div>
 
@@ -1109,6 +1149,7 @@ function BuyBox({
 
       {stickyLayer.mounted && (
         <div
+          ref={stickyRef}
           className="sf-pp__sticky"
           aria-hidden={buyVisible}
           data-state={stickyLayer.closing ? "closing" : undefined}
@@ -1116,7 +1157,14 @@ function BuyBox({
         >
           <div>
             <b>{p.name}</b>
-            <span>{price(p.priceCents, a.currency)}</span>
+            <span>
+              {price(p.priceCents, a.currency)}
+              {isOn("stickyBuyBar") && (
+                <small className="sf-pp__sticky-stock" style={{ color: meta.color }}>
+                  {stockText}
+                </small>
+              )}
+            </span>
           </div>
           <button
             type="button"

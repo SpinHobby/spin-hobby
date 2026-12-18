@@ -6,7 +6,7 @@ import "../../components/styles/tokens.scss";
 import "./storefront.scss";
 import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
-import { eventDateShort, isPastEvent } from "../events/dates";
+import { eventDateShort, isPastEvent, recentPastEvents } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
 import {
   useContentSwap,
@@ -476,14 +476,14 @@ export default function Storefront() {
     noindex: notFound || !!urlQuery, // search results are for shoppers, not search engines
   });
 
-  // Same split as the Events page: what's coming up, then every event already done this year (newest first), to show how many
-  // cons we go to (user, 2026-11-20)
-  const { upcomingEvents, pastEvents, pastYear } = useMemo(() => {
-    const year = String(new Date().getFullYear());
+  // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
+  // cons we go to (user, 2026-11-20). `pastWhen` says when ("in 2026"), so the proof stays, and stays true, after New Year.
+  const { upcomingEvents, pastEvents, pastWhen } = useMemo(() => {
+    const recent = recentPastEvents(EVENTS);
     return {
       upcomingEvents: EVENTS.filter((e) => !isPastEvent(e)).slice(0, 8),
-      pastEvents: EVENTS.filter((e) => isPastEvent(e) && e.start.startsWith(year)).reverse(),
-      pastYear: year,
+      pastEvents: recent.events,
+      pastWhen: recent.label,
     };
   }, []);
   // Arriving from another page at /#events: the section only exists once the data has loaded, so the
@@ -582,6 +582,22 @@ export default function Storefront() {
   const closingSoon = home?.promos?.closingSoon ?? 0;
   const maxOff = home?.promos?.maxDiscountPct ?? 0;
   const storeEmpty = facets !== null && facets.total === 0;
+  // Sale and Pre-Orders lead to empty pages while nothing is on sale or open for pre-order, so their menu tab and the links to them
+  // are hidden while the shop's own counts say so (none on sale: the home promos; no pre-orders: the facets), and come back by
+  // themselves when items exist. Before the counts arrive, the last ones seen on this device decide, so a return visit doesn't show
+  // a tab and then take it away. The section's own address keeps working (its page says why it is empty), and so does its tab there.
+  const [lastEmptyNav, setLastEmptyNav] = useLocalState<NavKey[]>("sf-empty-sections", []);
+  const emptyNav = useMemo<NavKey[] | null>(() => {
+    if (!home || !facets) return null;
+    return [
+      ...(facets.status.pre === 0 ? (["Pre-Orders"] as const) : []),
+      ...(home.promos && home.promos.maxDiscountPct === 0 ? (["Sale"] as const) : []),
+    ];
+  }, [home, facets]);
+  useEffect(() => {
+    if (emptyNav) setLastEmptyNav(emptyNav);
+  }, [emptyNav, setLastEmptyNav]);
+  const navShown = (n: NavKey) => filters.nav === n || !(emptyNav ?? lastEmptyNav).includes(n);
 
   /** "Buy now": checkout for just this item; the cart stays as it is for later. */
   const buyNow = (p: Product, qty = 1) => {
@@ -773,6 +789,10 @@ export default function Storefront() {
 
   // The homepage blocks, in the order and with the visibility the owner chose (Admin > Homepage > Page layout).
   const homeReady = isHome && !!home;
+  // the home rows are still loading and some of them sit above the grid (unless the owner put the grid first)
+  const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
+  // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
+  const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
       <Opening on={isOn("cloverTheme")}>
@@ -781,7 +801,7 @@ export default function Storefront() {
           slides={home.slides}
           closingSoon={closingSoon}
           maxOff={maxOff}
-          onPreorders={() => setNav("Pre-Orders")}
+          onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
           onSale={() => setNav("Sale")}
         />
         {wallOn && !results.error && (
@@ -795,7 +815,7 @@ export default function Storefront() {
         )}
       </Opening>
     ),
-    trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
+    trust: homeReady && <TrustStrip events={pastEvents.length} when={pastWhen} />,
     preorders: homeReady && preorders.length > 0 && (
       // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
       <section className="sf-preorders" data-few={preorders.length <= 3 ? preorders.length : undefined} aria-labelledby="pre-title">
@@ -1038,6 +1058,19 @@ export default function Storefront() {
               search(text);
             }}
           />
+        ) : results.items.length === 0 && !wishOnly && !hasFilters && (filters.nav === "Sale" || filters.nav === "Pre-Orders") ? (
+          // a direct visit to Sale or Pre-Orders while it is empty (the menu hides the tab then): why, and where to go instead
+          <div className="sf-empty">
+            <strong>{filters.nav === "Sale" ? "Nothing is on sale right now" : "No pre-orders are open right now"}</strong>
+            <span>
+              {filters.nav === "Sale"
+                ? "Sales show up here and on the home page when they start. Everything in stock is in the shop today."
+                : "New pre-orders open here when makers announce new releases. Everything in stock is in the shop today."}
+            </span>
+            <button type="button" className="sh-btn" onClick={clearFilters}>
+              Shop what's in stock
+            </button>
+          </div>
         ) : results.items.length === 0 ? (
           <div className="sf-empty">
             <strong>{wishOnly ? "Your wishlist is empty" : "Nothing matches these filters"}</strong>
@@ -1108,7 +1141,7 @@ export default function Storefront() {
         <p>{intro.intro}</p>
         <div className="sf-about__links">
           <span className="sh-eyebrow">Shop by type</span>
-          {SECTIONS.map((sct) => (
+          {SECTIONS.filter((sct) => navShown(sct.nav)).map((sct) => (
             <a
               key={sct.path}
               href={sct.path}
@@ -1147,7 +1180,7 @@ export default function Storefront() {
             {/* no confirmed event (winter): what is true is where the shop has been, which is the proof it is real */}
             {upcomingEvents.length || !pastEvents.length
               ? "Meet us at the con"
-              : `Seen at ${pastEvents.length} convention${pastEvents.length === 1 ? "" : "s"} in ${pastYear}`}
+              : `Seen at ${pastEvents.length} convention${pastEvents.length === 1 ? "" : "s"} ${pastWhen}`}
           </h2>
           <Link to="/events" className="sf-events__all">
             See all events →
@@ -1175,7 +1208,7 @@ export default function Storefront() {
         {pastEvents.length > 0 && (
           <>
             <p className="sf-events__note sf-events__past">
-              Where we've been in {pastYear}: {pastEvents.length} event{pastEvents.length === 1 ? "" : "s"}
+              Where we've been {pastWhen}: {pastEvents.length} event{pastEvents.length === 1 ? "" : "s"}
             </p>
             <div className="sf-events__list">
               {pastEvents.map((e, i) => (
@@ -1350,7 +1383,7 @@ export default function Storefront() {
         <div className="sf-wrap sf-navrow">
           <nav ref={navInd.ref} className="sf-nav" aria-label="Shop sections">
             <span className={`sf-nav__ind ${navInd.ready ? "is-ready" : ""}`} style={navInd.style} aria-hidden />
-            {NAV.map((n) => (
+            {NAV.filter(navShown).map((n) => (
               <a
                 key={n}
                 href={sectionPath(n)}
@@ -1531,13 +1564,28 @@ export default function Storefront() {
                 </header>
               )}
 
+              {/* the home page's one h1 is the banner's; without a banner (loading, no slides, or hidden in Page layout) it is here */}
+              {isHome && !heroHasH1 && <h1 className="sh-visually-hidden">{intro.h1}</h1>}
+              {/* until the home rows arrive they hold a screen's height above the grid, so the grid starts below the fold and the
+                  rows take its place instead of pushing it down (that jump was a layout shift of 0.71 on phones) */}
+              {homeWaiting && (
+                <div className="sf-home-wait" role="status" aria-busy="true">
+                  <span className="sh-visually-hidden">Loading the shop</span>
+                  <div className="sh-skeleton sf-home-wait__banner" aria-hidden />
+                  <div className="sf-grid" aria-hidden>
+                    {Array.from({ length: 4 }, (_, i) => (
+                      <SkeletonCard key={i} n={lively ? i : undefined} />
+                    ))}
+                  </div>
+                </div>
+              )}
               {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}
             </main>
           </div>
         )}
       </div>
 
-      <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} />
+      <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} navShown={navShown} />
 
       {cartLayer.mounted && (
         <CartDrawer
@@ -1634,15 +1682,15 @@ export default function Storefront() {
 /**
  * Who the shop is, right under the banner: what a first-time visitor wants to know before trusting a shop they have not heard of.
  * A real place and real events come first (any shop can write "authentic"), then the two promises. The first two lead to the
- * pages that back them up. `events` is how many events the shop has been at this year (events/data.ts).
+ * pages that back them up. `events` is how many events the shop has been at lately and `when` says when ("in 2026"; recentPastEvents in events/dates.ts).
  */
-function TrustStrip({ events, year }: { events: number; year: string }) {
+function TrustStrip({ events, when }: { events: number; when: string }) {
   const items: { icon: ShopIconName; title: string; text: string; to?: string }[] = [
     { icon: "pin", title: "Based in Calgary, Alberta", text: "From fans, for fans, since 2022", to: "/about" },
     events > 0
       ? {
           icon: "booth",
-          title: `At ${events} event${events === 1 ? "" : "s"} in ${year}`,
+          title: `At ${events} event${events === 1 ? "" : "s"} ${when}`,
           text: "Across Western Canada",
           to: "/events",
         }
@@ -1770,7 +1818,8 @@ export function HeroRow({
   slides: BannerAd[];
   closingSoon: number;
   maxOff: number;
-  onPreorders: () => void;
+  /** Opens the pre-orders; without it (none open) there is no pre-orders card. */
+  onPreorders?: () => void;
   onSale: () => void;
 }) {
   const hero = useRef<HTMLDivElement>(null);
@@ -1824,14 +1873,18 @@ export function HeroRow({
     <div ref={hero} className="sf-hero">
       <BannerAds ads={slides} heading={heading} />
       <div className="sf-promos">
-        <button type="button" className="sf-promo" onClick={onPreorders}>
-          <span className="sf-promo__eyebrow" style={{ color: "var(--blue)" }}>
-            {closingSoon ? "Pre-orders closing soon" : "Pre-orders"}
-          </span>
-          <span className="sf-promo__title sh-display">
-            {closingSoon ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →` : "Reserve upcoming releases →"}
-          </span>
-        </button>
+        {onPreorders && (
+          <button type="button" className="sf-promo" onClick={onPreorders}>
+            <span className="sf-promo__eyebrow" style={{ color: "var(--blue)" }}>
+              {closingSoon ? "Pre-orders closing soon" : "Pre-orders"}
+            </span>
+            <span className="sf-promo__title sh-display">
+              {closingSoon
+                ? `${closingSoon} item${closingSoon === 1 ? "" : "s"} close in the next 30 days →`
+                : "Reserve upcoming releases →"}
+            </span>
+          </button>
+        )}
         {maxOff > 0 ? (
           <button type="button" className="sf-promo sf-promo--sale" onClick={onSale}>
             <span className="sf-promo__eyebrow">Sale</span>
@@ -1848,7 +1901,18 @@ export function HeroRow({
   );
 }
 
-function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrency: (c: Currency) => void; onNav: (n: NavKey) => void }) {
+function Footer({
+  currency,
+  onCurrency,
+  onNav,
+  navShown,
+}: {
+  currency: Currency;
+  onCurrency: (c: Currency) => void;
+  onNav: (n: NavKey) => void;
+  /** Whether a section's link is shown (Sale and Pre-Orders are hidden while empty). */
+  navShown: (n: NavKey) => boolean;
+}) {
   const go = (n: NavKey) => (e: React.MouseEvent) => {
     e.preventDefault();
     onNav(n);
@@ -1862,7 +1926,7 @@ function Footer({ currency, onCurrency, onNav }: { currency: Currency; onCurrenc
         </div>
         <div className="sf-footer__col">
           <span className="sf-footer__h">Shop</span>
-          {SECTIONS.map((sct) => (
+          {SECTIONS.filter((sct) => navShown(sct.nav)).map((sct) => (
             <a key={sct.path} href={sct.path} onClick={go(sct.nav)}>
               {sct.h1}
             </a>

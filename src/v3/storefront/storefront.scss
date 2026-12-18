@@ -1106,6 +1106,10 @@ h1.sf-hero__eyebrow {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   grid-auto-rows: minmax(124px, 1fr);
   gap: 12px;
+  // the pre-orders card is left out while none are open: the one card left takes the whole row (every layout below has two columns)
+  > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 .sf-promo {
   border-radius: 20px;
@@ -1300,6 +1304,20 @@ h1.sf-hero__eyebrow {
 }
 
 // ------------------------------------------------------------ catalog
+// the home rows' place while /homepage loads: a screen tall, so the grid waits below the fold instead of being pushed down. It shows
+// a banner-shaped placeholder and a few placeholder cards (the banner's own height and corners) so the first screen is not blank.
+.sf-home-wait {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sf-home-wait__banner {
+  flex: none;
+  min-height: 260px;
+  border-radius: 20px;
+}
 .sf-shop {
   scroll-margin-top: 130px;
 }
@@ -3081,6 +3099,12 @@ h1.sf-hero__eyebrow {
     }
     span {
       font-weight: 700;
+    }
+    // flag stickyBuyBar: the stock line beside the price, in the status colour like the line under the page's price
+    .sf-pp__sticky-stock {
+      margin-left: 8px;
+      font-size: 13px;
+      font-weight: 600;
     }
     .sf-buy {
       width: auto;

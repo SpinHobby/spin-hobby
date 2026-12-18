@@ -45,8 +45,8 @@ function ReachPicks({
   currency: Currency;
   onAdd: (x: Product) => void;
 }) {
-  // the page's own item is not an add-on. The list is topped up with cheaper items for the cart drawer, but this row promises free
-  // shipping, so only items that reach it stay.
+  // the page's own item is not an add-on. When nothing reaches free shipping the list holds cheaper items for the cart drawer, but
+  // this row promises free shipping, so only items that reach it stay (none: no row).
   const picks = useShippingPicks(lines, remaining, new Set([p.id])).filter((x) => x.priceCents >= remaining);
   if (!picks.length) return null;
   return (
