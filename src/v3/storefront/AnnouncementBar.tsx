@@ -12,10 +12,12 @@ const endsLabel = (endsAt: string) =>
 /**
  * The time left until `endsAt`. The ticking numbers are hidden from screen readers (they would be read out every second); a
  * hidden sentence with the end date says the same once. Ticks each second, or each minute without seconds for shoppers who ask
- * their device for less motion. Fixed-width digits and a reserved width keep the bar from moving as it counts.
+ * their device for less motion. Fixed-width digits and a reserved width keep the bar from moving as it counts. Before `startsAt`
+ * (only the admin's preview shows a message that early) it stands still at the length of the whole run, as shoppers will first see it.
  */
-function Countdown({ endsAt }: { endsAt: string }) {
+function Countdown({ endsAt, startsAt }: { endsAt: string; startsAt: string | null }) {
   const end = Date.parse(endsAt);
+  const start = startsAt ? Date.parse(startsAt) : NaN;
   const [calm] = useState(prefersReducedMotion);
   const [now, setNow] = useState(() => Date.now());
   // the widest it will be is its first width (the days only go down): keep that room, measured before the first paint, so the
@@ -25,17 +27,22 @@ function Countdown({ endsAt }: { endsAt: string }) {
     if (box.current) box.current.style.minWidth = `${box.current.getBoundingClientRect().width}px`;
   }, []);
   useEffect(() => {
+    // not started yet: look again when it starts (or in a minute, the most a timer is trusted to wait)
+    if (now < start) {
+      const timer = window.setTimeout(() => setNow(Date.now()), Math.min(start - now + 20, 60_000));
+      return () => window.clearTimeout(timer);
+    }
     const step = calm ? 60_000 : 1000;
     // wake just after the next whole second (or minute) of the time left, so the numbers change evenly
     const wait = ((end - now) % step) + 20;
     const timer = window.setTimeout(() => setNow(Date.now()), wait > 20 ? wait : step);
     return () => window.clearTimeout(timer);
-  }, [end, now, calm]);
+  }, [end, start, now, calm]);
   return (
     <span className="sf-utility__count">
       <span aria-hidden>
         <b className="sf-utility__left" ref={box}>
-          {timeLeft(end - now, !calm)}
+          {timeLeft(end - Math.max(now, start || now), !calm)}
         </b>{" "}
         left
       </span>
@@ -66,7 +73,7 @@ export function AnnouncementLine({ announcement: a }: { announcement: Announceme
       ) : (
         text
       )}
-      {a.countdown && a.endsAt && <Countdown endsAt={a.endsAt} />}
+      {a.countdown && a.endsAt && <Countdown endsAt={a.endsAt} startsAt={a.startsAt} />}
     </span>
   );
 }
