@@ -15,6 +15,7 @@ import { ShipCheer } from "./MascotMoments";
 import { ShopIcon } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { DrawnCheck } from "../../components/shop/ProductCards";
+import { HolidayNotice } from "../HolidayNotice";
 
 export function CartDrawer({
   lines,
@@ -167,6 +168,7 @@ export function CartDrawer({
                 </div>
                 {cheer && <ShipCheer leaving={cheer === "out"} />}
               </div>
+              {isOn("holidayNotice") && lines.every((l) => !l.isPreorder) && <HolidayNotice where="cart" />}
               {lines.map((l) => (
                 <div className="sf-cart-line" key={l.variationId} data-fresh={freshIds.includes(l.variationId) || undefined}>
                   <div className={`sh-thumb ${l.imageUrl ? "" : "sh-ph sh-ph--sm"}`} style={{ width: 56, height: 56 }}>
