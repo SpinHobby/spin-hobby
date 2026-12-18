@@ -9,8 +9,12 @@ import { API_URL } from "./lib/api";
 import { wakeServer } from "./lib/serverStatus";
 import { startAnalytics } from "./lib/analytics";
 import { queryClient } from "./lib/query";
+import { recoverFromStaleRelease } from "./lib/staleRelease";
+import { ErrorBoundary } from "./ErrorScreen";
 
 if (IS_STAGING) markStaging();
+// a tab open across a release reloads once to get the new files instead of failing (src/lib/staleRelease.ts)
+recoverFromStaleRelease();
 // start a sleeping server waking as soon as the site opens, so the banner shows before the first click
 wakeServer(API_URL);
 // anonymous step counts and browser error reports (src/lib/analytics.ts)
@@ -21,7 +25,10 @@ const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement)
 root.render(
   // server data the pages read is shared and remembered through this (src/lib/query.ts)
   <QueryClientProvider client={queryClient}>
-    <App />
+    {/* anything that breaks while a page shows gets the error screen, not a blank page (src/ErrorScreen.tsx) */}
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
     <ServerStatus />
     {IS_STAGING && <StagingBadge />}
   </QueryClientProvider>,
