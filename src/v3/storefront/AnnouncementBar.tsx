@@ -1,0 +1,81 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { prefersReducedMotion } from "../../components/hooks";
+import { announcementHref, timeLeft, useLiveAnnouncement } from "./announcement";
+import type { Announcement } from "./layout";
+import "./announcementBar.scss";
+
+/** The end as words, for screen readers: "Ends Tuesday, December 22 at 11:59 PM". */
+const endsLabel = (endsAt: string) =>
+  `Ends ${new Date(endsAt).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+
+/**
+ * The time left until `endsAt`. The ticking numbers are hidden from screen readers (they would be read out every second); a
+ * hidden sentence with the end date says the same once. Ticks each second, or each minute without seconds for shoppers who ask
+ * their device for less motion. Fixed-width digits and a reserved width keep the bar from moving as it counts.
+ */
+function Countdown({ endsAt }: { endsAt: string }) {
+  const end = Date.parse(endsAt);
+  const [calm] = useState(prefersReducedMotion);
+  const [now, setNow] = useState(() => Date.now());
+  // the widest it will be is its first width (the days only go down): keep that room, measured before the first paint, so the
+  // word after it never moves when a day or the hours run out
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (box.current) box.current.style.minWidth = `${box.current.getBoundingClientRect().width}px`;
+  }, []);
+  useEffect(() => {
+    const step = calm ? 60_000 : 1000;
+    // wake just after the next whole second (or minute) of the time left, so the numbers change evenly
+    const wait = ((end - now) % step) + 20;
+    const timer = window.setTimeout(() => setNow(Date.now()), wait > 20 ? wait : step);
+    return () => window.clearTimeout(timer);
+  }, [end, now, calm]);
+  return (
+    <span className="sf-utility__count">
+      <span aria-hidden>
+        <b className="sf-utility__left" ref={box}>
+          {timeLeft(end - now, !calm)}
+        </b>{" "}
+        left
+      </span>
+      <span className="sh-visually-hidden">{endsLabel(endsAt)}</span>
+    </span>
+  );
+}
+
+/** The owner's message in the top bar: plain text (React escapes it), its link, and the countdown when asked for. */
+export function AnnouncementLine({ announcement: a }: { announcement: Announcement }) {
+  const href = announcementHref(a.link);
+  const text = (
+    <>
+      <span className="sf-gold" aria-hidden>
+        ●
+      </span>{" "}
+      {a.text}
+    </>
+  );
+  return (
+    <span className="sf-utility__ship sf-utility__ship--news">
+      {href && "path" in href ? (
+        <Link to={href.path}>{text}</Link>
+      ) : href ? (
+        <a href={href.url} rel="noopener">
+          {text}
+        </a>
+      ) : (
+        text
+      )}
+      {a.countdown && a.endsAt && <Countdown endsAt={a.endsAt} />}
+    </span>
+  );
+}
+
+/**
+ * The top bar's message: the owner's announcement while it is live, else what is inside (the free-shipping line). Its own
+ * component, so the clock it keeps re-draws only the bar, never the shop around it.
+ */
+export function AnnouncementSlot({ announcement, children }: { announcement: Announcement | null | undefined; children: ReactNode }) {
+  const live = useLiveAnnouncement(announcement);
+  return live ? <AnnouncementLine announcement={live} /> : <>{children}</>;
+}
