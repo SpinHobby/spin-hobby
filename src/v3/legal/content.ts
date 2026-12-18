@@ -18,7 +18,9 @@ export interface LegalSection {
 
 export const LEGAL_ENTITY = "Spin Hobby";
 export const LEGAL_JURISDICTION = "the Province of Alberta, Canada";
-export const LAST_UPDATED = "December 18, 2026";
+/** When each page's text last changed (the privacy policy for source counting, the terms not since October). */
+export const PRIVACY_UPDATED = "December 18, 2026";
+export const TERMS_UPDATED = "October 29, 2026";
 
 export const TERMS_SECTIONS: LegalSection[] = [
   {
