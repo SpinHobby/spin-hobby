@@ -57,6 +57,7 @@ import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
 import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
+import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
 function productJsonLd(p: Product, reviews?: ReviewSummary) {
@@ -766,11 +767,17 @@ function BuyBox({
     setZone(false);
   }, [p.id]);
 
-  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view.
+  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view. Flag stickyBuyBar: also while the button is still
+  // below the first screen (on a phone it usually is, under the photos), not only once it has been scrolled past. A button peeking into
+  // the bottom band the bar takes (about 80 px) counts as out of view: the bar would cover it.
   useEffect(() => {
     const el = buyRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) => setBuyVisible(entry.isIntersecting || entry.boundingClientRect.top > 0));
+    const early = isOn("stickyBuyBar");
+    const io = new IntersectionObserver(
+      ([entry]) => setBuyVisible(entry.isIntersecting || (!early && entry.boundingClientRect.top > 0)),
+      early ? { rootMargin: "0px 0px -80px 0px" } : undefined,
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -782,6 +789,27 @@ function BuyBox({
   // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
   const holding = hold !== null;
   const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
+  // flag stickyBuyBar: while the bar is up, the room it takes at the bottom is given to the page (--sf-bottom-room), so the floating
+  // music player keeps clear of it (ShopPlaylist.tsx); the assistant's button already moves up (storefront.scss)
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const barUp = stickyLayer.mounted && isOn("stickyBuyBar");
+  useEffect(() => {
+    const el = stickyRef.current;
+    if (!barUp || !el) return;
+    const root = document.documentElement;
+    const tell = () => {
+      root.style.setProperty("--sf-bottom-room", `${el.offsetHeight}px`);
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+    tell();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(tell) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty("--sf-bottom-room");
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+  }, [barUp]);
   const rowLayer = usePresence(room > 0 || holding, 200);
   // the amount shown stays as it was while the row fades out after the hold
   const lastHeld = useRef(1);
@@ -805,6 +833,15 @@ function BuyBox({
     return () => window.clearTimeout(t);
   }, [hold, room]);
   const wished = a.wished(p);
+  // the stock line under the price (and in the phone buy bar)
+  const stockText =
+    isOn("trustLine") && (s === "in" || s === "low")
+      ? p.stockCount === 1
+        ? "Single piece"
+        : p.stockCount
+          ? "Several in stock"
+          : "In stock"
+      : statusLabel(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
   const closing = s === "pre" ? closingLabel(p.orderByDate, 14) : null;
   // Free shipping, made personal: does this cart (with this item, if not already in it) ship free, and if not, how far off is it?
@@ -953,13 +990,7 @@ function BuyBox({
           style={{ color: meta.color }}
         >
           <span className="sf-dot" style={{ background: meta.color }} />
-          {isOn("trustLine") && (s === "in" || s === "low")
-            ? p.stockCount === 1
-              ? "Single piece"
-              : p.stockCount
-                ? "Several in stock"
-                : "In stock"
-            : statusLabel(p)}
+          {stockText}
         </div>
       </div>
 
@@ -1116,6 +1147,7 @@ function BuyBox({
 
       {stickyLayer.mounted && (
         <div
+          ref={stickyRef}
           className="sf-pp__sticky"
           aria-hidden={buyVisible}
           data-state={stickyLayer.closing ? "closing" : undefined}
@@ -1123,7 +1155,14 @@ function BuyBox({
         >
           <div>
             <b>{p.name}</b>
-            <span>{price(p.priceCents, a.currency)}</span>
+            <span>
+              {price(p.priceCents, a.currency)}
+              {isOn("stickyBuyBar") && (
+                <small className="sf-pp__sticky-stock" style={{ color: meta.color }}>
+                  {stockText}
+                </small>
+              )}
+            </span>
           </div>
           <button
             type="button"

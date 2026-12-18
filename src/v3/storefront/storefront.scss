@@ -3090,6 +3090,12 @@ h1.sf-hero__eyebrow {
     span {
       font-weight: 700;
     }
+    // flag stickyBuyBar: the stock line beside the price, in the status colour like the line under the page's price
+    .sf-pp__sticky-stock {
+      margin-left: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
     .sf-buy {
       width: auto;
       padding: 12px 22px;
