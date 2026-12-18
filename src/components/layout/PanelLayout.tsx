@@ -8,6 +8,8 @@ export interface PanelTab<K extends string = string> {
   label: string;
   /** A count shown beside the tab (hidden at 0). */
   badge?: number;
+  /** News since the tab was last opened ("3 new"), in a red badge before the count; it is also said to screen readers with the tab. */
+  alert?: string;
 }
 
 /**
@@ -99,6 +101,7 @@ export function PanelLayout<K extends string>({
                 <span className="ui-side__dot" />
                 {t.label}
               </span>
+              {t.alert && <span className="ui-side__badge ui-side__badge--alert">{t.alert}</span>}
               {!!t.badge && t.badge > 0 && <span className="ui-side__badge">{t.badge}</span>}
             </button>
           ))}
