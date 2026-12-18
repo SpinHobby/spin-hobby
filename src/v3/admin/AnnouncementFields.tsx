@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckboxField, FormRow, StatusBadge, TextField } from "../../components";
 import { adTiming } from "../../components/shop/adRules";
 import { AnnouncementLine } from "../storefront/AnnouncementBar";
-import { announcementProblems } from "../storefront/announcement";
+import { announcementHasText, announcementProblems } from "../storefront/announcement";
 import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "../storefront/layout";
 import "./announcementFields.scss";
 
@@ -33,9 +33,10 @@ const toDraft = (a: Announcement | null | undefined): Draft => ({
   countdown: a?.countdown ?? false,
 });
 
-/** The announcement the draft makes; blank text is no announcement (the free-shipping line stays). */
+/** The announcement the draft makes; blank text (or only invisible characters) is no announcement: the free-shipping line stays,
+ *  as the server would store it. */
 const fromDraft = (d: Draft): Announcement | null =>
-  d.text.trim()
+  announcementHasText(d.text)
     ? {
         text: d.text.trim(),
         link: d.link.trim() || null,
