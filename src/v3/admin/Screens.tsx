@@ -64,6 +64,7 @@ import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSour
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
+import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
 
 export interface Ctx {
   data: AdminData;
@@ -1618,7 +1619,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
   const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = o.status === "paid" || o.status === "fulfilled";
+  const canShip = o.status === "paid" || o.status === "preorder_reserved" || o.status === "fulfilled";
   const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
   const provider = o.provider === "square" ? "Square" : "PayPal";
   const update = (patch: Partial<Order>) =>
@@ -1694,15 +1695,19 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
       footerSpread
       footer={
         <>
-          <button
-            type="button"
-            className="sh-btn sh-btn--danger"
-            onClick={refund}
-            disabled={!canRefund || !ctx.isOwner || busy !== ""}
-            title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
-          >
-            {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
-          </button>
+          {isOn("orderRefundTools") ? (
+            <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
+          ) : (
+            <button
+              type="button"
+              className="sh-btn sh-btn--danger"
+              onClick={refund}
+              disabled={!canRefund || !ctx.isOwner || busy !== ""}
+              title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
+            >
+              {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
+            </button>
+          )}
           <div className="ad-row-gap">
             <button type="button" className="sh-btn sh-btn--ghost" onClick={packingSlip} disabled={busy !== ""}>
               Packing slip
@@ -1775,6 +1780,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           <span>Total</span>
           <span>{money(o.total_cents)}</span>
         </div>
+        {isOn("orderRefundTools") && <RefundedSoFar order={o} />}
       </div>
       {o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
