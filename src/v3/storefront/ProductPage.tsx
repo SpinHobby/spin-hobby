@@ -5,7 +5,7 @@ import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -56,9 +56,11 @@ import { TrustLine } from "./TrustLine";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
-import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
 import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
+
+// a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
+const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
 function productJsonLd(p: Product, reviews?: ReviewSummary) {
@@ -504,7 +506,11 @@ function Gallery({ p }: { p: Product }) {
         <b>3D</b>
         <small>Turn it round</small>
       </button>
-      {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
+      {turning && (
+        <Suspense fallback={null}>
+          <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />
+        </Suspense>
+      )}
     </>
   );
   const go = (n: number) => {

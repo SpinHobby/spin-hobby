@@ -1,6 +1,5 @@
-import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
 import { livelyOn, prefersReducedMotion, useModalFocus, usePresence } from "../../components/hooks";
@@ -16,6 +15,10 @@ import { ShopIcon } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { HolidayNotice } from "../HolidayNotice";
+
+// the sign-in form is not in the first page's code: it is fetched once the page is idle for a signed-out shopper (AccountMenu)
+const loadSignIn = () => import("../SignIn");
+const SignInPanel = lazy(() => loadSignIn().then((m) => ({ default: m.SignInPanel })));
 
 export function CartDrawer({
   lines,
@@ -78,7 +81,7 @@ export function CartDrawer({
       t = window.setTimeout(() => setReached(false), 800);
     } else if (below) setReached(false);
     wasBelow.current = below;
-    return () => window.clearTimeout(t);
+    return () => clearTimeout(t);
   }, [remaining, motion, threshold]);
   // flag livelyMotion: the free-shipping moment plays once per upward crossing (`unlocked` comes from the storefront, which sees the
   // crossing even while the drawer is shut) and is marked for 1.4 s, then the mark is taken off
@@ -91,7 +94,7 @@ export function CartDrawer({
   useEffect(() => {
     if (!just) return;
     const t = window.setTimeout(() => setJust(false), 1400);
-    return () => window.clearTimeout(t);
+    return () => clearTimeout(t);
   }, [just]);
   // D1: she cheers over the bar's right end for 1.4 s, fades for the exit time, then is taken out of the page; the timers outlive the
   // `just` mark (which ends at the same moment) and are cleared when the drawer goes
@@ -347,6 +350,17 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
   const [open, setOpen] = useState(false);
   const layer = usePresence(open, 200);
   const ref = useRef<HTMLDivElement>(null);
+  // signed out: fetch the sign-in form once the page is idle, so it is there (and takes focus) the moment the menu opens
+  useEffect(() => {
+    if (email) return;
+    const load = () => void loadSignIn().catch(() => undefined);
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(load, 2000);
+    return () => clearTimeout(t);
+  }, [email]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
@@ -448,7 +462,9 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
             <>
               <div className="sf-menu__label">Sign in or create an account to sync your wishlist and track orders</div>
               <div className="sf-menu__signin">
-                <SignInPanel compact allowSignup />
+                <Suspense fallback={null}>
+                  <SignInPanel compact allowSignup />
+                </Suspense>
               </div>
             </>
           )}
@@ -462,7 +478,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
 export function WelcomeCard({ user, isNew, onClose }: { user: AppUser; isNew: boolean; onClose: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(onClose, 6000);
-    return () => window.clearTimeout(t);
+    return () => clearTimeout(t);
   }, [onClose]);
   useEscape(onClose);
   const name = greetingName(user);
