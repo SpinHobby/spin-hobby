@@ -77,6 +77,7 @@ import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
+import { seriesOfSearch, startFilters } from "./startFilters";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
@@ -105,35 +106,6 @@ import { ShopLogo } from "../ShopLogo";
 const RESTORE_MS = 500;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
-
-function startFilters(): Filters {
-  const base: Filters = {
-    nav: "Home",
-    category: ALL,
-    categoryId: null,
-    avail: DEFAULT_AVAIL,
-    price: "Any",
-    sort: isOn("mixedGrid") ? "mixed" : "featured",
-    query: "",
-    series: null,
-  };
-  if (!isOn("mixedGrid") || typeof window === "undefined" || productIdFromPath(window.location.pathname)) return base;
-  const landing = landingFromPath(window.location.pathname);
-  if (landing?.kind === "section") return { ...base, nav: landing.nav };
-  if (landing?.kind === "series") return { ...base, series: landing.slug };
-  if (landing) return base;
-  const params = new URLSearchParams(window.location.search);
-  const query = (params.get("q") ?? "").trim().slice(0, 100);
-  return { ...base, query, series: seriesOfSearch(query, params) };
-}
-
-/** flag searchSeries: a search narrowed to one series ("Which series?") carries it as ?series=<slug> next to ?q=. */
-function seriesOfSearch(query: string, params: URLSearchParams): string | null {
-  if (!isOn("searchSeries") || !query) return null;
-  // read as the /series/<slug> page reads it: running slugify again would strip the end dash of a slug cut at 60 letters
-  const slug = (params.get("series") ?? "").trim().toLowerCase().slice(0, 100);
-  return slug || null;
-}
 
 export default function Storefront() {
   const { theme, toggle: toggleTheme } = useTheme();

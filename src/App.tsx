@@ -2,13 +2,14 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Storefront from "./v3/storefront/Storefront";
 import MaintenancePage from "./v3/MaintenancePage";
-import { loadStoreConfig, type StoreConfig } from "./v3/storeConfig";
+import type { StoreConfig } from "./v3/storeConfig";
 import SiteLayout from "./v3/SiteLayout";
 import { isRecoveryLink } from "./lib/api";
 import { isOn } from "./features";
 import { ShopMusicHost } from "./v3/storefront/ShopPlaylist";
 import { ShopTheme } from "./v3/storefront/ShopTheme";
 import { RouteAnnouncer } from "./components/navigation/RouteAnnouncer";
+import { startStorefrontReads } from "./v3/storefront/prefetch";
 
 // the shop assistant's chat button: only fetched where it is on (src/features.ts)
 const ShopAssistant = lazy(() => import("./v3/assistant/ShopAssistant"));
@@ -112,7 +113,8 @@ function GatedApp() {
   const [config, setConfig] = useState<StoreConfig | null | undefined>(undefined);
 
   useEffect(() => {
-    loadStoreConfig().then(setConfig);
+    // with the page's own data, asked for at the same time rather than once the settings have answered
+    startStorefrontReads().then(setConfig);
   }, []);
 
   if (config === undefined) {
