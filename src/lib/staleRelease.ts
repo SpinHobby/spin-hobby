@@ -22,6 +22,9 @@ export function isChunkLoadError(error: unknown): boolean {
 /** Reloads the page unless it already did so in the last minute. Returns whether it is reloading. */
 export function reloadOnce(): boolean {
   if (reloading) return true;
+  // offline, the download failed for lack of signal, not a release: a reload would only swap our card (with the support email)
+  // for the browser's own offline page. The card's Reload button works once the shopper is back online.
+  if (navigator.onLine === false) return false;
   try {
     const last = Number(sessionStorage.getItem(KEY));
     if (last && Date.now() - last < WINDOW_MS) return false;
