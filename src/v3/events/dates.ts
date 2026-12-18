@@ -34,6 +34,21 @@ export const todayISO = () => new Date().toLocaleDateString("en-CA");
 /** An event is over once its last day is before today. */
 export const isPastEvent = (e: Pick<EventInfo, "start" | "end">, today = todayISO()) => (e.end ?? e.start) < today;
 
+/**
+ * The home page's proof that the shop goes to conventions: the events of the last twelve months, newest first, with the words that
+ * say when ("in 2026" when they all fall in one year, else "in the past year"). With none in the last twelve months, the last year
+ * that had any, labelled with that year. So the proof does not vanish on January 1, and the label is always true.
+ */
+export function recentPastEvents(events: EventInfo[], today = todayISO()): { events: EventInfo[]; label: string } {
+  const past = events.filter((e) => isPastEvent(e, today)).reverse();
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const recent = past.filter((e) => (e.end ?? e.start) >= yearAgo);
+  const years = new Set(recent.map((e) => e.start.slice(0, 4)));
+  if (recent.length) return { events: recent, label: years.size === 1 ? `in ${[...years][0]}` : "in the past year" };
+  const lastYear = past[0]?.start.slice(0, 4);
+  return { events: past.filter((e) => e.start.startsWith(lastYear ?? "-")), label: lastYear ? `in ${lastYear}` : "" };
+}
+
 /** "Genesis Centre · Calgary, AB", whichever parts exist. */
 export const eventPlace = (e: Pick<EventInfo, "venue" | "city">) => [e.venue, e.city].filter(Boolean).join(" · ");
 

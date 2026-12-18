@@ -6,7 +6,7 @@ import "../../components/styles/tokens.scss";
 import "./storefront.scss";
 import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
-import { eventDateShort, isPastEvent } from "../events/dates";
+import { eventDateShort, isPastEvent, recentPastEvents } from "../events/dates";
 import { useAuth, useEscape, useLocalState, useTheme, useToast } from "../hooks";
 import {
   useContentSwap,
@@ -476,14 +476,14 @@ export default function Storefront() {
     noindex: notFound || !!urlQuery, // search results are for shoppers, not search engines
   });
 
-  // Same split as the Events page: what's coming up, then every event already done this year (newest first), to show how many
-  // cons we go to (user, 2026-11-20)
-  const { upcomingEvents, pastEvents, pastYear } = useMemo(() => {
-    const year = String(new Date().getFullYear());
+  // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
+  // cons we go to (user, 2026-11-20). `pastWhen` says when ("in 2026"), so the proof stays, and stays true, after New Year.
+  const { upcomingEvents, pastEvents, pastWhen } = useMemo(() => {
+    const recent = recentPastEvents(EVENTS);
     return {
       upcomingEvents: EVENTS.filter((e) => !isPastEvent(e)).slice(0, 8),
-      pastEvents: EVENTS.filter((e) => isPastEvent(e) && e.start.startsWith(year)).reverse(),
-      pastYear: year,
+      pastEvents: recent.events,
+      pastWhen: recent.label,
     };
   }, []);
   // Arriving from another page at /#events: the section only exists once the data has loaded, so the
@@ -795,7 +795,7 @@ export default function Storefront() {
         )}
       </Opening>
     ),
-    trust: homeReady && <TrustStrip events={pastEvents.length} year={pastYear} />,
+    trust: homeReady && <TrustStrip events={pastEvents.length} when={pastWhen} />,
     preorders: homeReady && preorders.length > 0 && (
       // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
       <section className="sf-preorders" data-few={preorders.length <= 3 ? preorders.length : undefined} aria-labelledby="pre-title">
@@ -1147,7 +1147,7 @@ export default function Storefront() {
             {/* no confirmed event (winter): what is true is where the shop has been, which is the proof it is real */}
             {upcomingEvents.length || !pastEvents.length
               ? "Meet us at the con"
-              : `Seen at ${pastEvents.length} convention${pastEvents.length === 1 ? "" : "s"} in ${pastYear}`}
+              : `Seen at ${pastEvents.length} convention${pastEvents.length === 1 ? "" : "s"} ${pastWhen}`}
           </h2>
           <Link to="/events" className="sf-events__all">
             See all events →
@@ -1175,7 +1175,7 @@ export default function Storefront() {
         {pastEvents.length > 0 && (
           <>
             <p className="sf-events__note sf-events__past">
-              Where we've been in {pastYear}: {pastEvents.length} event{pastEvents.length === 1 ? "" : "s"}
+              Where we've been {pastWhen}: {pastEvents.length} event{pastEvents.length === 1 ? "" : "s"}
             </p>
             <div className="sf-events__list">
               {pastEvents.map((e, i) => (
@@ -1634,15 +1634,15 @@ export default function Storefront() {
 /**
  * Who the shop is, right under the banner: what a first-time visitor wants to know before trusting a shop they have not heard of.
  * A real place and real events come first (any shop can write "authentic"), then the two promises. The first two lead to the
- * pages that back them up. `events` is how many events the shop has been at this year (events/data.ts).
+ * pages that back them up. `events` is how many events the shop has been at lately and `when` says when ("in 2026"; recentPastEvents in events/dates.ts).
  */
-function TrustStrip({ events, year }: { events: number; year: string }) {
+function TrustStrip({ events, when }: { events: number; when: string }) {
   const items: { icon: ShopIconName; title: string; text: string; to?: string }[] = [
     { icon: "pin", title: "Based in Calgary, Alberta", text: "From fans, for fans, since 2022", to: "/about" },
     events > 0
       ? {
           icon: "booth",
-          title: `At ${events} event${events === 1 ? "" : "s"} in ${year}`,
+          title: `At ${events} event${events === 1 ? "" : "s"} ${when}`,
           text: "Across Western Canada",
           to: "/events",
         }
