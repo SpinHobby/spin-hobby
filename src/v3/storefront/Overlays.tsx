@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
-import { livelyOn, prefersReducedMotion, usePresence } from "../../components/hooks";
+import { livelyOn, prefersReducedMotion, useModalFocus, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
 import { lineCap, type CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
@@ -45,7 +45,15 @@ export function CartDrawer({
   unlocked?: boolean;
   onUnlockedPlayed?: () => void;
 }) {
-  useEscape(closing ? null : onClose);
+  // a modal while open: focus in, Tab kept inside, the page behind inert, focus back to the opener (or the header's cart button) on close
+  const panel = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, {
+    open: !closing,
+    onClose,
+    keep: [backdrop],
+    fallback: () => document.querySelector<HTMLElement>(".sf-cart-btn"),
+  });
   const threshold = storeFormat.freeShippingThresholdCents;
   const remaining = Math.max(threshold - subtotal, 0);
   const progress = threshold ? Math.min(subtotal / threshold, 1) : 1;
@@ -100,12 +108,14 @@ export function CartDrawer({
   return (
     <>
       <div
+        ref={backdrop}
         className="sh-overlay sf-cart-overlay"
         data-state={closing ? "closing" : undefined}
         inert={closing || undefined}
         onClick={onClose}
       />
       <aside
+        ref={panel}
         className="sh-drawer"
         role="dialog"
         aria-modal="true"
@@ -212,7 +222,12 @@ export function CartDrawer({
                         </span>
                         <span className="sf-pick__name">{p.name}</span>
                       </button>
-                      <button type="button" className="sf-pick__add" onClick={() => onAdd(p)} aria-label={`Add ${p.name} to cart`}>
+                      <button
+                        type="button"
+                        className="sf-pick__add"
+                        onClick={() => onAdd(p)}
+                        aria-label={`+ ${price(p.priceCents, currency)}: add ${p.name} to cart`}
+                      >
                         + {price(p.priceCents, currency)}
                       </button>
                     </div>
@@ -259,9 +274,10 @@ export function NotifyDialog({
   const [value, setValue] = useState(email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEscape(closing ? null : onClose);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => inputRef.current?.focus(), []);
+  const panel = useRef<HTMLFormElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  // a modal while open; the email box (data-autofocus) takes the focus
+  useModalFocus(panel, { open: !closing, onClose, keep: [backdrop] });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -278,8 +294,15 @@ export function NotifyDialog({
 
   return (
     <>
-      <div className="sh-overlay" data-state={closing ? "closing" : undefined} inert={closing || undefined} onClick={onClose} />
+      <div
+        ref={backdrop}
+        className="sh-overlay"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onClick={onClose}
+      />
       <form
+        ref={panel}
         className="sf-dialog"
         role="dialog"
         aria-modal="true"
@@ -302,7 +325,8 @@ export function NotifyDialog({
         </h2>
         <p className="sf-muted">Sold out right now. Leave your email and we'll let you know the moment it's restocked.</p>
         <input
-          ref={inputRef}
+          data-autofocus
+          aria-label="Your email"
           className="sh-input"
           type="email"
           required
@@ -331,11 +355,13 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  useEscape(open ? () => setOpen(false) : null);
+  // a popover panel, not a menu: it holds a sign-in form or a few links. Focus moves into it on open, Escape closes it and focus goes back
+  // to the button; Tab is not trapped (a click or Tab outside simply leaves it open until the next outside press)
+  const menuRef = useRef<HTMLDivElement>(null);
+  useModalFocus(menuRef, { open: open && !layer.closing, modal: false, onClose: () => setOpen(false) });
 
   // Whatever the screen width, keep the popover on screen: if it hangs past an edge, shift it back (the sheet layout
   // for narrow screens is fixed and never needs this).
-  const menuRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -367,7 +393,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
         className={`sf-head-link ${email ? "sf-account__btn" : ""}`}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-label={email ? `Account: signed in as ${email}` : "Sign in"}
       >
         {email ? (
@@ -384,7 +410,8 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
       {layer.mounted && (
         <div
           className="sf-menu"
-          role="menu"
+          role="dialog"
+          aria-label={email ? "Your account" : "Sign in"}
           ref={menuRef}
           data-state={layer.closing ? "closing" : undefined}
           inert={layer.closing || undefined}
@@ -404,23 +431,10 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
                   <span>{email}</span>
                 </div>
               </div>
-              {isStaff && (
-                <a role="menuitem" href="/admin">
-                  Store admin ↗
-                </a>
-              )}
-              {isOn("rewards") && (
-                <a role="menuitem" href="/rewards">
-                  Rewards
-                </a>
-              )}
-              {isOn("account") && (
-                <a role="menuitem" href="/account">
-                  Your Account
-                </a>
-              )}
+              {isStaff && <a href="/admin">Store admin ↗</a>}
+              {isOn("rewards") && <a href="/rewards">Rewards</a>}
+              {isOn("account") && <a href="/account">Your Account</a>}
               <button
-                role="menuitem"
                 type="button"
                 onClick={() => {
                   setOpen(false);

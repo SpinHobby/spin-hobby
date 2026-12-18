@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MASCOTS } from "../mascots";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
 import { isOn } from "../../features";
 import { Navigate, useLocation } from "react-router-dom";
 import "../../components/styles/tokens.scss";
@@ -314,15 +314,26 @@ export default function Checkout() {
     Object.keys(shipErrors).length > 0 && "your shipping address",
     Object.keys(billErrors).length > 0 && "your billing address",
   ].filter((m): m is string => Boolean(m));
+  const missingText = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
   const hint = quoting
     ? "Updating totals…"
     : missing.length
-      ? `Fill in ${missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0]} above to pay.`
+      ? `Fill in ${missingText} above to pay.`
       : quote?.warnings.length
         ? "Update your cart to continue."
         : !quote && !quoteError
           ? "Working out your totals…"
           : "";
+
+  /**
+   * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
+   * (screen readers then read its label, "invalid" and the error).
+   */
+  const pageRef = useRef<HTMLDivElement>(null);
+  const stopForDetails = () => {
+    setPayError(missing.length ? `Complete your details first: check ${missingText}.` : "Complete your details first.");
+    if (!formValid) window.setTimeout(() => pageRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+  };
 
   const applyQuote = () => {
     if (!quote) return;
@@ -419,7 +430,7 @@ export default function Checkout() {
     setTouched(true);
     setPayError("");
     if (!canPay || !quote) {
-      setPayError("Complete your details first.");
+      stopForDetails();
       return;
     }
     try {
@@ -444,8 +455,9 @@ export default function Checkout() {
   /** A local copy of the shop with no payment keys: the order completes as a paid one would, with no money involved. */
   const onTestPay = async () => {
     setTouched(true);
+    setPayError("");
     if (!canPay) {
-      setPayError("Complete your details first.");
+      stopForDetails();
       return;
     }
     try {
@@ -516,7 +528,7 @@ export default function Checkout() {
   }
 
   return (
-    <div className="sh co">
+    <div className="sh co" ref={pageRef}>
       <div className="co-split">
         <main className="co-main">
           <div className="co-main__inner">
@@ -686,7 +698,12 @@ export default function Checkout() {
                         <b>Test payment.</b> This is a local copy of the shop with no payment keys, so no card is asked for and no money
                         moves. The order is completed like a paid one.
                       </p>
-                      <button type="button" className="sh-btn co-testpay__btn" disabled={!canPay} onClick={() => void onTestPay()}>
+                      <button
+                        type="button"
+                        className="sh-btn co-testpay__btn"
+                        disabled={!quoteOk || quoting}
+                        onClick={() => void onTestPay()}
+                      >
                         Place order: {totalLabel} (test, no money)
                       </button>
                     </div>
@@ -983,6 +1000,10 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
+/**
+ * A labelled checkout field. With an error its control is marked invalid and described by the error (aria-invalid,
+ * aria-describedby). The error is hidden from the label itself so it is read once, as the description.
+ */
 function Field({
   label,
   error,
@@ -994,13 +1015,22 @@ function Field({
   children: React.ReactNode;
   className?: string;
 }) {
+  const errorId = useId();
+  const control =
+    error && isValidElement(children) && ["input", "select", "textarea"].includes(children.type as string)
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, { "aria-invalid": true, "aria-describedby": errorId })
+      : children;
   return (
     <label className={`co-field ${error ? "has-error" : ""} ${className}`}>
       <span>
         {label}
-        {error && <em>{error}</em>}
+        {error && (
+          <em id={errorId} aria-hidden="true">
+            {error}
+          </em>
+        )}
       </span>
-      {children}
+      {control}
     </label>
   );
 }

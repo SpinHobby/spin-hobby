@@ -50,6 +50,8 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
  * It moves on by itself slowly, waits while pointed at or focused, and does neither when the device asks for less motion.
  * With the flag "livelyMotion" on it goes through the ads once (every ad is seen), then rests on the first; it also waits while a finger
  * is on it, while it is off screen and while the tab is hidden. The dots and arrows stay as the manual control.
+ * A Pause button (the first control, WCAG 2.2.2) stops it for good; Play starts it again. A change it makes by itself is not read out
+ * (the words are a live region only once the shopper is choosing ads by hand).
  */
 export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string }) {
   const [index, setIndex] = useState(0);
@@ -120,6 +122,8 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
   const ad = ads[at];
   if (!ad) return null;
   const button = ad.button_text?.trim();
+  // the Pause / Play control exists only where it can move by itself
+  const canMove = count > 1 && !lessMotion();
 
   return (
     <div
@@ -143,7 +147,8 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
       <Backdrop key={ad.id} ad={ad} />
       {/* no button: the whole ad is the link, under the pictures and the controls */}
       {ad.link_url && !button && <a className="sf-ads__cover" href={ad.link_url} aria-label={ad.headline} />}
-      <div className="sf-hero__copy" aria-live="polite">
+      {/* silent only while it may move by itself; hover or focus (held) makes it live before any press, so a change by hand is read */}
+      <div className="sf-hero__copy" aria-live={autoplay && canMove && !held ? "off" : "polite"}>
         {/* the page's one h1: what the shop is, for people and search engines; the ad's headline changes */}
         {heading && <h1 className="sf-hero__eyebrow">{heading}</h1>}
         <div key={ad.id} className="sf-hero__text">
@@ -158,16 +163,27 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
         </div>
         {count > 1 && (
           <div className="sf-ads__nav">
+            {canMove && (
+              <button
+                type="button"
+                className="sf-ads__arrow"
+                aria-label={autoplay ? "Pause announcements" : "Play announcements"}
+                onClick={() => setAutoplay((on) => !on)}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                  {autoplay ? <path d="M2 1h3v10H2zM7 1h3v10H7z" /> : <path d="M2.5 1v10l8.5-5z" />}
+                </svg>
+              </button>
+            )}
             <button type="button" className="sf-ads__arrow" aria-label="Previous announcement" onClick={() => go(at - 1, true)}>
               ‹
             </button>
-            <div className="sf-hero__dots" role="tablist" aria-label="Announcements">
+            <div className="sf-hero__dots" role="group" aria-label="Choose an announcement">
               {ads.map((s, i) => (
                 <button
                   key={s.id}
                   type="button"
-                  role="tab"
-                  aria-selected={i === at}
+                  aria-current={i === at || undefined}
                   aria-label={`Announcement ${i + 1} of ${count}: ${s.headline}`}
                   className={i === at ? "is-active" : ""}
                   onClick={() => go(i, true)}

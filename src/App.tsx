@@ -8,6 +8,7 @@ import { isRecoveryLink } from "./lib/api";
 import { isOn } from "./features";
 import { ShopMusicHost } from "./v3/storefront/ShopPlaylist";
 import { ShopTheme } from "./v3/storefront/ShopTheme";
+import { RouteAnnouncer } from "./components/navigation/RouteAnnouncer";
 
 // the shop assistant's chat button: only fetched where it is on (src/features.ts)
 const ShopAssistant = lazy(() => import("./v3/assistant/ShopAssistant"));
@@ -92,6 +93,8 @@ export default function App() {
         <Route path="/privacy" element={<Navigate to="/legal/privacy" replace />} />
         <Route path="/*" element={<GatedApp />} />
       </Routes>
+      {/* says each new page's title to screen readers and puts focus at its start */}
+      <RouteAnnouncer />
       {/* the shop playlist, outside the routes so it keeps playing from page to page */}
       <ShopMusicHost />
       {/* the owner's storefront theme on every shopper page (Admin > Homepage > Theme) */}
