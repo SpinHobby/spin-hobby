@@ -27,6 +27,7 @@ import { HEART_ART } from "../mascots";
 import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
+import { itemCondition } from "../../seo/condition.js";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
 import { livelyCalm } from "./motion";
@@ -62,8 +63,11 @@ import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
 // a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
 const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
 
+/** The item's condition by the build's rule (src/seo/condition.js), from its name, category (and the category's path) and description. */
+const conditionOf = (p: Product, categoryPathText: string | null) => itemCondition({ ...p, categoryPath: categoryPathText });
+
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
-function productJsonLd(p: Product, reviews?: ReviewSummary) {
+function productJsonLd(p: Product, categoryPathText: string | null, reviews?: ReviewSummary) {
   const availability =
     normalizeStatus(p.status) === "out"
       ? "https://schema.org/OutOfStock"
@@ -91,7 +95,8 @@ function productJsonLd(p: Product, reviews?: ReviewSummary) {
       priceCurrency: p.currency,
       price: (p.priceCents / 100).toFixed(2),
       availability,
-      itemCondition: "https://schema.org/NewCondition",
+      // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
+      itemCondition: conditionOf(p, categoryPathText).schema,
       url: `${SITE_URL}${productPath(p)}`,
       seller: { "@type": "Organization", name: "Spin Hobby" },
       shippingDetails: shippingJsonLd(p),
@@ -139,8 +144,12 @@ const RETURN_POLICY = {
 };
 
 /** "Buy Rem 1/7 Scale Figure (Re:Zero) at Spin Hobby…": the description Google shows when the product has none of its own. */
-function productDescription(p: Product) {
+// Keep in sync with productDescription() in scripts/generate-seo.mjs: a piece that is not new never gets the new-stock line.
+function productDescription(p: Product, categoryPathText: string | null) {
   if (p.description) return p.description.replace(/\s+/g, " ").slice(0, 160);
+  const condition = conditionOf(p, categoryPathText);
+  if (!condition.isNew)
+    return `${p.name}${p.series ? ` (${p.series})` : ""} at Spin Hobby: ${condition.label.toLowerCase()}, not new. The photos show its condition. Ships across Canada & the US.`;
   return `Buy ${p.name}${p.series ? ` (${p.series})` : ""} at Spin Hobby: authentic, officially licensed anime merch, shipped across Canada & the US.`;
 }
 
@@ -254,12 +263,18 @@ export function ProductPage({
           .path(p.categoryId)
           .map((name, i, all) => ({ name, path: categoryPath(tree, ancestorId(tree, p.categoryId!, all.length - 1 - i)) }))
       : [];
+  // "Figures › Scale Figures", as the feed's categoryPath that the build reads the condition from
+  const categoryPathText = p?.categoryId && tree.byId.has(p.categoryId) ? tree.path(p.categoryId).join(" › ") : null;
   useDocumentHead({
     title: p ? `${p.name} | Spin Hobby Canada` : "Spin Hobby",
-    description: p ? productDescription(p) : "Authentic anime figures, plushies and goods, shipped across Canada and the US.",
+    description: p
+      ? productDescription(p, categoryPathText)
+      : "Authentic anime figures, plushies and goods, shipped across Canada and the US.",
     path: p ? productPath(p) : location.pathname,
     image: p?.images[0] ?? null,
-    jsonLd: p ? [productJsonLd(p, reviews?.summary), breadcrumbJsonLd([...crumbTrail, { name: p.name, path: productPath(p) }])] : null,
+    jsonLd: p
+      ? [productJsonLd(p, categoryPathText, reviews?.summary), breadcrumbJsonLd([...crumbTrail, { name: p.name, path: productPath(p) }])]
+      : null,
     // a product that isn't there (removed, or a wrong link) is this site's 404: kept out of search results
     noindex: missing && !p,
   });
