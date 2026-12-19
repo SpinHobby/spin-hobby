@@ -42,7 +42,7 @@ import {
 } from "./catalog";
 import { CategorySelect } from "./Categories";
 import { buildTree, indentLabel } from "../categoryTree";
-import { addressLine, customerName, ORDER_STATUS, type AdminData, type Screen } from "./data";
+import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
 import { Card, Drawer, EmptyState, Skeleton } from "../../components";
@@ -64,6 +64,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
+import { can, refundedOf, stageBadge, type StagedOrder } from "./orderStage";
 import { shopDate, shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
@@ -1523,12 +1524,23 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
   const [carrier, setCarrier] = useState(o.carrier ?? "Canada Post");
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
-  const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = (o.status === "paid" || o.status === "preorder_reserved" || o.status === "fulfilled") && !isPickupOrder(o);
-  const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
+  // the order's one status and what can be done with it are the server's (orderStage.ts): never Mark shipped or tracking for a pickup,
+  // never Refund or Mark shipped on a cancelled or fully refunded order
+  const st = stageBadge(o);
+  const stage = (o as StagedOrder).stage;
+  const canShip = can(o, "ship");
+  const canRefund = can(o, "refund");
+  const refunded = refundedOf(o);
   const provider = o.provider === "square" ? "Square" : "PayPal";
-  const update = (patch: Partial<Order>) =>
+  const patchOrder = (patch: Partial<StagedOrder>) =>
     ctx.setData((d) => ({ ...d, orders: d.orders.map((x) => (x.id === o.id ? { ...x, ...patch } : x)) }));
+  /** Shows a change at once, then reads the order again, so its stage and actions are the server's after every step. */
+  const update = (patch: Partial<StagedOrder>) => {
+    patchOrder(patch);
+    api<{ order: StagedOrder }>(`/admin/orders/${o.id}`)
+      .then((r) => patchOrder(r.order))
+      .catch(() => undefined);
+  };
 
   const ship = async () => {
     if (!tracking.trim()) {
@@ -1603,23 +1615,27 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
           {isOn("orderRefundTools") ? (
             <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
           ) : (
-            <button
-              type="button"
-              className="sh-btn sh-btn--danger"
-              onClick={refund}
-              disabled={!canRefund || !ctx.isOwner || busy !== ""}
-              title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
-            >
-              {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
-            </button>
+            canRefund && (
+              <button
+                type="button"
+                className="sh-btn sh-btn--danger"
+                onClick={refund}
+                disabled={!ctx.isOwner || busy !== ""}
+                title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
+              >
+                {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
+              </button>
+            )
           )}
           <div className="ad-row-gap">
             <button type="button" className="sh-btn sh-btn--ghost" onClick={packingSlip} disabled={busy !== ""}>
               Packing slip
             </button>
-            <button type="button" className="sh-btn" onClick={ship} disabled={!canShip || busy !== ""}>
-              {busy === "ship" ? "Saving…" : "Mark shipped"}
-            </button>
+            {canShip && (
+              <button type="button" className="sh-btn" onClick={ship} disabled={busy !== ""}>
+                {busy === "ship" ? "Saving…" : "Mark shipped"}
+              </button>
+            )}
           </div>
         </>
       }
@@ -1688,17 +1704,30 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
         </div>
         {isOn("orderRefundTools") && <RefundedSoFar order={o} />}
       </div>
+      {(stage === "cancelled" || stage === "refunded") && (
+        <div className="ad-callout">
+          <span>
+            <b>{stage === "cancelled" ? "Cancelled" : "Refunded"}</b>
+            {refunded > 0
+              ? ` · ${money(refunded)} refunded to the buyer`
+              : o.status === "cancelled"
+                ? // a checkout let go before it was paid: no money was taken, so none went back
+                  " before payment · nothing was charged"
+                : " · refunded before amounts were recorded here"}
+          </span>
+        </div>
+      )}
       {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
           <span>
             Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
           </span>
         </div>
-      ) : (
+      ) : canShip ? (
         <div className="ad-grid2 ad-grid2--track">
           <label className="ad-field">
             Carrier
-            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)} disabled={!canShip}>
+            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
               {CARRIERS.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -1711,11 +1740,10 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
               placeholder="Canada Post / UPS tracking"
               value={tracking}
               onChange={(e) => setTracking(e.target.value)}
-              disabled={!canShip}
             />
           </label>
         </div>
-      )}
+      ) : null}
     </Drawer>
   );
 }
