@@ -1970,7 +1970,8 @@ function Footer({
     onNav(n);
   };
   // with the email sign-up on, the footer draws once the form can draw with it, so the form never pushes the bottom line down
-  if (!useFooterReady()) return null;
+  const footer = useFooterReady();
+  if (!footer.ready) return null;
   return (
     <footer className="sf-footer">
       <div className="sf-wrap sf-footer__grid">
@@ -2015,7 +2016,7 @@ function Footer({
           </a>
         </div>
       </div>
-      {isOn("emailSignup") && (
+      {footer.form && (
         <div className="sf-wrap sf-footer__signup">
           <EmailSignup source="footer" />
         </div>

@@ -41,22 +41,51 @@ export const signupHiddenOn = (pathname: string) => NOT_ON.some((p) => pathname.
 /** The longest a footer waits for the form's words before it draws without them (a sleeping server can take far longer). */
 const FOOTER_WAIT_MS = 3000;
 
+/** What a footer that carries the form decided, once: draw with the form, or draw without it for the rest of its life. */
+type FooterOutcome = "form" | "none";
+
 /**
- * Whether a footer that carries the form may draw yet. The form is the footer's last block before its bottom line, so if it arrived
- * after the footer was on screen it would push that line down (a layout shift). Instead the footer waits until the words have
- * arrived or failed, which with prefetchSignupTerms is usually before the page itself has: nothing comes after the footer, so its
- * own late arrival moves nothing. At once with the flag off or on a page without the form; never more than FOOTER_WAIT_MS.
+ * Whether a footer that carries the form may draw yet (`ready`), and whether the form goes in it (`form`). The form is the footer's
+ * last block before its bottom line, so if it arrived after the footer was on screen it would push that line down (a layout shift).
+ * Instead the footer waits until the words have arrived, which with prefetchSignupTerms is usually before the page itself has:
+ * nothing comes after the footer, so its own late arrival moves nothing. At once with the flag off or on a page without the form.
+ *
+ * The answer is decided once and kept (a footer that has drawn never undraws). If the words have not arrived when the request
+ * fails, after FOOTER_WAIT_MS, or when a footer already on screen moves to a page that wants the form, the footer draws without the
+ * form and keeps it out for as long as that footer is on screen, even if the words come later, so a late answer cannot move the
+ * footer either. A failed request is not asked
+ * again just because the footer or the form mounted (`retryOnMount: false`).
  */
-export function useFooterReady() {
+export function useFooterReady(): { ready: boolean; form: boolean } {
   const { pathname } = useLocation();
   const wanted = isOn("emailSignup") && !signupHiddenOn(pathname);
-  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: TERMS_FRESH, enabled: wanted });
-  const [waited, setWaited] = useState(false);
-  const settled = !wanted || !terms.isPending;
+  const terms = useQuery({
+    queryKey: TERMS_KEY,
+    queryFn: loadTerms,
+    staleTime: TERMS_FRESH,
+    enabled: wanted,
+    retryOnMount: false,
+  });
+  const [outcome, setOutcome] = useState<FooterOutcome | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const [drawn, setDrawn] = useState(!wanted);
+
+  let decided = outcome;
+  if (decided === null && wanted) {
+    if (terms.data !== undefined) decided = "form";
+    else if (terms.isError || timedOut || drawn) decided = "none";
+  }
+  // kept in state during render (React's "adjust state while rendering"), so the choice is made on the first frame that can make it
+  if (decided !== outcome) setOutcome(decided);
+  const ready = !wanted || decided !== null;
+  if (ready && !drawn) setDrawn(true);
+
+  const waiting = wanted && outcome === null;
   useEffect(() => {
-    if (settled) return;
-    const t = window.setTimeout(() => setWaited(true), FOOTER_WAIT_MS);
+    if (!waiting) return;
+    const t = window.setTimeout(() => setTimedOut(true), FOOTER_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [settled]);
-  return settled || waited;
+  }, [waiting]);
+
+  return { ready, form: decided === "form" };
 }
