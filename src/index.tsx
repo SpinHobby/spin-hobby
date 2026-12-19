@@ -12,6 +12,8 @@ import { queryClient } from "./lib/query";
 import { recoverFromStaleRelease } from "./lib/staleRelease";
 import { ErrorBoundary } from "./ErrorScreen";
 import { isLandingPage, startStorefrontReads } from "./v3/storefront/prefetch";
+import { isOn } from "./features";
+import { startFonts } from "./fontLoading.js";
 
 if (IS_STAGING) markStaging();
 // a tab open across a release reloads once to get the new files instead of failing (src/lib/staleRelease.ts)
@@ -21,6 +23,9 @@ wakeServer(API_URL);
 // the home and product pages ask for the store settings and their own data now, before React has drawn anything (App.tsx asks again
 // for every storefront page and finds these already on their way)
 if (isLandingPage(window.location.pathname)) void startStorefrontReads();
+// flag "fontLoading": the page's font rules and its first screen's font files, asked for together, on a product page at once and
+// elsewhere just after the first paint (src/fontLoading.js)
+if (isOn("fontLoading")) startFonts(window.location.pathname);
 // anonymous step counts and browser error reports (src/lib/analytics.ts)
 startAnalytics();
 

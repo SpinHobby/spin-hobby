@@ -17,6 +17,7 @@ import { itemCondition } from "../src/seo/condition.js";
 import { shopDay } from "../src/shopTime.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
+import { titleFonts } from "./font-loading.mjs";
 
 const DIST = join(process.cwd(), "dist");
 // Keep in step with DEFAULT_API in src/lib/api.ts.
@@ -629,7 +630,8 @@ async function main() {
     ].join("");
     await writePage(
       productPath(p),
-      withPage(template, {
+      // flag "fontLoading": a title with Japanese has the font rules on from the start (scripts/font-loading.mjs)
+      withPage(titleFonts(template, p.name), {
         title: `${p.name} | Spin Hobby Canada`,
         description: productDescription(p),
         path: productPath(p),

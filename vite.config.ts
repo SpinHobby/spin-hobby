@@ -2,6 +2,7 @@ import { defineConfig, type Alias, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { existsSync } from "fs";
 import { resolve } from "path";
+import { fontLoading } from "./scripts/font-loading.mjs";
 
 /**
  * `npm run dev:gleamshelf`: the admin runs the editor straight from a Gleamshelf checkout (../gleamshelf, or GLEAMSHELF_DIR), not from the
@@ -66,7 +67,7 @@ export default defineConfig(({ mode, command }) => {
     // No Netlify dev plugin: the site has no functions, edge functions or database, and the plugin's only use was emulating
     // the image service (/.netlify/images) locally, now done by localImageService above. It pulled in 12 high-severity advisories,
     // some with no fixed release.
-    plugins: [react(), localImageService()],
+    plugins: [react(), localImageService(), fontLoading()],
     // the deployed commit (Netlify sets COMMIT_REF), sent with browser error reports so they say which release broke
     define: {
       "import.meta.env.VITE_RELEASE": JSON.stringify((process.env.COMMIT_REF ?? "").slice(0, 7)),

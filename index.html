@@ -62,7 +62,10 @@
       Fonts from the v3 design handoff. Loaded without holding up the first paint: the page shows at once in the fallback fonts
       (system-ui, tokens.scss) and swaps to these when they arrive. Only the weights the stylesheets use: the rounded display face
       at 700 and 800 (headings, prices), Plus Jakarta Sans at 400 to 800. scripts/generate-seo.mjs copies this head into every page.
+      Flag "fontLoading" (src/features.ts): where it is on, the build puts the shop's own copies of the fonts in place of the block
+      between the two marks below (scripts/font-loading.mjs, public/assets/fonts).
     -->
+    <!-- fontLoading: Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -80,6 +83,7 @@
         href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       />
     </noscript>
+    <!-- /fontLoading -->
     <link rel="apple-touch-icon" href="/assets/transparent%20mascot%20chibi%20rotated.png" />
     <!--
       manifest.json provides metadata used when your web app is installed on a
