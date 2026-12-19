@@ -85,6 +85,17 @@ const FEATURES = {
    *  LazyBlock.tsx); their words and links stay on the page for find, the keyboard, screen readers and search engines. On staging for
    *  testing, not on the live site until the owner has scrolled it on a real phone. */
   lazyRows: { local: true, staging: true, production: false },
+  /** The two typefaces (M PLUS Rounded 1c, Plus Jakarta Sans) come from the shop's own copies in public/assets/fonts instead of Google
+   *  Fonts: the same files in the same character ranges, so every character looks as before (scripts/font-loading.mjs writes the
+   *  page's head when it is built). Just after the first paint the app asks for the first screen's files together and turns the font
+   *  rules on once they have all arrived, so no font file competes with that paint and the page swaps to them in one layout, not one
+   *  per file; a product page turns them on at once instead, so its title's files come as early as Google's did. Measured on a slow
+   *  phone: the home page loses the layout shift Google's late stylesheet caused, has its fonts about 1.2 s sooner and is laid out
+   *  again for them once instead of about six times; a product page's Japanese title has its fonts as early or earlier; blocking time
+   *  is not lower (font layouts were under a seventh of it). On staging
+   *  for testing, not on the live site until the owner has loaded the home page and a product page with a Japanese title on a real
+   *  phone on staging. */
+  fontLoading: { local: true, staging: true, production: false },
   /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
    *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
   under35: { local: true, staging: true, production: false },

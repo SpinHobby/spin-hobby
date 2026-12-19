@@ -65,15 +65,18 @@ export const SOURCES = {
     ["'self'", "the app's own stylesheets"],
     [
       "'unsafe-inline'",
-      "style attributes and <style> blocks: PayPal's buttons and Square's form add their own, and so do the app's progress spinner and the 3D viewer; styles cannot run code",
+      "style attributes and <style> blocks: PayPal's buttons and Square's form add their own, and so do the app's progress spinner and the 3D viewer, and with flag fontLoading on every page's head carries the fonts' rules (scripts/font-loading.mjs); styles cannot run code",
     ],
-    ["https://fonts.googleapis.com", "the Google Fonts stylesheet (index.html, and the Gleamshelf editor's font picker)"],
+    [
+      "https://fonts.googleapis.com",
+      "the Google Fonts stylesheet (index.html while flag fontLoading is off, the Clover theme's heading font, and the Gleamshelf editor's font picker)",
+    ],
     [SQUARE_CDN, "Square's card form styles"],
   ],
   "font-src": [
-    ["'self'", "fonts bundled with the app"],
+    ["'self'", "fonts bundled with the app, and the shop's own copies of its two typefaces (public/assets/fonts, flag fontLoading)"],
     ["data:", "fonts embedded in stylesheets"],
-    ["https://fonts.gstatic.com", "the Google Fonts files"],
+    ["https://fonts.gstatic.com", "the Google Fonts files (the same three users as fonts.googleapis.com above)"],
     [SQUARE_CDN, "Square's card form fonts"],
     ["https://d1g145x70srn7h.cloudfront.net", "Square's font host, as Square's CSP guidance lists"],
   ],
