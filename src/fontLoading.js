@@ -1,6 +1,8 @@
-// Flag "fontLoading" (src/features.ts, scripts/font-loading.mjs): once the page has first painted, the app turns its font rules on
-// and asks for the font files its first screen draws with. Shared by the build, which writes the rules of the home page's own Japanese
-// words into every page's head. Plain JavaScript so the build can read it.
+// Flag "fontLoading" (src/features.ts, scripts/font-loading.mjs): the app turns the page's font rules on and asks for the font files
+// its first screen draws with, on a product page at once and elsewhere just after the first paint (a built product page whose title
+// has Japanese turns its rules on itself, earlier).
+// Shared by the build, which writes the rules of the home page's own Japanese words into every page's head. Plain JavaScript so the
+// build can read it.
 
 /** Japanese characters of the shop's own words drawn in the display face (M PLUS Rounded 1c 700): the arrow of the home page's
  *  promotion titles and the pre-order row's 予約受付中 (src/v3/storefront/Storefront.tsx). Their rules are in every page's head and
@@ -9,21 +11,18 @@
 export const OWN_WORDS = { family: "M PLUS Rounded 1c", weight: "700", text: "→予約受付中" };
 
 /** The page's font rules as the build writes them: japanese.css, then the page's own <style>, which also lists the first screen's
- *  files (data-first-screen) and the home page's own words' files (data-home). Both wait (media="print") for the app. A product
- *  page also names the files of its title's Japanese characters (<meta name="font-files">, scripts/generate-seo.mjs). */
+ *  files (data-first-screen) and the home page's own words' files (data-home). Both wait (media="print") for the app, except on a
+ *  product page whose title has Japanese (titleFonts in scripts/font-loading.mjs). */
 export const FONT_RULES = ["font-rules-japanese", "font-rules"];
 
 /**
- * Asks for the first screen's font files (and the home page's own words' files, a product page's title's), then turns the font rules
- * on. Nothing of this
- * is fetched before the first paint: on a slow phone connection a font file then holds that paint back. Asked for together now, they
- * are in before the page is drawn in full, instead of each arriving after it and making the browser lay the whole page out again.
+ * Asks for the first screen's font files (and the home page's own words' files) together, then turns the font rules on. Nothing to
+ * do where the rules are on already. The page still swaps from the fallback fonts to these as they arrive, as with Google's.
  */
 export function turnOnFonts(home, doc = globalThis.document) {
   const rules = doc?.getElementById(FONT_RULES[1]);
-  if (!rules) return;
-  const page = doc.querySelector('meta[name="font-files"]')?.getAttribute("content");
-  const files = [rules.dataset.firstScreen, home ? rules.dataset.home : "", page].join(" ").split(" ").filter(Boolean);
+  if (!rules || rules.media === "all") return;
+  const files = [rules.dataset.firstScreen, home ? rules.dataset.home : ""].join(" ").split(" ").filter(Boolean);
   for (const href of files) {
     const link = doc.createElement("link");
     Object.assign(link, { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href });
@@ -33,6 +32,18 @@ export function turnOnFonts(home, doc = globalThis.document) {
     const el = doc.getElementById(id);
     if (el) el.media = "all";
   }
+}
+
+/**
+ * When the app turns the fonts on (src/index.tsx): on a product page at once, elsewhere just after the first paint. A product page
+ * the build did not make (a product listed since the last release gets the bare app) is first painted by the app itself, with its
+ * title, so the rules must be on before then for the browser to ask for the title's files as early as it did with Google's
+ * stylesheet. Everywhere else waiting keeps font files from competing with the app's own for the first paint on a slow connection.
+ */
+export function startFonts(path, doc = globalThis.document, Observer = globalThis.PerformanceObserver) {
+  const home = path === "/";
+  if (path.startsWith("/product/")) return turnOnFonts(home, doc);
+  afterFirstPaint(() => turnOnFonts(home, doc), Observer);
 }
 
 /** Runs `then` once the page has first painted (at once where the browser cannot say). */

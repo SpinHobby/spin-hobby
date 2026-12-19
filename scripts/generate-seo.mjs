@@ -630,7 +630,8 @@ async function main() {
     ].join("");
     await writePage(
       productPath(p),
-      withPage(template, {
+      // flag "fontLoading": a title with Japanese has the font rules on from the start (scripts/font-loading.mjs)
+      withPage(titleFonts(template, p.name), {
         title: `${p.name} | Spin Hobby Canada`,
         description: productDescription(p),
         path: productPath(p),
@@ -642,7 +643,7 @@ async function main() {
           : null,
         jsonLd: [productJsonLd(p), breadcrumbJsonLd(crumbs)],
         body,
-        preload: [mainPhotoPreload(p), titleFonts(template, p.name)].filter(Boolean).join("\n    "), // flag "fontLoading"
+        preload: mainPhotoPreload(p),
       }),
     );
     urls.push({ path: productPath(p), lastmod: p.updatedAt ?? p.createdAt ?? undefined });
