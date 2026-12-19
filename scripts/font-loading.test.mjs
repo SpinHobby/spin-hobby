@@ -1,0 +1,146 @@
+// Tests for scripts/font-loading.mjs (flag "fontLoading": the fonts from the shop's own copies). Run with `npm run test:csp`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildPolicy } from "./csp.mjs";
+import { faces, fontHead, FONTS_CSS, GOOGLE_BLOCK, homeFontPreloads, japaneseCss, OWN_WORDS, split } from "./font-loading.mjs";
+
+const PUBLIC = join(import.meta.dirname, "..", "public");
+const css = readFileSync(FONTS_CSS, "utf8");
+const google = faces(css);
+const indexHtml = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
+const FAMILY = "M PLUS Rounded 1c";
+
+/** The file a character is drawn from: the last rule that lists it, as browsers match @font-face rules. */
+function fileFor(rules, family, weight, ch) {
+  const cp = ch.codePointAt(0);
+  for (let i = rules.length - 1; i >= 0; i--) {
+    const f = rules[i];
+    if (f.family === family && f.weight === weight && f.ranges.some(([a, z]) => cp >= a && cp <= z)) return f.url;
+  }
+  return null;
+}
+
+/** The rules in the order the page has them with the flag on: japanese.css's <link> first, then the page's own <style>. */
+const flagOnOrder = () => [...faces(japaneseCss(css)), ...split(css).inPage];
+
+// Characters that show in the display face: the shop's own words, the sample shop's titles, the live catalogue's Japanese titles
+// (read 2026-12-19), and kana, kanji and full-width punctuation such titles use.
+const SAMPLES = [
+  OWN_WORDS.text,
+  "Pokémon TCG (Japanese): Terastal Festival Booster Box",
+  "Luffy 完全タイ",
+  "[Tapestry]緋色雪 mediation",
+  "フリーレン洋服",
+  "フリーレン洋服「緋色雪」完全タイ！",
+  "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞゃゅょっー",
+  "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴヴャュョッー",
+  "初音ミク鬼滅の刃呪術廻戦僕のヒーローアカデミア進撃の巨人葬送のフリーレン推しの子東方一番くじ限定予約特典",
+  "「」『』【】、。・！？（）～：＃＆＋－＝￥０１２３４５６７８９ＡＢＣａｂｃ　",
+  "× ’ é — – · → ★ ♥ ©",
+];
+
+test("fonts.css names only files that are here, woff2 each, and both licences sit beside them", () => {
+  const all = faces(css);
+  assert.ok(all.length > 250, `${all.length} rules`);
+  for (const f of all) {
+    assert.match(f.url, /^\/assets\/fonts\/[a-z0-9]+\/v\d+\/[\w.-]+\.woff2$/);
+    const file = join(PUBLIC, f.url);
+    assert.ok(existsSync(file), f.url);
+  }
+  for (const url of new Set(all.map((f) => f.url))) assert.equal(readFileSync(join(PUBLIC, url)).toString("latin1", 0, 4), "wOF2", url);
+  for (const name of ["OFL-M-PLUS-Rounded-1c.txt", "OFL-Plus-Jakarta-Sans.txt"])
+    assert.match(readFileSync(join(PUBLIC, "assets", "fonts", name), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/);
+});
+
+test("with the flag on, every character of every range is drawn from the same file as with Google's stylesheet", () => {
+  const on = flagOnOrder();
+  assert.equal(on.length, google.length);
+  // the order matters: with japanese.css after the page's rules, some Latin characters would come from Japanese files
+  const { inPage } = split(css);
+  assert.notEqual(fileFor([...inPage, ...faces(japaneseCss(css))], FAMILY, "700", "é"), fileFor(google, FAMILY, "700", "é"));
+  let checked = 0;
+  for (const family of new Set(google.map((f) => f.family)))
+    for (const weight of new Set(google.filter((f) => f.family === family).map((f) => f.weight)))
+      for (const f of google.filter((g) => g.family === family && g.weight === weight))
+        for (const [a, z] of f.ranges)
+          for (let cp = a; cp <= z; cp++) {
+            const ch = String.fromCodePoint(cp);
+            assert.equal(fileFor(on, family, weight, ch), fileFor(google, family, weight, ch), `${family} ${weight} U+${cp.toString(16)}`);
+            checked++;
+          }
+  assert.ok(checked > 30000, `${checked} characters`);
+});
+
+test("the titles' kana, kanji and full-width punctuation still have a file in the display face, at both weights", () => {
+  const on = flagOnOrder();
+  for (const weight of ["700", "800"])
+    for (const s of SAMPLES)
+      for (const ch of s.replace(/\s/g, "")) {
+        const url = fileFor(on, FAMILY, weight, ch);
+        assert.ok(url && existsSync(join(PUBLIC, url)), `${weight} ${ch} U+${ch.codePointAt(0).toString(16)}`);
+        assert.equal(url, fileFor(google, FAMILY, weight, ch));
+      }
+});
+
+test("the page carries the rules for all but Japanese, and for the shop's own Japanese words; japanese.css has the rest", () => {
+  const { inPage, later } = split(css);
+  assert.ok(inPage.every((f) => f.subset !== "" || f.weight === OWN_WORDS.weight));
+  assert.ok(later.length > 200 && later.every((f) => f.subset === "" && f.family === FAMILY));
+  for (const ch of OWN_WORDS.text)
+    assert.ok(
+      inPage.some((f) => f.url === fileFor(google, FAMILY, "700", ch)),
+      ch,
+    );
+  const html = fontHead(indexHtml, true, css);
+  assert.ok(Buffer.byteLength(html.match(/<style>[\s\S]*?<\/style>/)[0]) < 20000, "the page's own font rules stay small");
+});
+
+test("flag off: the page's head is index.html's Google Fonts block as written, only the marks taken out", () => {
+  const off = fontHead(indexHtml, false, css);
+  assert.equal(
+    off,
+    indexHtml.replace(GOOGLE_BLOCK, (_, block) => block),
+  );
+  assert.doesNotMatch(off, /fontLoading: Google Fonts|\/fontLoading -->|\/assets\/fonts\//);
+  assert.match(off, /fonts\.googleapis\.com\/css2\?family=M\+PLUS\+Rounded\+1c/);
+  assert.equal(homeFontPreloads(off, css), "");
+  assert.throws(() => fontHead("<head></head>", true, css), /lost its "fontLoading" marks/);
+});
+
+test("flag on: nothing from Google; the first screen's files at once; japanese.css before the page's own rules", () => {
+  const on = fontHead(indexHtml, true, css);
+  const head = on.slice(0, on.indexOf("</head>"));
+  assert.doesNotMatch(head, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  const preloads = [...head.matchAll(/<link rel="preload" as="font" type="font\/woff2" href="([^"]+)" crossorigin \/>/g)].map((m) => m[1]);
+  assert.equal(preloads.length, 2);
+  for (const url of preloads) assert.ok(existsSync(join(PUBLIC, url)), url);
+  const link = head.indexOf('href="/assets/fonts/japanese.css?v=');
+  assert.ok(link > 0 && link < head.indexOf("<style>"), "japanese.css's rules come before the page's own, as in Google's order");
+  // the home page alone asks for its own words' files
+  const home = homeFontPreloads(on, css).split("\n");
+  assert.equal(home.length, split(css).inPage.filter((f) => f.subset === "").length);
+  for (const tag of home) assert.ok(existsSync(join(PUBLIC, tag.match(/href="([^"]+)"/)[1])));
+});
+
+test("the security policy allows the fonts from wherever the head loads them, flag on and off", () => {
+  const policy = buildPolicy({ api: "https://api.spinhobby.com", hashes: { scripts: new Set(), handlers: new Set() } });
+  const directive = (name) =>
+    policy
+      .split("; ")
+      .find((d) => d.startsWith(`${name} `))
+      .split(" ");
+  const allows = (name, url) => {
+    const list = directive(name);
+    return url.startsWith("/") ? list.includes("'self'") : list.includes(new URL(url).origin);
+  };
+  for (const on of [false, true]) {
+    const head = fontHead(indexHtml, on, css).split("</head>")[0];
+    for (const [, as, href] of head.matchAll(/<link\s+rel="preload"\s+as="(style|font)"[^>]*?href="([^"]+)"/g))
+      assert.ok(allows(as === "font" ? "font-src" : "style-src", href), `${on ? "on" : "off"}: ${as} ${href}`);
+    // the files Google's stylesheet names, and the shop's own copies
+    assert.ok(allows("font-src", on ? "/assets/fonts/x.woff2" : "https://fonts.gstatic.com/s/x.woff2"));
+    if (on) assert.ok(directive("style-src").includes("'unsafe-inline'"), "the page's own <style> of font rules");
+  }
+});

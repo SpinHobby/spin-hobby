@@ -17,6 +17,7 @@ import { itemCondition } from "../src/seo/condition.js";
 import { shopDay } from "../src/shopTime.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
+import { homeFontPreloads } from "./font-loading.mjs";
 
 const DIST = join(process.cwd(), "dist");
 // Keep in step with DEFAULT_API in src/lib/api.ts.
@@ -472,6 +473,7 @@ async function main() {
       description: fill(home.description),
       path: "/",
       shareImage: SHOP_IMAGE,
+      preload: homeFontPreloads(template), // flag "fontLoading"
       jsonLd: [
         {
           "@context": "https://schema.org",
