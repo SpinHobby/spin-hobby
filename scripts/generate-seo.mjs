@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
+import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
 
 const DIST = join(process.cwd(), "dist");
@@ -192,7 +193,6 @@ function breadcrumbJsonLd(crumbs) {
 
 // The shop's shipping settings (from /checkout/config in main), for the shipping part of each product's structured data.
 const SHIP = { freeShippingCents: 7500, standardCents: 899, handlingMin: 2, handlingMax: 3 };
-const STANDARD_TRANSIT = { min: 5, max: 7 };
 
 /** The product's barcode when it is a real GTIN (JAN/EAN-13, UPC-12, EAN-8 or GTIN-14 with a correct check digit), else null. */
 function validGtin(code) {
@@ -268,8 +268,9 @@ function googleCategoryOf(p) {
   return GOOGLE_CATEGORIES.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 }
 
-// Keep in sync with productJsonLd(), shippingJsonLd() and RETURN_POLICY in src/v3/storefront/ProductPage.tsx.
-function productJsonLd(p) {
+// Keep in sync with productJsonLd(), shippingJsonLd() and RETURN_POLICY in src/v3/storefront/ProductPage.tsx. Exported for
+// scripts/seo-pages.test.mjs.
+export function productJsonLd(p) {
   const s = normalizeStatus(p.status);
   const gtin = validGtin(p.janCode);
   const brand = brandOf(p);
@@ -305,7 +306,7 @@ function productJsonLd(p) {
         deliveryTime: {
           "@type": "ShippingDeliveryTime",
           handlingTime: days(SHIP.handlingMin, SHIP.handlingMax),
-          transitTime: days(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max),
+          transitTime: days(SHOP_TRANSIT.standard.min, SHOP_TRANSIT.standard.max),
         },
       },
       hasMerchantReturnPolicy: {
@@ -871,7 +872,9 @@ async function writeRules(rules) {
   await writeFile(file, withRules(text, rules), "utf8");
 }
 
-main().catch((error) => {
-  console.error("[generate-seo] Failed:", error);
-  process.exitCode = 1;
-});
+// run as the build step, not when a test imports this file
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+  main().catch((error) => {
+    console.error("[generate-seo] Failed:", error);
+    process.exitCode = 1;
+  });
