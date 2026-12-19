@@ -29,6 +29,7 @@ import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
+import { rememberPlacedOrder } from "./lastOrder";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
@@ -415,6 +416,7 @@ export default function Checkout() {
         }),
       }).catch(() => undefined);
     }
+    rememberPlacedOrder(orderId); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     for (const l of cart.lines) cart.setQty(l.variationId, 0);
     if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status });
