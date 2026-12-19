@@ -171,12 +171,23 @@ export function prefetchStorefront(pathname: string, search: string, filters: Fi
   void queryClient.prefetchQuery(homeQuery);
   void queryClient.prefetchQuery(facetsQuery);
   const id = productIdFromPath(pathname);
-  // the list only where the page keeps its first filters: a section, category, series or search page changes them once it has drawn
-  if ((pathname === "/" && !search) || id) void queryClient.prefetchInfiniteQuery(productListQuery(toQuery(filters, null).toString()));
+  // the list only where the page keeps its first filters: a section, category, series or search page changes them once it has drawn.
+  // A home visit from a tagged ad or email link (?utm_source=, ?gclid= ...) is still the plain home page, so it is prefetched too.
+  if ((pathname === "/" && onlyTracking(search)) || id)
+    void queryClient.prefetchInfiniteQuery(productListQuery(toQuery(filters, null).toString()));
   if (id) {
     prefetchedProducts.add(id.toLowerCase());
     void queryClient.prefetchQuery(productQuery(id));
   }
+}
+
+/** Parameters a link carries for attribution only: the page draws the same with or without them. */
+const TRACKING = /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|igshid|srsltid)$/i;
+
+/** True when an address's query is empty or holds nothing but tracking parameters. */
+export function onlyTracking(search: string): boolean {
+  for (const key of new URLSearchParams(search).keys()) if (!TRACKING.test(key)) return false;
+  return true;
 }
 
 /** Homepage sections + sidebar counts: shared by every page that asks, and refreshed when a shopper comes back to them. */
