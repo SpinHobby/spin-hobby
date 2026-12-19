@@ -30,7 +30,7 @@ import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
 import { changedReason, codeLosesFreeShipping } from "./quoteChanges";
-import { rememberPlacedOrder } from "./lastOrder";
+import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
@@ -388,6 +388,7 @@ export default function Checkout() {
     setPayError("");
     setTouched(true);
     if (!canPay) throw new Error("Complete your details first.");
+    clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
     // shown and explained, never charged unseen. The fresh answer replaces the one on screen.
     const fresh = await client.fetchQuery({
@@ -450,7 +451,7 @@ export default function Checkout() {
         }),
       }).catch(() => undefined);
     }
-    rememberPlacedOrder(orderId); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
+    rememberPlacedOrder(orderId, !buyingNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     for (const l of cart.lines) cart.setQty(l.variationId, 0);
     if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status });
