@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPolicy } from "./csp.mjs";
-import { faces, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split } from "./font-loading.mjs";
-import { afterFirstPaint, askForFonts, FIRST_SCREEN, isLatin, OWN_WORDS } from "../src/fontLoading.js";
+import { faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split } from "./font-loading.mjs";
+import { afterFirstPaint, FONT_RULES, OWN_WORDS, turnOnFonts } from "../src/fontLoading.js";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const css = readFileSync(FONTS_CSS, "utf8");
@@ -95,7 +95,7 @@ test("the page carries the rules for all but Japanese, and for the shop's own Ja
       ch,
     );
   const html = fontHead(indexHtml, true, css);
-  assert.ok(Buffer.byteLength(html.match(/<style>[\s\S]*?<\/style>/)[0]) < 20000, "the page's own font rules stay small");
+  assert.ok(Buffer.byteLength(html.match(/<style\b[\s\S]*?<\/style>/)[0]) < 20000, "the page's own font rules stay small");
 });
 
 test("flag off: the page's head is index.html's Google Fonts block as written, only the marks taken out", () => {
@@ -109,13 +109,18 @@ test("flag off: the page's head is index.html's Google Fonts block as written, o
   assert.throws(() => fontHead("<head></head>", true, css), /lost its "fontLoading" marks/);
 });
 
-test("flag on: nothing from Google, no font file held up for the first paint, japanese.css before the page's own rules", () => {
+test("flag on: nothing from Google, no font rule for the first paint, japanese.css before the page's own rules", () => {
   const on = fontHead(indexHtml, true, css);
   const head = on.slice(0, on.indexOf("</head>"));
   assert.doesNotMatch(head, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
   assert.doesNotMatch(head, /as="font"/);
   const link = head.indexOf('href="/assets/fonts/japanese.css?v=');
-  assert.ok(link > 0 && link < head.indexOf("<style>"), "japanese.css's rules come before the page's own, as in Google's order");
+  assert.ok(link > 0 && link < head.indexOf("<style"), "japanese.css's rules come before the page's own, as in Google's order");
+  // both wait for the app (src/fontLoading.js), which turns on exactly these
+  const waiting = [...head.matchAll(/<(?:link|style)\b[^>]*\bid="([^"]+)"[^>]*\bmedia="print"/g)].map((m) => m[1]);
+  assert.deepEqual(waiting, FONT_RULES);
+  // without JavaScript, the whole of fonts.css
+  assert.match(head, /<noscript>\s*<link rel="stylesheet" href="\/assets\/fonts\/fonts\.css\?v=\w+" \/>\s*<\/noscript>/);
 });
 
 test("the security policy allows the fonts from wherever the head loads them, flag on and off", () => {
@@ -131,45 +136,13 @@ test("the security policy allows the fonts from wherever the head loads them, fl
   };
   for (const on of [false, true]) {
     const head = fontHead(indexHtml, on, css).split("</head>")[0];
-    for (const [, as, href] of head.matchAll(/<link\s+rel="preload"\s+as="(style|font)"[^>]*?href="([^"]+)"/g))
-      assert.ok(allows(as === "font" ? "font-src" : "style-src", href), `${on ? "on" : "off"}: ${as} ${href}`);
+    const hrefs = [...head.matchAll(/<link\b(?![^>]*preconnect)[^>]*?\bhref="([^"]+)"/g)].map((m) => m[1]).filter((h) => /fonts/.test(h));
+    assert.ok(hrefs.length >= 2);
+    for (const href of hrefs) assert.ok(allows(href.includes(".woff2") ? "font-src" : "style-src", href), `${on ? "on" : "off"}: ${href}`);
     // the files Google's stylesheet names, and the shop's own copies
     assert.ok(allows("font-src", on ? "/assets/fonts/x.woff2" : "https://fonts.gstatic.com/s/x.woff2"));
     if (on) assert.ok(directive("style-src").includes("'unsafe-inline'"), "the page's own <style> of font rules");
   }
-});
-
-test("every page asks for its first screen's Latin font files, the home page also for its own words' Japanese ones", async () => {
-  // the page's own rules as the browser lists them (FontFace objects), with Chrome's way of writing the ranges
-  const { inPage } = split(css);
-  const loaded = [];
-  const set = inPage.map((f) => ({
-    family: `"${f.family}"`,
-    weight: f.weight,
-    unicodeRange: f.ranges.map(([a, z]) => `U+${a.toString(16)}${z > a ? `-${z.toString(16)}` : ""}`).join(", "),
-    load: async () => loaded.push(f),
-  }));
-  const asked = [];
-  set.load = async (font, text) => asked.push(`${font} ${text}`);
-  askForFonts(false, set);
-  // one Latin face per weight, nothing Japanese: every Japanese range also lists Latin characters
-  assert.deepEqual(
-    loaded.map((f) => `${f.family} ${f.weight} ${f.subset}`).sort(),
-    FIRST_SCREEN.map(([family, weight]) => `${family} ${weight} latin`).sort(),
-  );
-  assert.equal(new Set(loaded.map((f) => f.url)).size, 2, "two files: Plus Jakarta Sans (all weights) and M PLUS Rounded 1c 700");
-  assert.deepEqual(asked, []);
-  askForFonts(true, set);
-  assert.deepEqual(asked, ['700 1em "M PLUS Rounded 1c" →予約受付中']);
-  assert.ok(isLatin({ unicodeRange: "U+0000-00FF, U+0131" }) && !isLatin({ unicodeRange: "U+20-7e, U+a0-ff" }));
-  // a font that fails changes nothing, and no font list at all is fine
-  const failing = [
-    { family: "Plus Jakarta Sans", weight: "400", unicodeRange: "U+0-FF", load: () => Promise.reject(new Error("offline")) },
-  ];
-  failing.load = () => Promise.reject(new Error("offline"));
-  askForFonts(true, failing);
-  askForFonts(true, undefined);
-  await new Promise((r) => setTimeout(r, 0));
 });
 
 test("the first screen's fonts are asked for after the first paint, or at once where the browser cannot say", () => {
@@ -190,4 +163,57 @@ test("the first screen's fonts are asked for after the first paint, or at once w
   assert.equal(ran, 1, "first-paint (no content yet) is not enough");
   callback({ getEntriesByName: () => [{}] });
   assert.equal(ran, 2);
+});
+
+test("the page lists the first screen's Latin files and the home page's own words' files for the app to ask for", () => {
+  const head = fontHead(indexHtml, true, css);
+  const style = head.match(/<style id="font-rules" media="print" data-first-screen="([^"]+)" data-home="([^"]+)">/);
+  const [firstScreen, home] = [style[1].split(" "), style[2].split(" ")];
+  const named = (url) => google.filter((f) => f.url === url).map((f) => `${f.family} ${f.weight} ${f.subset || "Japanese"}`);
+  assert.deepEqual(firstScreen.map(named), [
+    [
+      "Plus Jakarta Sans 400 latin",
+      "Plus Jakarta Sans 500 latin",
+      "Plus Jakarta Sans 600 latin",
+      "Plus Jakarta Sans 700 latin",
+      "Plus Jakarta Sans 800 latin",
+    ],
+    ["M PLUS Rounded 1c 700 latin"],
+  ]);
+  assert.equal(FIRST_SCREEN.length, 2);
+  // the home page's own words: exactly the files their characters are drawn from
+  const own = new Set([...OWN_WORDS.text].map((ch) => fileFor(google, FAMILY, OWN_WORDS.weight, ch)));
+  assert.deepEqual(new Set(home), own);
+  for (const url of [...firstScreen, ...home]) assert.ok(existsSync(join(PUBLIC, url)), url);
+});
+
+test("the app asks for those files first, then turns the font rules on; a page without them is fine", () => {
+  const made = [];
+  const els = {
+    "font-rules-japanese": { media: "print" },
+    "font-rules": { media: "print", dataset: { firstScreen: "/a.woff2 /b.woff2", home: "/c.woff2" } },
+  };
+  const doc = {
+    getElementById: (id) => els[id] ?? null,
+    createElement: () => ({}),
+    head: { appendChild: (link) => made.push({ ...link, mediaThen: els["font-rules"].media }) },
+  };
+  turnOnFonts(false, doc);
+  assert.deepEqual(
+    made.map((l) => l.href),
+    ["/a.woff2", "/b.woff2"],
+  );
+  assert.ok(made.every((l) => l.rel === "preload" && l.as === "font" && l.crossOrigin === "anonymous" && l.mediaThen === "print"));
+  assert.deepEqual(
+    FONT_RULES.map((id) => els[id].media),
+    ["all", "all"],
+  );
+  made.length = 0;
+  turnOnFonts(true, doc);
+  assert.deepEqual(
+    made.map((l) => l.href),
+    ["/a.woff2", "/b.woff2", "/c.woff2"],
+  );
+  turnOnFonts(true, { getElementById: () => null });
+  turnOnFonts(true, undefined);
 });
