@@ -5,9 +5,13 @@ import { announcementHref, timeLeft, useLiveAnnouncement } from "./announcement"
 import type { Announcement } from "./layout";
 import "./announcementBar.scss";
 
-/** The end as words, for screen readers: "Ends Tuesday, December 22 at 11:59 PM". */
+/** The shop's own clock (Calgary): the end is told in it, with the zone named, so "until Jan 3" in the owner's words never reads
+ *  as "Ends January 4" to a shopper further east. */
+export const SHOP_TIME_ZONE = "America/Edmonton";
+
+/** The end as words, for screen readers: "Ends Tuesday, December 22 at 11:59 p.m. MST". */
 const endsLabel = (endsAt: string) =>
-  `Ends ${new Date(endsAt).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+  `Ends ${new Date(endsAt).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: SHOP_TIME_ZONE, timeZoneName: "short" })}`;
 
 /**
  * The time left until `endsAt`. The ticking numbers are hidden from screen readers (they would be read out every second); a
