@@ -177,6 +177,15 @@ html[data-theme="dark"] .ad {
     color: #1d2a53;
     padding: 1px 7px;
     border-radius: 99px;
+    // news ("3 new"), before the tab's count
+    &--alert {
+      background: var(--red);
+      color: var(--on-red);
+      margin-left: auto;
+      & + .ui-side__badge {
+        margin-left: 4px;
+      }
+    }
   }
   &__foot {
     padding: 14px 16px;
