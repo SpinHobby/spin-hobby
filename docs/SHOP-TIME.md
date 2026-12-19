@@ -18,7 +18,9 @@ with the browser's own zone (`toLocaleDateString`, `toLocaleTimeString`, `toLoca
 
 A time of day always says "Calgary time" (`SHOP_TIME_LABEL`), never MST, MDT or CST: the zone data disagree on the
 abbreviation. A date alone needs no label. `dateLabel` shows a value that has no zone (a plain day, or a wall time such
-as `2026-12-01T12:00`) as written, since it is already a day on the shop's calendar.
+as `2026-12-01T12:00`) as written, since it is already a day on the shop's calendar. `dateLabel` is `dateWords`,
+and `shopWhen`, `shopClockTime` and `dayWords` live in `src/shopTime.js` too (the admin's `src/v3/admin/shopTime.ts`
+passes them on), so `scripts/shop-time.test.mjs` (`npm run test:seo`) tests each with an evening moment and a plain day.
 
 ## The rule for what staff see
 
@@ -50,5 +52,7 @@ local noon to `dateLabel`, which shows it as written, so its labels are right an
 
 ## The last day of a pre-order
 
-"Order by Dec 20" means orders are taken until the end of Dec 20 in Calgary. The countdown, the server's cart check and
-the database's product status all stop at midnight that night. See the server's `docs/SHOP-TIME.md`.
+"Order by Dec 20" means orders are taken until the end of Dec 20 in Calgary. The server's cart check and the database's
+product status take an order at 11:59:59 p.m. and refuse one from midnight; the storefront's countdown (`shopDayEndIso`)
+counts to 11:59:59 p.m., so for under a second it may say closed while the cart still takes the order. See the server's
+`docs/SHOP-TIME.md`.

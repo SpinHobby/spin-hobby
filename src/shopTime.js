@@ -108,3 +108,35 @@ export function formatShopTime(at, options, locale = "en-CA") {
   delete fields.timeZoneName;
   return new Intl.DateTimeFormat(locale, fields).format(shopWallDate(at));
 }
+
+/** "Dec 18, 11:30 p.m. Calgary time" for a moment: a date and time staff read, on the shop's clock and saying so. */
+export const shopWhen = (at) =>
+  `${formatShopTime(at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
+
+/** "11:30 p.m. Calgary time" for a moment within the day, e.g. when a code expires. */
+export const shopClockTime = (at) => `${formatShopTime(at, { hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
+
+/**
+ * The day a value with no zone names, YYYY-MM-DD: a plain day ("2026-12-14") or a wall time ("2026-12-14T12:00") is already a day on
+ * the shop's calendar, so it is shown as written and never moved by a clock. null for anything else (an exact time, with Z or an offset).
+ */
+export function plainDay(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ][\d:.]+)?$/.exec(String(value ?? ""));
+  return match ? match[1] : null;
+}
+
+/** A plain day (YYYY-MM-DD) in words as written: dayWords("2026-12-14", { month: "short", day: "numeric" }) → "Dec 14". Not a day: as given. */
+export function dayWords(day, options, locale = "en-CA") {
+  const [y, m, d] = String(day).split("-").map(Number);
+  if (!y || !m || !d) return day;
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(Date.UTC(y, m - 1, d));
+}
+
+/** A stored date in words: a value with no zone as written (plainDay), an exact time on the shop's clock, null when empty or unreadable. */
+export function dateWords(value, options, locale = "en-CA") {
+  if (!value) return null;
+  const day = plainDay(value);
+  if (day) return dayWords(day, options, locale);
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : formatShopTime(at, options, locale);
+}

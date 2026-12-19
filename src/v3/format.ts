@@ -1,4 +1,4 @@
-import { formatShopTime, shopCalendarToday } from "../shopTime.js";
+import { dateWords, shopCalendarToday } from "../shopTime.js";
 import { isCarrierHoliday } from "./carrierHolidays";
 import type { Product, ProductStatus } from "./types";
 
@@ -97,13 +97,8 @@ const DATE_WORDS = { year: "numeric", month: "short", day: "numeric" } as const;
  * day the shop does: the day an order was placed, an offer ends, a review was written (docs/SHOP-TIME.md).
  */
 export function dateLabel(value: string | null | undefined) {
-  if (!value) return "—";
-  // a value with no zone (a plain day, or a wall time like "2026-10-01T12:00") is already a day on the shop's calendar: shown as written
-  const plain = /^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+)?$/.exec(value);
-  if (plain)
-    return new Intl.DateTimeFormat("en-CA", { ...DATE_WORDS, timeZone: "UTC" }).format(Date.UTC(+plain[1], +plain[2] - 1, +plain[3]));
-  const at = Date.parse(value);
-  return Number.isNaN(at) ? "—" : formatShopTime(at, DATE_WORDS);
+  // a value with no zone (a plain day, or a wall time like "2026-10-01T12:00") is shown as written; an exact time on the shop's clock
+  return dateWords(value, DATE_WORDS) ?? "—";
 }
 
 /** ISO date → "Oct 20" */
