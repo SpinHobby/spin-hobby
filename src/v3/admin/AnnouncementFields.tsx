@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckboxField, FormRow, StatusBadge, TextField } from "../../components";
 import { adTiming } from "../../components/shop/adRules";
-import { AnnouncementLine } from "../storefront/AnnouncementBar";
+import { AnnouncementLine, SHOP_TIME_ZONE } from "../storefront/AnnouncementBar";
 import { announcementCleanText, announcementHasText, announcementProblems } from "../storefront/announcement";
 import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "../storefront/layout";
 import "./announcementFields.scss";
@@ -46,7 +46,16 @@ const fromDraft = (d: Draft): Announcement | null =>
       }
     : null;
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+/** A time as the shop's own clock reads it (Calgary), as the bar's end date is told to shoppers wherever they are. */
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-CA", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: SHOP_TIME_ZONE,
+    timeZoneName: "short",
+  });
 
 /**
  * Admin > Homepage > Page layout: the owner's own message for the shop's top bar, its dates, an optional countdown, and a preview
