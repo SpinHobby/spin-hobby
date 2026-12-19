@@ -13,6 +13,7 @@ import { useAddOns } from "./suggestionData";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
 import { ShopIcon } from "../../components/shop/Icons";
+import { HolidayNotice } from "../HolidayNotice";
 
 const NO_PRODUCTS: Product[] = [];
 
@@ -103,6 +104,7 @@ export function CartDrawer({
                   <i style={{ width: `${progress * 100}%` }} />
                 </div>
               </div>
+              {isOn("holidayNotice") && lines.every((l) => !l.isPreorder) && <HolidayNotice where="cart" />}
               {lines.map((l) => (
                 <div className="sf-cart-line" key={l.variationId}>
                   <div className={`sh-thumb ${l.imageUrl ? "" : "sh-ph sh-ph--sm"}`} style={{ width: 56, height: 56 }}>
