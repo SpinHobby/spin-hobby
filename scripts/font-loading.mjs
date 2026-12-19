@@ -1,7 +1,7 @@
 // Feature flag "fontLoading" (src/features.ts): where the site's two typefaces come from. Off: Google Fonts, as before (index.html's
 // block between the "fontLoading" marks). On: the shop's own copies in public/assets/fonts (scripts/fetch-fonts.mjs), the same files
 // cut into the same character ranges under the same rules, so every character is drawn from the same file as before. What changes is
-// when they are fetched. The page still swaps from the fallback fonts as files arrive, as before; measured on a slow phone, this takes
+// when they are fetched, and that the home page swaps from the fallback fonts in one layout instead of one per file; measured on a slow phone, this takes
 // away the layout shift Google's late stylesheet caused on the home page and has its fonts in about 1.2 s sooner, and a product
 // page's Japanese title gets its files as early or earlier (it does not lower the pages' blocking time):
 //  - on every page but a product page, no font file is fetched before the first paint (on a slow phone connection a font file then
@@ -11,7 +11,8 @@
 //    titles...) are in japanese.css; both wait (media="print") until the app turns them on (src/fontLoading.js): just after the first
 //    paint, or at once on a product page, which the bare app paints with its title;
 //  - at that moment the app also asks for the files every page's first screen draws with (Latin in Plus Jakarta Sans and in M PLUS
-//    Rounded 1c 700, and the own words' on the home page) together, instead of the browser finding them one by one;
+//    Rounded 1c 700, and the own words' on the home page) together, instead of the browser finding them one by one, and everywhere
+//    but on a product page waits for them all before turning the rules on, so the page is laid out again once for them, not per file;
 //  - a built product page whose title has Japanese turns them on itself, without waiting for the app (titleFonts below), so the
 //    browser asks for the title's files when it first lays the page out, as with Google's stylesheet;
 //  - without JavaScript, <noscript> has the whole of fonts.css; if the app's code fails, a small script in the head turns the rules on
