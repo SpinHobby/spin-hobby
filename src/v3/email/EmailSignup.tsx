@@ -20,7 +20,8 @@ type State = { step: "idle" } | { step: "sending" } | { step: "sent"; email: str
  */
 export function EmailSignup({ source }: { source: SignupSource }) {
   const id = useId();
-  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: TERMS_FRESH });
+  // a failed answer is not asked again just because the form mounted (a footer that draws it would otherwise loop: useFooterReady)
+  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: TERMS_FRESH, retryOnMount: false });
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   /** The hidden field only a bot fills in (the server then sends nothing). */

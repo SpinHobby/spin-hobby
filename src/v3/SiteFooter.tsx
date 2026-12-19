@@ -9,7 +9,8 @@ import { useFooterReady } from "./email/signupTerms";
 /** Footer for the standalone pages (support, legal). The storefront has its own richer one. */
 export default function SiteFooter() {
   // with the email sign-up on, the footer draws once the form can draw with it, so the form never pushes the bottom line down
-  if (!useFooterReady()) return null;
+  const footer = useFooterReady();
+  if (!footer.ready) return null;
   return (
     <footer className="sh-footer">
       <div className="sh-footer__grid">
@@ -49,7 +50,7 @@ export default function SiteFooter() {
           </a>
         </nav>
       </div>
-      {isOn("emailSignup") && <EmailSignup source="content-page" />}
+      {footer.form && <EmailSignup source="content-page" />}
       <div className="sh-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
       </div>
