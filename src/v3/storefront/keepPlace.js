@@ -14,6 +14,30 @@ export function anchorIndex(bottoms) {
 }
 
 /**
+ * What is kept in place while blocks above it change (fix-up 7655d56), from the boxes of the page's main column (their tops and bottoms
+ * relative to the window, in page order) and the column's bottom: the first box still on screen, by its top; or, when the visitor is
+ * below the whole column (in the footer), the column's end. `index` is that box (-1 for the column's end) and `before` where it is now.
+ * @param {readonly { top: number; bottom: number }[]} boxes
+ * @param {number} columnBottom
+ * @returns {{ index: number; before: number }}
+ */
+export function keptPlace(boxes, columnBottom) {
+  const index = anchorIndex(boxes.map((b) => b.bottom));
+  return { index, before: placeOf(index, boxes[index]?.top ?? 0, columnBottom) };
+}
+
+/**
+ * Where the kept place is, relative to the window: the kept box's top, or with none (index -1) the column's bottom.
+ * @param {number} index
+ * @param {number} boxTop
+ * @param {number} columnBottom
+ * @returns {number}
+ */
+export function placeOf(index, boxTop, columnBottom) {
+  return index >= 0 ? boxTop : columnBottom;
+}
+
+/**
  * How far to scroll so the kept place is back where it was: `before` and `after` are where it was relative to the window (the anchor's
  * top, or with no anchor the column's bottom) before and after the change. A move under a pixel is left alone (0), so rounding never
  * nudges the page.
