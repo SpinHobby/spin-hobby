@@ -90,7 +90,7 @@ export function AnnouncementFields({
     <div className="ad-annc">
       <TextField
         label="Top bar message"
-        hint="Shows in place of the free-shipping line while it runs, on every shop page. Plain words; about 50 characters fit one line on a phone. Blank: no message."
+        hint="Shows in place of the free-shipping line while it runs, on every shop page. Plain words; on a phone one line shows (about 45 characters, the rest cut off with …), with the countdown on a line of its own below it. Blank: no message."
         error={problems.text}
         value={draft.text}
         maxLength={ANNOUNCEMENT_MAX_TEXT}

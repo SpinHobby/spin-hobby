@@ -23,8 +23,20 @@ function Countdown({ endsAt, startsAt }: { endsAt: string; startsAt: string | nu
   // the widest it will be is its first width (the days only go down): keep that room, measured before the first paint, so the
   // word after it never moves when a day or the hours run out
   const box = useRef<HTMLElement>(null);
+  // (measured again once the shop's web font has loaded, as the first measure may be in the fallback font)
   useLayoutEffect(() => {
-    if (box.current) box.current.style.minWidth = `${box.current.getBoundingClientRect().width}px`;
+    const el = box.current;
+    if (!el) return;
+    const keep = () => {
+      el.style.minWidth = "";
+      el.style.minWidth = `${el.getBoundingClientRect().width}px`;
+    };
+    keep();
+    let alive = true;
+    document.fonts?.ready.then(() => alive && keep());
+    return () => {
+      alive = false;
+    };
   }, []);
   useEffect(() => {
     // not started yet: look again when it starts (or in a minute, the most a timer is trusted to wait)
@@ -62,16 +74,19 @@ export function AnnouncementLine({ announcement: a }: { announcement: Announceme
       {a.text}
     </>
   );
+  // the words in one box (sf-utility__msg), so a phone can keep them to one line of a fixed height
   return (
-    <span className="sf-utility__ship sf-utility__ship--news">
+    <span className={`sf-utility__ship sf-utility__ship--news${a.countdown && a.endsAt ? " sf-utility__ship--count" : ""}`}>
       {href && "path" in href ? (
-        <Link to={href.path}>{text}</Link>
+        <Link className="sf-utility__msg" to={href.path}>
+          {text}
+        </Link>
       ) : href ? (
-        <a href={href.url} rel="noopener">
+        <a className="sf-utility__msg" href={href.url} rel="noopener">
           {text}
         </a>
       ) : (
-        text
+        <span className="sf-utility__msg">{text}</span>
       )}
       {a.countdown && a.endsAt && <Countdown endsAt={a.endsAt} startsAt={a.startsAt} />}
     </span>

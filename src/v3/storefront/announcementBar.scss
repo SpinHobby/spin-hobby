@@ -1,12 +1,18 @@
-// The owner's message in the top bar (AnnouncementBar.tsx), in place of the free-shipping line. Same size and colours as that line;
-// on a phone it may take a second line rather than cut the owner's words off (the bar has its height before the page shows, since
-// the store settings load first, so nothing moves).
+// The owner's message in the top bar (AnnouncementBar.tsx), in place of the free-shipping line. Same size and colours as that line.
+// Its height never depends on the font: the line height is fixed and the words keep to one line (cut off with … when too long),
+// so the bar is the same height in the fallback font as in the web font that replaces it, and nothing below it moves.
+$annc-line: 16px; // the bar's 12 px type at the line height it has with the free-shipping line
+
 .sf-utility__ship.sf-utility__ship--news {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
   align-items: baseline;
   gap: 0 10px;
+  // takes the room beside the links rather than wrapping them onto a line of their own
+  flex: 1 1 0;
   min-width: 0;
+  line-height: $annc-line;
+  height: $annc-line;
+  white-space: nowrap;
   a {
     color: inherit;
     text-decoration: underline;
@@ -16,7 +22,15 @@
     }
   }
 }
+.sf-utility__msg {
+  display: block;
+  min-width: 0;
+  height: $annc-line;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sf-utility__count {
+  flex: none;
   white-space: nowrap;
 }
 // digits all one width, and the widest the count will be kept as room (set by the countdown), so counting never moves a thing
@@ -24,9 +38,18 @@
   display: inline-block;
   font-variant-numeric: tabular-nums;
 }
+// a phone: the words on one line, the countdown on a fixed second line under them
 @media (max-width: 640px) {
   .sf-utility__ship.sf-utility__ship--news {
-    white-space: normal;
-    overflow: visible;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    &.sf-utility__ship--count {
+      height: 2 * $annc-line;
+    }
+  }
+  .sf-utility__count {
+    display: block;
+    height: $annc-line;
   }
 }
