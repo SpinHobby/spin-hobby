@@ -74,6 +74,10 @@ export function christmasOutlook(
   return { kind: "maybe", choice: best.name };
 }
 
+/** A delivery option's name, the same in checkout's list, its summary and the holiday notice: "Canada Post · Xpresspost"; the shop's own flat options are just "Standard" / "Express". */
+export const deliveryOptionName = (o: { carrier: string; service: string }) =>
+  o.carrier === "Spin Hobby" ? o.service : `${o.carrier} · ${o.service}`;
+
 /**
  * Checkout's delivery options as choices: a courier's own days when it gives them (live rates, Canada or the US), the shop's usual
  * days for its flat Standard and Express to a Canadian address (the same as checkout's optionTime), and unknown otherwise.
@@ -83,7 +87,7 @@ export function checkoutChoices(
   country: "CA" | "US",
 ): DeliveryChoice[] {
   return options.map((o) => {
-    const name = o.carrier === "Spin Hobby" ? o.service : `${o.carrier} ${o.service}`;
+    const name = deliveryOptionName(o);
     if (o.days != null) return { name, transitMinDays: o.days, transitMaxDays: o.days };
     const flat =
       country !== "CA" ? null : o.id.endsWith("express") ? SHOP_CHOICES[1]! : o.carrier === "Spin Hobby" ? SHOP_CHOICES[0]! : null;

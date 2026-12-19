@@ -27,7 +27,7 @@ import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
 import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
-import { checkoutChoices } from "../holidayDelivery";
+import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
@@ -99,8 +99,8 @@ interface ShippingOption {
   free: boolean;
 }
 
-/** "Canada Post · Expedited Parcel"; the shop's own flat options are just "Standard" / "Express". */
-const optionName = (o: ShippingOption) => (o.carrier === "Spin Hobby" ? o.service : `${o.carrier} · ${o.service}`);
+/** "Canada Post · Expedited Parcel"; the shop's own flat options are just "Standard" / "Express" (the holiday notice uses the same name). */
+const optionName = deliveryOptionName;
 /** "3 business days"; the flat options keep the shop's usual wording. */
 const optionTime = (o: ShippingOption) =>
   o.days != null
