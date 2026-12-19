@@ -76,6 +76,17 @@ test("3D model files can be downloaded once the policy is enforced: the model ho
   assert.ok(connect.includes("https://*.supabase.co"), "the shop's Supabase Storage holds its models");
 });
 
+test("the home page playlist can fetch its track titles from YouTube's oEmbed", () => {
+  assert.ok(directive(policy(), "connect-src").includes("https://www.youtube.com"));
+});
+
+test("frame-ancestors is sent only in the enforced policy (browsers ignore it in report-only; netlify.toml enforces it)", () => {
+  const hashes = { scripts: new Set(), handlers: new Set() };
+  const api = "https://api.spinhobby.com";
+  assert.ok(!buildPolicy({ api, hashes, enforce: false }).includes("frame-ancestors"));
+  assert.ok(buildPolicy({ api, hashes, enforce: true }).includes("frame-ancestors 'self'"));
+});
+
 test("Square's card form may load from any of Square's CDN hosts (live and sandbox), as Square lists them", () => {
   for (const name of ["script-src", "style-src", "connect-src", "frame-src"])
     assert.ok(directive(policy(), name).includes("https://*.squarecdn.com"), `${name} must allow https://*.squarecdn.com`);

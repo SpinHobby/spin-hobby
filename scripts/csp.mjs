@@ -103,6 +103,7 @@ export const SOURCES = {
     ["https://*.cardinalcommerce.com", "3-D Secure card checks"],
     ["https://o160250.ingest.sentry.io", "Square's form reporting its own errors to Square"],
     ["https://pay.google.com", "Google Pay, through Square's form"],
+    ["https://www.youtube.com", "the playlist's track titles (oEmbed, src/v3/storefront/ShopPlaylist.tsx)"],
     ...PAYPAL.map((s) => [s, "PayPal's buttons"]),
     ["https://www.paypalobjects.com", "PayPal's buttons"],
     ...MODEL_HOSTS.map((s) => [s, "products' 3D model files (.glb), which the 3D viewer downloads with fetch (MODEL_HOSTS)"]),
@@ -158,9 +159,11 @@ export function inlineHashes(html) {
 }
 
 /** The policy as one header value. `hashes` is { scripts, handlers } from inlineHashes, merged over every page. */
-export function buildPolicy({ api, hashes, reportUri = `${api}/csp-reports` }) {
+export function buildPolicy({ api, hashes, reportUri = `${api}/csp-reports`, enforce = ENFORCE }) {
   const inline = [...hashes.scripts, ...hashes.handlers].sort();
-  const directives = Object.entries(SOURCES).map(([name, sources]) => {
+  // Browsers ignore frame-ancestors in a report-only policy (Chrome says so in the console); netlify.toml already enforces it.
+  const entries = Object.entries(SOURCES).filter(([name]) => enforce || name !== "frame-ancestors");
+  const directives = entries.map(([name, sources]) => {
     const list = sources.flatMap(([s]) => (s === "{api}" ? [api] : s === "{hashes}" ? inline : [s]));
     // 'unsafe-hashes' is only needed while a page has an inline event handler
     const used = hashes.handlers.size ? list : list.filter((s) => s !== "'unsafe-hashes'");

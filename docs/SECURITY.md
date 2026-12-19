@@ -92,7 +92,7 @@ img-src 'self' data: blob: https://api.spinhobby.com https://items-images-produc
   https://*.squarecdn.com https://*.paypal.com https://www.paypalobjects.com https://www.gstatic.com;
 connect-src 'self' https://api.spinhobby.com https://pci-connect.squareup.com https://*.squarecdn.com
   https://pci-connect.squareupsandbox.com https://*.squareup.com https://*.squareupsandbox.com https://*.cardinalcommerce.com
-  https://o160250.ingest.sentry.io https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com
+  https://o160250.ingest.sentry.io https://pay.google.com https://www.youtube.com https://www.paypal.com https://www.sandbox.paypal.com
   https://www.paypalobjects.com https://*.supabase.co https://api.polyhaven.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com;
 frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com https://*.squarecdn.com https://*.squareup.com
   https://*.squareupsandbox.com https://*.cardinalcommerce.com https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com;
@@ -102,6 +102,9 @@ base-uri 'self';
 frame-ancestors 'self';
 report-uri https://api.spinhobby.com/csp-reports
 ```
+
+`frame-ancestors` is only in the enforced form: browsers ignore it in a report-only policy, and `netlify.toml` already
+enforces it, so the report-only header leaves it out.
 
 The two hashes are the theme script in each page's head (it picks light or dark before the first paint) and the Google Fonts
 stylesheet's `onload` handler (`index.html`). Change either and the build hashes the new text; nothing to update by hand.
@@ -119,7 +122,8 @@ reason. In short:
   reported clean.
 - **PayPal**: its buttons and pay window, only used when PayPal is the shop's payment provider.
 - **Google Fonts**: the stylesheet and the font files.
-- **YouTube**: the playlist player's code, its frame (`youtube-nocookie.com`) and thumbnails.
+- **YouTube**: the playlist player's code, its frame (`youtube-nocookie.com`), thumbnails, and the track titles the playlist
+  reads from YouTube's oEmbed (`connect-src https://www.youtube.com`).
 - **Pictures and models**: Square's product photos, photos uploaded through the admin and 3D model files (Supabase Storage), Poly
   Haven textures in the admin.
 - **The admin's photo tools** (Gleamshelf editor): on-device models from Hugging Face and Google's MediaPipe storage, fetched as
