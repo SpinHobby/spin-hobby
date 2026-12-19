@@ -145,8 +145,13 @@ const productListQuery = (query: string) =>
     getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
   });
 
-/** Product ids whose page was asked for by prefetchStorefront, before the page itself was drawn. */
+/** Product ids whose page was asked for by prefetchStorefront, before the page itself was drawn, until that page is left. */
 const prefetchedProducts = new Set<string>();
+// The prefetched answer is only for the page it was asked for: once that page has gone (the product page stops showing it), opening the
+// product again asks again, however soon, as for any product.
+queryClient.getQueryCache().subscribe((e) => {
+  if (e.type === "observerRemoved" && e.query.queryKey[0] === "product") prefetchedProducts.delete(String(e.query.queryKey[1]));
+});
 /** One product with its description, JAN code and fresh stock (the product page). */
 export const productQuery = (id: string) =>
   queryOptions({
@@ -159,6 +164,7 @@ export const productQuery = (id: string) =>
     },
     // Stock and price must be current, so a product opened before is asked for again each time (0). The one exception is the answer
     // asked for while the page was loading (prefetchStorefront): it is seconds old when the page draws, so it is not asked for twice.
+    // It is that page's alone: leaving the page ends it (above), so coming back within the 10 seconds asks again.
     staleTime: (q) => (q.state.dataUpdateCount === 1 && prefetchedProducts.has(id.toLowerCase()) ? 10_000 : 0),
   });
 
