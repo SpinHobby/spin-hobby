@@ -69,6 +69,10 @@ export interface PhotoFit {
 
 const fits = new Map<string, PhotoFit>();
 const fitListeners = new Set<() => void>();
+/** How many pixels wide the copy each fit was worked out on was: a larger copy of the same photo replaces it (0: it could not be read). */
+const fitWidths = new Map<string, number>();
+/** The copies of each photo on the page, with their frame, so a better look at the photo reframes all of them. */
+const shown = new Map<string, Map<HTMLImageElement, PhotoFrame | undefined>>();
 
 /** What is known about `url` so far (undefined until a copy of it has loaded once). */
 export const fitOf = (url: string | null | undefined): PhotoFit | undefined => (url ? fits.get(url) : undefined);
@@ -216,12 +220,25 @@ export function measureBars(img: HTMLImageElement): PhotoFit {
   return { aspect, box };
 }
 
-/** Looks at a photo that just loaded (once per address); `el` gets the cropped frame straight away. */
+/**
+ * Looks at a photo that just loaded; `el` gets the cropped frame straight away. One photo can be on the page in several copies (the
+ * product page's 1200 px photo and its 160 px thumbnail, a card and its small tile on the home page's wall), and a small copy, shrunk
+ * by the image service, can show its bars a pixel or two differently. So the crop always comes from the largest copy looked at so far,
+ * and every copy on the page is reframed when a larger one arrives: whichever copy loads first, the page ends with the same framing on
+ * every load, and the product page's main photo is framed by its own pixels, not by its thumbnail's.
+ */
 function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | undefined) {
   if (!el.naturalWidth) return;
+  if (el.isConnected) {
+    const copies = shown.get(url) ?? new Map<HTMLImageElement, PhotoFrame | undefined>();
+    for (const img of copies.keys()) if (!img.isConnected) copies.delete(img);
+    copies.set(el, frame);
+    shown.set(url, copies);
+  }
   const known = fits.get(url);
-  if (known) {
-    // the same photo again (a card and its thumbnail, say): it gets the crop worked out the first time
+  const knownWidth = fitWidths.get(url) ?? -1;
+  if (known && knownWidth >= el.naturalWidth) {
+    // the same photo again, no larger than before: it gets the crop already worked out
     applyVars(el, frameStyle(frame, known));
     return;
   }
@@ -229,12 +246,20 @@ function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | unde
   try {
     fit = measureBars(el);
   } catch {
-    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is
-    rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is, and
+    // any copy that can be read replaces what is noted here
+    if (known) {
+      applyVars(el, frameStyle(frame, known));
+    } else {
+      fitWidths.set(url, 0);
+      rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    }
     return;
   }
+  fitWidths.set(url, el.naturalWidth);
   rememberFit(url, fit);
-  applyVars(el, frameStyle(frame, fit));
+  for (const [img, f] of shown.get(url) ?? []) if (img.isConnected) applyVars(img, frameStyle(f, fit));
+  if (!el.isConnected) applyVars(el, frameStyle(frame, fit));
 }
 
 /**
