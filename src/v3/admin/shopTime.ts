@@ -1,14 +1,12 @@
 /*
- * The shop's own time zone: Calgary. The server counts every shop day in it (SHOP_TIME_ZONE in src/config/shop.config.ts there),
- * so the admin shows days and dates the same way, wherever the person looking is.
+ * The shop's own clock: Calgary. The server counts every shop day on it (src/common/shop-time.ts there), so the admin shows days and
+ * dates the same way, wherever the person looking is and whatever time-zone data their browser has. The rule is src/shopTime.js.
  */
-export const SHOP_TIME_ZONE = "America/Edmonton";
-
-const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
-const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_TIME_ZONE, year: "numeric", month: "short", day: "numeric" });
+import { formatShopTime, shopDay as shopDayAt } from "../../shopTime.js";
+export { shopDayEndIso, shopDayStartIso } from "../../shopTime.js";
 
 /** The shop's day at `date` (now by default), YYYY-MM-DD. */
-export const shopDay = (date: Date = new Date()) => dayFormat.format(date);
+export const shopDay = (date: Date = new Date()) => shopDayAt(date);
 
 /** "Oct 1, 2026" for a moment, in the shop's time zone, so it shows on the day the server counts it. */
-export const shopDate = (iso: string) => dateFormat.format(new Date(iso));
+export const shopDate = (iso: string) => formatShopTime(iso, { year: "numeric", month: "short", day: "numeric" });

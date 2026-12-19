@@ -14,12 +14,12 @@ import {
 } from "../../components";
 import { isOn } from "../../features";
 import { api, apiFile } from "../../lib/api";
-import { money, shortDate } from "../format";
+import { money } from "../format";
 import type { Order } from "../types";
 import { customerName, ORDER_STATUS, type AdminData } from "./data";
 import { inUse } from "./inUse";
 import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
-import { shopDay } from "./shopTime";
+import { shopDate, shopDay } from "./shopTime";
 import { OrderDrawer, type Ctx } from "./Screens";
 import "./ordersScreen.scss";
 
@@ -225,7 +225,7 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
         </span>
       ),
     },
-    { key: "placed", header: "Placed", width: "110px", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
+    { key: "placed", header: "Placed", width: "110px", render: (o) => <span className="ui-text2">{shopDate(o.created_at)}</span> },
     {
       key: "pay",
       header: "Pay",

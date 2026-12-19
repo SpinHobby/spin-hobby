@@ -1,3 +1,4 @@
+import { shopCalendarToday } from "../shopTime.js";
 import { isCarrierHoliday } from "./carrierHolidays";
 import type { Product, ProductStatus } from "./types";
 
@@ -37,9 +38,10 @@ export function addBusinessDays(from: Date, days: number) {
 
 /**
  * "Nov 12–17": when an in-stock order placed `now` should arrive, from the shop's handling time plus the courier's business days in
- * transit (the same days checkout shows for Standard and Express). An estimate, said so wherever it's shown.
+ * transit (the same days checkout shows for Standard and Express), counted from today on the shop's calendar (Calgary), wherever the
+ * shopper is. An estimate, said so wherever it's shown.
  */
-export function arrivalLabel(transitMin: number, transitMax: number, now = new Date()) {
+export function arrivalLabel(transitMin: number, transitMax: number, now = shopCalendarToday()) {
   const { handlingDaysMin: a, handlingDaysMax: b } = storeFormat;
   const first = addBusinessDays(now, a + transitMin);
   const last = addBusinessDays(now, b + transitMax);

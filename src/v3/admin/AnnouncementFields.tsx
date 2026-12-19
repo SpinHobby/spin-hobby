@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckboxField, FormRow, StatusBadge, TextField } from "../../components";
 import { adTiming } from "../../components/shop/adRules";
-import { AnnouncementLine, SHOP_TIME_ZONE } from "../storefront/AnnouncementBar";
+import { SHOP_TIME_LABEL, formatShopTime, shopDateTime, shopDateTimeToIso } from "../../shopTime.js";
+import { AnnouncementLine } from "../storefront/AnnouncementBar";
 import { announcementCleanText, announcementHasText, announcementProblems } from "../storefront/announcement";
 import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "../storefront/layout";
 import "./announcementFields.scss";
 
-/** What the owner is typing; the times as the browser's date-and-time boxes hold them (local time, "2026-12-22T23:59"). */
+/** What the owner is typing; the times as the date-and-time boxes hold them, on the shop's clock (Calgary, "2026-12-22T23:59"). */
 interface Draft {
   text: string;
   link: string;
@@ -15,15 +16,10 @@ interface Draft {
   countdown: boolean;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-/** An ISO time as a local date-and-time box value. */
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
-};
-/** A local date-and-time box value as an ISO time (the browser reads it in the owner's own time zone). */
-const fromLocal = (value: string) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null);
+/** An ISO time as a date-and-time box value on the shop's clock (src/shopTime.js), wherever the owner's computer is. */
+const toLocal = (iso: string | null) => (iso ? shopDateTime(iso) : "");
+/** A date-and-time box value, read on the shop's clock, as an ISO time. */
+const fromLocal = (value: string) => shopDateTimeToIso(value);
 
 const toDraft = (a: Announcement | null | undefined): Draft => ({
   text: a?.text ?? "",
@@ -48,14 +44,7 @@ const fromDraft = (d: Draft): Announcement | null =>
 
 /** A time as the shop's own clock reads it (Calgary), as the bar's end date is told to shoppers wherever they are. */
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-CA", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: SHOP_TIME_ZONE,
-    timeZoneName: "short",
-  });
+  `${formatShopTime(iso, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
 
 /**
  * Admin > Homepage > Page layout: the owner's own message for the shop's top bar, its dates, an optional countdown, and a preview
@@ -120,7 +109,7 @@ export function AnnouncementFields({
       <FormRow>
         <TextField
           label="Starts (optional)"
-          hint="Blank: as soon as it is saved."
+          hint="Calgary time. Blank: as soon as it is saved."
           type="datetime-local"
           value={draft.startsAt}
           disabled={disabled || !draft.text.trim()}
@@ -128,7 +117,7 @@ export function AnnouncementFields({
         />
         <TextField
           label="Ends (optional)"
-          hint="Blank: until you remove it."
+          hint="Calgary time. Blank: until you remove it."
           error={problems.endsAt}
           type="datetime-local"
           value={draft.endsAt}

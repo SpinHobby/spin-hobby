@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
+import { shopDay } from "../src/shopTime.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
 
 const DIST = join(process.cwd(), "dist");
@@ -742,7 +743,7 @@ async function eventsBody() {
   const row = (e) =>
     `<li><strong>${escapeHtml(e.name)}</strong> — ${escapeHtml(dates.eventDateLabel(e.start, e.end))}${dates.eventPlace(e) ? ` · ${escapeHtml(dates.eventPlace(e))}` : ""}</li>`;
   // the build's own date in Calgary: an event is "past" once its last day is over there
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Edmonton" });
+  const today = shopDay();
   const upcoming = EVENTS.filter((e) => !dates.isPastEvent(e, today));
   const past = EVENTS.filter((e) => dates.isPastEvent(e, today)).reverse();
   return [

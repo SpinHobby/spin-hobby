@@ -3,6 +3,7 @@
 // (fake timers, "12 people are viewing this"): shoppers notice, and it costs the shop their trust.
 import { price, storeFormat, type Currency } from "../format";
 import { isOn } from "../../features";
+import { shopDayEndIso } from "../../shopTime.js";
 import { track } from "../../lib/analytics";
 import type { ToastInput } from "../../components/hooks";
 
@@ -58,11 +59,11 @@ export function addedToast(
   };
 }
 
-/** Whole days left to pre-order (0 = the last day), or null without a date or once it has passed. */
+/** Whole days left to pre-order (0 = the last day, which ends at midnight on the shop's clock), or null without a date or once it has passed. */
 export function daysToOrderBy(orderByDate: string | null | undefined, now = new Date()) {
-  if (!orderByDate) return null;
-  const end = new Date(`${orderByDate.slice(0, 10)}T23:59:59`);
-  if (Number.isNaN(end.getTime())) return null;
+  const last = shopDayEndIso(orderByDate);
+  if (!last) return null;
+  const end = new Date(last);
   const ms = end.getTime() - now.getTime();
   if (ms < 0) return null;
   return Math.floor(ms / 86_400_000);

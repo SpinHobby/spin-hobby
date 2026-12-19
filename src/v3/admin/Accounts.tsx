@@ -24,6 +24,7 @@ import {
 } from "../../components";
 import type { Ctx } from "./Screens";
 import { AccountActivity, type Activity, type ActivityTab } from "./AccountActivity";
+import { shopCalendarToday } from "../../shopTime.js";
 import { shopDate } from "./shopTime";
 
 /** A role as the API describes it (lowest first). New roles on the server show up here by themselves. */
@@ -207,10 +208,10 @@ const LENGTHS: { value: Length; label: string }[] = [
 ];
 /** The last day of a suspension of that length, from today (YYYY-MM-DD). */
 function lastDay(length: Exclude<Length, "date">) {
-  const d = new Date();
+  const d = shopCalendarToday(); // the shop's today, as the server counts the suspension's days
   if (length === "1w") d.setDate(d.getDate() + 7);
   else d.setMonth(d.getMonth() + { "1m": 1, "3m": 3, "6m": 6, "1y": 12 }[length]);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // the local calendar day
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function AccountDrawer({
