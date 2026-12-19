@@ -89,7 +89,7 @@ import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
-import { holdHash, holdPlace, placeNow, type Place } from "./placeHold";
+import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { seriesOfSearch, startFilters } from "./startFilters";
@@ -390,7 +390,8 @@ export default function Storefront() {
     // the address's own #place, except when only the #place changed (a jump on this page keeps its history entry).
     const place = sameEntry ? undefined : scrollMemory.get(location.key);
     if (place) return holdPlace(place);
-    if (location.hash) return holdHash(decodeURIComponent(location.hash.slice(1)));
+    // (a jump on this page is already held from its hashchange; by the time React draws it the visitor may have jumped on again)
+    if (location.hash && location.hash === window.location.hash) return holdHash(decodeURIComponent(location.hash.slice(1)));
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
   }, [location.key, location.hash, productId, scrollMemory]);
 
@@ -843,6 +844,8 @@ export default function Storefront() {
   // once the whole page was asked for (first Tab, find, a jump), it stays drawn whole only until the visitor leaves home
   const onHome = isHome && !productId;
   useEffect(() => (lazyRows && onHome ? waitAgain : undefined), [lazyRows, onHome]);
+  // a jump to another #place on the home page is held there from the moment the address changes (placeHold.ts)
+  useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
   const blocks: Record<LayoutSection, React.ReactNode> = {
