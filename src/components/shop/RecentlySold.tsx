@@ -16,7 +16,8 @@ export function RecentlySold({
   onOpen,
 }: {
   items: Product[];
-  /** Opens a product in the page (the shop's own Back memory) instead of loading it anew. */ onOpen?: (p: Product) => void;
+  /** Opens a product in the page (the shop's own Back memory) instead of loading it anew. */
+  onOpen?: (p: Product) => void;
 }) {
   if (!items.length) return null;
   // whole rows only (six across on a computer): one item alone on a second row looks like a mistake
