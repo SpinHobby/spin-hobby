@@ -38,7 +38,7 @@ const TABS: [label: string, view: string][] = [
   ...(isOn("localPickup") ? ([["To pick up", "to-pick-up"]] as [string, string][]) : []),
   ["Pre-order", "preorder"],
   ["Shipped", "shipped"],
-  ["Refunded", "refunded"],
+  ["Refunded / cancelled", "refunded"], // a cancelled order is a refunded one; its row says Cancelled
 ];
 const viewOf = (tab: string) => TABS.find(([label]) => label === tab)?.[1] ?? "all";
 
