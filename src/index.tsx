@@ -13,7 +13,7 @@ import { recoverFromStaleRelease } from "./lib/staleRelease";
 import { ErrorBoundary } from "./ErrorScreen";
 import { isLandingPage, startStorefrontReads } from "./v3/storefront/prefetch";
 import { isOn } from "./features";
-import { askForOwnWords } from "./fontLoading.js";
+import { afterFirstPaint, askForFonts } from "./fontLoading.js";
 
 if (IS_STAGING) markStaging();
 // a tab open across a release reloads once to get the new files instead of failing (src/lib/staleRelease.ts)
@@ -23,8 +23,9 @@ wakeServer(API_URL);
 // the home and product pages ask for the store settings and their own data now, before React has drawn anything (App.tsx asks again
 // for every storefront page and finds these already on their way)
 if (isLandingPage(window.location.pathname)) void startStorefrontReads();
-// flag "fontLoading": the home page's own Japanese words' font files, so they are in before its rows draw them (src/fontLoading.js)
-if (isOn("fontLoading") && window.location.pathname === "/") askForOwnWords();
+// flag "fontLoading": the first screen's font files once the page has painted, so they are in before it is drawn in full
+// (src/fontLoading.js)
+if (isOn("fontLoading")) afterFirstPaint(() => askForFonts(window.location.pathname === "/"));
 // anonymous step counts and browser error reports (src/lib/analytics.ts)
 startAnalytics();
 

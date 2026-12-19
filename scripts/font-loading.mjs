@@ -4,9 +4,9 @@
 // when the browser learns about them, so that the page is not laid out again and again as font files arrive:
 //  - the rules for everything but Japanese (and for the few Japanese characters of the shop's own words drawn in the display face,
 //    OWN_WORDS in src/fontLoading.js, whose files the home page asks for early) are written into the page itself, under 2 KB
-//    compressed, so they are there for the page's very first layout;
-//  - the two files every page's first screen draws with (Latin in Plus Jakarta Sans, and in M PLUS Rounded 1c 700) are asked for at
-//    once, beside the code, so they are usually in before that first layout;
+//    compressed, so they are there for the page's very first layout, with nothing more to download before the first paint;
+//  - the app asks for the files every page's first screen draws with (Latin in Plus Jakarta Sans and in M PLUS Rounded 1c 700) as
+//    soon as its code runs (src/fontLoading.js), so they are in before the page is drawn in full, not after;
 //  - the rules for the other Japanese characters (product titles...) come in one stylesheet that does not hold up the first paint,
 //    as Google's whole 240 KB stylesheet did before; a page with no Japanese downloads no Japanese font file.
 // Google's order is kept (Japanese rules before the others, which win where both list a character): japanese.css's <link> sits
@@ -30,12 +30,6 @@ export const JAPANESE_CSS = "/assets/fonts/japanese.css";
 
 /** index.html's Google Fonts block, between these two marks. */
 export const GOOGLE_BLOCK = /[ \t]*<!-- fontLoading: Google Fonts -->\r?\n([\s\S]*?)[ \t]*<!-- \/fontLoading -->\r?\n/;
-
-/** The faces drawn on every page's first screen, asked for at once (Google's names for the character ranges, as in fonts.css). */
-const PRELOAD = [
-  { family: "Plus Jakarta Sans", weight: "400", subset: "latin" },
-  { family: "M PLUS Rounded 1c", weight: "700", subset: "latin" },
-];
 
 /** The @font-face rules of a Google Fonts stylesheet, in order: the rule's text, family, weight, Google's name for the character
  *  range (none for the numbered Japanese ranges), file and unicode-range. */
@@ -70,14 +64,9 @@ export function split(css) {
 /** The head for the shop's own copies (see the top of this file). */
 export function selfHostedBlock(css) {
   const { inPage } = split(css);
-  const preloads = PRELOAD.map((p) => {
-    const face = inPage.find((f) => f.family === p.family && f.weight === p.weight && f.subset === p.subset);
-    if (!face) throw new Error(`fonts.css has no ${p.family} ${p.weight} ${p.subset}: run node scripts/fetch-fonts.mjs`);
-    return `    <link rel="preload" as="font" type="font/woff2" href="${face.url}" crossorigin />\n`;
-  });
   // japanese.css may be kept for a year (netlify.toml), so its address changes with its content
   const href = `${JAPANESE_CSS}?v=${createHash("sha256").update(japaneseCss(css)).digest("hex").slice(0, 10)}`;
-  return `${preloads.join("")}    <link
+  return `    <link
       rel="preload"
       as="style"
       href="${href}"
