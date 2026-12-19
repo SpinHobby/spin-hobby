@@ -33,6 +33,9 @@ import {
 import type { Ctx } from "./Screens";
 import type { Screen } from "./data";
 
+/** A count with a comma between thousands, like the money beside it. */
+const num = (n: number) => n.toLocaleString("en-CA");
+
 /** Where in the admin a problem is fixed, when not on this screen. */
 const FIX_IN: Partial<Record<ProblemKey, Screen>> = {
   noPhoto: "Photos",
@@ -70,7 +73,7 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
       ) : (
         <>
           <p style={{ margin: "0 0 10px" }}>
-            <b>{h.products}</b> items for sale · <b>{h.units}</b> units · <b>{money(h.valueCents)}</b> of stock
+            <b>{num(h.products)}</b> items for sale · <b>{num(h.units)}</b> units · <b>{money(h.valueCents)}</b> of stock
           </p>
           <Stats
             items={h.problems.map((p) => ({
@@ -80,8 +83,8 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
               note: !p.count
                 ? "All clear"
                 : p.key === "zeroPrice"
-                  ? `${p.units} units held back`
-                  : `${money(p.valueCents)} · ${p.units} units`,
+                  ? `${num(p.units)} units held back`
+                  : `${money(p.valueCents)} · ${num(p.units)} units`,
               onClick: () => setKey(p.key),
             }))}
           />
