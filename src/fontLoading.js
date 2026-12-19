@@ -1,19 +1,6 @@
-// Flag "fontLoading" (src/features.ts, scripts/font-loading.mjs): which font files the app asks for once the page has first painted.
-// Shared by the build, which writes the rules of the home page's own Japanese words into every page's head. Plain JavaScript so the
-// build can read it.
-
-/** The faces every page's first screen draws with: Plus Jakarta Sans at each weight the stylesheets use (one file for all) and
- *  M PLUS Rounded 1c 700, Latin range only. Asked for just after the first paint, so they are in before the page is drawn in full
- *  instead of arriving after it and making the browser lay it all out again; not in the page's head, where on a slow phone
- *  connection they would hold back the first paint. */
-export const FIRST_SCREEN = [
-  ["Plus Jakarta Sans", "400"],
-  ["Plus Jakarta Sans", "500"],
-  ["Plus Jakarta Sans", "600"],
-  ["Plus Jakarta Sans", "700"],
-  ["Plus Jakarta Sans", "800"],
-  ["M PLUS Rounded 1c", "700"],
-];
+// Flag "fontLoading" (src/features.ts, scripts/font-loading.mjs): once the page has first painted, the app turns its font rules on
+// and asks for the font files its first screen draws with. Shared by the build, which writes the rules of the home page's own Japanese
+// words into every page's head. Plain JavaScript so the build can read it.
 
 /** Japanese characters of the shop's own words drawn in the display face (M PLUS Rounded 1c 700): the arrow of the home page's
  *  promotion titles and the pre-order row's 予約受付中 (src/v3/storefront/Storefront.tsx). Their rules are in every page's head and
@@ -21,25 +8,28 @@ export const FIRST_SCREEN = [
  *  shows, its rule then comes with japanese.css. */
 export const OWN_WORDS = { family: "M PLUS Rounded 1c", weight: "700", text: "→予約受付中" };
 
-/** Whether a face's character range is Google's Latin one (it starts with U+0000-00FF). Every Japanese range of M PLUS Rounded 1c
- *  also lists some Latin characters, so asking the browser for "the face of this text" would fetch a Japanese file too. */
-export const isLatin = (face) =>
-  face.unicodeRange.split(",").some((r) => {
-    const [a, z = a] = r.trim().replace(/^U\+/i, "").split("-");
-    return parseInt(a, 16) === 0 && parseInt(z, 16) >= 0xff;
-  });
+/** The page's font rules as the build writes them: japanese.css, then the page's own <style>, which also lists the first screen's
+ *  files (data-first-screen) and the home page's own words' files (data-home). Both wait (media="print") for the app. */
+export const FONT_RULES = ["font-rules-japanese", "font-rules"];
 
-const quiet = () => {
-  // a font that fails to load is drawn in the next font of the list, as before
-};
-
-/** Asks for the first screen's font files, and on the home page for its own words' too (CSS Font Loading API). */
-export function askForFonts(home, fonts = globalThis.document?.fonts) {
-  if (!fonts) return;
-  for (const face of fonts)
-    if (FIRST_SCREEN.some(([family, weight]) => family === face.family.replace(/"/g, "") && weight === face.weight) && isLatin(face))
-      face.load().catch(quiet);
-  if (home) fonts.load(`${OWN_WORDS.weight} 1em "${OWN_WORDS.family}"`, OWN_WORDS.text).catch(quiet);
+/**
+ * Asks for the first screen's font files (and on the home page its own words' files), then turns the font rules on. Nothing of this
+ * is fetched before the first paint: on a slow phone connection a font file then holds that paint back. Asked for together now, they
+ * are in before the page is drawn in full, instead of each arriving after it and making the browser lay the whole page out again.
+ */
+export function turnOnFonts(home, doc = globalThis.document) {
+  const rules = doc?.getElementById(FONT_RULES[1]);
+  if (!rules) return;
+  const files = [rules.dataset.firstScreen, home ? rules.dataset.home : ""].join(" ").split(" ").filter(Boolean);
+  for (const href of files) {
+    const link = doc.createElement("link");
+    Object.assign(link, { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href });
+    doc.head.appendChild(link);
+  }
+  for (const id of FONT_RULES) {
+    const el = doc.getElementById(id);
+    if (el) el.media = "all";
+  }
 }
 
 /** Runs `then` once the page has first painted (at once where the browser cannot say). */

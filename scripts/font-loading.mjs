@@ -1,14 +1,14 @@
 // Feature flag "fontLoading" (src/features.ts): where the site's two typefaces come from. Off: Google Fonts, as before (index.html's
 // block between the "fontLoading" marks). On: the shop's own copies in public/assets/fonts (scripts/fetch-fonts.mjs), the same files
 // cut into the same character ranges under the same rules, so every character is drawn from the same file as before. What changes is
-// when the browser learns about them, so that the page is not laid out again and again as font files arrive:
+// when they are fetched, so that the page is not laid out again and again as font files arrive, without costing its first paint:
+//  - nothing font-related is fetched before the first paint (on a slow phone connection a font file then holds that paint back);
 //  - the rules for everything but Japanese (and for the few Japanese characters of the shop's own words drawn in the display face,
-//    OWN_WORDS in src/fontLoading.js, whose files the home page asks for early) are written into the page itself, under 2 KB
-//    compressed, so they are there for the page's very first layout, with nothing more to download before the first paint;
-//  - the app asks for the files every page's first screen draws with (Latin in Plus Jakarta Sans and in M PLUS Rounded 1c 700) as
-//    soon as its code runs (src/fontLoading.js), so they are in before the page is drawn in full, not after;
-//  - the rules for the other Japanese characters (product titles...) come in one stylesheet that does not hold up the first paint,
-//    as Google's whole 240 KB stylesheet did before; a page with no Japanese downloads no Japanese font file.
+//    OWN_WORDS in src/fontLoading.js) are written into the page itself (under 2 KB compressed), the other Japanese ones (product
+//    titles...) are in japanese.css; both wait (media="print") until the app turns them on just after the first paint;
+//  - at that moment the app also asks for the files every page's first screen draws with (Latin in Plus Jakarta Sans and in M PLUS
+//    Rounded 1c 700, and the own words' on the home page), so they are in before the page is drawn in full, not after;
+//  - without JavaScript, <noscript> has the whole of fonts.css; a page with no Japanese downloads no Japanese font file.
 // Google's order is kept (Japanese rules before the others, which win where both list a character): japanese.css's <link> sits
 // before the page's <style>, and the order of the rules, not the order they arrive in, decides.
 //
@@ -30,6 +30,13 @@ export const JAPANESE_CSS = "/assets/fonts/japanese.css";
 
 /** index.html's Google Fonts block, between these two marks. */
 export const GOOGLE_BLOCK = /[ \t]*<!-- fontLoading: Google Fonts -->\r?\n([\s\S]*?)[ \t]*<!-- \/fontLoading -->\r?\n/;
+
+/** The faces every page's first screen draws with, whose files the app asks for just after the first paint (src/fontLoading.js):
+ *  Latin in Plus Jakarta Sans (one file has every weight) and in M PLUS Rounded 1c 700. */
+export const FIRST_SCREEN = [
+  { family: "Plus Jakarta Sans", weight: "400", subset: "latin" },
+  { family: "M PLUS Rounded 1c", weight: "700", subset: "latin" },
+];
 
 /** The @font-face rules of a Google Fonts stylesheet, in order: the rule's text, family, weight, Google's name for the character
  *  range (none for the numbered Japanese ranges), file and unicode-range. */
@@ -64,23 +71,25 @@ export function split(css) {
 /** The head for the shop's own copies (see the top of this file). */
 export function selfHostedBlock(css) {
   const { inPage } = split(css);
-  // japanese.css may be kept for a year (netlify.toml), so its address changes with its content
-  const href = `${JAPANESE_CSS}?v=${createHash("sha256").update(japaneseCss(css)).digest("hex").slice(0, 10)}`;
-  return `    <link
-      rel="preload"
-      as="style"
-      href="${href}"
-      onload="
-        this.onload = null;
-        this.rel = 'stylesheet';
-      "
-    />
-    <noscript>
-      <link rel="stylesheet" href="${href}" />
-    </noscript>
-    <style>
+  // these files may be kept for a year (netlify.toml), so their addresses change with their content
+  const version = (text) => createHash("sha256").update(text).digest("hex").slice(0, 10);
+  const all = faces(css)
+    .map((f) => f.rule)
+    .join("\n");
+  const firstScreen = FIRST_SCREEN.map((p) => {
+    const face = inPage.find((f) => f.family === p.family && f.weight === p.weight && f.subset === p.subset);
+    if (!face) throw new Error(`fonts.css has no ${p.family} ${p.weight} ${p.subset}: run node scripts/fetch-fonts.mjs`);
+    return face.url;
+  });
+  const home = inPage.filter((f) => f.subset === "").map((f) => f.url);
+  // media="print": not used for the first paint; the app turns them on and asks for these files then (src/fontLoading.js)
+  return `    <link rel="stylesheet" id="font-rules-japanese" href="${JAPANESE_CSS}?v=${version(japaneseCss(css))}" media="print" />
+    <style id="font-rules" media="print" data-first-screen="${firstScreen.join(" ")}" data-home="${home.join(" ")}">
       ${inPage.map((f) => f.rule).join("\n      ")}
     </style>
+    <noscript>
+      <link rel="stylesheet" href="/assets/fonts/fonts.css?v=${version(all)}" />
+    </noscript>
 `;
 }
 
