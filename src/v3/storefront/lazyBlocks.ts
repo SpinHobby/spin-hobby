@@ -112,6 +112,8 @@ function onNear(entries: IntersectionObserverEntry[]) {
 /**
  * Shows `upto` and every block above it still waiting (all of them when null), in one go, and keeps what is on screen where it was: the
  * first box of the page's main column still on screen is put back where it was, whatever the blocks above it turned out to measure.
+ * When none is (the visitor is below the column, in the footer, which with the email sign-up is taller than a phone's screen), the
+ * column's end is put back instead, so the footer stays where it was too.
  */
 function showUpTo(upto: Block | null) {
   const end = upto ? waiting.indexOf(upto) + 1 : waiting.length;
@@ -119,10 +121,12 @@ function showUpTo(upto: Block | null) {
   const going = waiting.splice(0, end);
   const column = going[0].el.parentElement;
   const anchor = column && [...column.children].find((c) => c.getBoundingClientRect().bottom > 0);
-  const before = anchor?.getBoundingClientRect().top ?? 0;
+  const kept = anchor ?? column;
+  const place = () => (anchor ? anchor.getBoundingClientRect().top : (column?.getBoundingClientRect().bottom ?? 0));
+  const before = place();
   flushSync(() => going.forEach((b) => b.show()));
-  if (!anchor?.isConnected) return;
-  const moved = anchor.getBoundingClientRect().top - before;
+  if (!kept?.isConnected) return;
+  const moved = place() - before;
   if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
 }
 
