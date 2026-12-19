@@ -2,8 +2,9 @@
 // block between the "fontLoading" marks). On: the shop's own copies in public/assets/fonts (scripts/fetch-fonts.mjs), the same files
 // cut into the same character ranges under the same rules, so every character is drawn from the same file as before. What changes is
 // when the browser learns about them, so that the page is not laid out again and again as font files arrive:
-//  - the rules for everything but Japanese (and for the few Japanese characters of the shop's own words drawn in the display face)
-//    are written into the page itself, about 4 KB compressed, so they are there for the page's very first layout;
+//  - the rules for everything but Japanese (and for the few Japanese characters of the shop's own words drawn in the display face,
+//    OWN_WORDS in src/fontLoading.js, whose files the home page asks for early) are written into the page itself, under 2 KB
+//    compressed, so they are there for the page's very first layout;
 //  - the two files every page's first screen draws with (Latin in Plus Jakarta Sans, and in M PLUS Rounded 1c 700) are asked for at
 //    once, beside the code, so they are usually in before that first layout;
 //  - the rules for the other Japanese characters (product titles...) come in one stylesheet that does not hold up the first paint,
@@ -21,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { loadEnv } from "vite";
+import { OWN_WORDS } from "../src/fontLoading.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const FONTS_CSS = join(ROOT, "public", "assets", "fonts", "fonts.css");
@@ -34,11 +36,6 @@ const PRELOAD = [
   { family: "Plus Jakarta Sans", weight: "400", subset: "latin" },
   { family: "M PLUS Rounded 1c", weight: "700", subset: "latin" },
 ];
-
-/** Japanese characters of the shop's own words in the display face (700): the arrow of the home page's promotion titles and the
- *  pre-order row's 予約受付中 (src/v3/storefront/Storefront.tsx). Their rules go in the page, so the home page asks for their files
- *  at its first layout. Only a matter of speed: a character left out here still shows, from japanese.css. */
-export const OWN_WORDS = { family: "M PLUS Rounded 1c", weight: "700", text: "→予約受付中" };
 
 /** The @font-face rules of a Google Fonts stylesheet, in order: the rule's text, family, weight, Google's name for the character
  *  range (none for the numbered Japanese ranges), file and unicode-range. */
@@ -103,17 +100,6 @@ export const japaneseCss = (css) =>
   `/* scripts/font-loading.mjs, from fonts.css: the Japanese ranges of M PLUS Rounded 1c. */\n${split(css)
     .later.map((f) => f.rule)
     .join("\n")}\n`;
-
-/** For scripts/generate-seo.mjs: the home page's head asks for the files of the shop's own words (OWN_WORDS) at once, after everything
- *  else it needs, so they are in before the rows that draw them, instead of each arriving afterwards and making the browser lay the
- *  whole page out again. Home only: no other page draws them. Nothing when the page's head has Google's fonts (flag off). */
-export function homeFontPreloads(template, css = readFileSync(FONTS_CSS, "utf8")) {
-  if (!template.includes(JAPANESE_CSS)) return "";
-  return split(css)
-    .inPage.filter((f) => f.subset === "")
-    .map((f) => `<link rel="preload" as="font" type="font/woff2" href="${f.url}" crossorigin fetchpriority="low" />`)
-    .join("\n    ");
-}
 
 /** index.html with the fonts' block for the flag: Google's as written (only the marks taken out), or the shop's own copies. */
 export function fontHead(html, on, css = readFileSync(FONTS_CSS, "utf8")) {
