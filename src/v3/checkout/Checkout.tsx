@@ -971,9 +971,15 @@ export default function Checkout() {
                 <li>
                   <span>🔒</span>Encrypted, secure checkout
                 </li>
-                <li>
-                  <span>📦</span>Tracked shipping across Canada and the US
-                </li>
+                {pickup ? (
+                  <li>
+                    <span>📍</span>Picked up in Calgary: we'll email you when it's ready
+                  </li>
+                ) : (
+                  <li>
+                    <span>📦</span>Tracked shipping across Canada and the US
+                  </li>
+                )}
                 <li>
                   <span>🎁</span>Pre-orders are reserved now and ship on release
                 </li>
@@ -1216,8 +1222,11 @@ function Success({
   pickupInstructions?: string | null;
 }) {
   // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
-  const confirmed = useOrderConfirmation(orderId, email, isOn("checkoutTruth")).data;
+  const confirmation = useOrderConfirmation(orderId, email, isOn("checkoutTruth"));
+  const confirmed = confirmation.data;
   const pickupText = pickupInstructions ?? (confirmed?.pickup ? (confirmed.pickup.instructions ?? "") : null);
+  // until the server says whether it ships or is picked up, promise neither (a pre-order always ships)
+  const deliveryUnknown = pickupText === null && !preorder && confirmation.isLoading;
   return (
     <div className="sh co">
       <header className="co-bar">
@@ -1235,6 +1244,10 @@ function Success({
         <h1 className="sh-display">Thank you! Order #{orderId}</h1>
         {pickupText !== null ? (
           <PickupConfirmation instructions={pickupText} email={email} />
+        ) : deliveryUnknown ? (
+          <p>
+            Your order is in. A confirmation is on its way to <b>{email || "your inbox"}</b>.
+          </p>
         ) : (
           <p>
             {preorder
