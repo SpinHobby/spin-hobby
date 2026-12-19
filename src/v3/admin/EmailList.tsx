@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFile, api } from "../../lib/api";
 import { Button, Card, Stats } from "../../components";
+import { shopDay } from "./shopTime";
 
 interface Counts {
   confirmed: number;
@@ -38,7 +39,7 @@ export function EmailList({ flash }: { flash: (m: string) => void }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `spin-hobby-email-list-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `spin-hobby-email-list-${shopDay()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (error) {
