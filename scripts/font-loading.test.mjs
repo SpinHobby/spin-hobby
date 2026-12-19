@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPolicy } from "./csp.mjs";
 import { faces, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split } from "./font-loading.mjs";
-import { askForOwnWords, OWN_WORDS } from "../src/fontLoading.js";
+import { afterFirstPaint, askForFonts, FIRST_SCREEN, isLatin, OWN_WORDS } from "../src/fontLoading.js";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const css = readFileSync(FONTS_CSS, "utf8");
@@ -109,13 +109,11 @@ test("flag off: the page's head is index.html's Google Fonts block as written, o
   assert.throws(() => fontHead("<head></head>", true, css), /lost its "fontLoading" marks/);
 });
 
-test("flag on: nothing from Google; the first screen's files at once; japanese.css before the page's own rules", () => {
+test("flag on: nothing from Google, no font file held up for the first paint, japanese.css before the page's own rules", () => {
   const on = fontHead(indexHtml, true, css);
   const head = on.slice(0, on.indexOf("</head>"));
   assert.doesNotMatch(head, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
-  const preloads = [...head.matchAll(/<link rel="preload" as="font" type="font\/woff2" href="([^"]+)" crossorigin \/>/g)].map((m) => m[1]);
-  assert.equal(preloads.length, 2);
-  for (const url of preloads) assert.ok(existsSync(join(PUBLIC, url)), url);
+  assert.doesNotMatch(head, /as="font"/);
   const link = head.indexOf('href="/assets/fonts/japanese.css?v=');
   assert.ok(link > 0 && link < head.indexOf("<style>"), "japanese.css's rules come before the page's own, as in Google's order");
 });
@@ -141,11 +139,55 @@ test("the security policy allows the fonts from wherever the head loads them, fl
   }
 });
 
-test("the home page asks for its own words' files in the display face, and a failed font changes nothing", async () => {
+test("every page asks for its first screen's Latin font files, the home page also for its own words' Japanese ones", async () => {
+  // the page's own rules as the browser lists them (FontFace objects), with Chrome's way of writing the ranges
+  const { inPage } = split(css);
+  const loaded = [];
+  const set = inPage.map((f) => ({
+    family: `"${f.family}"`,
+    weight: f.weight,
+    unicodeRange: f.ranges.map(([a, z]) => `U+${a.toString(16)}${z > a ? `-${z.toString(16)}` : ""}`).join(", "),
+    load: async () => loaded.push(f),
+  }));
   const asked = [];
-  askForOwnWords({ load: async (font, text) => asked.push([font, text]) });
-  assert.deepEqual(asked, [['700 1em "M PLUS Rounded 1c"', "→予約受付中"]]);
-  askForOwnWords({ load: () => Promise.reject(new Error("offline")) });
-  askForOwnWords(undefined);
+  set.load = async (font, text) => asked.push(`${font} ${text}`);
+  askForFonts(false, set);
+  // one Latin face per weight, nothing Japanese: every Japanese range also lists Latin characters
+  assert.deepEqual(
+    loaded.map((f) => `${f.family} ${f.weight} ${f.subset}`).sort(),
+    FIRST_SCREEN.map(([family, weight]) => `${family} ${weight} latin`).sort(),
+  );
+  assert.equal(new Set(loaded.map((f) => f.url)).size, 2, "two files: Plus Jakarta Sans (all weights) and M PLUS Rounded 1c 700");
+  assert.deepEqual(asked, []);
+  askForFonts(true, set);
+  assert.deepEqual(asked, ['700 1em "M PLUS Rounded 1c" →予約受付中']);
+  assert.ok(isLatin({ unicodeRange: "U+0000-00FF, U+0131" }) && !isLatin({ unicodeRange: "U+20-7e, U+a0-ff" }));
+  // a font that fails changes nothing, and no font list at all is fine
+  const failing = [
+    { family: "Plus Jakarta Sans", weight: "400", unicodeRange: "U+0-FF", load: () => Promise.reject(new Error("offline")) },
+  ];
+  failing.load = () => Promise.reject(new Error("offline"));
+  askForFonts(true, failing);
+  askForFonts(true, undefined);
   await new Promise((r) => setTimeout(r, 0));
+});
+
+test("the first screen's fonts are asked for after the first paint, or at once where the browser cannot say", () => {
+  let ran = 0;
+  afterFirstPaint(() => ran++, undefined);
+  assert.equal(ran, 1);
+  let callback;
+  class Observer {
+    static supportedEntryTypes = ["paint"];
+    constructor(cb) {
+      callback = cb;
+    }
+    observe() {}
+    disconnect() {}
+  }
+  afterFirstPaint(() => ran++, Observer);
+  callback({ getEntriesByName: () => [] });
+  assert.equal(ran, 1, "first-paint (no content yet) is not enough");
+  callback({ getEntriesByName: () => [{}] });
+  assert.equal(ran, 2);
 });
