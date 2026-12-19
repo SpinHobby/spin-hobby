@@ -13,7 +13,10 @@ export interface PricedCart {
   shippingCents: number;
   totalCents: number;
   warnings: { message: string }[];
-  shippingOption?: { id: string; carrier: string; service: string } | null;
+  /** The courier option priced, with what the courier charges (`fullCents`) before the free-shipping rule. */
+  shippingOption?: { id: string; carrier: string; service: string; fullCents?: number } | null;
+  /** Every option offered, cheapest first (older APIs send none). */
+  shippingOptions?: { fullCents: number }[];
 }
 
 /** What the browser asked to be priced: the code and courier option it sent. */
@@ -60,9 +63,12 @@ export function changedReason(
 }
 
 /**
- * The code is what loses free shipping: the goods reach the free-shipping line before the code but not after it, and shipping is
- * charged. Says what each side comes to, so the shopper can decide; null in every other case (no code, free either way, pickup).
- * The pricing rule itself (free shipping judged after the discount) is the shop's and is not changed here.
+ * The code is what loses free shipping: the goods reach the free-shipping line before the code but not after it, so the chosen option
+ * costs more with the code than without. Says what the code takes off and what shipping comes to either way, so the shopper can
+ * decide; null in every other case (no code, the same shipping either way, pickup). Above the line the server makes the cheapest option
+ * free and takes its price off every other one (the API's src/modules/shipping/shipping-math.ts), so an express option is never free:
+ * without the code it costs its courier price less the cheapest one's. The pricing rule itself (free shipping judged after the
+ * discount) is the shop's and is not changed here.
  */
 export function codeLosesFreeShipping(
   quote: PricedCart | null,
@@ -74,5 +80,11 @@ export function codeLosesFreeShipping(
   const before = quote.subtotalCents;
   const after = before - quote.discountCents;
   if (before < thresholdCents || after >= thresholdCents) return null;
-  return `With this code your items come to ${money(after)}, under the ${money(thresholdCents)} for free shipping, so shipping is charged: the code takes off ${money(quote.discountCents)} and shipping costs ${money(quote.shippingCents)}.`;
+  // what the chosen option would cost over the line; without option prices (older APIs) the one option is the free one
+  const full = quote.shippingOption?.fullCents;
+  const cheapest = quote.shippingOptions?.length ? Math.min(...quote.shippingOptions.map((o) => o.fullCents)) : null;
+  const withoutCode = full != null && cheapest != null ? Math.max(full - cheapest, 0) : 0;
+  if (quote.shippingCents <= withoutCode) return null;
+  const otherwise = withoutCode > 0 ? money(withoutCode) : "free";
+  return `With this code your items come to ${money(after)}, under the ${money(thresholdCents)} for free shipping: the code takes off ${money(quote.discountCents)}, and shipping is ${money(quote.shippingCents)} instead of ${otherwise}.`;
 }
