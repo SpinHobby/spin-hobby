@@ -15,15 +15,13 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-// the shop's top bar in small, in the shop's own colours and size (storefront.scss "utility bar")
+// the shop's top bar itself (storefront.scss "utility bar" gives its colours, type and height), as a rounded strip with the
+// radius and inset of the admin's other preview lines (admin.scss .ad-*__headline)
 .ad-annc__bar {
-  background: var(--block);
-  color: var(--on-block);
-  font-size: 12px;
-  font-weight: 600;
   border-radius: 8px;
   .sf-utility__inner {
-    padding: 6px 12px;
+    padding-left: 10px;
+    padding-right: 10px;
   }
   .sf-gold,
   b {
