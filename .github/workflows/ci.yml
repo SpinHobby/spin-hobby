@@ -35,6 +35,9 @@ jobs:
       - run: npm run test:seo
       # The Content-Security-Policy the build adds to _headers (scripts/csp.mjs).
       - run: npm run test:csp
+      # What checkout says when the server's totals changed or a code loses free shipping, and the error screen's last order
+      # (src/v3/checkout/quoteChanges.ts, lastOrder.ts).
+      - run: npm run test:checkout
       - run: npm run format:check
       # The app only. `npm run build` also writes the search-engine pages (scripts/generate-seo.mjs), which reads the
       # live API: Netlify does that on a real deploy, and a check shouldn't depend on another service being up.
