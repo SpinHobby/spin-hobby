@@ -43,8 +43,9 @@ is either a browser add-on that slipped through or exactly what the policy is fo
 ## Turning it on (enforcing)
 
 After **a week of clean reports on the live site** that included at least one real card checkout, one Google Pay or Apple Pay
-checkout if the shop offers them, a PayPal checkout if PayPal is on, the home page playlist, a product's 3D view, and a session of
-the admin's photo tools (Gleamshelf editor, barcode scanner):
+checkout if the shop offers them, a PayPal checkout if PayPal is on, the home page playlist, and a session of the admin's photo
+tools (Gleamshelf editor, barcode scanner). The 3D view is not in that list because `product3d` is off on the live site, so the live
+site can never report it; see "3D models" below before switching it on.
 
 1. In `scripts/csp.mjs`, change the one line
 
@@ -64,24 +65,35 @@ the admin's photo tools (Gleamshelf editor, barcode scanner):
 
 To go back, set it to `false` again: report-only never blocks anything.
 
+### 3D models
+
+A product's 3D view downloads its `.glb` file with `fetch`, which the policy checks under `connect-src`. Staff paste the model's
+address in the admin and the server accepts any https address, so the policy cannot know every host; it allows one, the shop's own
+Supabase Storage (`https://*.supabase.co`, `MODEL_HOSTS` in `scripts/csp.mjs`). Before `product3d` is switched on in production:
+
+- keep the models in the shop's Supabase Storage, or add the host they are kept on to `MODEL_HOSTS` (with its reason), and
+- open a product's 3D view on staging with the policy enforced (or report-only, and check the reports) and see the model turn.
+
+A model at any other address shows as a `connect-src` report while report-only, and fails to load once enforced. Enforcing has not
+been proven for the 3D view: the sample shop has no model.
+
 ## The policy
 
 `node scripts/csp.mjs --print` (after a build) prints it for the current settings. For the live site it is:
 
 ```
 default-src 'self';
-script-src 'self' 'sha256-…' 'sha256-…' 'unsafe-hashes' 'wasm-unsafe-eval' https://web.squarecdn.com https://sandbox.web.squarecdn.com
-  https://js.squareup.com https://js.squareupsandbox.com https://*.cardinalcommerce.com https://pay.google.com https://www.paypal.com
+script-src 'self' 'sha256-…' 'sha256-…' 'unsafe-hashes' 'wasm-unsafe-eval' https://*.squarecdn.com https://js.squareup.com https://js.squareupsandbox.com https://*.cardinalcommerce.com https://pay.google.com https://www.paypal.com
   https://www.sandbox.paypal.com https://www.paypalobjects.com https://www.youtube.com;
-style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://web.squarecdn.com https://sandbox.web.squarecdn.com;
+style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.squarecdn.com;
 font-src 'self' data: https://fonts.gstatic.com https://*.squarecdn.com https://d1g145x70srn7h.cloudfront.net;
 img-src 'self' data: blob: https://api.spinhobby.com https://items-images-production.s3.us-west-2.amazonaws.com
   https://items-images-sandbox.s3.us-west-2.amazonaws.com https://*.supabase.co https://i.ytimg.com https://cdn.polyhaven.com
   https://*.squarecdn.com https://*.paypal.com https://www.paypalobjects.com https://www.gstatic.com;
-connect-src 'self' https://api.spinhobby.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com
-  https://*.squareup.com https://*.squareupsandbox.com https://*.cardinalcommerce.com https://o160250.ingest.sentry.io
-  https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com https://www.paypalobjects.com https://api.polyhaven.com
-  https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com;
+connect-src 'self' https://api.spinhobby.com https://pci-connect.squareup.com https://*.squarecdn.com
+  https://pci-connect.squareupsandbox.com https://*.squareup.com https://*.squareupsandbox.com https://*.cardinalcommerce.com
+  https://o160250.ingest.sentry.io https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com
+  https://www.paypalobjects.com https://*.supabase.co https://api.polyhaven.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com;
 frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com https://*.squarecdn.com https://*.squareup.com
   https://*.squareupsandbox.com https://*.cardinalcommerce.com https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com;
 worker-src 'self' blob:;
@@ -101,14 +113,15 @@ reason. In short:
   workers.
 - **The API** (`https://api.spinhobby.com`, staging's on staging): every call the shop makes, its pictures, the shop's own
   analytics and error reports, and these CSP reports.
-- **Square**: the card form (`web.squarecdn.com`, and the sandbox one on staging), its fields' frames, card checks (3-D Secure,
+- **Square**: the card form (Square's CDN, `*.squarecdn.com`, which serves both the live and the sandbox form), its fields' frames, card checks (3-D Secure,
   `cardinalcommerce.com`), Google Pay through Square, Square's fonts and its error reporting, as Square's own CSP guidance lists.
   The card form cannot be loaded in a local test, which is why the first enforced week starts only after real checkouts were
   reported clean.
 - **PayPal**: its buttons and pay window, only used when PayPal is the shop's payment provider.
 - **Google Fonts**: the stylesheet and the font files.
 - **YouTube**: the playlist player's code, its frame (`youtube-nocookie.com`) and thumbnails.
-- **Pictures**: Square's product photos, photos uploaded through the admin (Supabase Storage), Poly Haven textures in the admin.
+- **Pictures and models**: Square's product photos, photos uploaded through the admin and 3D model files (Supabase Storage), Poly
+  Haven textures in the admin.
 - **The admin's photo tools** (Gleamshelf editor): on-device models from Hugging Face and Google's MediaPipe storage, fetched as
   data, never run as scripts; WebAssembly (`'wasm-unsafe-eval'`, which allows WebAssembly and not `eval`).
 
@@ -122,9 +135,11 @@ pointing elsewhere, and loading code from any other site.
 - The Gleamshelf editor's Model mode loads Python (Pyodide) from `cdn.jsdelivr.net`. That host serves any npm package, so allowing
   it would let an attacker's script in; it is left out. Model mode's Python step will show up in the reports and would be blocked
   when enforced, until Pyodide is served from the shop's own address.
-- The 3D viewer was not checked in the browser with a real model (the sample shop has none). Its code comes from the site itself and
-  its decoders are pointed at the site's own `/model-decoders/` (`src/v3/storefront/modelViewerChunk.ts`); the reports will show
-  anything else.
+- The 3D viewer was not checked in the browser with a real model (the sample shop has none), and the live site cannot report it
+  while `product3d` is off there. Its code comes from the site itself and its decoders are pointed at the site's own
+  `/model-decoders/` (`src/v3/storefront/modelViewerChunk.ts`); its model files must be on a host in `MODEL_HOSTS` (see "3D models").
+- Square's hosts are the ones Square's Web Payments SDK CSP guidance lists; the card form cannot load in the local test shop, so
+  they are proven only by a sandbox checkout on staging and the live reports. Do one staging sandbox checkout before enforcing.
 - `form-action` is not set: some 3-D Secure card checks post a form to the card issuer's own address, which no list can name.
 
 ## Owner decisions

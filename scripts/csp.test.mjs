@@ -2,7 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { buildPolicy, ENFORCE, headerName, inlineHashes, SOURCES, withPolicy } from "./csp.mjs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { apiOrigin, buildPolicy, ENFORCE, headerName, inlineHashes, MODEL_HOSTS, SOURCES, withPolicy } from "./csp.mjs";
 
 const hash = (s) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
 
@@ -56,4 +59,43 @@ test("the policy joins the headers already in _headers (staging's noindex) and r
   assert.equal(once, "/*\n  Content-Security-Policy-Report-Only: default-src 'self'\n  X-Robots-Tag: noindex, nofollow\n");
   assert.equal(withPolicy(once, "Content-Security-Policy-Report-Only", "default-src 'self'"), once);
   assert.equal(withPolicy("", "Content-Security-Policy", "x"), "/*\n  Content-Security-Policy: x\n");
+});
+
+const directive = (policy, name) =>
+  policy
+    .split("; ")
+    .find((d) => d.startsWith(`${name} `))
+    .split(" ")
+    .slice(1);
+const policy = () => buildPolicy({ api: "https://api.spinhobby.com", hashes: { scripts: new Set(), handlers: new Set() } });
+
+test("3D model files can be downloaded once the policy is enforced: the model host is in connect-src", () => {
+  assert.ok(MODEL_HOSTS.length > 0, "name where the shop keeps its .glb files");
+  const connect = directive(policy(), "connect-src");
+  for (const host of MODEL_HOSTS) assert.ok(connect.includes(host), `connect-src must allow ${host}`);
+  assert.ok(connect.includes("https://*.supabase.co"), "the shop's Supabase Storage holds its models");
+});
+
+test("Square's card form may load from any of Square's CDN hosts (live and sandbox), as Square lists them", () => {
+  for (const name of ["script-src", "style-src", "connect-src", "frame-src"])
+    assert.ok(directive(policy(), name).includes("https://*.squarecdn.com"), `${name} must allow https://*.squarecdn.com`);
+});
+
+test("the API address is read like Vite reads it: .env.production.local counts, and the environment wins", () => {
+  const dir = mkdtempSync(join(tmpdir(), "csp-env-"));
+  const cwd = process.cwd();
+  const saved = process.env.VITE_API_URL;
+  try {
+    writeFileSync(join(dir, ".env.production.local"), "VITE_API_URL=https://x.example/api\n");
+    process.chdir(dir);
+    delete process.env.VITE_API_URL;
+    assert.equal(apiOrigin(), "https://x.example");
+    process.env.VITE_API_URL = "https://api-staging.example";
+    assert.equal(apiOrigin(), "https://api-staging.example");
+  } finally {
+    process.chdir(cwd);
+    if (saved === undefined) delete process.env.VITE_API_URL;
+    else process.env.VITE_API_URL = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
