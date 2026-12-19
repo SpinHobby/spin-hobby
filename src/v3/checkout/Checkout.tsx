@@ -972,7 +972,7 @@ export default function Checkout() {
                   <span>🔒</span>Encrypted, secure checkout
                 </li>
                 {pickup ? (
-                  <li>
+                  <li className="co-trust__pickup">
                     <span>📍</span>Picked up in Calgary: we'll email you when it's ready
                   </li>
                 ) : (

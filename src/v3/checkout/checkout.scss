@@ -860,4 +860,10 @@
       "%3Cpath d='M4 11h16v9H4zM3 7.5h18V11H3zM12 7.5V20'/%3E%3Cpath d='M12 7.5C10.5 4 7 4 7 6s2.5 1.5 5 1.5zM12 7.5C13.5 4 17 4 17 6s-2.5 1.5-5 1.5z'/%3E"
     );
   }
+  // a pickup order's second line: a map pin instead of the truck
+  li.co-trust__pickup span {
+    mask-image: co-icon(
+      "%3Cpath d='M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E"
+    );
+  }
 }
