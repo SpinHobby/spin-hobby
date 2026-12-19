@@ -15,5 +15,7 @@ export function shopWallToInstant(year: number, month: number, day: number, hour
 export function shopDay(at?: Moment, runtime?: ZoneOffset): string;
 export function shopDateTime(at: Moment, runtime?: ZoneOffset): string;
 export function shopDateTimeToIso(local: string | null | undefined, runtime?: ZoneOffset): string | null;
+export function shopDayStartIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
+export function shopDayEndIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
 export function shopCalendarToday(at?: Moment): Date;
 export function formatShopTime(at: Moment, options: Intl.DateTimeFormatOptions, locale?: string): string;

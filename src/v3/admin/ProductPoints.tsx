@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { shopDay, shopDayEndIso } from "./shopTime";
 
 /** A product's own rewards rule, as GET/PUT /admin/rewards/products/:id return it (null: normal points, nothing asked). */
 interface Rule {
@@ -13,12 +14,8 @@ type Kind = "normal" | "bonus" | "none";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const kindOf = (r: Rule | null): Kind => (!r || r.multiplier === 1 ? "normal" : r.multiplier === 0 ? "none" : "bonus");
-/** A saved end time as the date picker's day, in the browser's time zone. */
-const toDay = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** A saved end time as the date picker's day, on the shop's clock. */
+const toDay = (iso: string | null) => (iso ? shopDay(new Date(iso)) : "");
 
 /**
  * Admin > product > Rewards points: how this product earns (normal, a bonus such as ×2 until a date, or none for a rare piece) and
@@ -68,7 +65,7 @@ export function ProductPoints({ productId, isOwner }: { productId: string; isOwn
         method: "PUT",
         body: JSON.stringify({
           multiplier: kind === "normal" ? 1 : kind === "none" ? 0 : Number(multiplier),
-          endsAt: kind === "bonus" && ends ? new Date(`${ends}T23:59:59`).toISOString() : null,
+          endsAt: kind === "bonus" && ends ? shopDayEndIso(ends) : null,
           note: note.trim() || null,
           minEarnedPoints: minPoints ? Number(minPoints) : null,
           minOtherCents: minOther ? Math.round(Number(minOther) * 100) : null,

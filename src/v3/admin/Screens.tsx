@@ -64,7 +64,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
-import { shopDate } from "./shopTime";
+import { shopDate, shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
@@ -1953,14 +1953,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
-/** A day ("2026-12-01") as the moment it starts or ends here, and back. */
-const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : null);
-const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59`).toISOString() : null);
-const dayOf = (at: string | null | undefined) => {
-  if (!at) return "";
-  const d = new Date(at);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** A day ("2026-12-01") as the moment it starts or ends on the shop's clock, and back. */
+const dayStart = (day: string) => shopDayStartIso(day);
+const dayEnd = (day: string) => shopDayEndIso(day);
+const dayOf = (at: string | null | undefined) => (at ? shopDay(new Date(at)) : "");
 const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "products", label: "Product photos", help: "The shop picks recent products with photos. Nothing to keep up to date." },
   { value: "photo", label: "My photo", help: "One photo you upload, for example the booth at an event." },

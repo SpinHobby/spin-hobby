@@ -76,6 +76,20 @@ export function shopDateTimeToIso(local, runtime) {
   return shopWallToInstant(+m[1], +m[2], +m[3], +m[4], +m[5], runtime).toISOString();
 }
 
+const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
+
+/** "2026-12-24" → the moment that day starts on the shop's clock (00:00), as ISO. Null for an empty or unreadable day. */
+export function shopDayStartIso(day, runtime) {
+  const m = DAY.exec(day ?? "");
+  return m ? shopWallToInstant(+m[1], +m[2], +m[3], 0, 0, runtime).toISOString() : null;
+}
+
+/** "2026-12-24" → the last second of that day on the shop's clock (23:59:59), as ISO. Null for an empty or unreadable day. */
+export function shopDayEndIso(day, runtime) {
+  const m = DAY.exec(day ?? "");
+  return m ? new Date(shopWallToInstant(+m[1], +m[2], +m[3], 23, 59, runtime).getTime() + 59_000).toISOString() : null;
+}
+
 /**
  * Today on the shop's calendar as a local Date at noon, for day counting with local getters (getDate, getDay, setDate): the
  * delivery estimate counts business days from the shop's today, wherever the shopper is.
