@@ -1,17 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { prefersReducedMotion } from "../../components/hooks";
+import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 import { announcementHref, timeLeft, useLiveAnnouncement } from "./announcement";
 import type { Announcement } from "./layout";
 import "./announcementBar.scss";
 
-/** The shop's own clock (Calgary): the end is told in it, with the zone named, so "until Jan 3" in the owner's words never reads
- *  as "Ends January 4" to a shopper further east. */
-export const SHOP_TIME_ZONE = "America/Edmonton";
-
-/** The end as words, for screen readers: "Ends Tuesday, December 22 at 11:59 p.m. MST". */
+/** The end as words, for screen readers: "Ends Tuesday, December 22 at 11:59 p.m. Calgary time". Told on the shop's own clock
+ *  (src/shopTime.js), with the zone named, so "until Jan 3" in the owner's words never reads as "Ends January 4" to a shopper
+ *  further east, whatever time-zone data their browser has. */
 const endsLabel = (endsAt: string) =>
-  `Ends ${new Date(endsAt).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: SHOP_TIME_ZONE, timeZoneName: "short" })}`;
+  `Ends ${formatShopTime(endsAt, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
 
 /**
  * The time left until `endsAt`. The ticking numbers are hidden from screen readers (they would be read out every second); a
