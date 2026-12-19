@@ -57,8 +57,8 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <p className="ad-muted ad-sm" style={{ margin: "0 0 12px" }}>
-        Everything on sale now or as a pre-order, checked for what holds it back. Stock value is units times price. Start with the largest
-        values: each list is sorted that way.
+        Everything on sale now or as a pre-order, checked for what holds it back. Stock value is units times price (a pre-order counts as at
+        least one unit). Start with the largest values: each list is sorted that way.
       </p>
       {health.error && (
         <Banner tone="error" action={{ label: "Retry", onClick: () => void health.refetch() }}>
@@ -76,7 +76,12 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
             items={h.problems.map((p) => ({
               label: PROBLEM_TEXT[p.key].label,
               value: p.count,
-              note: p.count ? `${money(p.valueCents)} · ${p.units} units` : "All clear",
+              // a $0 price holds no stock value by definition, so that card says how many units cannot be bought instead
+              note: !p.count
+                ? "All clear"
+                : p.key === "zeroPrice"
+                  ? `${p.units} units held back`
+                  : `${money(p.valueCents)} · ${p.units} units`,
               onClick: () => setKey(p.key),
             }))}
           />
@@ -108,9 +113,14 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
     if (!words) return problem.items;
     return problem.items.filter((i) => `${i.name} ${i.category ?? ""} ${i.nameSays ?? ""}`.toLowerCase().includes(words));
   }, [problem.items, q]);
-  const suggestable = useMemo(() => new Set(problem.items.filter((i) => i.suggestion).map((i) => i.id)), [problem.items]);
+  // For series, only rows with a suggestion can be ticked, so they get their own table; the rest need a series typed in Products.
+  const withSuggestion = isSeries ? rows.filter((i) => i.suggestion) : rows;
+  const withoutSuggestion = isSeries ? rows.filter((i) => !i.suggestion) : [];
   const chosen = problem.items.filter((i) => ticked.has(i.id) && i.suggestion);
-  const sureOnes = rows.filter((i) => i.suggestion?.confidence === "exact").map((i) => i.id);
+  const sureOnes = withSuggestion.filter((i) => i.suggestion?.confidence === "exact").map((i) => i.id);
+  const addedHere = problem.owner === "square" && problem.items.some((i) => i.source === "manual");
+  const columns = columnsFor(problem.key, problem.owner);
+  const noMatch = <EmptyState>No item matches “{q}”.</EmptyState>;
 
   return (
     <Card
@@ -128,7 +138,8 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
         <StatusBadge tone={problem.owner === "shop" ? "info" : "neutral"}>
           {problem.owner === "shop" ? "Shop data" : "Owned by Square"}
         </StatusBadge>{" "}
-        {text.why} {fixIn && problem.count > 0 && <LinkButton onClick={() => ctx.go(fixIn)}>Open {fixIn}</LinkButton>}
+        {text.why} {addedHere && "Items marked “Added in the admin” are not in Square: fix those in Products. "}
+        {fixIn && problem.count > 0 && <LinkButton onClick={() => ctx.go(fixIn)}>Open {fixIn}</LinkButton>}
       </p>
       {problem.count > 0 && (
         <Toolbar>
@@ -144,27 +155,37 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
           )}
         </Toolbar>
       )}
+      {isSeries && problem.count > 0 && <p className="ad-sm ad-muted">Has a suggested series · {withSuggestion.length}</p>}
       <DataTable
-        label={text.label}
-        columns={columnsFor(problem.key)}
-        rows={rows}
+        label={isSeries ? "No series, with a suggested series" : text.label}
+        columns={columns}
+        rows={withSuggestion}
         rowKey={(r) => r.id}
         minWidth={680}
-        {...(isSeries
-          ? {
-              selection: ticked,
-              // only products with a suggestion can be ticked: the others need a series typed in Products
-              onSelectionChange: (next: Set<string | number>) => setTicked(new Set([...next].filter((id) => suggestable.has(String(id))))),
-            }
-          : {})}
+        {...(isSeries ? { selection: ticked, onSelectionChange: setTicked } : {})}
         empty={
           problem.count === 0 ? (
             <EmptyState title="All clear">Nothing for sale has this problem.</EmptyState>
+          ) : isSeries && !q.trim() ? (
+            <EmptyState>No series in the list fits these names: type them in Products.</EmptyState>
           ) : (
-            <EmptyState>No item matches “{q}”.</EmptyState>
+            noMatch
           )
         }
       />
+      {isSeries && problem.count > 0 && (
+        <>
+          <p className="ad-sm ad-muted">Needs a series typed in Products · {withoutSuggestion.length}</p>
+          <DataTable
+            label="No series, nothing suggested"
+            columns={columns}
+            rows={withoutSuggestion}
+            rowKey={(r) => r.id}
+            minWidth={680}
+            empty={q.trim() ? noMatch : <EmptyState>Every item here has a suggestion above.</EmptyState>}
+          />
+        </>
+      )}
       {confirming && (
         <AcceptSeries
           items={chosen}
@@ -180,7 +201,8 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
   );
 }
 
-const nameColumn: Column<HealthItem> = {
+/** The product and its category; on a Square-owned problem, an item added in the admin says so, since it is fixed in Products. */
+const nameColumn = (owner: HealthProblem["owner"]): Column<HealthItem> => ({
   key: "name",
   header: "Product",
   width: "minmax(220px, 3fr)",
@@ -188,20 +210,24 @@ const nameColumn: Column<HealthItem> = {
     <span>
       {r.name}
       <br />
-      <span className="ad-muted ad-sm">{r.category ?? "No category"}</span>
+      <span className="ad-muted ad-sm">
+        {r.category ?? "No category"}
+        {owner === "square" && r.source === "manual" && " · Added in the admin"}
+      </span>
     </span>
   ),
-};
+});
 const numberColumns: Column<HealthItem>[] = [
   { key: "units", header: "Units", width: "60px", align: "right", render: (r) => r.units },
   { key: "price", header: "Price", width: "80px", align: "right", render: (r) => money(r.priceCents) },
   { key: "value", header: "Value", width: "90px", align: "right", render: (r) => money(r.valueCents) },
 ];
 
-function columnsFor(key: ProblemKey): Column<HealthItem>[] {
+function columnsFor(key: ProblemKey, owner: HealthProblem["owner"]): Column<HealthItem>[] {
+  const name = nameColumn(owner);
   if (key === "noSeries")
     return [
-      nameColumn,
+      name,
       {
         key: "says",
         header: "Name says",
@@ -228,7 +254,7 @@ function columnsFor(key: ProblemKey): Column<HealthItem>[] {
     ];
   if (key === "misspelling")
     return [
-      nameColumn,
+      name,
       {
         key: "fix",
         header: "Probably meant",
@@ -247,11 +273,11 @@ function columnsFor(key: ProblemKey): Column<HealthItem>[] {
     ];
   if (key === "noDescription")
     return [
-      nameColumn,
+      name,
       { key: "why", header: "Description", width: "100px", render: (r) => descriptionText(r.descriptionIssue) },
       ...numberColumns,
     ];
-  return [nameColumn, ...numberColumns];
+  return [name, ...numberColumns];
 }
 
 /** Shows exactly which product gets which series, then saves them; the answer says how many changed and why any were skipped. */
@@ -299,8 +325,9 @@ function AcceptSeries({ items, ctx, onClose, onDone }: { items: HealthItem[]; ct
       </p>
       {error && <Banner tone="error">{error}</Banner>}
       {items.map((i) => (
-        <div key={i.id} className="ad-line">
-          <span className="ad-line__main">{i.name}</span>
+        // the whole name, wrapped, so similar names can be told apart before saving
+        <div key={i.id} className="ad-line" style={{ flexWrap: "wrap" }}>
+          <span style={{ flex: "1 1 220px", minWidth: 0 }}>{i.name}</span>
           <span className="ad-sm">
             → <b>{i.suggestion!.name}</b>{" "}
             <StatusBadge tone={CONFIDENCE_TEXT[i.suggestion!.confidence].tone}>
