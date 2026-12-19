@@ -41,6 +41,9 @@ export function waitToShow(el: HTMLElement, show: () => void, size?: Block["size
   const block: Block = { el, show, size };
   if (!fresh.length) requestAnimationFrame(judge);
   fresh.push(block);
+  // findable at once, not at the next frame: Chrome looks for a link's highlighted text (/#:~:text=...) only in the first moments after
+  // the page loads, and a block that is content-visibility: hidden without until-found is out of reach of every search
+  if (findable) el.setAttribute("hidden", "until-found");
   const onMatch = () => showUpTo(block); // find found something inside: shown (with every block above it) before the browser scrolls to it
   el.addEventListener("beforematch", onMatch);
   return () => {
@@ -73,7 +76,6 @@ function judge() {
     if (at && at.top < window.innerHeight) nearest = b;
     const height = at && b.size?.(at.width);
     if (height) b.el.style.setProperty("--lazy-h", `${Math.round(height)}px`);
-    if (findable) b.el.setAttribute("hidden", "until-found");
     let i2 = waiting.length;
     while (i2 > 0 && waiting[i2 - 1].el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_PRECEDING) i2--;
     waiting.splice(i2, 0, b);
@@ -124,10 +126,34 @@ function showUpTo(upto: Block | null) {
   if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
 }
 
+/**
+ * Blocks drawn while the rows above them have not arrived (LazyBlock's `hold`): not yet in the waiting list, since where they will be is
+ * not known, but already findable, and shown by revealLazyBlocks() like the others.
+ */
+const held = new Set<() => void>();
+
+/** Keeps a held block findable; `show` draws it for good. Returns the undo (it stopped being held, was shown, or left the page). */
+export function holdToShow(el: HTMLElement, show: () => void): () => void {
+  held.add(show);
+  listenOnce(); // so a first Tab or Ctrl/Cmd+F now draws the whole page
+  if (findable) el.setAttribute("hidden", "until-found");
+  // find found something in it: the whole page is drawn (where its blocks will be is not known yet), then the browser scrolls to it
+  const onMatch = () => revealLazyBlocks();
+  el.addEventListener("beforematch", onMatch);
+  return () => {
+    held.delete(show);
+    el.removeEventListener("beforematch", onMatch);
+    el.removeAttribute("hidden");
+  };
+}
+
 /** Shows every waiting block at once, before something that needs the whole page laid out (a jump to a place far down, the keyboard). */
 export function revealLazyBlocks() {
   allShown = true;
   judge();
+  const holding = [...held];
+  held.clear();
+  flushSync(() => holding.forEach((show) => show()));
   showUpTo(null);
 }
 
