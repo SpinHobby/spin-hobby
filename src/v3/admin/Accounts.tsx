@@ -24,6 +24,7 @@ import {
 } from "../../components";
 import type { Ctx } from "./Screens";
 import { AccountActivity, type Activity, type ActivityTab } from "./AccountActivity";
+import { shopDate } from "./shopTime";
 
 /** A role as the API describes it (lowest first). New roles on the server show up here by themselves. */
 interface RoleInfo {
@@ -54,9 +55,6 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went
 /** A calendar day (YYYY-MM-DD) as "Nov 25, 2026", exactly as written (no time zone shift). */
 const dayLabelOf = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
-/** "Oct 1, 2026" in the shop's time zone. */
-const shopDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "short", day: "numeric" });
 
 /**
  * Admin > Accounts (owner only): every account, its role and its standing. Promote or demote, suspend until a day, ban for good,
