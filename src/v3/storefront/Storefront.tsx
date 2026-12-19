@@ -88,7 +88,7 @@ import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
-import { revealLazyBlocks } from "./lazyBlocks";
+import { gridGuess, revealLazyBlocks } from "./lazyBlocks";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { seriesOfSearch, startFilters } from "./startFilters";
@@ -833,10 +833,10 @@ export default function Storefront() {
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
   // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
   const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
-  // flag "lazyRows": every block but the first one in Page layout is in a LazyBlock, which can wait to be drawn until it comes near.
-  // Which blocks are wrapped depends only on Page layout, never on what has loaded or on the page (home or a category), so no block,
-  // the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it (a
-  // link to #events, Back to where the visitor was): there the page is drawn whole, as without the flag.
+  // flag "lazyRows": every block is in a LazyBlock, the first one in Page layout included (it never waits), so a block is the same
+  // kind of element whatever loads and whichever block is first (the saved layout and the shop's own can differ on a first visit), and
+  // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
+  // (a link to #events, Back to where the visitor was): there the page is drawn whole, as without the flag.
   const lazyRows = isOn("lazyRows");
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
@@ -1638,9 +1638,15 @@ export default function Storefront() {
                 </div>
               )}
               {layout.sections.map((s) =>
-                !s.visible || !blocks[s.id] ? null : lazyRows && s.id !== firstBlock ? (
-                  // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx)
-                  <LazyBlock key={s.id} id={s.id} wait={lazyWait} hold={homeWaiting}>
+                !s.visible || !blocks[s.id] ? null : lazyRows ? (
+                  // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx); the first block never waits
+                  <LazyBlock
+                    key={s.id}
+                    id={s.id}
+                    wait={lazyWait && s.id !== firstBlock}
+                    hold={homeWaiting}
+                    size={s.id === "shop" && view !== "list" ? (w) => gridGuess(w, results.items.length, view === "compact") : undefined}
+                  >
                     {blocks[s.id]}
                   </LazyBlock>
                 ) : (
