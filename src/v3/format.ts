@@ -71,12 +71,14 @@ export function priceParts(cents: number | null | undefined, currency: Currency 
   return { approx, amount: `$${(approx ? value * storeFormat.fxCadUsd : value).toFixed(2)}`, code: currency };
 }
 
-/** A plain price for staff screens ("$55.00", "US$40.15"). Shoppers see `price`, which names the currency. */
+/** A plain price for staff screens ("$55.00", "US$40.15", "$426,713.15"). Shoppers see `price`, which names the currency. */
 export function money(cents: number | null | undefined, currency: Currency = "CAD", fx = storeFormat.fxCadUsd) {
   const value = (cents ?? 0) / 100;
   const converted = currency === "USD" ? value * fx : value;
-  return (currency === "USD" ? "US$" : "$") + converted.toFixed(2);
+  return (currency === "USD" ? "US$" : "$") + MONEY_DIGITS.format(converted);
 }
+// two decimals, with a comma between thousands: stock values and month totals run past $1,000
+const MONEY_DIGITS = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
