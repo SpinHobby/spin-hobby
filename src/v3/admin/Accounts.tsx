@@ -25,7 +25,7 @@ import {
 import type { Ctx } from "./Screens";
 import { AccountActivity, type Activity, type ActivityTab } from "./AccountActivity";
 import { shopCalendarToday } from "../../shopTime.js";
-import { shopDate } from "./shopTime";
+import { dayWords, shopDate } from "./shopTime";
 
 /** A role as the API describes it (lowest first). New roles on the server show up here by themselves. */
 interface RoleInfo {
@@ -54,8 +54,7 @@ type StatusFilter = "all" | "active" | "suspended" | "banned";
 const PAGE = 50;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 /** A calendar day (YYYY-MM-DD) as "Nov 25, 2026", exactly as written (no time zone shift). */
-const dayLabelOf = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+const dayLabelOf = (day: string) => dayWords(day, { year: "numeric", month: "short", day: "numeric" });
 
 /**
  * Admin > Accounts (owner only): every account, its role and its standing. Promote or demote, suspend until a day, ban for good,

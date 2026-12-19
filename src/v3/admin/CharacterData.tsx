@@ -5,6 +5,7 @@ import { Banner, Button, Card, DataTable, EmptyState, Pagination, ProgressBar, S
 import { EMPTY_FILTERS, DEFAULT_SORT, useCatalog } from "./catalog";
 import { FACES_NEEDED, useCharacterHealth, type CharacterRow } from "./characterHealth";
 import type { Ctx } from "./Screens";
+import { dayWords } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const PAGE_SIZE = 50;
@@ -12,7 +13,7 @@ const LIST_ID = "ad-character-names";
 // only items a shopper can buy now
 const BUYABLE = { ...EMPTY_FILTERS, status: ["in", "low"] as typeof EMPTY_FILTERS.status };
 
-const weekLabel = (monday: string) => new Date(`${monday}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
+const weekLabel = (monday: string) => dayWords(monday, { month: "short", day: "numeric" });
 
 /**
  * Admin > Character data: how many buyable items have a character and a series, which characters could make a faces row, and how many
