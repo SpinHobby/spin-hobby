@@ -94,3 +94,11 @@ test("today on the shop's calendar, as a local noon for day counting", () => {
   const d = shopCalendarToday(Date.parse("2026-12-19T05:30:00Z")); // 23:30 on Dec 18 in Calgary
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()], [2026, 11, 18, 12]);
 });
+
+test("a pre-order's order-by day, as the API sends it, ends at midnight that night in Calgary, as the server closes it", () => {
+  // "order by Dec 20" is saved as 00:00 UTC on Dec 20 (6 p.m. on Dec 19 in Calgary); the storefront's countdown reads its day part
+  const last = Date.parse(shopDayEndIso("2026-12-20T00:00:00.000Z"));
+  assert.equal(new Date(last).toISOString(), "2026-12-21T05:59:59.000Z");
+  assert.ok(Date.parse("2026-12-21T05:30:00Z") <= last); // 11:30 p.m. on Dec 20: still "Last day to order"
+  assert.ok(Date.parse("2026-12-21T06:30:00Z") > last); // 12:30 a.m. on Dec 21: closed
+});

@@ -110,7 +110,8 @@ const PREVIEW_ACTIONS: CardActions = {
 
 /** Mirrors the server's product_status() so previews match what shoppers will see after saving. */
 function previewStatus(availability: Availability, stock: number | null, orderBy: string | null, lowThreshold: number): Product["status"] {
-  if (availability === "preorder") return orderBy && Date.parse(orderBy) < Date.now() - 86_400_000 ? "closed" : "pre";
+  // open until the end of the order-by day on the shop's clock, as the server and the storefront say (docs/SHOP-TIME.md)
+  if (availability === "preorder") return orderBy && Date.now() > Date.parse(shopDayEndIso(orderBy) ?? "") ? "closed" : "pre";
   if (stock == null) return "in";
   if (stock <= 0) return "out";
   return stock <= lowThreshold ? "low" : "in";
