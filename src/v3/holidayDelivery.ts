@@ -4,6 +4,7 @@
  * there is no setting to remember each year. HolidayNotice.tsx turns the answer into a sentence.
  */
 import { addBusinessDays, storeFormat } from "./format";
+import { SHOP_TRANSIT } from "./shopTransit";
 
 /**
  * One way to ship, cheapest first: its name and the fewest and most business days it takes in transit (null: we don't know, so promise
@@ -16,13 +17,13 @@ export interface DeliveryChoice {
 }
 
 /**
- * The shop's own Standard and Express, the same business days as the product page's "arrives around" line (STANDARD_TRANSIT 5–7 and
- * EXPRESS_TRANSIT 2–3 in storefront/ProductPage.tsx) and checkout's flat options ("5–7 business days", "2–3 business days"). Those days
- * are for Canada: the shop has no transit figure for the US, so nothing here is promised for US addresses.
+ * The shop's own Standard and Express, from SHOP_TRANSIT (shopTransit.ts), the same days the product page's "arrives around" line and
+ * checkout's flat options show. Those days are for Canada: the shop has no transit figure for the US, so nothing here is promised for
+ * US addresses.
  */
 export const SHOP_CHOICES: DeliveryChoice[] = [
-  { name: "Standard", transitMinDays: 5, transitMaxDays: 7 },
-  { name: "Express", transitMinDays: 2, transitMaxDays: 3 },
+  { name: "Standard", transitMinDays: SHOP_TRANSIT.standard.min, transitMaxDays: SHOP_TRANSIT.standard.max },
+  { name: "Express", transitMinDays: SHOP_TRANSIT.express.min, transitMaxDays: SHOP_TRANSIT.express.max },
 ];
 
 export type ChristmasOutlook =

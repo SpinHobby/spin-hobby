@@ -28,6 +28,7 @@ import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, t
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
+import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
 import { livelyCalm } from "./motion";
@@ -129,8 +130,8 @@ function shippingJsonLd(p: Product) {
 }
 
 /** Business days in the post with standard shipping (the "arrives around" line uses the same numbers). */
-const STANDARD_TRANSIT = { min: 5, max: 7 };
-const EXPRESS_TRANSIT = { min: 2, max: 3 };
+const STANDARD_TRANSIT = SHOP_TRANSIT.standard;
+const EXPRESS_TRANSIT = SHOP_TRANSIT.express;
 
 /**
  * Section 6 of the Terms: no change-of-mind returns; a defective or damaged item is replaced or refunded when reported within
@@ -1013,7 +1014,7 @@ function BuyBox({
       {isOn("rewards") && <ProductPointsLine productId={p.id} />}
 
       {!isOn("trustLine") && (s === "in" || s === "low") && !noPrice(p) && (
-        // the same transit days checkout shows for the shop's Standard (5–7) and Express (2–3) shipping, plus handling
+        // the same transit days checkout shows for the shop's Standard and Express shipping (SHOP_TRANSIT), plus handling
         <p className="sf-pp__arrival">
           Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
           <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).

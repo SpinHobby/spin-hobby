@@ -21,6 +21,7 @@ import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { useOrderConfirmation } from "./orderConfirmation";
+import { shopOptionTime } from "../shopTransit";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
@@ -105,9 +106,9 @@ const optionTime = (o: ShippingOption) =>
   o.days != null
     ? `${o.days} business day${o.days === 1 ? "" : "s"}, tracked`
     : o.id.endsWith("express")
-      ? "2–3 business days, tracked"
+      ? shopOptionTime("express")
       : o.carrier === "Spin Hobby"
-        ? "5–7 business days, tracked"
+        ? shopOptionTime("standard")
         : "Tracked";
 
 // Fallback when the server doesn't expose /checkout/config yet. Only PayPal can work without it,
