@@ -10,6 +10,7 @@ import { ShopMusicHost } from "./v3/storefront/ShopPlaylist";
 import { ShopTheme } from "./v3/storefront/ShopTheme";
 import { RouteAnnouncer } from "./components/navigation/RouteAnnouncer";
 import { startStorefrontReads } from "./v3/storefront/prefetch";
+import { prefetchSignupTerms } from "./v3/email/signupTerms";
 
 // the shop assistant's chat button: only fetched where it is on (src/features.ts)
 const ShopAssistant = lazy(() => import("./v3/assistant/ShopAssistant"));
@@ -115,6 +116,8 @@ function GatedApp() {
   useEffect(() => {
     // with the page's own data, asked for at the same time rather than once the settings have answered
     startStorefrontReads().then(setConfig);
+    // the footer's email sign-up: its words arrive with the shop's first reads, so the form is there when the footer first draws
+    if (isOn("emailSignup") && !window.location.pathname.startsWith("/checkout")) prefetchSignupTerms();
   }, []);
 
   if (config === undefined) {
