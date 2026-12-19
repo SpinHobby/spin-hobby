@@ -710,6 +710,11 @@
     &.is-active {
       color: var(--text);
     }
+    // the menu scrolls sideways, and its overflow clips whatever is drawn outside a tab: the shared ring (2px out) lost its top, and
+    // the first tab its left side too. Here the same ring is drawn just inside the tab instead, so all four sides show.
+    &:focus-visible {
+      outline-offset: -2px;
+    }
   }
 }
 // the gold underline under the chosen section; it glides from tab to tab (useSlidingIndicator)
