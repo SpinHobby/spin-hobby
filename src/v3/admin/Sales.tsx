@@ -19,6 +19,7 @@ import {
   StatusBadge,
   Tag,
   TextField,
+  Toolbar,
   type Column,
 } from "../../components";
 import type { Ctx } from "./Screens";
@@ -46,8 +47,24 @@ interface SalesList {
 interface PickedProduct {
   id: string;
   name: string;
+  /** What it sells at now: during a live sale, that sale's price. */
   priceCents: number;
+  compareAtCents?: number | null;
+  status?: string;
+  /** Set while a live sale lowers its price (the server's shownPrice). */
+  saleEndsAt?: string;
 }
+
+/** Why the sale's exclusions leave this picked product out, or null when the sale lowers it. Mirrors the server's sale-price.ts. */
+function leftOutBecause(p: PickedProduct, excludePreorders: boolean, excludeOwnSale: boolean): string | null {
+  if (excludePreorders && (p.status === "pre" || p.status === "closed")) return "Pre-order: left out";
+  if (excludeOwnSale && !p.saleEndsAt && p.compareAtCents != null && p.compareAtCents > p.priceCents)
+    return "Has its own sale price: left out";
+  return null;
+}
+
+/** The price a picker row shows, saying when it is a live sale's rather than the normal one. */
+const pickerPrice = (p: PickedProduct) => (p.saleEndsAt ? `${money(p.priceCents)} now, in a live sale` : money(p.priceCents));
 
 const STATE_BADGE = {
   live: { tone: "good", label: "Live" },
@@ -123,7 +140,7 @@ export function SalesScreen({ ctx }: { ctx: Ctx }) {
       {list && !enabled && (
         <Banner tone="info">
           Sales are switched off on this server, so no sale changes a price and none can be changed here. The owner turns them on with the
-          server setting SALE_EVENTS=on.
+          server's sales setting.
         </Banner>
       )}
       {error && (
@@ -133,7 +150,7 @@ export function SalesScreen({ ctx }: { ctx: Ctx }) {
       )}
       <p className="ad-muted">
         A percent off a set of products, from one time to another (Calgary time). Prices drop and come back by themselves, the shop's Sale
-        section and the home page's “Up to % off” tile follow, and Square keeps the normal prices.
+        section and the home page's “Up to X% off” tile follow, and Square keeps the normal prices.
       </p>
       <Card
         title="Scheduled sales"
@@ -430,7 +447,15 @@ function SaleDrawer({
             disabled={readOnly || ended}
           />
         )}
-        {scope === "products" && <ProductPicker picked={picked} onChange={setPicked} disabled={readOnly || ended} />}
+        {scope === "products" && (
+          <ProductPicker
+            picked={picked}
+            onChange={setPicked}
+            disabled={readOnly || ended}
+            excludePreorders={excludePreorders}
+            excludeOwnSale={excludeOwnSale}
+          />
+        )}
         <CheckboxField
           label="Leave out pre-orders"
           checked={excludePreorders}
@@ -444,22 +469,21 @@ function SaleDrawer({
           onChange={(e) => setExcludeOwnSale(e.target.checked)}
           disabled={readOnly || ended}
         />
-        <FormRow>
-          <TextField
-            label="Starts"
-            type="datetime-local"
-            value={startsAt}
-            onChange={(e) => setStartsAt(e.target.value)}
-            disabled={readOnly || ended || sale?.state === "live"}
-          />
-          <TextField
-            label="Ends"
-            type="datetime-local"
-            value={endsAt}
-            onChange={(e) => setEndsAt(e.target.value)}
-            disabled={readOnly || ended}
-          />
-        </FormRow>
+        {/* one under the other: two date-and-time boxes side by side don't fit the drawer */}
+        <TextField
+          label="Starts"
+          type="datetime-local"
+          value={startsAt}
+          onChange={(e) => setStartsAt(e.target.value)}
+          disabled={readOnly || ended || sale?.state === "live"}
+        />
+        <TextField
+          label="Ends"
+          type="datetime-local"
+          value={endsAt}
+          onChange={(e) => setEndsAt(e.target.value)}
+          disabled={readOnly || ended}
+        />
         <p className="ad-muted">
           Calgary time. Prices drop at the start and are back to normal from the end; the cents taken off are rounded down.
         </p>
@@ -519,10 +543,14 @@ function ProductPicker({
   picked,
   onChange,
   disabled,
+  excludePreorders,
+  excludeOwnSale,
 }: {
   picked: PickedProduct[];
   onChange: (next: PickedProduct[]) => void;
   disabled: boolean;
+  excludePreorders: boolean;
+  excludeOwnSale: boolean;
 }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<PickedProduct[] | null>(null);
@@ -544,8 +572,8 @@ function ProductPicker({
     };
   }, [q]);
   const chosen = new Set(picked.map((p) => p.id));
-  const toggle = (p: PickedProduct) =>
-    onChange(chosen.has(p.id) ? picked.filter((x) => x.id !== p.id) : [...picked, { id: p.id, name: p.name, priceCents: p.priceCents }]);
+  const toggle = (p: PickedProduct) => onChange(chosen.has(p.id) ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
+  const note = (p: PickedProduct) => leftOutBecause(p, excludePreorders, excludeOwnSale);
   return (
     <div className="ad-stack">
       <SectionLabel>Products ({picked.length})</SectionLabel>
@@ -553,7 +581,7 @@ function ProductPicker({
         <div className="ad-tags">
           {picked.map((p) => (
             <Tag key={p.id} onRemove={disabled ? undefined : () => toggle(p)} removeLabel={`Take ${p.name} out of the sale`}>
-              {p.name}
+              {note(p) ? `${p.name} (${note(p)})` : p.name}
             </Tag>
           ))}
         </div>
@@ -562,14 +590,17 @@ function ProductPicker({
       )}
       {!disabled && (
         <>
-          <SearchInput label="Find products to add" placeholder="Search by name, series, character…" value={q} onChange={setQ} />
+          {/* in a row, so the search box's flex size sets its width, not its height */}
+          <Toolbar>
+            <SearchInput label="Find products to add" placeholder="Search by name, series, character…" value={q} onChange={setQ} />
+          </Toolbar>
           {found &&
             (found.length ? (
               found.map((p) => (
                 <CheckboxField
                   key={p.id}
                   label={p.name}
-                  description={money(p.priceCents)}
+                  description={[pickerPrice(p), note(p)].filter(Boolean).join(" · ")}
                   checked={chosen.has(p.id)}
                   onChange={() => toggle(p)}
                 />
