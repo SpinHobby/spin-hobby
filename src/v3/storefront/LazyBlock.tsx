@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { LayoutSection } from "./layout";
-import { isAllShown, keyOf, seen, waitToShow } from "./lazyBlocks";
+import { holdToShow, isAllShown, keyOf, seen, waitToShow } from "./lazyBlocks";
 
 /*
  * Flag "lazyRows": a home page block far below the first screen costs nothing until the visitor nears it. It is on the page (React has
@@ -64,7 +64,13 @@ export function LazyBlock({
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (shown || !el || hold) return;
+    if (shown || !el) return;
+    // the whole page was asked for (first Tab, Ctrl/Cmd+F, print, a jump) while this block was held or not yet drawn: it does not wait
+    if (isAllShown()) {
+      setShown(true);
+      return;
+    }
+    if (hold) return holdToShow(el, () => setShown(true));
     const known = seen.has(keyOf(id));
     return waitToShow(el, () => setShown(true), known ? undefined : (width) => sizeRef.current?.(width));
   }, [id, shown, hold]);
