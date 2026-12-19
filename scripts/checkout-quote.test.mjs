@@ -79,7 +79,15 @@ test("free shipping: the line shows only when the code is what takes the items u
   const lost = quote({ subtotalCents: 7900, discountCents: 500, discount: { code: "FIVE" }, shippingCents: 899 });
   assert.equal(
     codeLosesFreeShipping(lost, 7500, false, money),
-    "With this code your items come to $74.00, under the $75.00 for free shipping, so shipping is charged: the code takes off $5.00 and shipping costs $8.99.",
+    "With this code your items come to $74.00, under the $75.00 for free shipping: the code takes off $5.00, and shipping is $8.99 instead of free.",
+  );
+  // the same with the option prices a current API sends: standard is the cheapest, so free without the code
+  const standard = { id: "spin-hobby:standard", carrier: "Spin Hobby", service: "Standard", fullCents: 899 };
+  const express = { id: "spin-hobby:express", carrier: "Spin Hobby", service: "Express", fullCents: 1999 };
+  const options = [standard, express];
+  assert.match(
+    codeLosesFreeShipping({ ...lost, shippingOption: standard, shippingOptions: options }, 7500, false, money),
+    /shipping is \$8\.99 instead of free\.$/,
   );
   // under the line before the code too: the code costs nothing
   assert.equal(codeLosesFreeShipping(quote({ discountCents: 500, discount: { code: "FIVE" } }), 7500, false, money), null);
@@ -93,10 +101,24 @@ test("free shipping: the line shows only when the code is what takes the items u
     ),
     null,
   );
-  // an express option is charged whatever the goods: not the code's doing when shipping is charged above the line
+  // express is never free: over the line it costs its price less standard's ($11.00), under it the full $19.99. The code adds the
+  // difference, and the line says express would cost $11.00, never that shipping would be free
+  const expressLost = { ...lost, shippingCents: 1999, shippingOption: express, shippingOptions: options };
+  assert.equal(
+    codeLosesFreeShipping(expressLost, 7500, false, money),
+    "With this code your items come to $74.00, under the $75.00 for free shipping: the code takes off $5.00, and shipping is $19.99 instead of $11.00.",
+  );
+  // express with goods still over the line after the code: it costs $11.00 either way, so nothing to say
   assert.equal(
     codeLosesFreeShipping(
-      quote({ subtotalCents: 8900, discountCents: 500, discount: { code: "FIVE" }, shippingCents: 1100 }),
+      quote({
+        subtotalCents: 8900,
+        discountCents: 500,
+        discount: { code: "FIVE" },
+        shippingCents: 1100,
+        shippingOption: express,
+        shippingOptions: options,
+      }),
       7500,
       false,
       money,
