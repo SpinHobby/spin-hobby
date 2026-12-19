@@ -1,5 +1,6 @@
-// The email list sign-up (EmailSignup.tsx). In the site footer it sits on the dark block colour, so its text uses the footer's
-// on-block colours; errors there are bold on-block text with a red rule, since red text alone is too faint on the block.
+// The email list sign-up (EmailSignup.tsx). In both footers (the content pages' and the shop's) it sits on the dark block colour,
+// so its text uses the footer's on-block colours; errors there are bold on-block text with a red rule, since red text alone is too
+// faint on the block.
 .email-signup {
   display: flex;
   flex-direction: column;
@@ -93,7 +94,16 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 24px 28px;
+}
 
+// the shop's own footer (Storefront.tsx): the form sits in the footer's width (an sf-wrap around it), under the links, above the
+// bottom line. The space is on the form, so the wrapper takes none while the form is not shown.
+.sf-footer .email-signup {
+  padding-bottom: 28px;
+}
+
+.sh-footer .email-signup,
+.sf-footer .email-signup {
   .email-signup__h {
     color: var(--gold);
   }

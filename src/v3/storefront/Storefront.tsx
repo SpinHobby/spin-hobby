@@ -113,6 +113,8 @@ import {
 import { slugify } from "./data";
 import { SearchSeries } from "./SearchSeries";
 import { ShopLogo } from "../ShopLogo";
+import { EmailSignup } from "../email/EmailSignup";
+import { useFooterReady } from "../email/signupTerms";
 
 // the first-sign-in welcome is fetched only for an account that has not seen it yet, not with every page
 const Welcome = lazy(() => import("../welcome/Welcome").then((m) => ({ default: m.Welcome })));
@@ -1967,6 +1969,9 @@ function Footer({
     e.preventDefault();
     onNav(n);
   };
+  // with the email sign-up on, the footer draws once the form can draw with it, so the form never pushes the bottom line down
+  const footer = useFooterReady();
+  if (!footer.ready) return null;
   return (
     <footer className="sf-footer">
       <div className="sf-wrap sf-footer__grid">
@@ -2011,6 +2016,11 @@ function Footer({
           </a>
         </div>
       </div>
+      {footer.form && (
+        <div className="sf-wrap sf-footer__signup">
+          <EmailSignup source="footer" />
+        </div>
+      )}
       <div className="sf-wrap sf-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
         <span className="sf-currency">
