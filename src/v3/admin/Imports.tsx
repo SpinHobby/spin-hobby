@@ -13,6 +13,7 @@ import { preparePhoto } from "./preparePhoto";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
+import { shopDate } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -850,7 +851,7 @@ function DoneCard({ draft }: { draft: Draft }) {
         <b>{draft.title}</b>
         <div className="ad-muted ad-sm">
           {draft.status === "added" ? "Added to the shop" : `Rejected${draft.rejectReason ? `: ${draft.rejectReason}` : ""}`} ·{" "}
-          {new Date(draft.createdAt).toLocaleDateString()}
+          {shopDate(draft.createdAt)}
           {draft.status === "added" && draft.productId && (
             <>
               {" · "}
