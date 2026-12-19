@@ -11,6 +11,8 @@ import {
   shopDateTime,
   shopDateTimeToIso,
   shopDay,
+  shopDayEndIso,
+  shopDayStartIso,
   shopWallToInstant,
 } from "../src/shopTime.js";
 
@@ -67,6 +69,19 @@ test("a sale typed to start at midnight in December 2026 starts at 06:00 UTC, wh
   }
   assert.equal(shopDateTimeToIso(""), null);
   assert.equal(shopDateTimeToIso("tomorrow"), null);
+});
+
+test("a typed day starts at the shop's midnight and ends at its 23:59:59, whichever data the browser has", () => {
+  for (const runtime of [stale, current, runtimeOffset]) {
+    assert.equal(shopDayStartIso("2026-12-01", runtime), "2026-12-01T06:00:00.000Z");
+    assert.equal(shopDayEndIso("2026-12-24", runtime), "2026-12-25T05:59:59.000Z"); // a banner ad's last day
+    assert.equal(shopDayStartIso("2026-01-15", runtime), "2026-01-15T07:00:00.000Z"); // before the change: UTC-7
+    assert.equal(shopDayEndIso("2027-07-15", runtime), "2027-07-16T05:59:59.000Z");
+    assert.equal(shopDay(shopDayEndIso("2026-12-24", runtime), runtime), "2026-12-24");
+    assert.equal(shopDay(shopDayStartIso("2026-12-24", runtime), runtime), "2026-12-24");
+  }
+  assert.equal(shopDayStartIso(""), null);
+  assert.equal(shopDayEndIso("soon"), null);
 });
 
 test("formats in words on the shop clock and never prints a zone abbreviation", () => {
