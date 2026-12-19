@@ -3,7 +3,7 @@
 // Run with `npm run test:scroll` (Node's own test runner; the website has no other test setup).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorIndex, keepShift, landingY } from "../src/v3/storefront/keepPlace.js";
+import { anchorIndex, keepShift, keptPlace, landingY, placeOf } from "../src/v3/storefront/keepPlace.js";
 
 test("the first box of the column still on screen is the one kept in place", () => {
   // bottoms relative to the window's top: the first two are scrolled past, the third reaches into the window
@@ -13,7 +13,7 @@ test("the first box of the column still on screen is the one kept in place", () 
   assert.equal(anchorIndex([-300, 0, 5]), 2);
 });
 
-test("in the footer, below the whole column, nothing in the column is kept (its end is, see keepShift)", () => {
+test("in the footer, below the whole column, nothing in the column is kept (its end is, see keptPlace)", () => {
   assert.equal(anchorIndex([-4000, -2500, -120]), -1);
   assert.equal(anchorIndex([]), -1);
 });
@@ -25,17 +25,36 @@ test("a block drawn above the kept box scrolls the page by exactly what it grew 
   assert.equal(keepShift(180, -95), -275);
 });
 
+test("on the column, the first box on screen is kept by its top, not the column's end", () => {
+  // boxes of the main column relative to the window: the second reaches into the window, 140 px of it above the window's top
+  const boxes = [
+    { top: -2400, bottom: -1260 },
+    { top: -140, bottom: 600 },
+    { top: 600, bottom: 1500 },
+  ];
+  assert.deepEqual(keptPlace(boxes, 1500), { index: 1, before: -140 });
+  // the rows above came out 380 px taller: that box's top moved down by as much, and the page scrolls by it
+  assert.equal(placeOf(1, -140 + 380, 1500 + 380), 240);
+  assert.equal(keepShift(-140, placeOf(1, 240, 1880)), 380);
+});
+
 test("the footer stays put when late rows are drawn while the visitor is in it (fix-up 7655d56)", () => {
-  // a phone, overflow-anchor off, the visitor reading the email form: the column ends 300 px above the window's top
-  const columnBottomBefore = -300;
-  // the waiting rows are drawn and the column grows by 2,150 px, so its end (and the footer under it) moves down by as much
-  const columnBottomAfter = columnBottomBefore + 2150;
-  const index = anchorIndex([-5200, -3100, -300]);
+  // a phone, overflow-anchor off, the visitor reading the email form: every box of the column is above the window, its end 300 px up
+  const boxes = [
+    { top: -7000, bottom: -5200 },
+    { top: -5200, bottom: -3100 },
+    { top: -3100, bottom: -300 },
+  ];
+  const { index, before } = keptPlace(boxes, -300);
   assert.equal(index, -1, "no box of the column is on screen");
-  const shift = keepShift(columnBottomBefore, columnBottomAfter);
-  assert.equal(shift, 2150, "the page scrolls down by the growth");
-  // after scrolling by it, the column's end (and so the footer) is back where it was relative to the window
-  assert.equal(columnBottomAfter - shift, columnBottomBefore);
+  assert.equal(before, -300, "the column's bottom is what is kept, not a box's top");
+  // the waiting rows are drawn and the column grows by 2,150 px: the boxes' tops are measured anew, but the column's end is what counts
+  assert.equal(placeOf(index, -7000, 1850), 1850);
+  assert.equal(keepShift(before, placeOf(index, -7000, 1850)), 2150, "the page scrolls down by the growth, so the footer stays");
+});
+
+test("an empty column keeps its end", () => {
+  assert.deepEqual(keptPlace([], 420), { index: -1, before: 420 });
 });
 
 test("a move under a pixel is left alone, so rounding never nudges the page", () => {
