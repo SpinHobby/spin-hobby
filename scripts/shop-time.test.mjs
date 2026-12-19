@@ -4,6 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SHOP_FIXED_OFFSET_MINUTES,
+  dateWords,
+  dayWords,
+  plainDay,
   SHOP_FIXED_SINCE,
   formatShopTime,
   runtimeOffset,
@@ -13,7 +16,9 @@ import {
   shopDay,
   shopDayEndIso,
   shopDayStartIso,
+  shopClockTime,
   shopWallToInstant,
+  shopWhen,
 } from "../src/shopTime.js";
 
 const H = 3_600_000;
@@ -93,4 +98,40 @@ test("formats in words on the shop clock and never prints a zone abbreviation", 
 test("today on the shop's calendar, as a local noon for day counting", () => {
   const d = shopCalendarToday(Date.parse("2026-12-19T05:30:00Z")); // 23:30 on Dec 18 in Calgary
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()], [2026, 11, 18, 12]);
+});
+
+test("a pre-order's order-by day, as the API sends it, ends at midnight that night in Calgary, as the server closes it", () => {
+  // "order by Dec 20" is saved as 00:00 UTC on Dec 20 (6 p.m. on Dec 19 in Calgary); the storefront's countdown reads its day part
+  const last = Date.parse(shopDayEndIso("2026-12-20T00:00:00.000Z"));
+  assert.equal(new Date(last).toISOString(), "2026-12-21T05:59:59.000Z");
+  assert.ok(Date.parse("2026-12-21T05:30:00Z") <= last); // 11:30 p.m. on Dec 20: still "Last day to order"
+  assert.ok(Date.parse("2026-12-21T06:30:00Z") > last); // 12:30 a.m. on Dec 21: closed
+});
+
+// The admin's dates (src/v3/admin/shopTime.ts) and dateLabel/shortDate (src/v3/format.ts: the buyer's order page, reviews, admin lists).
+test("an evening moment in Calgary is told on the shop's day and clock, saying Calgary time", () => {
+  // 11:30 p.m. on Dec 18 in Calgary is already Dec 19 in UTC, in Toronto and in Tokyo
+  const evening = "2026-12-19T05:30:00Z";
+  assert.equal(dateWords(evening, { year: "numeric", month: "short", day: "numeric" }), "Dec 18, 2026");
+  assert.match(shopWhen(evening), /^Dec 18, 11:30\sp\.m\. Calgary time$/);
+  assert.match(shopClockTime(Date.parse(evening)), /^11:30\sp\.m\. Calgary time$/);
+  assert.equal(dateWords("2026-12-19T06:00:00.000Z", { month: "short", day: "numeric" }), "Dec 19"); // midnight in Calgary
+  assert.equal(dateWords("2026-12-19T05:59:59-00:00", { month: "short", day: "numeric" }), "Dec 18");
+});
+
+test("a value with no zone is a day on the shop's calendar, shown as written whatever the clock", () => {
+  assert.equal(plainDay("2026-12-14"), "2026-12-14");
+  assert.equal(plainDay("2026-12-14T00:00"), "2026-12-14");
+  assert.equal(plainDay("2026-12-14 23:30:00.5"), "2026-12-14");
+  for (const exact of ["2026-12-14T00:00:00Z", "2026-12-14T00:00:00.000Z", "2026-12-14T00:00-06:00", "Dec 14", "", null, undefined])
+    assert.equal(plainDay(exact), null, String(exact));
+  // a plain day is not moved back a day by the shop's UTC-6, as an exact midnight UTC would be
+  assert.equal(dateWords("2026-12-14", { year: "numeric", month: "short", day: "numeric" }), "Dec 14, 2026");
+  assert.equal(dateWords("2026-12-14T00:00", { month: "short", day: "numeric" }), "Dec 14");
+  assert.equal(dateWords("2026-12-14T00:00:00Z", { month: "short", day: "numeric" }), "Dec 13");
+  assert.equal(dayWords("2026-12-14", { month: "short", day: "numeric" }), "Dec 14");
+  assert.equal(dayWords("2027-01-04", { month: "short" }), "Jan");
+  assert.equal(dayWords("not a day", { month: "short" }), "not a day");
+  assert.equal(dateWords("", { month: "short" }), null);
+  assert.equal(dateWords("soon", { month: "short" }), null);
 });

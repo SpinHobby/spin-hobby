@@ -1,4 +1,5 @@
 import type { EventInfo } from "./data";
+import { shopDay } from "../../shopTime.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -28,8 +29,8 @@ export function eventDateShort(start: string, end?: string) {
   return s.m === e.m ? `${mon(s.m)} ${s.d}–${e.d}` : `${mon(s.m)} ${s.d} – ${mon(e.m)} ${e.d}`;
 }
 
-/** Today in the visitor's timezone as YYYY-MM-DD (en-CA formats that way). */
-export const todayISO = () => new Date().toLocaleDateString("en-CA");
+/** Today on the shop's calendar (Calgary) as YYYY-MM-DD: an event's days are the shop's days, wherever the visitor is. */
+export const todayISO = () => shopDay();
 
 /** An event is over once its last day is before today. */
 export const isPastEvent = (e: Pick<EventInfo, "start" | "end">, today = todayISO()) => (e.end ?? e.start) < today;

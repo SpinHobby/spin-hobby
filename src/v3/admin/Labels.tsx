@@ -4,6 +4,7 @@ import { useEscape } from "../hooks";
 import { barcodeFits, DPI, perSheet, renderSheets, sheetPng, SIZES, type LabelSize, type StickerLabel } from "./labelSheet";
 import { ptouchFiles, SHEETS_PER_FILE } from "./ptouch";
 import type { Ctx } from "./Screens";
+import { shopDay } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -130,7 +131,7 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
   const download = (url: string, i: number) => {
     const a = document.createElement("a");
     a.href = url;
-    a.download = `spinhobby-labels-${new Date().toISOString().slice(0, 10)}-sheet-${i + 1}.png`;
+    a.download = `spinhobby-labels-${shopDay()}-sheet-${i + 1}.png`;
     a.click();
   };
   // price tags as P-touch Editor files (16 tags each): open one, File > Print, "All Sheets"
@@ -154,7 +155,7 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
         DPI,
         printed.map((l) => `${l.price ?? ""} ${l.name}`.trim()),
       );
-      const day = new Date().toISOString().slice(0, 10);
+      const day = shopDay();
       const links = files.map((blob, i) => ({
         name: `spinhobby-tags-${day}${files.length > 1 ? `-${i + 1}-of-${files.length}` : ""}.lbx`,
         url: URL.createObjectURL(blob),

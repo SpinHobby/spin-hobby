@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { shopDay } from "./shopTime";
 
 /** What GET /admin/catalog-health returns (the server's catalog-health.ts). Money is in cents. */
 export type ProblemKey =
@@ -139,9 +140,7 @@ export function downloadProblemCsv(problem: HealthProblem) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `spin-hobby-${PROBLEM_TEXT[problem.key].label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${new Date()
-    .toISOString()
-    .slice(0, 10)}.csv`;
+  a.download = `spin-hobby-${PROBLEM_TEXT[problem.key].label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${shopDay()}.csv`; // the shop's day: in the evening the UTC date is already tomorrow
   a.click();
   URL.revokeObjectURL(url);
 }

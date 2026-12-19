@@ -1,4 +1,6 @@
 import { money } from "../format";
+import { shopCalendarToday } from "../../shopTime.js";
+import { dayWords } from "./shopTime";
 
 /** The owner's Gleamshelf traction numbers (GleamshelfTraction.tsx): what the API sends, the sums and the plain text to copy. */
 
@@ -46,16 +48,18 @@ const median = (values: number[]) => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
-/** Monday 00:00 of this week, on this computer's clock (the usage reports are by the week starting Monday too). */
+/**
+ * The Monday of this week on the shop's calendar (the usage reports are by the week starting Monday, counted on the shop's own computer),
+ * as a local Date for day counting with local getters.
+ */
 function mondayOf(now: Date) {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
+  const d = shopCalendarToday(now);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
 }
 
-/** YYYY-MM-DD of a date on this computer's clock, the format the usage reports use for their week. */
-const ymd = (d: Date) => d.toLocaleDateString("en-CA");
+/** YYYY-MM-DD of a local calendar Date, the format the usage reports use for their week. */
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /**
  * Only the reports of the last USAGE_WEEKS calendar weeks, this week included. The API sends the most recent weeks that HAVE a report,
@@ -70,9 +74,7 @@ export function recentWeeks(weeks: UsageWeek[], now = new Date()) {
 
 /** "2026-12-14" as "Dec 14", read as a calendar day (no time zone shift). */
 export function weekLabel(week: string) {
-  const [y, m, d] = week.split("-").map(Number);
-  if (!y || !m || !d) return week;
-  return new Date(y, m - 1, d).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
+  return dayWords(week, { month: "short", day: "numeric" });
 }
 
 export function usageSummary(weeks: UsageWeek[]) {
