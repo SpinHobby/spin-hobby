@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { anchorIndex, keepShift } from "./keepPlace.js";
 import type { LayoutSection } from "./layout";
 
 // Flag "lazyRows": what the home page's waiting blocks share (LazyBlock.tsx explains them). One list of the blocks still waiting, in page
@@ -120,14 +121,15 @@ function showUpTo(upto: Block | null) {
   if (end <= 0) return;
   const going = waiting.splice(0, end);
   const column = going[0].el.parentElement;
-  const anchor = column && [...column.children].find((c) => c.getBoundingClientRect().bottom > 0);
+  const boxes = column ? [...column.children] : [];
+  const anchor = boxes[anchorIndex(boxes.map((c) => c.getBoundingClientRect().bottom))];
   const kept = anchor ?? column;
   const place = () => (anchor ? anchor.getBoundingClientRect().top : (column?.getBoundingClientRect().bottom ?? 0));
   const before = place();
   flushSync(() => going.forEach((b) => b.show()));
   if (!kept?.isConnected) return;
-  const moved = place() - before;
-  if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+  const shift = keepShift(before, place());
+  if (shift) window.scrollBy(0, shift);
 }
 
 /**
