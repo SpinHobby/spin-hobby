@@ -140,7 +140,7 @@ export function PickupConfirmation({ instructions, email }: { instructions: stri
       <p>
         You're picking this up in Calgary. We'll email <b>{email || "you"}</b> as soon as it's ready to collect.
       </p>
-      <PickupInstructions text={instructions} />
+      {instructions && <PickupInstructions text={instructions} />}
     </>
   );
 }
