@@ -27,8 +27,11 @@ export interface Place {
 const QUIET = 1200;
 const LONGEST = 8000;
 const FIND = 20000;
-/** What the visitor does that ends the hold: the page is theirs again. */
-const INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+/**
+ * What ends the hold: the visitor acts (the page is theirs again), or the address changes (a jump to another #place on this page lands
+ * at once, before React hears of it and starts that place's own hold, so this one must not pull the window back meanwhile).
+ */
+const INPUTS = ["wheel", "touchstart", "pointerdown", "keydown", "popstate", "hashchange"] as const;
 
 /** A section's name that stays the same between two drawings of the page: its heading's id, else its first class. */
 function sectionKey(el: Element) {
@@ -80,7 +83,24 @@ export function holdHash(id: string): () => void {
   );
 }
 
+/**
+ * Jumps to another #place on this page (a link to #sold-title, the address's #place typed again) are held from the moment the address
+ * changes: the new address reaches the page's own code only once React has drawn it, up to a few hundred ms later, while the big grid
+ * may already be loading its next page above the place. Returns the undo.
+ */
+export function followHashJumps(): () => void {
+  const onHash = () => {
+    if (window.location.hash.length > 1) holdHash(decodeURIComponent(window.location.hash.slice(1)));
+  };
+  window.addEventListener("hashchange", onHash);
+  return () => window.removeEventListener("hashchange", onHash);
+}
+
+/** The hold under way, if any: one at a time, a new one replaces it. */
+let current: (() => void) | null = null;
+
 function hold(find: () => Element | null, offsetOf: (el: Element) => number, fallbackY: number | null): () => void {
+  current?.();
   let stopped = false;
   let frame = 0;
   const born = performance.now();
@@ -90,10 +110,12 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    if (current === stop) current = null;
     cancelAnimationFrame(frame);
     for (const type of INPUTS) window.removeEventListener(type, stop, true);
   };
   for (const type of INPUTS) window.addEventListener(type, stop, { capture: true, passive: true });
+  current = stop;
   const step = () => {
     if (stopped) return;
     const now = performance.now();
