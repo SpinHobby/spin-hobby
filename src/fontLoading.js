@@ -17,21 +17,29 @@ export const FONT_RULES = ["font-rules-japanese", "font-rules"];
 
 /**
  * Asks for the first screen's font files (and the home page's own words' files) together, then turns the font rules on. Nothing to
- * do where the rules are on already. The page still swaps from the fallback fonts to these as they arrive, as with Google's.
+ * do where the rules are on already. With `wait`, the rules go on only once every one of those files has arrived (or failed): the
+ * page then swaps to all of them in one layout instead of one layout per file as each arrives. Without it (a product page, whose
+ * title's files the browser can only ask for once the rules are on) at once, and the page swaps as each file arrives.
  */
-export function turnOnFonts(home, doc = globalThis.document) {
+export function turnOnFonts(home, doc = globalThis.document, wait = false) {
   const rules = doc?.getElementById(FONT_RULES[1]);
   if (!rules || rules.media === "all") return;
   const files = [rules.dataset.firstScreen, home ? rules.dataset.home : ""].join(" ").split(" ").filter(Boolean);
+  const on = () => {
+    for (const id of FONT_RULES) {
+      const el = doc.getElementById(id);
+      if (el) el.media = "all";
+    }
+  };
+  let left = files.length;
+  const arrived = () => --left === 0 && on();
   for (const href of files) {
     const link = doc.createElement("link");
     Object.assign(link, { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href });
+    if (wait) link.onload = link.onerror = arrived;
     doc.head.appendChild(link);
   }
-  for (const id of FONT_RULES) {
-    const el = doc.getElementById(id);
-    if (el) el.media = "all";
-  }
+  if (!wait || !files.length) on();
 }
 
 /**
@@ -43,7 +51,7 @@ export function turnOnFonts(home, doc = globalThis.document) {
 export function startFonts(path, doc = globalThis.document, Observer = globalThis.PerformanceObserver) {
   const home = path === "/";
   if (path.startsWith("/product/")) return turnOnFonts(home, doc);
-  afterFirstPaint(() => turnOnFonts(home, doc), Observer);
+  afterFirstPaint(() => turnOnFonts(home, doc, true), Observer);
 }
 
 /** Runs `then` once the page has first painted (at once where the browser cannot say). */

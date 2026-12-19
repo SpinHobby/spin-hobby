@@ -224,6 +224,27 @@ test("the app asks for those files first, then turns the font rules on; a page w
   turnOnFonts(true, undefined);
 });
 
+test("waiting for the files, the rules go on once the last has arrived or failed, and at once when there is none", () => {
+  const page = (dataset) => {
+    const els = { "font-rules-japanese": { media: "print" }, "font-rules": { media: "print", dataset } };
+    const links = [];
+    const doc = { getElementById: (id) => els[id] ?? null, createElement: () => ({}), head: { appendChild: (l) => links.push(l) } };
+    return { els, links, doc, on: () => FONT_RULES.every((id) => els[id].media === "all") };
+  };
+  const p = page({ firstScreen: "/a.woff2 /b.woff2", home: "/c.woff2" });
+  turnOnFonts(true, p.doc, true);
+  assert.equal(p.links.length, 3);
+  p.links[0].onload();
+  p.links[1].onerror();
+  assert.equal(p.on(), false, "one file still on its way");
+  p.links[2].onload();
+  assert.equal(p.on(), true, "a failed file does not keep the rules off");
+  const empty = page({ firstScreen: "", home: "" });
+  turnOnFonts(true, empty.doc, true);
+  assert.deepEqual(empty.links, []);
+  assert.equal(empty.on(), true);
+});
+
 test("a product page whose title has Japanese turns its font rules on itself, without holding up the first paint", () => {
   const on = fontHead(indexHtml, true, css);
   const head = (html) => html.split("</head>")[0];
@@ -248,12 +269,14 @@ test("on a product page the app turns the fonts on at once; elsewhere it waits f
       "font-rules": { media: "print", dataset: { firstScreen: "/a.woff2", home: "/h.woff2" } },
     };
     const made = [];
+    const links = [];
     return {
       els,
       made,
+      links,
       getElementById: (id) => els[id] ?? null,
       createElement: () => ({}),
-      head: { appendChild: (l) => made.push(l.href) },
+      head: { appendChild: (l) => made.push(l.href) && links.push(l) },
     };
   };
   let callback = null;
@@ -279,8 +302,11 @@ test("on a product page the app turns the fonts on at once; elsewhere it waits f
     startFonts(path, doc, Observer);
     assert.equal(doc.els["font-rules"].media, "print", `${path}: not before the first paint`);
     callback({ getEntriesByName: () => [{}] });
-    assert.equal(doc.els["font-rules"].media, "all");
     assert.deepEqual(doc.made, files);
+    // the rules wait for every file, so the page swaps to them in one layout
+    assert.equal(doc.els["font-rules"].media, "print", `${path}: not before the files have arrived`);
+    for (const link of doc.links) link.onload();
+    assert.equal(doc.els["font-rules"].media, "all");
   }
 });
 
