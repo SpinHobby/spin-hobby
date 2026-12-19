@@ -11,3 +11,12 @@ export const PICKUP_STATUS: Record<string, { label: string; tone: "wait" | "good
   fulfilled: { label: "Paid", tone: "wait", next: "We'll email you when it's ready to pick up in Calgary." },
   shipped: { label: "Picked up", tone: "good", next: "You collected it in Calgary. Enjoy!" },
 };
+
+/** A pickup order's stage (the server's, as the admin shows it) in a shopper's words, where the status alone can't tell. */
+export const PICKUP_STAGE: Record<string, { label: string; tone: "wait" | "good" | "done"; next: string }> = {
+  ready_for_pickup: {
+    label: "Ready for pickup",
+    tone: "good",
+    next: "It's ready to pick up in Calgary. Our email has the address and hours; bring your order number.",
+  },
+};
