@@ -19,7 +19,8 @@ import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Pa
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
-import { OrderConfirmation, RegionNote, UsDutiesNote, useOrderConfirmation } from "./CheckoutTruth";
+import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
+import { useOrderConfirmation } from "./orderConfirmation";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";

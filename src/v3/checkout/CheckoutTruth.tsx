@@ -1,11 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card } from "../../components/layout/Card";
 import { Skeleton } from "../../components/feedback/Feedback";
-import { api } from "../../lib/api";
 import { price } from "../format";
 import { photo } from "../photo";
 import { regionMismatch } from "./addressCheck";
+import { useOrderConfirmation, type ConfirmedOrder } from "./orderConfirmation";
 import "./checkoutTruth.scss";
 
 /*
@@ -45,33 +44,6 @@ export function UsDutiesNote({ byPay = false }: { byPay?: boolean }) {
   );
 }
 
-/** What GET /orders/confirmation returns: Order status's summary plus where it goes and how (a pickup order: who collects it, no address). */
-interface ConfirmedOrder {
-  id: number;
-  status: string;
-  subtotalCents: number;
-  discountCode: string | null;
-  discountCents: number;
-  shippingCents: number;
-  taxCents: number;
-  totalCents: number;
-  refundedCents: number;
-  items: { name: string; imageUrl: string | null; quantity: number; unitPriceCents: number; isPreorder: boolean }[];
-  shipTo: null | {
-    firstName: string | null;
-    lastName: string | null;
-    address1: string | null;
-    address2: string | null;
-    city: string | null;
-    province: string | null;
-    postalCode: string | null;
-    country: string | null;
-  };
-  delivery: { method: string; carrier: string | null; service: string | null; days: number | null };
-  /** Set for a pickup order (shipTo is then null): the collector and the owner's instructions. Absent from an older server. */
-  pickup?: { firstName: string | null; lastName: string | null; instructions: string | null } | null;
-}
-
 /** "Canada Post · Expedited Parcel, 3 business days, tracked", in the checkout's own words (Checkout.tsx optionName and optionTime). */
 function deliveryLabel(d: ConfirmedOrder["delivery"]) {
   const name =
@@ -109,21 +81,6 @@ function totalLabel(o: Pick<ConfirmedOrder, "status" | "refundedCents">) {
   if (o.status === "refunded") return "Total (refunded)";
   if (o.refundedCents > 0) return "Total paid (part refunded)";
   return "Total paid";
-}
-
-/** The confirmation's server answer, shared by the thank-you line above it (pickup or not) and the details card. */
-export function useOrderConfirmation(orderId: number, email: string, enabled = true) {
-  const trimmed = email.trim();
-  return useQuery({
-    queryKey: ["orders", "confirmation", orderId, trimmed.toLowerCase()],
-    queryFn: () =>
-      api<{ order: ConfirmedOrder }>(`/orders/confirmation?${new URLSearchParams({ order: String(orderId), email: trimmed })}`).then(
-        (r) => r.order,
-      ),
-    enabled: enabled && !!trimmed,
-    retry: false,
-    staleTime: Infinity,
-  });
 }
 
 export function OrderConfirmation({ orderId, email }: { orderId: number; email: string }) {
