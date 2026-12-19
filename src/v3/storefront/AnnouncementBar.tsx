@@ -13,13 +13,15 @@ const endsLabel = (endsAt: string) =>
  * The time left until `endsAt`. The ticking numbers are hidden from screen readers (they would be read out every second); a
  * hidden sentence with the end date says the same once. Ticks each second, or each minute without seconds for shoppers who ask
  * their device for less motion. Fixed-width digits and a reserved width keep the bar from moving as it counts. Before `startsAt`
- * (only the admin's preview shows a message that early) it stands still at the length of the whole run, as shoppers will first see it.
+ * (only the admin's preview shows a message that early) it stands still at the length of the whole run, as shoppers will first see it;
+ * after the end (again only in the preview) it reads "Ended" and stops.
  */
 function Countdown({ endsAt, startsAt }: { endsAt: string; startsAt: string | null }) {
   const end = Date.parse(endsAt);
   const start = startsAt ? Date.parse(startsAt) : NaN;
   const [calm] = useState(prefersReducedMotion);
   const [now, setNow] = useState(() => Date.now());
+  const ended = now >= end;
   // the widest it will be is its first width (the days only go down): keep that room, measured before the first paint, so the
   // word after it never moves when a day or the hours run out
   const box = useRef<HTMLElement>(null);
@@ -37,8 +39,10 @@ function Countdown({ endsAt, startsAt }: { endsAt: string; startsAt: string | nu
     return () => {
       alive = false;
     };
-  }, []);
+  }, [ended]);
   useEffect(() => {
+    // over: nothing left to count
+    if (ended) return;
     // not started yet: look again when it starts (or in a minute, the most a timer is trusted to wait)
     if (now < start) {
       const timer = window.setTimeout(() => setNow(Date.now()), Math.min(start - now + 20, 60_000));
@@ -49,16 +53,22 @@ function Countdown({ endsAt, startsAt }: { endsAt: string; startsAt: string | nu
     const wait = ((end - now) % step) + 20;
     const timer = window.setTimeout(() => setNow(Date.now()), wait > 20 ? wait : step);
     return () => window.clearTimeout(timer);
-  }, [end, start, now, calm]);
+  }, [end, start, now, calm, ended]);
   return (
     <span className="sf-utility__count">
-      <span aria-hidden>
-        <b className="sf-utility__left" ref={box}>
-          {timeLeft(end - Math.max(now, start || now), !calm)}
-        </b>{" "}
-        left
-      </span>
-      <span className="sh-visually-hidden">{endsLabel(endsAt)}</span>
+      {ended ? (
+        "Ended"
+      ) : (
+        <>
+          <span aria-hidden>
+            <b className="sf-utility__left" ref={box}>
+              {timeLeft(end - Math.max(now, start || now), !calm)}
+            </b>{" "}
+            left
+          </span>
+          <span className="sh-visually-hidden">{endsLabel(endsAt)}</span>
+        </>
+      )}
     </span>
   );
 }
