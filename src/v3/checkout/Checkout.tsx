@@ -29,7 +29,7 @@ import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
-import { changedReason, codeLosesFreeShipping } from "./quoteChanges";
+import { changedReason, codeLosesFreeShipping, totalsMovedBy } from "./quoteChanges";
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
@@ -463,6 +463,12 @@ export default function Checkout() {
     window.scrollTo({ top: 0 });
   };
 
+  /** Paying was refused: the server's reason, and when the item or the code behind the totals moved, the summary asks for them again. */
+  const refused = (e: unknown, otherwise: string) => {
+    setPayError(e instanceof Error ? e.message : otherwise);
+    if (totalsMovedBy(e)) void client.invalidateQueries({ queryKey: ["cart", "quote"] });
+  };
+
   const onPayPalCreate = async () => {
     try {
       const res = await createIntent();
@@ -481,7 +487,7 @@ export default function Checkout() {
       });
       finish(res.orderId, res.status);
     } catch (e) {
-      setPayError(e instanceof Error ? e.message : "Payment couldn't be captured.");
+      refused(e, "Payment couldn't be captured.");
     }
   };
 
@@ -507,7 +513,7 @@ export default function Checkout() {
       finish(res.orderId, res.status);
     } catch (e) {
       if (e instanceof WalletCancelled) return; // closed the Apple Pay / Google Pay / Afterpay sheet
-      setPayError(e instanceof Error ? e.message : "Payment failed.");
+      refused(e, "Payment failed.");
     }
   };
 
@@ -527,7 +533,7 @@ export default function Checkout() {
       });
       finish(res.orderId, res.status);
     } catch (e) {
-      setPayError(e instanceof Error ? e.message : "The test payment failed.");
+      refused(e, "The test payment failed.");
     }
   };
 

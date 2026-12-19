@@ -3,7 +3,7 @@
 // Run with `npm run test:checkout` (Node's own test runner, reading the TypeScript as it is; the website has no other test setup).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changedReason, codeLosesFreeShipping } from "../src/v3/checkout/quoteChanges.ts";
+import { changedReason, codeLosesFreeShipping, totalsMovedBy } from "../src/v3/checkout/quoteChanges.ts";
 import { RECENT_ORDER_MS, clearPlacedOrder, recentPlacedOrder, rememberPlacedOrder } from "../src/v3/checkout/lastOrder.ts";
 
 const money = (c) => `$${(c / 100).toFixed(2)}`;
@@ -182,4 +182,26 @@ test("a cart with lines means the general card: the order card is only for right
   clearPlacedOrder();
   assert.equal(recentPlacedOrder(2_000), null);
   delete globalThis.localStorage;
+});
+
+// The API's refusals at payment as src/lib/api.ts throws them: the message, the status and the server's answer.
+const refusal = (status, code, message = "refused") =>
+  Object.assign(new Error(message), { status, payload: { success: false, error: message, code } });
+
+test("a refusal at payment asks for the totals again only when the item or the code behind them moved", () => {
+  // the item sold a moment ago (also a retry refused because it sold), or a checkout that ran out of time
+  assert.equal(totalsMovedBy(refusal(409, "ORDER_EXPIRED", "Sorry, an item in your order has just sold.")), true);
+  // a single-use code another buyer used up while this one paid
+  assert.equal(totalsMovedBy(refusal(409, "DISCOUNT_USED_UP", "The code RACE1 has just been used up.")), true);
+  // PayPal or the card refused: the item and the code are freed for this buyer, the totals on screen stand
+  assert.equal(totalsMovedBy(refusal(402, "PAYMENT_DECLINED")), false);
+  // still checking an earlier attempt: the order keeps its hold and the buyer is asked not to pay again yet
+  assert.equal(totalsMovedBy(refusal(504, "PAYMENT_UNCONFIRMED")), false);
+  // the cart changed before the order was made: that answer carries the new quote itself (Checkout.tsx takes it)
+  assert.equal(totalsMovedBy(refusal(409, "CART_CHANGED")), false);
+  // no answer from the server at all, a wallet sheet closed, nothing thrown
+  assert.equal(totalsMovedBy(Object.assign(new Error("Can't reach the shop server."), { status: 0 })), false);
+  assert.equal(totalsMovedBy(new Error("closed")), false);
+  assert.equal(totalsMovedBy(null), false);
+  assert.equal(totalsMovedBy(undefined), false);
 });

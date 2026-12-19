@@ -88,3 +88,16 @@ export function codeLosesFreeShipping(
   const otherwise = withoutCode > 0 ? money(withoutCode) : "free";
   return `With this code your items come to ${money(after)}, under the ${money(thresholdCents)} for free shipping: the code takes off ${money(quote.discountCents)}, and shipping is ${money(quote.shippingCents)} instead of ${otherwise}.`;
 }
+
+/**
+ * The server's refusals at payment that close the order because the totals behind it moved, before any money did (the API's
+ * OrdersService.assertCapturable and beginCapture): an item sold a moment ago, also on a retry (ORDER_EXPIRED, which a checkout
+ * that ran out of time answers too), or a single-use code another buyer used up meanwhile (DISCOUNT_USED_UP). Checkout then asks
+ * for its totals again at once, so the summary beside the reason shows what the server now says (the item that sold, the code taken
+ * off) instead of the old totals until the next press. Not "still checking" (PAYMENT_UNCONFIRMED): that order keeps its hold and
+ * nothing moved; not a refused payment (PAYMENT_DECLINED): the item and the code are freed for this buyer and the totals stand.
+ */
+export function totalsMovedBy(error: unknown): boolean {
+  const code = (error as { payload?: { code?: unknown } } | null)?.payload?.code;
+  return code === "ORDER_EXPIRED" || code === "DISCOUNT_USED_UP";
+}
