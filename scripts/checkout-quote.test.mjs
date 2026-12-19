@@ -1,0 +1,124 @@
+// Tests for src/v3/checkout/quoteChanges.ts (what checkout says when the server's totals differ from the ones on screen, and when a
+// code is what loses free shipping) and src/v3/checkout/lastOrder.ts (the order the error screen talks about).
+// Run with `npm run test:checkout` (Node's own test runner, reading the TypeScript as it is; the website has no other test setup).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { changedReason, codeLosesFreeShipping } from "../src/v3/checkout/quoteChanges.ts";
+import { RECENT_ORDER_MS, recentPlacedOrder, rememberPlacedOrder } from "../src/v3/checkout/lastOrder.ts";
+
+const money = (c) => `$${(c / 100).toFixed(2)}`;
+const line = (over = {}) => ({ variationId: "v1", name: "Eva Blu-ray", unitPriceCents: 4400, quantity: 1, ...over });
+const quote = (over = {}) => ({
+  lines: [line()],
+  subtotalCents: 4400,
+  discountCents: 0,
+  discount: null,
+  discountMessage: null,
+  shippingCents: 899,
+  totalCents: 5564,
+  warnings: [],
+  shippingOption: { id: "spin-hobby:standard", carrier: "Spin Hobby", service: "Standard" },
+  ...over,
+});
+const withCode = quote({ discountCents: 500, discount: { code: "RACE1" }, totalCents: 5039 });
+
+test("the loser of a race for a single-use code: the code is named as no longer available, with the new total", () => {
+  const fresh = quote({ discountMessage: "That code has already been used." });
+  const said = changedReason({ discountCode: "race1" }, withCode, fresh, money);
+  assert.equal(
+    said,
+    "The code RACE1 is no longer available (That code has already been used), so it has been taken off. Your new total is $55.64: check it, then pay again.",
+  );
+});
+
+test("a code dropped without a reason from the server still says so", () => {
+  assert.match(
+    changedReason({ discountCode: "RACE1" }, withCode, quote(), money),
+    /^The code RACE1 is no longer available, so it has been taken off\./,
+  );
+});
+
+test("a price change names the item, the old and the new price, and the new total", () => {
+  const fresh = quote({ lines: [line({ unitPriceCents: 3900 })], subtotalCents: 3900, totalCents: 5039 });
+  assert.equal(
+    changedReason({}, quote(), fresh, money),
+    "The price of Eva Blu-ray changed from $44.00 to $39.00. Your new total is $50.39: check it, then pay again.",
+  );
+});
+
+test("a sold item points to the note under the items and asks for the cart to be updated, never a total to pay", () => {
+  const fresh = quote({ lines: [], subtotalCents: 0, totalCents: 0, warnings: [{ message: "Eva Blu-ray is sold out." }] });
+  assert.equal(
+    changedReason({}, quote(), fresh, money),
+    "Something in your cart sold or changed: see the note under your items. Update your cart to continue.",
+  );
+});
+
+test("a courier option that went is said, with the new total", () => {
+  const fresh = quote({ shippingOption: { id: "canada-post:expedited", carrier: "Canada Post", service: "Expedited" }, totalCents: 6000 });
+  assert.match(
+    changedReason({ shippingOption: "canada-post:xpresspost" }, quote(), fresh, money),
+    /delivery option you picked isn't offered any more.*Your new total is \$60\.00/,
+  );
+});
+
+test("nothing the shopper would notice: no sentence, so paying goes on", () => {
+  assert.equal(changedReason({ discountCode: "RACE1" }, withCode, withCode, money), null);
+  assert.equal(changedReason({}, quote(), quote(), money), null);
+});
+
+test("totals that moved for another reason (tax, shipping) still stop with the new total", () => {
+  assert.equal(
+    changedReason({}, quote(), quote({ totalCents: 5600 }), money),
+    "Your totals changed. Your new total is $56.00: check it, then pay again.",
+  );
+});
+
+test("free shipping: the line shows only when the code is what takes the items under the line", () => {
+  // a $5 code on a $79 item: $74 is under $75, so standard shipping is charged
+  const lost = quote({ subtotalCents: 7900, discountCents: 500, discount: { code: "FIVE" }, shippingCents: 899 });
+  assert.equal(
+    codeLosesFreeShipping(lost, 7500, false, money),
+    "With this code your items come to $74.00, under the $75.00 for free shipping, so shipping is charged: the code takes off $5.00 and shipping costs $8.99.",
+  );
+  // under the line before the code too: the code costs nothing
+  assert.equal(codeLosesFreeShipping(quote({ discountCents: 500, discount: { code: "FIVE" } }), 7500, false, money), null);
+  // still over the line after the code
+  assert.equal(
+    codeLosesFreeShipping(
+      quote({ subtotalCents: 8900, discountCents: 500, discount: { code: "FIVE" }, shippingCents: 0 }),
+      7500,
+      false,
+      money,
+    ),
+    null,
+  );
+  // an express option is charged whatever the goods: not the code's doing when shipping is charged above the line
+  assert.equal(
+    codeLosesFreeShipping(
+      quote({ subtotalCents: 8900, discountCents: 500, discount: { code: "FIVE" }, shippingCents: 1100 }),
+      7500,
+      false,
+      money,
+    ),
+    null,
+  );
+  // no code, a pickup order, no quote yet
+  assert.equal(codeLosesFreeShipping(quote({ subtotalCents: 7400 }), 7500, false, money), null);
+  assert.equal(codeLosesFreeShipping(lost, 7500, true, money), null);
+  assert.equal(codeLosesFreeShipping(null, 7500, false, money), null);
+});
+
+test("the error screen's order: remembered for half an hour, then forgotten; nothing without storage", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  assert.equal(recentPlacedOrder(), null);
+  rememberPlacedOrder(146, 1_000);
+  assert.equal(recentPlacedOrder(1_000 + 60_000), 146);
+  assert.equal(recentPlacedOrder(1_000 + RECENT_ORDER_MS + 1), null);
+  store.set("spinhobby-last-order", "not json");
+  assert.equal(recentPlacedOrder(2_000), null);
+  delete globalThis.localStorage;
+  assert.equal(recentPlacedOrder(), null);
+  assert.doesNotThrow(() => rememberPlacedOrder(1));
+});
