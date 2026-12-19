@@ -31,6 +31,7 @@ const SIMILAR = 8; // in-stock pieces suggested on a sold-out product's page
 const SUPPORT_EMAIL = process.env.VITE_SUPPORT_EMAIL || "info@spinhobby.com";
 // The picture link previews show for pages that have no product of their own (the home page, help pages): the shop's logo.
 const SHOP_IMAGE = `${SITE_URL}/logo512.png`;
+const BUILT_AT = new Date().toISOString(); // when this build ran: the start of a sale price's effective dates in the feed
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -261,6 +262,8 @@ function productJsonLd(p) {
       "@type": "Offer",
       priceCurrency: p.currency,
       price: (p.priceCents / 100).toFixed(2),
+      // a scheduled sale's price (Admin > Sales) says when it stops, so a page built during the sale doesn't promise it after
+      ...(p.saleEndsAt ? { priceValidUntil: p.saleEndsAt.slice(0, 10) } : {}),
       availability:
         s === "out" ? "https://schema.org/OutOfStock" : s === "pre" ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
       itemCondition: itemCondition(p).schema,
@@ -335,6 +338,8 @@ function merchantFeed(products) {
       s === "pre" && p.releaseMonth ? `<g:availability_date>${p.releaseMonth.slice(0, 10)}T00:00:00-05:00</g:availability_date>` : "",
       `<g:price>${((onSale ? p.compareAtCents : p.priceCents) / 100).toFixed(2)} CAD</g:price>`,
       onSale ? `<g:sale_price>${(p.priceCents / 100).toFixed(2)} CAD</g:sale_price>` : "",
+      // a scheduled sale (Admin > Sales) ends by itself: Google stops showing the sale price then, even before the next build
+      onSale && p.saleEndsAt ? `<g:sale_price_effective_date>${BUILT_AT}/${x(p.saleEndsAt)}</g:sale_price_effective_date>` : "",
       `<g:condition>${itemCondition(p).condition}</g:condition>`,
       brand ? `<g:brand>${x(brand.slice(0, 70))}</g:brand>` : "",
       // no GTIN (and no maker part number in the catalogue): Google is told the product has no identifier, rather than guessing
