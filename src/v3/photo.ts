@@ -71,8 +71,10 @@ const fits = new Map<string, PhotoFit>();
 const fitListeners = new Set<() => void>();
 /** How many pixels wide the copy each fit was worked out on was: a larger copy of the same photo replaces it (0: it could not be read). */
 const fitWidths = new Map<string, number>();
-/** The copies of each photo on the page, with their frame, so a better look at the photo reframes all of them. */
-const shown = new Map<string, Map<HTMLImageElement, PhotoFrame | undefined>>();
+/** The photos on the page that have loaded, so a better look at a photo reframes every copy of it. */
+const shown = new Set<HTMLImageElement>();
+/** What each of them shows now, by the element: React can reuse an element for another photo (a thumbnail picked on the product page). */
+const showing = new WeakMap<HTMLImageElement, { url: string; src: string | null; frame: PhotoFrame | undefined }>();
 
 /** What is known about `url` so far (undefined until a copy of it has loaded once). */
 export const fitOf = (url: string | null | undefined): PhotoFit | undefined => (url ? fits.get(url) : undefined);
@@ -229,11 +231,11 @@ export function measureBars(img: HTMLImageElement): PhotoFit {
  */
 function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | undefined) {
   if (!el.naturalWidth) return;
+  // photos that have left the page are let go (none is kept after the visitor moves on), and this one is noted with what it shows now
+  for (const img of shown) if (!img.isConnected) shown.delete(img);
   if (el.isConnected) {
-    const copies = shown.get(url) ?? new Map<HTMLImageElement, PhotoFrame | undefined>();
-    for (const img of copies.keys()) if (!img.isConnected) copies.delete(img);
-    copies.set(el, frame);
-    shown.set(url, copies);
+    shown.add(el);
+    showing.set(el, { url, src: el.getAttribute("src"), frame });
   }
   const known = fits.get(url);
   const knownWidth = fitWidths.get(url) ?? -1;
@@ -258,7 +260,11 @@ function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | unde
   }
   fitWidths.set(url, el.naturalWidth);
   rememberFit(url, fit);
-  for (const [img, f] of shown.get(url) ?? []) if (img.isConnected) applyVars(img, frameStyle(f, fit));
+  for (const img of shown) {
+    const now = showing.get(img);
+    // skipped once it has been given another photo, even before that one has loaded
+    if (now?.url === url && img.getAttribute("src") === now.src) applyVars(img, frameStyle(now.frame, fit));
+  }
   if (!el.isConnected) applyVars(el, frameStyle(frame, fit));
 }
 
