@@ -15,20 +15,35 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
 
 /** false: browsers only report what would be blocked (Content-Security-Policy-Report-Only). true: browsers block it. */
 export const ENFORCE = false;
 
-/** Keep in step with DEFAULT_API in src/lib/api.ts (and scripts/generate-seo.mjs). */
-export const apiOrigin = (env = process.env) => new URL(env.VITE_API_URL || "https://api.spinhobby.com").origin;
+/**
+ * The API's origin, read the way the app reads VITE_API_URL: Vite's production .env files (.env, .env.production, .env.local,
+ * .env.production.local), with the environment winning, so the policy always allows the API the build was made for.
+ * Keep the default in step with DEFAULT_API in src/lib/api.ts (and scripts/generate-seo.mjs).
+ */
+export const apiOrigin = (env = { ...loadEnv("production", process.cwd(), "VITE_"), ...process.env }) =>
+  new URL(env.VITE_API_URL || "https://api.spinhobby.com").origin;
 
-const SQUARE_SCRIPTS = ["https://web.squarecdn.com", "https://sandbox.web.squarecdn.com"];
+/** Square's CDN for its card form's code, styles, fonts and pictures (live and sandbox), as Square's CSP guidance lists it. */
+const SQUARE_CDN = "https://*.squarecdn.com";
 const PAYPAL = ["https://www.paypal.com", "https://www.sandbox.paypal.com"];
 
 /**
+ * Where products' 3D model files (.glb) may be fetched from. The 3D viewer downloads the file with fetch, so its host must be in
+ * connect-src or the viewer fails once the policy is enforced. Staff paste the model's address in the admin and the server accepts
+ * any https address, so this is the one place the shop's model host is named: the shop's own Supabase Storage. A model kept anywhere
+ * else needs its host added here before the policy is enforced (docs/SECURITY.md, "3D models").
+ */
+export const MODEL_HOSTS = ["https://*.supabase.co"];
+
+/**
  * Every source the site needs, with the reason, per directive. "{api}" is the API's origin and "{hashes}" the inline code found in
- * the built pages. Square's and PayPal's entries follow their own published CSP guidance; the payment form cannot be loaded in a
- * local test, so watch the reports after a real checkout before enforcing.
+ * the built pages. Square's entries follow the hosts Square's Web Payments SDK CSP guidance lists, and PayPal's the hosts its buttons
+ * use; neither payment form can be loaded in a local test, so watch the reports after a real checkout before enforcing.
  */
 export const SOURCES = {
   "default-src": [["'self'", "anything not listed below: only this site"]],
@@ -37,7 +52,7 @@ export const SOURCES = {
     ["{hashes}", "the inline scripts in the pages' head (the theme chosen before the first paint), each by its exact hash"],
     ["'unsafe-hashes'", "lets the hashed inline event handler run (the Google Fonts stylesheet's onload, index.html); no other handler"],
     ["'wasm-unsafe-eval'", "WebAssembly only (not eval): the admin's barcode scanner (zxing), HEIC photos, the Gleamshelf editor"],
-    ...SQUARE_SCRIPTS.map((s) => [s, "Square's card form (src/v3/checkout/Payments.tsx), live and sandbox"]),
+    [SQUARE_CDN, "Square's card form (src/v3/checkout/Payments.tsx), live and sandbox, from Square's CDN"],
     ["https://js.squareup.com", "Square's payment SDK, as Square's CSP guidance lists"],
     ["https://js.squareupsandbox.com", "the same, for Square's sandbox (staging)"],
     ["https://*.cardinalcommerce.com", "3-D Secure card checks that Square's form runs for some cards"],
@@ -53,13 +68,13 @@ export const SOURCES = {
       "style attributes and <style> blocks: PayPal's buttons and Square's form add their own, and so do the app's progress spinner and the 3D viewer; styles cannot run code",
     ],
     ["https://fonts.googleapis.com", "the Google Fonts stylesheet (index.html, and the Gleamshelf editor's font picker)"],
-    ...SQUARE_SCRIPTS.map((s) => [s, "Square's card form styles"]),
+    [SQUARE_CDN, "Square's card form styles"],
   ],
   "font-src": [
     ["'self'", "fonts bundled with the app"],
     ["data:", "fonts embedded in stylesheets"],
     ["https://fonts.gstatic.com", "the Google Fonts files"],
-    ["https://*.squarecdn.com", "Square's card form fonts"],
+    [SQUARE_CDN, "Square's card form fonts"],
     ["https://d1g145x70srn7h.cloudfront.net", "Square's font host, as Square's CSP guidance lists"],
   ],
   "img-src": [
@@ -72,7 +87,7 @@ export const SOURCES = {
     ["https://*.supabase.co", "photos uploaded through the admin (Supabase Storage)"],
     ["https://i.ytimg.com", "the playlist's video thumbnails"],
     ["https://cdn.polyhaven.com", "the admin's background textures (Poly Haven)"],
-    ["https://*.squarecdn.com", "Square's card form pictures (card brands)"],
+    [SQUARE_CDN, "Square's card form pictures (card brands)"],
     ["https://*.paypal.com", "PayPal's button pictures"],
     ["https://www.paypalobjects.com", "PayPal's button pictures"],
     ["https://www.gstatic.com", "the Google Pay button"],
@@ -81,6 +96,7 @@ export const SOURCES = {
     ["'self'", "the site's own files"],
     ["{api}", "the Spin Hobby API: the catalogue, cart, checkout, accounts, the admin, and the site's own analytics and error reports"],
     ["https://pci-connect.squareup.com", "Square's card form sends the card to Square"],
+    [SQUARE_CDN, "Square's card form fetching its own files from Square's CDN"],
     ["https://pci-connect.squareupsandbox.com", "the same, in Square's sandbox"],
     ["https://*.squareup.com", "Square's form and wallets talking to Square, as Square's CSP guidance lists"],
     ["https://*.squareupsandbox.com", "the same, in Square's sandbox"],
@@ -89,6 +105,7 @@ export const SOURCES = {
     ["https://pay.google.com", "Google Pay, through Square's form"],
     ...PAYPAL.map((s) => [s, "PayPal's buttons"]),
     ["https://www.paypalobjects.com", "PayPal's buttons"],
+    ...MODEL_HOSTS.map((s) => [s, "products' 3D model files (.glb), which the 3D viewer downloads with fetch (MODEL_HOSTS)"]),
     ["https://api.polyhaven.com", "the admin's list of background textures"],
     ["https://huggingface.co", "the Gleamshelf editor's on-device models (background removal, upscaling, text reading), admin only"],
     ["https://*.huggingface.co", "where Hugging Face sends those model downloads"],
@@ -100,7 +117,7 @@ export const SOURCES = {
     ["blob:", "the admin's document previews made in the browser (Audit)"],
     ["https://www.youtube-nocookie.com", "the playlist's video player (privacy-enhanced YouTube)"],
     ["https://www.youtube.com", "the same player, where YouTube sends it"],
-    ["https://*.squarecdn.com", "Square's card form fields"],
+    [SQUARE_CDN, "Square's card form fields"],
     ["https://*.squareup.com", "Square's wallets and checks"],
     ["https://*.squareupsandbox.com", "the same, in Square's sandbox"],
     ["https://*.cardinalcommerce.com", "3-D Secure card checks"],
