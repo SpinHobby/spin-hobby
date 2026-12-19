@@ -30,6 +30,16 @@ export function announcementHref(link: string | null | undefined): { path: strin
  *  no message, as the server stores it. */
 export const announcementHasText = (text: string | null | undefined): boolean => !!text && /[^\s\p{Cf}]/u.test(text);
 
+/** The text as the server stores it (announcementText there): one line (control characters, tabs and line breaks become one
+ *  space), without direction marks or overrides (they would flip the words after them), trimmed. The admin counts and checks
+ *  this, so a pasted line break or tab does not make the count disagree with what is saved. */
+export const announcementCleanText = (text: string): string =>
+  text
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\s]+/g, " ")
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim();
+
 /** Whether the announcement shows at `now`: inside its dates, decided as the home banner's ads are (adTiming). */
 export function announcementLive(a: Announcement | null | undefined, now = new Date()): a is Announcement {
   return !!a && announcementHasText(a.text) && adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }, now) === "live";
@@ -73,8 +83,9 @@ export function timeLeft(ms: number, seconds: boolean): string {
 export function announcementProblems(a: Announcement | null | undefined): Partial<Record<"text" | "link" | "endsAt", string>> {
   if (!a) return {};
   const problems: Partial<Record<"text" | "link" | "endsAt", string>> = {};
-  if (/[<>]/.test(a.text)) problems.text = "Plain words only: < and > are not allowed.";
-  else if (a.text.length > ANNOUNCEMENT_MAX_TEXT) problems.text = `At most ${ANNOUNCEMENT_MAX_TEXT} characters.`;
+  const text = announcementCleanText(a.text);
+  if (/[<>]/.test(text)) problems.text = "Plain words only: < and > are not allowed.";
+  else if (text.length > ANNOUNCEMENT_MAX_TEXT) problems.text = `At most ${ANNOUNCEMENT_MAX_TEXT} characters.`;
   if (a.link && a.link.length > ANNOUNCEMENT_MAX_LINK) problems.link = `At most ${ANNOUNCEMENT_MAX_LINK} characters.`;
   else if (a.link && !announcementHref(a.link))
     problems.link = "A page of the shop (starting with /) or an address starting with https://.";

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckboxField, FormRow, StatusBadge, TextField } from "../../components";
 import { adTiming } from "../../components/shop/adRules";
 import { AnnouncementLine } from "../storefront/AnnouncementBar";
-import { announcementHasText, announcementProblems } from "../storefront/announcement";
+import { announcementCleanText, announcementHasText, announcementProblems } from "../storefront/announcement";
 import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "../storefront/layout";
 import "./announcementFields.scss";
 
@@ -38,7 +38,7 @@ const toDraft = (a: Announcement | null | undefined): Draft => ({
 const fromDraft = (d: Draft): Announcement | null =>
   announcementHasText(d.text)
     ? {
-        text: d.text.trim(),
+        text: announcementCleanText(d.text),
         link: d.link.trim() || null,
         startsAt: fromLocal(d.startsAt),
         endsAt: fromLocal(d.endsAt),
