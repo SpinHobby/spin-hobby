@@ -3,6 +3,7 @@ import { ShopIcon } from "../../components/shop/Icons";
 import { track } from "../../lib/analytics";
 import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
+import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -784,6 +785,7 @@ function BuyBox({
           <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
         </p>
       )}
+      {(s === "in" || s === "low") && !noPrice(p) && isOn("holidayNotice") && <HolidayNotice where="product" />}
 
       {s === "pre" && (
         <div className="sf-pp__notice sf-pp__notice--pre">

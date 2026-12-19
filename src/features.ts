@@ -12,6 +12,9 @@ export const ENVIRONMENT: Environment = import.meta.env.DEV ? "local" : IS_STAGI
 const FEATURES = {
   /** "eBay store" links across the storefront: off on the live site until the eBay store is connected and kept in step with the shop. */
   ebayStore: { local: true, staging: true, production: false },
+  /** "Christmas gift?" beside the delivery estimate (product page, cart, checkout's delivery options), December 1 to 24: whether an order
+   *  arrives before Christmas or needs Express (HolidayNotice.tsx). On staging for testing, off on the live site until the owner says. */
+  holidayNotice: { local: true, staging: true, production: false },
   /** /ui-kit: the shared building blocks (src/components) shown live, for whoever builds a new page. Not for shoppers. */
   uiKit: { local: true, staging: true, production: false },
   /** /account (a shopper's own page: orders, wishlist...) and the "Your Account" link in the account menu: still being built, so on
