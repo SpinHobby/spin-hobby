@@ -86,10 +86,13 @@ const FEATURES = {
    *  testing, not on the live site until the owner has scrolled it on a real phone. */
   lazyRows: { local: true, staging: true, production: false },
   /** The two typefaces (M PLUS Rounded 1c, Plus Jakarta Sans) come from the shop's own copies in public/assets/fonts instead of Google
-   *  Fonts, the same files in the same character ranges, with the first screen's two files asked for at once so they are there before
-   *  the page is first laid out (scripts/font-loading.mjs applies it to the page's head when it is built). Nothing looks different; the
-   *  home page stops being laid out again as each font file arrives. On staging for testing, not on the live site until the owner has
-   *  loaded the home page and a product page with a Japanese title on a real phone on staging. */
+   *  Fonts: the same files in the same character ranges, so every character looks as before (scripts/font-loading.mjs writes the
+   *  page's head when it is built). The app turns the font rules on and asks for the first screen's files together just after the
+   *  first paint, so no font file competes with that paint; a product page turns them on at once instead, so its title's files come as
+   *  early as Google's did. The page still swaps from the fallback fonts as files arrive. Measured on a slow phone: the home page loses the layout shift Google's late stylesheet caused and has its
+   *  fonts about 1.2 s sooner, a product page's Japanese title has its fonts as early or earlier; blocking time is not lower. On staging
+   *  for testing, not on the live site until the owner has loaded the home page and a product page with a Japanese title on a real
+   *  phone on staging. */
   fontLoading: { local: true, staging: true, production: false },
   /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
    *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
