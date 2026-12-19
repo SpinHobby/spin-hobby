@@ -4,9 +4,12 @@ import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "./links";
 import { ShopLogo } from "./ShopLogo";
 import { isOn } from "../features";
 import { EmailSignup } from "./email/EmailSignup";
+import { useFooterReady } from "./email/signupTerms";
 
 /** Footer for the standalone pages (support, legal). The storefront has its own richer one. */
 export default function SiteFooter() {
+  // with the email sign-up on, the footer draws once the form can draw with it, so the form never pushes the bottom line down
+  if (!useFooterReady()) return null;
   return (
     <footer className="sh-footer">
       <div className="sh-footer__grid">
@@ -46,7 +49,7 @@ export default function SiteFooter() {
           </a>
         </nav>
       </div>
-      {isOn("emailSignup") && <EmailSignup source="footer" />}
+      {isOn("emailSignup") && <EmailSignup source="content-page" />}
       <div className="sh-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
       </div>

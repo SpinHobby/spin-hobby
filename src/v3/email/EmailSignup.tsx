@@ -4,16 +4,8 @@ import { useLocation } from "react-router-dom";
 import { Button, LinkButton, TextField } from "../../components";
 import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
+import { loadTerms, signupHiddenOn, TERMS_FRESH, TERMS_KEY, type SignupSource } from "./signupTerms";
 import "./emailSignup.scss";
-
-/** What the server says the form must show (the words are stored with each sign-up, so they come from the server, never from here). */
-interface MailingListTerms {
-  enabled: boolean;
-  consent: { version: string; text: string };
-}
-
-const TERMS_KEY = ["mailing-list", "terms"];
-const loadTerms = () => api<MailingListTerms>("/mailing-list", { unwatched: true });
 
 /** The same check as the server's: something@something.something, no spaces. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -24,32 +16,36 @@ type State = { step: "idle" } | { step: "sending" } | { step: "sent"; email: str
  * "New arrivals and sales by email": the shop's email list sign-up (double opt-in: the server emails a link, and only that link adds
  * the address). Shows nothing until the server has said joining is open and given the words of consent, so a server with the
  * switch off (EMAIL_SIGNUP) never shows a form that would refuse. `source` records where the form was shown.
+ * One form for every place it appears: the shop's footer and the content pages' footer.
  */
-export function EmailSignup({ source }: { source: "footer" | "home" }) {
+export function EmailSignup({ source }: { source: SignupSource }) {
   const id = useId();
-  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: 10 * 60_000 });
+  const terms = useQuery({ queryKey: TERMS_KEY, queryFn: loadTerms, staleTime: TERMS_FRESH });
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   /** The hidden field only a bot fills in (the server then sends nothing). */
   const [website, setWebsite] = useState("");
-  // the confirmation page has its own "Yes, sign me up": no second form under it
-  const onEmailPage = useLocation().pathname.startsWith("/email/");
+  const hiddenHere = signupHiddenOn(useLocation().pathname);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [state, setState] = useState<State>({ step: "idle" });
   /** The email box, to put the cursor back in it after a mistake. */
   const focusEmail = () => document.getElementById(`${id}-email`)?.focus();
   const sentNote = useRef<HTMLParagraphElement>(null);
+  /** Set from the first click until the answer: a second click or Enter in that moment sends nothing (the button's own disabled
+   *  state only arrives with the next render). */
+  const inFlight = useRef(false);
 
   // the form is replaced by the message: move focus there so a keyboard or screen reader user lands on it
   useEffect(() => {
     if (state.step === "sent") sentNote.current?.focus();
   }, [state.step]);
 
-  if (!terms.data?.enabled || onEmailPage) return null;
+  if (!terms.data?.enabled || hiddenHere) return null;
   const { consent } = terms.data;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (inFlight.current) return;
     const address = email.trim();
     if (!EMAIL.test(address)) {
       setFieldError("Enter an email address like name@example.com.");
@@ -58,6 +54,7 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
     }
     setFieldError(null);
     setState({ step: "sending" });
+    inFlight.current = true;
     try {
       await api("/mailing-list", {
         method: "POST",
@@ -88,6 +85,8 @@ export function EmailSignup({ source }: { source: "footer" | "home" }) {
               ? "The wording below was just updated. Please read it and try again."
               : "We couldn't sign you up just now. Please try again in a few minutes.",
       });
+    } finally {
+      inFlight.current = false;
     }
   }
 
