@@ -30,6 +30,14 @@ const waiting: Block[] = [];
 let allShown = false;
 /** Whether revealLazyBlocks() has run: a block drawn after it does not wait. */
 export const isAllShown = () => allShown;
+/**
+ * The visitor left the home page: on their next visit its far blocks wait again, instead of the whole page being drawn up front. The
+ * first Tab, Ctrl/Cmd+F and print still draw everything then (their listeners stay), and find and links to highlighted text still
+ * reach a waiting block (hidden="until-found" is set again on each one).
+ */
+export function waitAgain() {
+  allShown = false;
+}
 
 export const findable = typeof document !== "undefined" && "onbeforematch" in document.documentElement;
 let near: IntersectionObserver | null = null;
