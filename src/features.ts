@@ -85,6 +85,12 @@ const FEATURES = {
    *  LazyBlock.tsx); their words and links stay on the page for find, the keyboard, screen readers and search engines. On staging for
    *  testing, not on the live site until the owner has scrolled it on a real phone. */
   lazyRows: { local: true, staging: true, production: false },
+  /** The two typefaces (M PLUS Rounded 1c, Plus Jakarta Sans) come from the shop's own copies in public/assets/fonts instead of Google
+   *  Fonts, the same files in the same character ranges, with the first screen's two files asked for at once so they are there before
+   *  the page is first laid out (scripts/font-loading.mjs applies it to the page's head when it is built). Nothing looks different; the
+   *  home page stops being laid out again as each font file arrives. On staging for testing, not on the live site until the owner has
+   *  loaded the home page and a product page with a Japanese title on a real phone on staging. */
+  fontLoading: { local: true, staging: true, production: false },
   /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
    *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
   under35: { local: true, staging: true, production: false },
