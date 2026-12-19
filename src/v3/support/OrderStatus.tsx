@@ -48,8 +48,10 @@ const EVENT: Record<string, string> = {
   created: "Order placed",
   paid: "Paid",
   shipped: "Shipped",
+  pickup_ready: "Ready for pickup",
   picked_up: "Picked up",
   refunded: "Refunded",
+  cancelled: "Cancelled",
 };
 
 /** A carrier's tracking page, where we know it. */
