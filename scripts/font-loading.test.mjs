@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPolicy } from "./csp.mjs";
-import { faces, fontHead, FONTS_CSS, GOOGLE_BLOCK, homeFontPreloads, japaneseCss, OWN_WORDS, split } from "./font-loading.mjs";
+import { faces, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split } from "./font-loading.mjs";
+import { askForOwnWords, OWN_WORDS } from "../src/fontLoading.js";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const css = readFileSync(FONTS_CSS, "utf8");
@@ -105,7 +106,6 @@ test("flag off: the page's head is index.html's Google Fonts block as written, o
   );
   assert.doesNotMatch(off, /fontLoading: Google Fonts|\/fontLoading -->|\/assets\/fonts\//);
   assert.match(off, /fonts\.googleapis\.com\/css2\?family=M\+PLUS\+Rounded\+1c/);
-  assert.equal(homeFontPreloads(off, css), "");
   assert.throws(() => fontHead("<head></head>", true, css), /lost its "fontLoading" marks/);
 });
 
@@ -118,10 +118,6 @@ test("flag on: nothing from Google; the first screen's files at once; japanese.c
   for (const url of preloads) assert.ok(existsSync(join(PUBLIC, url)), url);
   const link = head.indexOf('href="/assets/fonts/japanese.css?v=');
   assert.ok(link > 0 && link < head.indexOf("<style>"), "japanese.css's rules come before the page's own, as in Google's order");
-  // the home page alone asks for its own words' files
-  const home = homeFontPreloads(on, css).split("\n");
-  assert.equal(home.length, split(css).inPage.filter((f) => f.subset === "").length);
-  for (const tag of home) assert.ok(existsSync(join(PUBLIC, tag.match(/href="([^"]+)"/)[1])));
 });
 
 test("the security policy allows the fonts from wherever the head loads them, flag on and off", () => {
@@ -143,4 +139,13 @@ test("the security policy allows the fonts from wherever the head loads them, fl
     assert.ok(allows("font-src", on ? "/assets/fonts/x.woff2" : "https://fonts.gstatic.com/s/x.woff2"));
     if (on) assert.ok(directive("style-src").includes("'unsafe-inline'"), "the page's own <style> of font rules");
   }
+});
+
+test("the home page asks for its own words' files in the display face, and a failed font changes nothing", async () => {
+  const asked = [];
+  askForOwnWords({ load: async (font, text) => asked.push([font, text]) });
+  assert.deepEqual(asked, [['700 1em "M PLUS Rounded 1c"', "→予約受付中"]]);
+  askForOwnWords({ load: () => Promise.reject(new Error("offline")) });
+  askForOwnWords(undefined);
+  await new Promise((r) => setTimeout(r, 0));
 });
