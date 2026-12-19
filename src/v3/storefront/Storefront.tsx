@@ -88,7 +88,7 @@ import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
-import { gridGuess, revealLazyBlocks } from "./lazyBlocks";
+import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { holdHash, holdPlace, placeNow, type Place } from "./placeHold";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
@@ -840,6 +840,9 @@ export default function Storefront() {
   // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
   // (a link to #events, Back to where the visitor was): there the page is drawn whole, as without the flag.
   const lazyRows = isOn("lazyRows");
+  // once the whole page was asked for (first Tab, find, a jump), it stays drawn whole only until the visitor leaves home
+  const onHome = isHome && !productId;
+  useEffect(() => (lazyRows && onHome ? waitAgain : undefined), [lazyRows, onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
   const blocks: Record<LayoutSection, React.ReactNode> = {
