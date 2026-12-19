@@ -1708,7 +1708,12 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
         <div className="ad-callout">
           <span>
             <b>{stage === "cancelled" ? "Cancelled" : "Refunded"}</b>
-            {refunded > 0 ? ` · ${money(refunded)} refunded to the buyer` : " · refunded before amounts were recorded here"}
+            {refunded > 0
+              ? ` · ${money(refunded)} refunded to the buyer`
+              : o.status === "cancelled"
+                ? // a checkout let go before it was paid: no money was taken, so none went back
+                  " before payment · nothing was charged"
+                : " · refunded before amounts were recorded here"}
           </span>
         </div>
       )}
