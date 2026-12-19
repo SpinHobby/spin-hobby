@@ -20,19 +20,36 @@ export function ScrollRow({ children, className, label }: { children: ReactNode;
     setMore((m) => (m.before === before && m.after === after ? m : { before, after }));
   }, []);
 
+  // The sizes are only read once the row has been laid out: reading them while the page was still being built made the browser lay
+  // out the whole page again for every row on every render (the home page froze phones for seconds). So the buttons, which only show
+  // where there is a mouse, are right a frame later.
+  const later = useRef({ frame: 0, timer: 0 });
+  const updateLater = useCallback(() => {
+    const l = later.current;
+    cancelAnimationFrame(l.frame);
+    window.clearTimeout(l.timer);
+    // after the next frame has been laid out and drawn
+    l.frame = requestAnimationFrame(() => {
+      l.timer = window.setTimeout(update);
+    });
+  }, [update]);
   useEffect(() => {
     const el = track.current;
+    const l = later.current;
     if (!el) return;
-    update();
     el.addEventListener("scroll", update, { passive: true });
+    // the observer also reports the row once as soon as it has been laid out: the first update
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    ro?.observe(el);
+    if (ro) ro.observe(el);
+    else updateLater();
     return () => {
       el.removeEventListener("scroll", update);
       ro?.disconnect();
+      cancelAnimationFrame(l.frame);
+      window.clearTimeout(l.timer);
     };
-  }, [update]);
-  useEffect(update, [children, update]); // cards added or removed
+  }, [update, updateLater]);
+  useEffect(updateLater, [children, updateLater]); // cards added or removed
 
   /** Move by as many whole cards as fit, so each click shows a fresh set that starts at a card's edge. */
   const step = (direction: 1 | -1) => {

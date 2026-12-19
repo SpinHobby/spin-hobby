@@ -11,12 +11,16 @@ import { startAnalytics } from "./lib/analytics";
 import { queryClient } from "./lib/query";
 import { recoverFromStaleRelease } from "./lib/staleRelease";
 import { ErrorBoundary } from "./ErrorScreen";
+import { isLandingPage, startStorefrontReads } from "./v3/storefront/prefetch";
 
 if (IS_STAGING) markStaging();
 // a tab open across a release reloads once to get the new files instead of failing (src/lib/staleRelease.ts)
 recoverFromStaleRelease();
 // start a sleeping server waking as soon as the site opens, so the banner shows before the first click
 wakeServer(API_URL);
+// the home and product pages ask for the store settings and their own data now, before React has drawn anything (App.tsx asks again
+// for every storefront page and finds these already on their way)
+if (isLandingPage(window.location.pathname)) void startStorefrontReads();
 // anonymous step counts and browser error reports (src/lib/analytics.ts)
 startAnalytics();
 
