@@ -3,6 +3,7 @@
  * the shop's handling days plus the courier's business days, skipping weekends and carrier holidays). Only from December 1 to 24;
  * there is no setting to remember each year. HolidayNotice.tsx turns the answer into a sentence.
  */
+import { shopCalendarToday } from "../shopTime.js";
 import { addBusinessDays, storeFormat } from "./format";
 import { SHOP_TRANSIT } from "./shopTransit";
 
@@ -45,7 +46,7 @@ export type ChristmasOutlook =
  */
 export function christmasOutlook(
   choices: DeliveryChoice[],
-  now = new Date(),
+  now = shopCalendarToday(), // the shop's today (Calgary), the day it ships from, wherever the shopper is
   handlingMin = storeFormat.handlingDaysMin,
   handlingMax = storeFormat.handlingDaysMax,
 ): ChristmasOutlook | null {
