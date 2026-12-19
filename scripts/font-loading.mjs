@@ -99,6 +99,26 @@ export const japaneseCss = (css) =>
     .later.map((f) => f.rule)
     .join("\n")}\n`;
 
+/** The file a character is drawn from in a face: the last rule that lists it, as browsers match @font-face rules. */
+export function fileFor(rules, family, weight, ch) {
+  const cp = ch.codePointAt(0);
+  for (let i = rules.length - 1; i >= 0; i--)
+    if (rules[i].family === family && rules[i].weight === weight && covers(rules[i], cp)) return rules[i].url;
+  return null;
+}
+
+/** For scripts/generate-seo.mjs: a product page names the files its title's Japanese characters are drawn from (the title is in
+ *  M PLUS Rounded 1c 700), so the app asks for them with the first screen's, together and early, instead of their arriving one by
+ *  one after the page is drawn, each making the browser lay it out again. Nothing for a title without Japanese, or when the page's
+ *  head has Google's fonts (flag off). */
+export function titleFonts(template, title, css = readFileSync(FONTS_CSS, "utf8")) {
+  if (!template.includes('id="font-rules"')) return "";
+  const all = faces(css);
+  const later = new Set(split(css).later.map((f) => f.url));
+  const files = new Set([...title].map((ch) => fileFor(all, OWN_WORDS.family, OWN_WORDS.weight, ch)).filter((u) => later.has(u)));
+  return files.size ? `<meta name="font-files" content="${[...files].join(" ")}" />` : "";
+}
+
 /** index.html with the fonts' block for the flag: Google's as written (only the marks taken out), or the shop's own copies. */
 export function fontHead(html, on, css = readFileSync(FONTS_CSS, "utf8")) {
   const block = html.match(GOOGLE_BLOCK);

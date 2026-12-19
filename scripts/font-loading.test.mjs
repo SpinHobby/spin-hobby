@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPolicy } from "./csp.mjs";
-import { faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split } from "./font-loading.mjs";
+import { faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split, titleFonts } from "./font-loading.mjs";
 import { afterFirstPaint, FONT_RULES, OWN_WORDS, turnOnFonts } from "../src/fontLoading.js";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
@@ -193,7 +193,9 @@ test("the app asks for those files first, then turns the font rules on; a page w
     "font-rules-japanese": { media: "print" },
     "font-rules": { media: "print", dataset: { firstScreen: "/a.woff2 /b.woff2", home: "/c.woff2" } },
   };
+  let meta = null;
   const doc = {
+    querySelector: () => meta,
     getElementById: (id) => els[id] ?? null,
     createElement: () => ({}),
     head: { appendChild: (link) => made.push({ ...link, mediaThen: els["font-rules"].media }) },
@@ -214,6 +216,28 @@ test("the app asks for those files first, then turns the font rules on; a page w
     made.map((l) => l.href),
     ["/a.woff2", "/b.woff2", "/c.woff2"],
   );
+  meta = { getAttribute: () => "/d.woff2 /e.woff2" };
+  made.length = 0;
+  turnOnFonts(false, doc);
+  assert.deepEqual(
+    made.map((l) => l.href),
+    ["/a.woff2", "/b.woff2", "/d.woff2", "/e.woff2"],
+  );
   turnOnFonts(true, { getElementById: () => null });
   turnOnFonts(true, undefined);
+});
+
+test("a product page names exactly the files of its title's Japanese characters, and nothing else", () => {
+  const on = fontHead(indexHtml, true, css);
+  const title = "フリーレン洋服「緋色雪」完全タイ！ Figure";
+  const meta = titleFonts(on, title, css);
+  const files = meta.match(/^<meta name="font-files" content="([^"]+)" \/>$/)[1].split(" ");
+  const expected = new Set([...title].map((ch) => fileFor(google, FAMILY, "700", ch)));
+  for (const f of split(css).inPage) expected.delete(f.url);
+  assert.deepEqual(new Set(files), expected);
+  assert.equal(files.length, 6, "服 shares its file with the arrow, which every page already has");
+  for (const url of files) assert.ok(existsSync(join(PUBLIC, url)), url);
+  assert.equal(titleFonts(on, "Pokémon TCG: 151 Ultra-Premium Collection", css), "");
+  assert.equal(titleFonts(on, "予約受付中", css), "", "the own words' files are on every page already");
+  assert.equal(titleFonts(fontHead(indexHtml, false, css), title, css), "", "flag off");
 });
