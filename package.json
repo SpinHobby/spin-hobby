@@ -12,7 +12,7 @@
     "heic-decode": "^2.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -33,12 +33,13 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit -p .",
-    "build": "tsc && vite build && node scripts/generate-seo.mjs",
+    "build": "tsc && vite build && node scripts/generate-seo.mjs && node scripts/csp.mjs",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "test:seo": "node --test scripts/seo-condition.test.mjs scripts/seo-rules.test.mjs",
+    "test:csp": "node --test scripts/csp.test.mjs",
     "dev:gleamshelf": "vite --mode gleamshelf",
     "gleamshelf:update": "node scripts/update-gleamshelf.mjs"
   },

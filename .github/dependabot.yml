@@ -1,0 +1,26 @@
+# Dependabot opens a pull request when a package the website uses has a newer version, and at once when one has a known security
+# advisory (the security updates themselves are switched on in the repository's Settings > Code security). Like the API's
+# (spin-hobby-server/.github/dependabot.yml): npm, weekly. Each pull request runs CI (.github/workflows/ci.yml) and gets a
+# Netlify preview against the staging API; merge it into staging first, as with any change (CONTRIBUTING.md).
+#
+# Small updates of the tools that only build and check the site (Vite, ESLint, TypeScript, Prettier, Sass) come as one grouped
+# pull request a week, so they don't bury the ones that change what shoppers download. Major versions always come one by one.
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      build-tools:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  # The actions CI uses (actions/checkout, actions/setup-node).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

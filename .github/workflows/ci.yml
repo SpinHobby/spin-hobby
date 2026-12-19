@@ -33,6 +33,8 @@ jobs:
       - run: npm run lint
       # The rule that decides whether Google is told an item is new (src/seo/condition.js).
       - run: npm run test:seo
+      # The Content-Security-Policy the build adds to _headers (scripts/csp.mjs).
+      - run: npm run test:csp
       - run: npm run format:check
       # The app only. `npm run build` also writes the search-engine pages (scripts/generate-seo.mjs), which reads the
       # live API: Netlify does that on a real deploy, and a check shouldn't depend on another service being up.
