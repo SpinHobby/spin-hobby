@@ -3,6 +3,7 @@ import { Button, CheckboxField, ConfirmDialog, Dialog, RadioGroup, TextField } f
 import { api } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
+import { can } from "./orderStage";
 
 /**
  * The order drawer's Refund and Cancel order buttons (behind the `orderRefundTools` flag), each with its own dialog:
@@ -11,7 +12,9 @@ import type { Order } from "../types";
  *  - Cancel order: an unpaid checkout is let go at once (staff); a paid order that has not shipped is refunded in full, restocked and
  *    the buyer emailed (owner). A shipped order has no Cancel: refund it instead.
  *  - Put items back on sale: for a fully refunded order whose items did not go back with the refund (left unticked, or Square
- *    refused its half), owner only.
+ *    refused its half), owner only; never for a refund from before these tools, whose items may have gone back by hand long ago.
+ * Which of them show is the server's answer for the order (its `actions`, orderStage.ts): none on a cancelled or fully refunded order
+ * but Put items back on sale, and the owner-only ones show disabled for staff.
  * Each dialog sends one request key for as long as it is open, so a double press or a retry never refunds twice (POST
  * /admin/orders/:id/refund, /cancel and /restock, spin-hobby-server OrderRefundsService).
  */
@@ -33,7 +36,6 @@ interface RefundAnswer {
   replayed?: boolean;
 }
 
-const PAID = ["paid", "preorder_reserved", "shipped", "fulfilled"];
 const shipped = (o: Order) => o.status === "shipped" || !!o.shipped_at;
 /** What is left to refund, in cents. */
 const leftToRefund = (o: RefundableOrder) => Math.max(o.total_cents - (o.refunded_cents ?? 0), 0);
@@ -81,24 +83,25 @@ export function OrderMoneyActions({
   onClose: () => void;
 }) {
   const [open, setOpen] = useState<"" | "refund" | "cancel" | "restock">("");
-  const left = leftToRefund(order);
-  const canRefund = PAID.includes(order.status) && left > 0;
+  const canRefund = can(order, "refund");
   const unpaid = order.status === "pending";
-  const canCancel = unpaid || (PAID.includes(order.status) && !shipped(order) && left > 0);
+  const canCancel = can(order, "cancel");
   const ownerOnly = !unpaid && !isOwner;
-  const canRestock = order.status === "refunded" && !order.restocked_at && isOwner;
+  const canRestock = can(order, "restock") && isOwner;
   const provider = via(order);
 
   return (
     <div className="ad-row-gap">
-      <Button
-        variant="danger"
-        onClick={() => setOpen("refund")}
-        disabled={!canRefund || !isOwner || disabled}
-        title={!isOwner ? "Only the owner can issue refunds" : undefined}
-      >
-        Refund
-      </Button>
+      {canRefund && (
+        <Button
+          variant="danger"
+          onClick={() => setOpen("refund")}
+          disabled={!isOwner || disabled}
+          title={!isOwner ? "Only the owner can issue refunds" : undefined}
+        >
+          Refund
+        </Button>
+      )}
       {canRestock && (
         <Button variant="ghost" onClick={() => setOpen("restock")} disabled={disabled}>
           Put items back on sale
@@ -417,8 +420,15 @@ function RestockDialog({ order, onClose, onDone }: { order: RefundableOrder; onC
           <p>
             This order was refunded but its items did not go back on sale. This adds {units === 1 ? "its unit" : `its ${units} units`} back
             to the shop's stock (and to Square's count for Square items), so they can sell again. Only do this if you still have
-            {units === 1 ? " it" : " them"}.
+            {units === 1 ? " it" : " them"}:
           </p>
+          <ul>
+            {(order.order_items ?? []).map((it) => (
+              <li key={it.id}>
+                {it.name} × {it.quantity}
+              </li>
+            ))}
+          </ul>
           {error && (
             <p className="ui-error" role="alert">
               {error}
