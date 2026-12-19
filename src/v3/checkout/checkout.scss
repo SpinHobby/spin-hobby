@@ -675,6 +675,10 @@
   font-size: 13px;
   color: var(--red);
 }
+// under an applied code: that the code is what loses the free shipping (checkoutTruth)
+.co-code__note {
+  margin: -6px 0 12px;
+}
 .co-link {
   background: none;
   border: 0;
