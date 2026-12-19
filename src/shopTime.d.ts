@@ -19,3 +19,8 @@ export function shopDayStartIso(day: string | null | undefined, runtime?: ZoneOf
 export function shopDayEndIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
 export function shopCalendarToday(at?: Moment): Date;
 export function formatShopTime(at: Moment, options: Intl.DateTimeFormatOptions, locale?: string): string;
+export function shopWhen(at: Moment): string;
+export function shopClockTime(at: Moment): string;
+export function plainDay(value: string | null | undefined): string | null;
+export function dayWords(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string;
+export function dateWords(value: string | null | undefined, options: Intl.DateTimeFormatOptions, locale?: string): string | null;

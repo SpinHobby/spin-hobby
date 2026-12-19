@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { Ctx } from "./Screens";
+import { shopDate } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -303,7 +304,7 @@ export function EbaySettings({ ctx }: { ctx: Ctx }) {
               <b>{s.username ?? "eBay account"}</b>{" "}
               <span className="ad-muted ad-sm">
                 connected {ago(s.connectedAt)}
-                {s.expiresAt ? ` · connect again before ${new Date(s.expiresAt).toLocaleDateString()}` : ""}
+                {s.expiresAt ? ` · connect again before ${shopDate(s.expiresAt)}` : ""}
               </span>
             </span>
             <span className="ad-muted ad-sm">

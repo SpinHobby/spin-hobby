@@ -1,4 +1,4 @@
-import { shopCalendarToday } from "../shopTime.js";
+import { dateWords, shopCalendarToday } from "../shopTime.js";
 import { isCarrierHoliday } from "./carrierHolidays";
 import type { Product, ProductStatus } from "./types";
 
@@ -90,11 +90,15 @@ export function monthLabel(value: string | null | undefined) {
   return `${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
 }
 
-/** ISO timestamp → "Oct 8, 2026", in the viewer's own time zone (the day something was added, for the admin list). */
+const DATE_WORDS = { year: "numeric", month: "short", day: "numeric" } as const;
+
+/**
+ * A moment → "Oct 8, 2026" on the shop's clock (Calgary), whoever is looking and wherever they are, so staff and buyers name the same
+ * day the shop does: the day an order was placed, an offer ends, a review was written (docs/SHOP-TIME.md).
+ */
 export function dateLabel(value: string | null | undefined) {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+  // a value with no zone (a plain day, or a wall time like "2026-10-01T12:00") is shown as written; an exact time on the shop's clock
+  return dateWords(value, DATE_WORDS) ?? "—";
 }
 
 /** ISO date → "Oct 20" */
@@ -113,9 +117,9 @@ export function relativeAge(iso: string) {
   return `${Math.floor(hours / 24)}d`;
 }
 
+/** The same as dateLabel: "Oct 8, 2026" on the shop's clock. */
 export function shortDate(iso: string | null | undefined) {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+  return dateLabel(iso);
 }
 
 export function normalizeStatus(status: Product["status"]): ProductStatus {

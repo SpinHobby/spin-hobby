@@ -10,6 +10,7 @@ import { useCleanPolish } from "./cleanPolish";
 import { JobProgress } from "./JobProgress";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Ctx } from "./Screens";
+import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -77,7 +78,7 @@ const ago = (iso: string | null) => {
         : `${Math.floor(min / 1440)} days ago`;
 };
 const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  `${formatShopTime(iso, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
 
 /**
  * "Improve photos": sends the photos of the selected products to the photo computer (the Gleamshelf app on the shop's own computer), which cleans them up at the best

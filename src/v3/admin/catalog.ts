@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { api } from "../../lib/api";
 import { dateLabel } from "../format";
 import type { AdminState, Product } from "../types";
+import { shopWhen } from "./shopTime";
 
 // ---------------------------------------------------------------- states
 
@@ -137,7 +138,7 @@ export function filtersFromShortcut(name: string): CatalogFilters | null {
  * `title` gives both, for a tooltip.
  */
 export function addedLabel(p: Pick<Product, "createdAt" | "squareCreatedAt" | "addedHereAt">) {
-  const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "not known");
+  const when = (iso: string | null | undefined) => (iso ? shopWhen(iso) : "not known");
   const title = `Added in Square: ${p.squareCreatedAt ? when(p.squareCreatedAt) : "not in Square yet"}\nAdded to our database: ${when(p.addedHereAt ?? p.createdAt)}`;
   if (p.squareCreatedAt) return { text: `Added in Square ${dateLabel(p.squareCreatedAt)}`, short: dateLabel(p.squareCreatedAt), title };
   if (p.createdAt) return { text: `Added here ${dateLabel(p.createdAt)}`, short: `${dateLabel(p.createdAt)} (here)`, title };
