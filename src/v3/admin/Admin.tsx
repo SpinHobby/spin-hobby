@@ -39,7 +39,7 @@ import { isOn } from "../../features";
 import { preloadPhotoEditor } from "./photoEditorChunk";
 import { DashboardScreen, HomepageScreen, ProductsScreen, SettingsScreen, type Ctx } from "./Screens";
 import { OrdersScreen } from "./OrdersScreen";
-import { linkedOrderId, useNewPaidOrders } from "./orderWatch";
+import { linkedOrderId, openLinkedOrderNow, useNewPaidOrders, useOrderLinkChanges, useToShipCount } from "./orderWatch";
 
 // Admin > Avatar: only fetched when opened (it brings Gleamshelf's editor package)
 const AvatarScreen = lazy(() => import("./AvatarScreen"));
@@ -96,8 +96,16 @@ export default function Admin() {
     window.history.replaceState(null, "", `#${next}`); // PanelLayout scrolls to the top and eases the new screen in
   }, []);
 
-  // Sidebar badges come straight from the server's dashboard numbers.
-  const toShipCount = data.dashboard?.toShip ?? 0;
+  // an order's address pasted into an admin already open: show Orders, which opens it (orderWatch.ts)
+  useOrderLinkChanges(
+    useCallback(() => {
+      if (screen === "Orders") openLinkedOrderNow();
+      else go("Orders");
+    }, [screen, go]),
+  );
+
+  // Sidebar badges come straight from the server's dashboard numbers (to ship: the Orders list's, when it is newer).
+  const toShipCount = useToShipCount(data.dashboard?.toShip ?? 0);
   const lowCount = data.dashboard?.lowStock ?? 0;
 
   if (!auth.ready) {

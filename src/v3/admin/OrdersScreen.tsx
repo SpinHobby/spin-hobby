@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import {
+  Banner,
   Button,
   DataTable,
   Dialog,
@@ -17,7 +18,8 @@ import { money, shortDate } from "../format";
 import type { Order } from "../types";
 import { customerName, ORDER_STATUS, type AdminData } from "./data";
 import { inUse } from "./inUse";
-import { markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
+import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
+import { shopDay } from "./shopTime";
 import { OrderDrawer, type Ctx } from "./Screens";
 import "./ordersScreen.scss";
 
@@ -42,14 +44,14 @@ const viewOf = (tab: string) => TABS.find(([label]) => label === tab)?.[1] ?? "a
 const PAGE_SIZE = 50;
 /** The most slips printed in one go (the server's limit too). */
 const MAX_SLIPS = 100;
-/** The shop's own day for the export's dates: Calgary, as on the server (src/config/shop.config.ts there). */
-const SHOP_TIME_ZONE = "America/Edmonton";
 
 interface OrdersPage {
   items: Order[];
   total: number;
   counts?: Record<string, number>;
   asOf?: string;
+  /** Orders paid just before `asOf` that this answer already shows (for the "new" badge). */
+  recentPaid?: number[];
 }
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -82,10 +84,16 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
         if (mine !== seq.current) return; // a newer request (another tab or page) answers instead
         setList(res);
         setFailed(null);
-        if (res.asOf) markOrdersSeen(res.asOf);
+        if (res.asOf) markOrdersSeen(res.asOf, res.recentPaid);
+        if (!search && res.counts?.["to-ship"] !== undefined) announceToShip(res.counts["to-ship"]);
       } catch (e) {
         if (mine !== seq.current) return;
-        if (!quiet) setFailed(errMsg(e)); // a missed quiet refresh just waits for the next minute
+        // a missed quiet refresh just waits for the next minute; a page, tab or search that failed must not leave the last
+        // page's rows under the new page number
+        if (!quiet) {
+          setFailed(errMsg(e));
+          setList((l) => (l ? { ...l, items: [], total: 0 } : l));
+        }
       } finally {
         if (mine === seq.current) setLoading(false);
       }
@@ -100,11 +108,14 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
   // the search waits for a pause in typing, and starts again from the first page
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setSearch(query.trim());
+      const next = query.trim();
+      if (next === search) return;
+      setSearch(next);
       setPage(1);
+      setSelected(new Set()); // ticks are kept across pages, not across searches: what prints is what was in view
     }, 300);
     return () => window.clearTimeout(t);
-  }, [query]);
+  }, [query, search]);
 
   // ---- about once a minute, while this window is in use and nothing is open on top of the list
   const busy = useRef(false);
@@ -254,6 +265,7 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
           onChange={(tab) => {
             ctx.setOrderTab(tab);
             setPage(1);
+            setSelected(new Set()); // and not across tabs
           }}
           options={TABS.map(([label, key]) => ({ key: label, label, count: counts?.[key] ?? 0 }))}
         />
@@ -278,6 +290,11 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
           </Button>
         </span>
       </div>
+      {failed && (
+        <Banner tone="error" action={{ label: "Try again", onClick: () => void load() }}>
+          The orders could not load: {failed}
+        </Banner>
+      )}
       <DataTable
         label="Orders"
         columns={columns}
@@ -290,12 +307,12 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
         selectedKey={openId}
         selection={selected}
         onSelectionChange={setSelected}
-        loading={loading && !list}
+        loading={loading}
         minWidth={820}
         roomy
         empty={
           failed
-            ? `The orders could not load: ${failed}`
+            ? "The orders could not load."
             : search || view !== "all"
               ? "No orders in this view."
               : "No orders yet. Paid web orders appear here automatically."
@@ -308,13 +325,9 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
-/** Today in Calgary, YYYY-MM-DD. */
-const shopToday = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-
 /** The owner's CSV of the orders paid in a period (Calgary days, both included), for bookkeeping. */
 function ExportDialog({ flash, onClose }: { flash: (m: string) => void; onClose: () => void }) {
-  const today = shopToday();
+  const today = shopDay();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
   const [busy, setBusy] = useState(false);
