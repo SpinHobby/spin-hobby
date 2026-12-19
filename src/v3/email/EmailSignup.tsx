@@ -9,6 +9,8 @@ import "./emailSignup.scss";
 
 /** The same check as the server's: something@something.something, no spaces. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The one error the email box shows, short enough for the single line kept for it under the box at phone width. */
+const BAD_EMAIL = "Enter an email address like name@example.com.";
 
 type State = { step: "idle" } | { step: "sending" } | { step: "sent"; email: string } | { step: "failed"; message: string };
 
@@ -49,7 +51,7 @@ export function EmailSignup({ source }: { source: SignupSource }) {
     if (inFlight.current) return;
     const address = email.trim();
     if (!EMAIL.test(address)) {
-      setFieldError("Enter an email address like name@example.com.");
+      setFieldError(BAD_EMAIL);
       focusEmail();
       return;
     }
@@ -72,7 +74,8 @@ export function EmailSignup({ source }: { source: SignupSource }) {
       const { status, payload } = error as { status?: number; payload?: { code?: string } };
       if (status === 400) {
         setState({ step: "idle" });
-        setFieldError((error as Error).message || "Enter a valid email address.");
+        // one plain line, whatever the server's validation said: the error has one line of room under the box (emailSignup.scss)
+        setFieldError(BAD_EMAIL);
         focusEmail();
         return;
       }

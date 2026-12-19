@@ -7,6 +7,7 @@ import { errorMessage, queryClient } from "../../lib/query";
 import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
+import { clearPlacedOrder } from "../checkout/lastOrder";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -342,6 +343,7 @@ export const BUY_NOW_PATH = "/checkout/now";
  */
 export function startBuyNow(p: Product, qty = 1) {
   track("add_to_cart", p.id); // the funnel's "added to cart" step, or checkouts would outnumber it
+  clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order (src/v3/checkout/lastOrder.ts)
   try {
     localStorage.setItem(BUY_NOW_KEY, JSON.stringify([cartLine(p, qty)]));
   } catch {
@@ -363,6 +365,7 @@ function useLines(key: string) {
   const add = useCallback(
     (p: Product, qty = 1) => {
       track("add_to_cart", p.id);
+      clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order
       setLines((current) => {
         const existing = current.find((l) => l.variationId === p.variationId);
         if (existing) {
