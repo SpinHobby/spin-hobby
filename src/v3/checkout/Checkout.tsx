@@ -19,7 +19,7 @@ import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Pa
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
-import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
+import { OrderConfirmation, RegionNote, UsDutiesNote, useOrderConfirmation } from "./CheckoutTruth";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
 import type { Product } from "../types";
@@ -1213,6 +1213,9 @@ function Success({
   email: string;
   pickupInstructions?: string | null;
 }) {
+  // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
+  const confirmed = useOrderConfirmation(orderId, email, isOn("checkoutTruth")).data;
+  const pickupText = pickupInstructions ?? (confirmed?.pickup ? (confirmed.pickup.instructions ?? "") : null);
   return (
     <div className="sh co">
       <header className="co-bar">
@@ -1228,8 +1231,8 @@ function Success({
           Order confirmed
         </span>
         <h1 className="sh-display">Thank you! Order #{orderId}</h1>
-        {pickupInstructions ? (
-          <PickupConfirmation instructions={pickupInstructions} email={email} />
+        {pickupText !== null ? (
+          <PickupConfirmation instructions={pickupText} email={email} />
         ) : (
           <p>
             {preorder

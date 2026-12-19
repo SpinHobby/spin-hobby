@@ -45,7 +45,7 @@ export function UsDutiesNote({ byPay = false }: { byPay?: boolean }) {
   );
 }
 
-/** What GET /orders/confirmation returns: Order status's summary plus where it goes and how. */
+/** What GET /orders/confirmation returns: Order status's summary plus where it goes and how (a pickup order: who collects it, no address). */
 interface ConfirmedOrder {
   id: number;
   status: string;
@@ -57,7 +57,7 @@ interface ConfirmedOrder {
   totalCents: number;
   refundedCents: number;
   items: { name: string; imageUrl: string | null; quantity: number; unitPriceCents: number; isPreorder: boolean }[];
-  shipTo: {
+  shipTo: null | {
     firstName: string | null;
     lastName: string | null;
     address1: string | null;
@@ -68,6 +68,8 @@ interface ConfirmedOrder {
     country: string | null;
   };
   delivery: { method: string; carrier: string | null; service: string | null; days: number | null };
+  /** Set for a pickup order (shipTo is then null): the collector and the owner's instructions. Absent from an older server. */
+  pickup?: { firstName: string | null; lastName: string | null; instructions: string | null } | null;
 }
 
 /** "Canada Post · Expedited Parcel, 3 business days, tracked", in the checkout's own words (Checkout.tsx optionName and optionTime). */
@@ -109,19 +111,24 @@ function totalLabel(o: Pick<ConfirmedOrder, "status" | "refundedCents">) {
   return "Total paid";
 }
 
-export function OrderConfirmation({ orderId, email }: { orderId: number; email: string }) {
+/** The confirmation's server answer, shared by the thank-you line above it (pickup or not) and the details card. */
+export function useOrderConfirmation(orderId: number, email: string, enabled = true) {
   const trimmed = email.trim();
-  const { data, isPending, isError } = useQuery({
+  return useQuery({
     queryKey: ["orders", "confirmation", orderId, trimmed.toLowerCase()],
     queryFn: () =>
       api<{ order: ConfirmedOrder }>(`/orders/confirmation?${new URLSearchParams({ order: String(orderId), email: trimmed })}`).then(
         (r) => r.order,
       ),
-    enabled: !!trimmed,
+    enabled: enabled && !!trimmed,
     retry: false,
     staleTime: Infinity,
   });
-  if (!trimmed || isError) return null;
+}
+
+export function OrderConfirmation({ orderId, email }: { orderId: number; email: string }) {
+  const { data, isPending, isError } = useOrderConfirmation(orderId, email);
+  if (!email.trim() || isError) return null;
   if (isPending)
     return (
       <Card className="co-confirm" padded>
@@ -132,9 +139,12 @@ export function OrderConfirmation({ orderId, email }: { orderId: number; email: 
     );
   const o = data;
   const to = o.shipTo;
-  const delivery = deliveryLabel(o.delivery);
-  const name = [to.firstName, to.lastName].filter(Boolean).join(" ");
-  const place = [to.city, to.province, to.postalCode].filter(Boolean).join(" ");
+  const pickup = o.pickup ?? null;
+  const delivery = pickup
+    ? { name: "Pickup in Calgary", time: "Free. We'll email you when it's ready to collect." }
+    : deliveryLabel(o.delivery);
+  const name = [(pickup ?? to)?.firstName, (pickup ?? to)?.lastName].filter(Boolean).join(" ");
+  const place = to ? [to.city, to.province, to.postalCode].filter(Boolean).join(" ") : "";
   return (
     <Card className="co-confirm" title="Your order" padded>
       <div className="co-lines">
@@ -159,23 +169,33 @@ export function OrderConfirmation({ orderId, email }: { orderId: number; email: 
         {o.discountCents > 0 && (
           <Line label={`Discount${o.discountCode ? ` (${o.discountCode})` : ""}`} value={`−${price(o.discountCents)}`} />
         )}
-        <Line label="Shipping" value={o.shippingCents ? price(o.shippingCents) : "Free"} />
+        <Line label={pickup ? "Pickup in Calgary" : "Shipping"} value={o.shippingCents ? price(o.shippingCents) : "Free"} />
         <Line label="Tax" value={price(o.taxCents)} />
         <Line label={totalLabel(o)} value={price(o.totalCents)} strong />
         {o.refundedCents > 0 && <Line label="Refunded" value={`−${price(o.refundedCents)}`} />}
-        {to.country === "US" && o.status !== "cancelled" && o.status !== "refunded" && <UsDutiesNote />}
+        {to?.country === "US" && o.status !== "cancelled" && o.status !== "refunded" && <UsDutiesNote />}
       </div>
       <div className="co-confirm__cols">
-        <div>
-          <h3>Shipping to</h3>
-          <address>
-            {name && <span>{name}</span>}
-            {to.address1 && <span>{to.address1}</span>}
-            {to.address2 && <span>{to.address2}</span>}
-            {place && <span>{place}</span>}
-            <span>{to.country === "US" ? "United States" : "Canada"}</span>
-          </address>
-        </div>
+        {to ? (
+          <div>
+            <h3>Shipping to</h3>
+            <address>
+              {name && <span>{name}</span>}
+              {to.address1 && <span>{to.address1}</span>}
+              {to.address2 && <span>{to.address2}</span>}
+              {place && <span>{place}</span>}
+              <span>{to.country === "US" ? "United States" : "Canada"}</span>
+            </address>
+          </div>
+        ) : (
+          <div>
+            <h3>Picked up by</h3>
+            <p>
+              {name && <span>{name}</span>}
+              <span>In Calgary</span>
+            </p>
+          </div>
+        )}
         <div>
           <h3>Delivery</h3>
           <p>
