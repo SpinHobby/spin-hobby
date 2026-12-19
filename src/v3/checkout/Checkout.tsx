@@ -29,6 +29,7 @@ import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
+import { changedReason, codeLosesFreeShipping } from "./quoteChanges";
 import { rememberPlacedOrder } from "./lastOrder";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
@@ -371,10 +372,34 @@ export default function Checkout() {
     phone: phoneWithCountry(a.phone),
   });
 
+  /**
+   * The server's quote replaces the totals on screen. A code it no longer accepts is dropped with its reason, as when a fresh quote
+   * says so (the next quote is then asked without it, the way the server priced this one).
+   */
+  const takeServerQuote = (fresh: Quote) => {
+    client.setQueryData(["cart", "quote", quoteKey], { ...fresh, success: true });
+    if (appliedCode && !fresh.discount) {
+      setAppliedCode("");
+      setCodeMessage(fresh.discountMessage ?? "That code is no longer available.");
+    }
+  };
+
   const createIntent = useCallback(async () => {
     setPayError("");
     setTouched(true);
     if (!canPay) throw new Error("Complete your details first.");
+    // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
+    // shown and explained, never charged unseen. The fresh answer replaces the one on screen.
+    const fresh = await client.fetchQuery({
+      queryKey: ["cart", "quote", quoteKey],
+      queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: quoteKey }),
+      staleTime: 0,
+    });
+    const moved = changedReason(quoteInput, quote, fresh, price);
+    if (moved) {
+      takeServerQuote(fresh);
+      throw new Error(moved);
+    }
     // a pickup order sends who collects it, never an address
     const contact = { firstName: ship.firstName.trim(), lastName: ship.lastName.trim(), phone: phoneWithCountry(ship.phone) };
     const res = await api<{ orderId: number; provider: "paypal" | "square" | "test"; paypalOrderId?: string; amountCents?: number }>(
@@ -390,10 +415,19 @@ export default function Checkout() {
           source: visitSource(), // where the visit came from, for the owner's report (none if the browser asks not to be tracked)
         }),
       },
-    );
+    ).catch((e: unknown) => {
+      // 409 CART_CHANGED carries the server's own quote (a single-use code another checkout holds, stock, the courier option):
+      // the summary shows it and says what changed, so paying again pays that total instead of meeting the same refusal
+      const payload = (e as { payload?: { code?: string; quote?: Quote } }).payload;
+      if (payload?.code !== "CART_CHANGED" || !payload.quote) throw e;
+      takeServerQuote(payload.quote);
+      throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
+    });
     orderIdRef.current = res.orderId;
     return res;
-  }, [canPay, quoteInput, email, ship, bill, billingSame, pickup, gift]);
+    // takeServerQuote is made again each render from the values listed here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canPay, quoteInput, quoteKey, quote, email, ship, bill, billingSame, pickup, gift, client, appliedCode]);
 
   const finish = (orderId: number, status: string) => {
     if (auth.email && saveForNext && !pickup) {
@@ -927,6 +961,7 @@ export default function Checkout() {
                 value={codeInput}
                 onChange={setCodeInput}
                 message={codeMessage}
+                note={isOn("checkoutTruth") ? codeLosesFreeShipping(quote, threshold, pickup, price) : null}
                 busy={quoting && !!appliedCode && !quote?.discount}
                 onApply={() => {
                   const code = codeInput.trim();
@@ -1003,6 +1038,7 @@ function DiscountBox({
   value,
   onChange,
   message,
+  note = null,
   busy,
   onApply,
   onRemove,
@@ -1011,20 +1047,25 @@ function DiscountBox({
   value: string;
   onChange: (v: string) => void;
   message: string;
+  /** A plain line under the applied code (that it costs the free shipping), or null. */
+  note?: string | null;
   busy: boolean;
   onApply: () => void;
   onRemove: () => void;
 }) {
   if (applied)
     return (
-      <div className="co-code is-applied">
-        <span>
-          ✓ <b>{applied.code}</b> · {applied.label}
-        </span>
-        <button type="button" className="co-link" onClick={onRemove}>
-          Remove
-        </button>
-      </div>
+      <>
+        <div className="co-code is-applied">
+          <span>
+            ✓ <b>{applied.code}</b> · {applied.label}
+          </span>
+          <button type="button" className="co-link" onClick={onRemove}>
+            Remove
+          </button>
+        </div>
+        {note && <p className="co-note co-code__note">{note}</p>}
+      </>
     );
   return (
     <div className="co-code">
