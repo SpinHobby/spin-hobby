@@ -26,7 +26,8 @@
   }
 
   // The email field's error goes under its box, in room kept for it, so showing it moves nothing: not the label (the shared field
-  // puts an error beside it, which wrapped "Email *" onto two lines on a phone), not the boxes and not the button.
+  // puts an error beside it, which wrapped "Email *" onto two lines on a phone), not the boxes and not the button. The room is one
+  // line, so the form only ever shows its one short message there (BAD_EMAIL in EmailSignup.tsx), never the server's own words.
   &__fields > .ui-field:first-child {
     position: relative;
     padding-bottom: 20px;
