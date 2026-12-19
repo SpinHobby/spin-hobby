@@ -16,9 +16,24 @@ import { RollNumber } from "../../components/RollNumber";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { HolidayNotice } from "../HolidayNotice";
 
-// the sign-in form is not in the first page's code: it is fetched once the page is idle for a signed-out shopper (AccountMenu)
-const loadSignIn = () => import("../SignIn");
-const SignInPanel = lazy(() => loadSignIn().then((m) => ({ default: m.SignInPanel })));
+// the sign-in form is not in the first page's code: it is fetched once the page is idle for a signed-out shopper, or when a pointer
+// or focus reaches the account button (AccountMenu)
+let signIn: typeof import("../SignIn") | undefined;
+const loadSignIn = () => import("../SignIn").then((m) => (signIn = m));
+const LazySignInPanel = lazy(() => loadSignIn().then((m) => ({ default: m.SignInPanel })));
+const preloadSignIn = () => void loadSignIn().catch(() => undefined);
+
+/** The menu's sign-in form: drawn at once when its code has arrived (a lazy component would still wait a beat on its first draw). */
+function SignInArea() {
+  // chosen once per opening, so the form is never swapped (and what was typed lost) when the code arrives while it is open
+  const [loaded] = useState(() => signIn);
+  if (loaded) return <loaded.SignInPanel compact allowSignup />;
+  return (
+    <Suspense fallback={null}>
+      <LazySignInPanel compact allowSignup />
+    </Suspense>
+  );
+}
 
 export function CartDrawer({
   lines,
@@ -81,7 +96,7 @@ export function CartDrawer({
       t = window.setTimeout(() => setReached(false), 800);
     } else if (below) setReached(false);
     wasBelow.current = below;
-    return () => clearTimeout(t);
+    return () => window.clearTimeout(t);
   }, [remaining, motion, threshold]);
   // flag livelyMotion: the free-shipping moment plays once per upward crossing (`unlocked` comes from the storefront, which sees the
   // crossing even while the drawer is shut) and is marked for 1.4 s, then the mark is taken off
@@ -94,7 +109,7 @@ export function CartDrawer({
   useEffect(() => {
     if (!just) return;
     const t = window.setTimeout(() => setJust(false), 1400);
-    return () => clearTimeout(t);
+    return () => window.clearTimeout(t);
   }, [just]);
   // D1: she cheers over the bar's right end for 1.4 s, fades for the exit time, then is taken out of the page; the timers outlive the
   // `just` mark (which ends at the same moment) and are cleared when the drawer goes
@@ -353,7 +368,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
   // signed out: fetch the sign-in form once the page is idle, so it is there (and takes focus) the moment the menu opens
   useEffect(() => {
     if (email) return;
-    const load = () => void loadSignIn().catch(() => undefined);
+    const load = preloadSignIn;
     if ("requestIdleCallback" in window) {
       const id = window.requestIdleCallback(load, { timeout: 5000 });
       return () => window.cancelIdleCallback(id);
@@ -406,6 +421,9 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
         type="button"
         className={`sf-head-link ${email ? "sf-account__btn" : ""}`}
         onClick={() => setOpen((o) => !o)}
+        // signed out: a pointer on the button or focus on it starts the sign-in form's fetch, if the idle fetch has not yet
+        onPointerEnter={email ? undefined : preloadSignIn}
+        onFocus={email ? undefined : preloadSignIn}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={email ? `Account: signed in as ${email}` : "Sign in"}
@@ -462,9 +480,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
             <>
               <div className="sf-menu__label">Sign in or create an account to sync your wishlist and track orders</div>
               <div className="sf-menu__signin">
-                <Suspense fallback={null}>
-                  <SignInPanel compact allowSignup />
-                </Suspense>
+                <SignInArea />
               </div>
             </>
           )}
@@ -478,7 +494,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
 export function WelcomeCard({ user, isNew, onClose }: { user: AppUser; isNew: boolean; onClose: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(onClose, 6000);
-    return () => clearTimeout(t);
+    return () => window.clearTimeout(t);
   }, [onClose]);
   useEscape(onClose);
   const name = greetingName(user);
