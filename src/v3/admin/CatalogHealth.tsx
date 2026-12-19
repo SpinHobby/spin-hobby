@@ -78,7 +78,7 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
           <Stats
             items={h.problems.map((p) => ({
               label: PROBLEM_TEXT[p.key].label,
-              value: p.count,
+              value: num(p.count),
               // a $0 price holds no stock value by definition, so that card says how many units cannot be bought instead
               note: !p.count
                 ? "All clear"
