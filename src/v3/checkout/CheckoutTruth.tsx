@@ -5,6 +5,7 @@ import { price } from "../format";
 import { photo } from "../photo";
 import { regionMismatch } from "./addressCheck";
 import { useOrderConfirmation, type ConfirmedOrder } from "./orderConfirmation";
+import { shopOptionTime } from "../shopTransit";
 import "./checkoutTruth.scss";
 
 /*
@@ -54,9 +55,9 @@ function deliveryLabel(d: ConfirmedOrder["delivery"]) {
     d.days != null
       ? `${d.days} business day${d.days === 1 ? "" : "s"}, tracked`
       : d.method === "express"
-        ? "2–3 business days, tracked"
+        ? shopOptionTime("express")
         : d.carrier === "Spin Hobby" || !d.carrier
-          ? "5–7 business days, tracked"
+          ? shopOptionTime("standard")
           : "Tracked";
   return { name, time };
 }

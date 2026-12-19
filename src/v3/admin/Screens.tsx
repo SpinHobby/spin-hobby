@@ -69,6 +69,7 @@ import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
 import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
+import { transitRange } from "../shopTransit";
 
 export interface Ctx {
   data: AdminData;
@@ -2559,11 +2560,11 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           <section className="ad-card ad-pad">
             <div className="ad-h3">Shipping (CAD)</div>
             <label className="ad-kv">
-              <span>Standard (5–7 days)</span>
+              <span>Standard ({transitRange("standard")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("standard")} />
             </label>
             <label className="ad-kv">
-              <span>Express (2–3 days)</span>
+              <span>Express ({transitRange("express")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("express")} />
             </label>
             <label className="ad-kv">
