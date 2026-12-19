@@ -3,6 +3,7 @@ import { price, priceParts, normalizeStatus, type Currency } from "../format";
 import type { Product } from "../types";
 import { ProductImage, ProductLink, type CardActions } from "./ProductViews";
 import { noPrice } from "../../components/shop/priceOnRequest";
+import { revealLazyBlocks } from "./lazyBlocks";
 
 const SHOWN = 24;
 const LEAST = 6;
@@ -15,6 +16,7 @@ function seeAll() {
   const grid = document.getElementById("shop");
   const title = document.getElementById("shop-title");
   if (!grid) return;
+  revealLazyBlocks(); // flag "lazyRows": the rows on the way and the grid are drawn first, so the jump lands and the focus can move
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: grid.getBoundingClientRect().top + window.scrollY - 130, behavior: calm ? "auto" : "smooth" });
   if (title) {

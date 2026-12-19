@@ -80,6 +80,11 @@ const FEATURES = {
    *  choose from, instead of one 480 px copy; the original is the fallback if one fails. Not the product page. On staging for testing,
    *  not on the live site until the owner says. */
   smallPhotos: { local: true, staging: true, production: false },
+  /** The home page's blocks below the first screen (the rows, the big product grid, the about and events panels) are laid out and drawn
+   *  as the visitor scrolls near them, or one by one in the browser's idle moments once the page has loaded (content-visibility,
+   *  LazyBlock.tsx); their words and links stay on the page for find, the keyboard, screen readers and search engines. On staging for
+   *  testing, not on the live site until the owner has scrolled it on a real phone. */
+  lazyRows: { local: true, staging: true, production: false },
   /** "Under $35" row on the home page (items to buy under 35 CAD, shown with four or more) and its Page layout block: on staging for
    *  testing, not on the live site until the owner says. Needs the server that knows buyable=true. */
   under35: { local: true, staging: true, production: false },
