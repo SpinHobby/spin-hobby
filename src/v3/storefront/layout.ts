@@ -23,7 +23,26 @@ export interface StorefrontLayout {
   announcementBar: boolean;
   /** The header logo: the original badge picture, or the clean wordmark (ShopLogo.tsx). */
   logo: "badge" | "wordmark";
+  /** The owner's message for the top bar while it is live, in place of the free-shipping line (AnnouncementBar.tsx); null: none.
+   *  Older servers send nothing. */
+  announcement?: Announcement | null;
 }
+
+/** The owner's top-bar message, as the server checked it (spin-hobby-server src/modules/admin/settings/announcement.ts). */
+export interface Announcement {
+  /** Plain text, one line, at most ANNOUNCEMENT_MAX_TEXT characters. */
+  text: string;
+  /** A path on this site ("/sale") or an https:// address; null for none. */
+  link: string | null;
+  /** ISO times; null: no limit that way. */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** Show the time left until endsAt. */
+  countdown: boolean;
+}
+
+/** The longest announcement the server takes. */
+export const ANNOUNCEMENT_MAX_TEXT = 140;
 
 export const DEFAULT_LAYOUT: StorefrontLayout = {
   sections: (
@@ -39,6 +58,7 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
   width: "standard",
   announcementBar: true,
   logo: "badge",
+  announcement: null,
 };
 
 /** What each block is called in the admin. */

@@ -51,6 +51,9 @@ const FEATURES = {
   /** Afterpay (pay in 4 instalments) at checkout, through Square. Off everywhere (owner, 2026-11-14): checkout offers card, Apple Pay and
    *  Google Pay for now. Square also has to approve the shop for Afterpay before the button can appear. */
   afterpay: { local: false, staging: false, production: false },
+  /** The owner's own message in the shop's top bar (text, link, start and end, optional countdown) in place of the free-shipping
+   *  line, and its fields in Admin > Homepage > Page layout. Waits for the owner to try it on staging before the holiday sales. */
+  announcement: { local: true, staging: true, production: false },
   /** "Get new pre-orders first" on a product page (email when a new pre-order opens for the product's series or character): on staging for
    *  testing, off on the live site for the first stable version (owner, 2026-11-19). The server keeps taking follows either way. */
   preorderFollow: { local: true, staging: true, production: false },
