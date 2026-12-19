@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { changedReason, codeLosesFreeShipping } from "../src/v3/checkout/quoteChanges.ts";
-import { RECENT_ORDER_MS, recentPlacedOrder, rememberPlacedOrder } from "../src/v3/checkout/lastOrder.ts";
+import { RECENT_ORDER_MS, clearPlacedOrder, recentPlacedOrder, rememberPlacedOrder } from "../src/v3/checkout/lastOrder.ts";
 
 const money = (c) => `$${(c / 100).toFixed(2)}`;
 const line = (over = {}) => ({ variationId: "v1", name: "Eva Blu-ray", unitPriceCents: 4400, quantity: 1, ...over });
@@ -109,11 +109,22 @@ test("free shipping: the line shows only when the code is what takes the items u
   assert.equal(codeLosesFreeShipping(null, 7500, false, money), null);
 });
 
-test("the error screen's order: remembered for half an hour, then forgotten; nothing without storage", () => {
+const memoryStorage = () => {
   const store = new Map();
-  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  return store;
+};
+const CART = "spinhobby-cart-v3";
+const paidLines = JSON.stringify([{ variationId: "v1", quantity: 1 }]);
+
+test("the error screen's order: remembered for a few minutes, then forgotten; nothing without storage", () => {
+  const store = memoryStorage();
   assert.equal(recentPlacedOrder(), null);
-  rememberPlacedOrder(146, 1_000);
+  rememberPlacedOrder(146, true, 1_000);
   assert.equal(recentPlacedOrder(1_000 + 60_000), 146);
   assert.equal(recentPlacedOrder(1_000 + RECENT_ORDER_MS + 1), null);
   store.set("spinhobby-last-order", "not json");
@@ -121,4 +132,32 @@ test("the error screen's order: remembered for half an hour, then forgotten; not
   delete globalThis.localStorage;
   assert.equal(recentPlacedOrder(), null);
   assert.doesNotThrow(() => rememberPlacedOrder(1));
+  assert.doesNotThrow(() => clearPlacedOrder());
+});
+
+test("a cart with lines means the general card: the order card is only for right after paying", () => {
+  const store = memoryStorage();
+  // a second purchase under way: the cart holds new lines (also an old record that never saw the cart)
+  store.set(CART, paidLines);
+  store.set("spinhobby-last-order", JSON.stringify({ orderId: 148, at: 1_000 }));
+  assert.equal(recentPlacedOrder(1_000 + 60_000), null);
+  // paid from the cart, then the cart filled again
+  store.set(CART, paidLines);
+  rememberPlacedOrder(149, true, 1_000);
+  store.set(CART, "[]");
+  assert.equal(recentPlacedOrder(2_000), 149, "the cart emptied after paying: the order card");
+  store.set(CART, JSON.stringify([{ variationId: "v2", quantity: 1 }]));
+  assert.equal(recentPlacedOrder(2_000), null, "a new line in the cart: the general card");
+  // the page broke while showing the confirmation, before the emptied cart was saved: those lines are the order's
+  store.set(CART, paidLines);
+  rememberPlacedOrder(150, true, 1_000);
+  assert.equal(recentPlacedOrder(2_000), 150);
+  // "Buy now" leaves the cart as it was: its lines say nothing about that order
+  rememberPlacedOrder(151, false, 1_000);
+  store.set(CART, JSON.stringify([{ variationId: "v3", quantity: 2 }]));
+  assert.equal(recentPlacedOrder(2_000), 151);
+  // a new purchase or payment starts: forgotten
+  clearPlacedOrder();
+  assert.equal(recentPlacedOrder(2_000), null);
+  delete globalThis.localStorage;
 });
