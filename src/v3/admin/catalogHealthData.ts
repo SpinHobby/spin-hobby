@@ -94,8 +94,10 @@ const DESCRIPTION_TEXT = { none: "Empty", code: "A code", short: "Too short" } a
 export const descriptionText = (issue: HealthItem["descriptionIssue"]) => (issue ? DESCRIPTION_TEXT[issue] : "");
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
+/** One CSV cell: quoted when needed, and text that a spreadsheet would run as a formula (= + - @) starts with an apostrophe. */
 const cell = (v: string | number | null | undefined) => {
-  const s = String(v ?? "");
+  const raw = String(v ?? "");
+  const s = typeof v === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -132,7 +134,8 @@ export function problemCsv(problem: HealthProblem) {
 
 /** Saves a problem's list as a CSV file. */
 export function downloadProblemCsv(problem: HealthProblem) {
-  const blob = new Blob([problemCsv(problem)], { type: "text/csv" });
+  // the byte-order mark makes Excel read the file as UTF-8, so names with ×, 【】 or accents open as written
+  const blob = new Blob(["\uFEFF", problemCsv(problem)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
