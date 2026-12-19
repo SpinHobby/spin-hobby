@@ -11,6 +11,7 @@
 // See src/v3/seo.ts and src/v3/storefront/landing.ts (the in-app equivalents; keep the copy and addresses in step).
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
@@ -872,8 +873,16 @@ async function writeRules(rules) {
   await writeFile(file, withRules(text, rules), "utf8");
 }
 
-// run as the build step, not when a test imports this file
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+// run as the build step, not when a test imports this file. Node resolves folder links (symlinks, junctions) in import.meta.url
+// but not in process.argv[1], so compare real paths: a build reached through a linked folder must still write the SEO output.
+const startedAsScript = () => {
+  try {
+    return Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+};
+if (startedAsScript())
   main().catch((error) => {
     console.error("[generate-seo] Failed:", error);
     process.exitCode = 1;
