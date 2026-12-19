@@ -1,6 +1,8 @@
 // Spin Hobby storefront v3 — values from design_handoff_spinhobby_storefront/README.md
 .sf {
   --header-h: 124px;
+  // where a link to a place on the page (/#events, #sold-title) puts it: just below the sticky header (set again for tablets and phones)
+  --jump-top: calc(var(--header-h) + 12px);
   scroll-behavior: smooth;
 
   .sf-wrap {
@@ -1806,11 +1808,20 @@ h1.sf-hero__eyebrow {
   font-size: 13px;
 }
 
+// the home page's headings that links point at land below the sticky header, like the blocks they head
+#pre-title,
+#shop-title,
+#sold-title,
+#about-shop-title,
+#events-title {
+  scroll-margin-top: var(--jump-top);
+}
+
 // events
 .sf-events {
   border-radius: 18px;
   padding: 20px 22px;
-  scroll-margin-top: calc(var(--header-h) + 12px);
+  scroll-margin-top: var(--jump-top);
   &__head {
     display: flex;
     justify-content: space-between;
@@ -2162,6 +2173,12 @@ h1.sf-hero__eyebrow {
 @media (max-width: 900px) {
   .sf {
     --header-h: 0px;
+    // the header still sticks to the top: one row (93 px) on a tablet, the logo row over search and sections (134 px) on a phone.
+    // A phone tucks the logo row away on the way down and brings it back on the way up, so a jump up must clear all of it.
+    --jump-top: 105px;
+    @media (max-width: 640px) {
+      --jump-top: 146px;
+    }
   }
   @include sidebar-sheet;
 }
@@ -5278,6 +5295,14 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   background: transparent;
   padding: 2px 0 14px;
   border-radius: 0;
+}
+// The category tree arrives with the home page's data and is taller than the sidebar's own window: until then the short list holds that
+// height, so the filters and the Discord panel below it start out of view, where the tree puts them, instead of being pushed away from
+// the first screen ~0.6 s after load (a layout shift of 0.05 to 0.07 on a computer). A sheet (phones) is unchanged.
+.sf:not([data-sidebar="hidden"]) .sf-sidebar .sf-cats--waiting {
+  @media (min-width: 901px) {
+    min-height: calc(100vh - var(--header-h));
+  }
 }
 .sf-sidebar .sf-panel + .sf-panel {
   border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);

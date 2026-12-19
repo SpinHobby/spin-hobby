@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { keepShift, keptPlace, placeOf } from "./keepPlace.js";
 import type { LayoutSection } from "./layout";
 
 // Flag "lazyRows": what the home page's waiting blocks share (LazyBlock.tsx explains them). One list of the blocks still waiting, in page
@@ -29,6 +30,14 @@ const waiting: Block[] = [];
 let allShown = false;
 /** Whether revealLazyBlocks() has run: a block drawn after it does not wait. */
 export const isAllShown = () => allShown;
+/**
+ * The visitor left the home page: on their next visit its far blocks wait again, instead of the whole page being drawn up front. The
+ * first Tab, Ctrl/Cmd+F and print still draw everything then (their listeners stay), and find and links to highlighted text still
+ * reach a waiting block (hidden="until-found" is set again on each one).
+ */
+export function waitAgain() {
+  allShown = false;
+}
 
 export const findable = typeof document !== "undefined" && "onbeforematch" in document.documentElement;
 let near: IntersectionObserver | null = null;
@@ -120,14 +129,17 @@ function showUpTo(upto: Block | null) {
   if (end <= 0) return;
   const going = waiting.splice(0, end);
   const column = going[0].el.parentElement;
-  const anchor = column && [...column.children].find((c) => c.getBoundingClientRect().bottom > 0);
-  const kept = anchor ?? column;
-  const place = () => (anchor ? anchor.getBoundingClientRect().top : (column?.getBoundingClientRect().bottom ?? 0));
-  const before = place();
+  const boxes = column ? [...column.children] : [];
+  const columnBottom = () => column?.getBoundingClientRect().bottom ?? 0;
+  const { index, before } = keptPlace(
+    boxes.map((c) => c.getBoundingClientRect()),
+    columnBottom(),
+  );
+  const kept = index >= 0 ? boxes[index] : column;
   flushSync(() => going.forEach((b) => b.show()));
   if (!kept?.isConnected) return;
-  const moved = place() - before;
-  if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+  const shift = keepShift(before, placeOf(index, boxes[index]?.getBoundingClientRect().top ?? 0, columnBottom()));
+  if (shift) window.scrollBy(0, shift);
 }
 
 /**

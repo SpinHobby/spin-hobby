@@ -88,7 +88,8 @@ import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
-import { gridGuess, revealLazyBlocks } from "./lazyBlocks";
+import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
+import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { seriesOfSearch, startFilters } from "./startFilters";
@@ -329,11 +330,13 @@ export default function Storefront() {
   const navigate = useNavigate();
   const productId = productIdFromPath(location.pathname);
   const initialProduct = (location.state as { product?: Product } | null)?.product ?? null;
-  const scrollMemory = useRef(new Map<string, number>()).current;
+  // where the visitor was on each address they left (placeHold.ts), to put them back there on Back
+  const scrollMemory = useRef(new Map<string, Place>()).current;
   // same-place restore of the grid (flag "livelyMotion"): skipped when the address changed or the page scrolled somewhere on purpose
   const hold = useRef<{ y: number; key: string; moved: boolean } | null>(null);
   const keyChangedAt = useRef(0);
   const pageScrollAt = useRef(0);
+  const landedKey = useRef<string | null>(null);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -359,7 +362,7 @@ export default function Storefront() {
     if (!root || !isOn("livelyMotion") || productId || navType !== "POP" || !scrollMemory.has(location.key)) return;
     root.setAttribute("data-restoring", "");
     setRestoring(true);
-    window.scrollTo({ top: scrollMemory.get(location.key) ?? 0, behavior: "instant" });
+    window.scrollTo({ top: scrollMemory.get(location.key)?.y ?? 0, behavior: "instant" });
     const timer = window.setTimeout(() => {
       root.removeAttribute("data-restoring");
       setRestoring(false);
@@ -376,17 +379,25 @@ export default function Storefront() {
     keyChangedAt.current = Date.now();
     pageScrollAt.current = 0;
     hold.current = null;
+    const sameEntry = landedKey.current === location.key;
+    landedKey.current = location.key;
     if (productId) {
       window.scrollTo(0, 0);
       return;
     }
-    const y = scrollMemory.get(location.key) ?? 0;
-    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
-  }, [location.key, productId, scrollMemory]);
+    // Back to where the visitor was, and a link to a place on the page (/#events, from another page or this one), are held there while
+    // the page fills in (placeHold.ts): one early scroll landed at the top or short of it, as the rows arrived above it. Back wins over
+    // the address's own #place, except when only the #place changed (a jump on this page keeps its history entry).
+    const place = sameEntry ? undefined : scrollMemory.get(location.key);
+    if (place) return holdPlace(place);
+    // (a jump on this page is already held from its hashchange; by the time React draws it the visitor may have jumped on again)
+    if (location.hash && location.hash === window.location.hash) return holdHash(decodeURIComponent(location.hash.slice(1)));
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
+  }, [location.key, location.hash, productId, scrollMemory]);
 
   const openProduct = useCallback(
     (p: Product) => {
-      scrollMemory.set(location.key, window.scrollY);
+      scrollMemory.set(location.key, placeNow(productPath(p)));
       const open = () => navigate(productPath(p), { state: { product: p } });
       // A link on a card starts its own photo transition (ProductLink) and gets here inside it. Anything else that opens a product
       // (a search suggestion, a cart pick) travels from the picture that was just pressed, if there is one.
@@ -415,7 +426,7 @@ export default function Storefront() {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    scrollMemory.set(location.key, window.scrollY);
+    scrollMemory.set(location.key, placeNow());
     navigate(path);
   };
 
@@ -495,16 +506,6 @@ export default function Storefront() {
       pastWhen: recent.label,
     };
   }, []);
-  // Arriving from another page at /#events: the section only exists once the data has loaded, so the
-  // browser's own jump finds nothing. Scroll to it once, when the page has its final shape.
-  const hashScrolled = useRef(false);
-  useEffect(() => {
-    if (!location.hash || hashScrolled.current || !home || results.loading) return;
-    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (!target) return;
-    hashScrolled.current = true;
-    target.scrollIntoView({ block: "start" });
-  }, [location.hash, home, results.loading]);
   const scrollShop = useCallback(() => {
     pageScrollAt.current = Date.now();
     if (hold.current) hold.current.moved = true;
@@ -542,7 +543,7 @@ export default function Storefront() {
     rememberSearch(q);
     const path = q ? `/?q=${encodeURIComponent(q)}` : "/";
     if (path !== location.pathname + location.search) {
-      scrollMemory.set(location.key, window.scrollY);
+      scrollMemory.set(location.key, placeNow());
       navigate(path, { replace: !!urlQuery && !!q });
     }
     if (q) scrollShop();
@@ -840,6 +841,11 @@ export default function Storefront() {
   // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
   // (a link to #events, Back to where the visitor was): there the page is drawn whole, as without the flag.
   const lazyRows = isOn("lazyRows");
+  // once the whole page was asked for (first Tab, find, a jump), it stays drawn whole only until the visitor leaves home
+  const onHome = isHome && !productId;
+  useEffect(() => (lazyRows && onHome ? waitAgain : undefined), [lazyRows, onHome]);
+  // a jump to another #place on the home page is held there from the moment the address changes (placeHold.ts)
+  useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
   const blocks: Record<LayoutSection, React.ReactNode> = {
@@ -936,7 +942,7 @@ export default function Storefront() {
     series: homeReady && !!home?.topSeries?.length && (
       <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
     ),
-    sold: homeReady && !!home?.recentlySold?.length && <RecentlySold items={home.recentlySold} />,
+    sold: homeReady && !!home?.recentlySold?.length && <RecentlySold items={home.recentlySold} onOpen={openProduct} />,
     shop: (
       <section id="shop" ref={shopRef} className="sf-shop" aria-labelledby="shop-title">
         <div className="sf-shop__head">
@@ -1518,7 +1524,8 @@ export default function Storefront() {
                   onSelect={(id) => setCategory(id ? `id:${id}` : ALL)}
                 />
               ) : (
-                <div className="sf-panel sf-cats">
+                // until the home page's data says which categories there are, the list holds the sidebar's height (storefront.scss)
+                <div className={`sf-panel sf-cats${home || store.error ? "" : " sf-cats--waiting"}`}>
                   <div className="sh-eyebrow sf-cats__label">Categories</div>
                   {[[ALL, facets?.total ?? 0] as [string, number], ...categories].map(([c, count]) => (
                     <button key={c} type="button" className={filters.category === c ? "is-active" : ""} onClick={() => setCategory(c)}>
