@@ -1,14 +1,21 @@
 // Feature flag "fontLoading" (src/features.ts): where the site's two typefaces come from. Off: Google Fonts, as before (index.html's
 // block between the "fontLoading" marks). On: the shop's own copies in public/assets/fonts (scripts/fetch-fonts.mjs), the same files
 // cut into the same character ranges under the same rules, so every character is drawn from the same file as before. What changes is
-// when they are fetched, so that the page is not laid out again and again as font files arrive, without costing its first paint:
-//  - nothing font-related is fetched before the first paint (on a slow phone connection a font file then holds that paint back);
+// when they are fetched. The page still swaps from the fallback fonts as files arrive, as before; measured on a slow phone, this takes
+// away the layout shift Google's late stylesheet caused on the home page and has its fonts in about 1.2 s sooner, and a product
+// page's Japanese title gets its files as early or earlier (it does not lower the pages' blocking time):
+//  - on every page but a product page, no font file is fetched before the first paint (on a slow phone connection a font file then
+//    holds that paint back);
 //  - the rules for everything but Japanese (and for the few Japanese characters of the shop's own words drawn in the display face,
 //    OWN_WORDS in src/fontLoading.js) are written into the page itself (under 2 KB compressed), the other Japanese ones (product
-//    titles...) are in japanese.css; both wait (media="print") until the app turns them on just after the first paint;
+//    titles...) are in japanese.css; both wait (media="print") until the app turns them on (src/fontLoading.js): just after the first
+//    paint, or at once on a product page, which the bare app paints with its title;
 //  - at that moment the app also asks for the files every page's first screen draws with (Latin in Plus Jakarta Sans and in M PLUS
-//    Rounded 1c 700, and the own words' on the home page), so they are in before the page is drawn in full, not after;
-//  - without JavaScript, <noscript> has the whole of fonts.css; a page with no Japanese downloads no Japanese font file.
+//    Rounded 1c 700, and the own words' on the home page) together, instead of the browser finding them one by one;
+//  - a built product page whose title has Japanese turns them on itself, without waiting for the app (titleFonts below), so the
+//    browser asks for the title's files when it first lays the page out, as with Google's stylesheet;
+//  - without JavaScript, <noscript> has the whole of fonts.css; if the app's code fails, a small script in the head turns the rules on
+//    3 s after the page has loaded (FALLBACK); a page with no Japanese downloads no Japanese font file.
 // Google's order is kept (Japanese rules before the others, which win where both list a character): japanese.css's <link> sits
 // before the page's <style>, and the order of the rules, not the order they arrive in, decides.
 //
@@ -22,7 +29,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { loadEnv } from "vite";
-import { OWN_WORDS } from "../src/fontLoading.js";
+import { FONT_RULES, OWN_WORDS } from "../src/fontLoading.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const FONTS_CSS = join(ROOT, "public", "assets", "fonts", "fonts.css");
@@ -68,6 +75,18 @@ export function split(css) {
   return { inPage: all.filter((f) => !japanese(f)), later: all.filter(japanese) };
 }
 
+/** In the head: if the app's code has not turned the font rules on 3 s after the page has loaded (its file failed on a flaky
+ *  connection, or it stopped with an error), the page turns them on itself, so it never stays in the fallback fonts for good. The
+ *  security policy allows it by its hash (scripts/csp.mjs). */
+export const FALLBACK = `addEventListener("load", function () {
+        setTimeout(function () {
+          ${JSON.stringify(FONT_RULES)}.forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) el.media = "all";
+          });
+        }, 3000);
+      });`;
+
 /** The head for the shop's own copies (see the top of this file). */
 export function selfHostedBlock(css) {
   const { inPage } = split(css);
@@ -90,6 +109,9 @@ export function selfHostedBlock(css) {
     <noscript>
       <link rel="stylesheet" href="/assets/fonts/fonts.css?v=${version(all)}" />
     </noscript>
+    <script>
+      ${FALLBACK}
+    </script>
 `;
 }
 
@@ -107,16 +129,21 @@ export function fileFor(rules, family, weight, ch) {
   return null;
 }
 
-/** For scripts/generate-seo.mjs: a product page names the files its title's Japanese characters are drawn from (the title is in
- *  M PLUS Rounded 1c 700), so the app asks for them with the first screen's, together and early, instead of their arriving one by
- *  one after the page is drawn, each making the browser lay it out again. Nothing for a title without Japanese, or when the page's
- *  head has Google's fonts (flag off). */
+/** For scripts/generate-seo.mjs: the head of a product page whose title has Japanese (drawn in M PLUS Rounded 1c 700 from the
+ *  Japanese files) turns its font rules on itself instead of waiting for the app, which on a product page starts only after the first
+ *  paint: the page's own rules from the start, japanese.css as soon as it has arrived (without holding up the first paint, as
+ *  Google's stylesheet did). The browser then asks for the title's files when it lays the page out, as it did with Google's; waiting
+ *  for the app made them arrive about 1.4 s later, once the page was drawn in full. The template unchanged for a title without
+ *  Japanese, or when the head has Google's fonts (flag off). */
 export function titleFonts(template, title, css = readFileSync(FONTS_CSS, "utf8")) {
-  if (!template.includes('id="font-rules"')) return "";
+  if (!template.includes('id="font-rules"')) return template;
   const all = faces(css);
-  const later = new Set(split(css).later.map((f) => f.url));
-  const files = new Set([...title].map((ch) => fileFor(all, OWN_WORDS.family, OWN_WORDS.weight, ch)).filter((u) => later.has(u)));
-  return files.size ? `<meta name="font-files" content="${[...files].join(" ")}" />` : "";
+  const japanese = new Set(all.filter((f) => f.subset === "").map((f) => f.url));
+  if (![...title].some((ch) => japanese.has(fileFor(all, OWN_WORDS.family, OWN_WORDS.weight, ch)))) return template;
+  const [link, style] = FONT_RULES;
+  return template
+    .replace(new RegExp(`(<link\\b[^>]*\\bid="${link}"[^>]*?) media="print"`), `$1 media="print" onload="this.media = 'all'"`)
+    .replace(new RegExp(`(<style\\b[^>]*\\bid="${style}"[^>]*?) media="print"`), '$1 media="all"');
 }
 
 /** index.html with the fonts' block for the flag: Google's as written (only the marks taken out), or the shop's own copies. */

@@ -3,9 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildPolicy } from "./csp.mjs";
-import { faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split, titleFonts } from "./font-loading.mjs";
-import { afterFirstPaint, FONT_RULES, OWN_WORDS, turnOnFonts } from "../src/fontLoading.js";
+import { buildPolicy, inlineHashes } from "./csp.mjs";
+import { FALLBACK, faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split, titleFonts } from "./font-loading.mjs";
+import { afterFirstPaint, FONT_RULES, OWN_WORDS, startFonts, turnOnFonts } from "../src/fontLoading.js";
+import vm from "node:vm";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const css = readFileSync(FONTS_CSS, "utf8");
@@ -193,9 +194,7 @@ test("the app asks for those files first, then turns the font rules on; a page w
     "font-rules-japanese": { media: "print" },
     "font-rules": { media: "print", dataset: { firstScreen: "/a.woff2 /b.woff2", home: "/c.woff2" } },
   };
-  let meta = null;
   const doc = {
-    querySelector: () => meta,
     getElementById: (id) => els[id] ?? null,
     createElement: () => ({}),
     head: { appendChild: (link) => made.push({ ...link, mediaThen: els["font-rules"].media }) },
@@ -211,33 +210,98 @@ test("the app asks for those files first, then turns the font rules on; a page w
     ["all", "all"],
   );
   made.length = 0;
+  for (const id of FONT_RULES) els[id].media = "print";
   turnOnFonts(true, doc);
   assert.deepEqual(
     made.map((l) => l.href),
     ["/a.woff2", "/b.woff2", "/c.woff2"],
   );
-  meta = { getAttribute: () => "/d.woff2 /e.woff2" };
+  // rules already on (a product page with a Japanese title): nothing asked for twice
   made.length = 0;
-  turnOnFonts(false, doc);
-  assert.deepEqual(
-    made.map((l) => l.href),
-    ["/a.woff2", "/b.woff2", "/d.woff2", "/e.woff2"],
-  );
+  turnOnFonts(true, doc);
+  assert.deepEqual(made, []);
   turnOnFonts(true, { getElementById: () => null });
   turnOnFonts(true, undefined);
 });
 
-test("a product page names exactly the files of its title's Japanese characters, and nothing else", () => {
+test("a product page whose title has Japanese turns its font rules on itself, without holding up the first paint", () => {
   const on = fontHead(indexHtml, true, css);
-  const title = "フリーレン洋服「緋色雪」完全タイ！ Figure";
-  const meta = titleFonts(on, title, css);
-  const files = meta.match(/^<meta name="font-files" content="([^"]+)" \/>$/)[1].split(" ");
-  const expected = new Set([...title].map((ch) => fileFor(google, FAMILY, "700", ch)));
-  for (const f of split(css).inPage) expected.delete(f.url);
-  assert.deepEqual(new Set(files), expected);
-  assert.equal(files.length, 6, "服 shares its file with the arrow, which every page already has");
-  for (const url of files) assert.ok(existsSync(join(PUBLIC, url)), url);
-  assert.equal(titleFonts(on, "Pokémon TCG: 151 Ultra-Premium Collection", css), "");
-  assert.equal(titleFonts(on, "予約受付中", css), "", "the own words' files are on every page already");
-  assert.equal(titleFonts(fontHead(indexHtml, false, css), title, css), "", "flag off");
+  const head = (html) => html.split("</head>")[0];
+  const jp = titleFonts(on, "フリーレン洋服「緋色雪」完全タイ！ Figure", css);
+  assert.notEqual(jp, on);
+  // the page's own rules from the start; japanese.css still not render-blocking (media="print"), on once it has arrived
+  assert.match(head(jp), /<style id="font-rules" media="all" /);
+  assert.match(head(jp), /<link rel="stylesheet" id="font-rules-japanese" href="[^"]+" media="print" onload="this\.media = 'all'" \/>/);
+  assert.equal(jp.replace(/ media="all"/, ' media="print"').replace(/ onload="this\.media = 'all'"/, ""), on, "nothing else changes");
+  // the security policy allows that handler by its hash
+  assert.equal(inlineHashes(head(jp)).handlers.size, 1);
+  assert.equal(titleFonts(on, "Pokémon TCG: 151 Ultra-Premium Collection", css), on);
+  assert.equal(titleFonts(on, "Luffy 完全タイ", css) === on, false);
+  const off = fontHead(indexHtml, false, css);
+  assert.equal(titleFonts(off, "フリーレン洋服", css), off, "flag off");
+});
+
+test("on a product page the app turns the fonts on at once; elsewhere it waits for the first paint", () => {
+  const fakeDoc = () => {
+    const els = {
+      "font-rules-japanese": { media: "print" },
+      "font-rules": { media: "print", dataset: { firstScreen: "/a.woff2", home: "/h.woff2" } },
+    };
+    const made = [];
+    return {
+      els,
+      made,
+      getElementById: (id) => els[id] ?? null,
+      createElement: () => ({}),
+      head: { appendChild: (l) => made.push(l.href) },
+    };
+  };
+  let callback = null;
+  class Observer {
+    static supportedEntryTypes = ["paint"];
+    constructor(cb) {
+      callback = cb;
+    }
+    observe() {}
+    disconnect() {}
+  }
+  const product = fakeDoc();
+  startFonts("/product/sample-x/some-name", product, Observer);
+  assert.equal(callback, null, "no waiting");
+  assert.deepEqual(product.made, ["/a.woff2"]);
+  assert.equal(product.els["font-rules"].media, "all");
+  for (const [path, files] of [
+    ["/", ["/a.woff2", "/h.woff2"]],
+    ["/checkout", ["/a.woff2"]],
+  ]) {
+    const doc = fakeDoc();
+    callback = null;
+    startFonts(path, doc, Observer);
+    assert.equal(doc.els["font-rules"].media, "print", `${path}: not before the first paint`);
+    callback({ getEntriesByName: () => [{}] });
+    assert.equal(doc.els["font-rules"].media, "all");
+    assert.deepEqual(doc.made, files);
+  }
+});
+
+test("if the app never turns the fonts on, the head's own script does 3 s after the page has loaded, allowed by its hash", () => {
+  const head = fontHead(indexHtml, true, css).split("</head>")[0];
+  const scripts = [...head.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const body = scripts.find((b) => b.includes(FALLBACK));
+  assert.ok(body, "the fallback is in the head");
+  const els = Object.fromEntries(FONT_RULES.map((id) => [id, { media: "print" }]));
+  let onLoad, timer, delay;
+  vm.runInNewContext(body, {
+    addEventListener: (type, fn) => type === "load" && (onLoad = fn),
+    setTimeout: (fn, ms) => ((timer = fn), (delay = ms)),
+    document: { getElementById: (id) => els[id] ?? null },
+  });
+  assert.equal(timer, undefined, "nothing before the page has loaded");
+  onLoad();
+  assert.equal(delay, 3000);
+  assert.ok(FONT_RULES.every((id) => els[id].media === "print"));
+  timer();
+  assert.ok(FONT_RULES.every((id) => els[id].media === "all"));
+  // scripts/csp.mjs allows each inline script of the built pages by its exact hash
+  assert.equal(inlineHashes(head).scripts.size, scripts.length);
 });
