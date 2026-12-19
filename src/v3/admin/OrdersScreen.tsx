@@ -16,10 +16,11 @@ import { isOn } from "../../features";
 import { api, apiFile } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
-import { customerName, ORDER_STATUS, type AdminData } from "./data";
+import { customerName, type AdminData } from "./data";
 import { inUse } from "./inUse";
 import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
 import { shopDate, shopDay } from "./shopTime";
+import { refundedOf, stageBadge } from "./orderStage";
 import { OrderDrawer, type Ctx } from "./Screens";
 import "./ordersScreen.scss";
 
@@ -37,7 +38,7 @@ const TABS: [label: string, view: string][] = [
   ...(isOn("localPickup") ? ([["To pick up", "to-pick-up"]] as [string, string][]) : []),
   ["Pre-order", "preorder"],
   ["Shipped", "shipped"],
-  ["Refunded", "refunded"],
+  ["Refunded / cancelled", "refunded"], // a cancelled order is a refunded one; its row says Cancelled
 ];
 const viewOf = (tab: string) => TABS.find(([label]) => label === tab)?.[1] ?? "all";
 
@@ -237,7 +238,7 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
       header: "Status",
       width: "110px",
       render: (o) => {
-        const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
+        const st = stageBadge(o); // the server's one status for the order (orderStage.ts)
         return (
           <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
             {st.label}
@@ -248,9 +249,14 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
     {
       key: "total",
       header: "Total",
-      width: "100px",
+      width: "130px",
       align: "right",
-      render: (o) => <span style={{ fontWeight: 800 }}>{money(o.total_cents)}</span>,
+      render: (o) => (
+        <>
+          <div style={{ fontWeight: 800 }}>{money(o.total_cents)}</div>
+          {refundedOf(o) > 0 && <div className="ui-muted ui-sm">−{money(refundedOf(o))} refunded</div>}
+        </>
+      ),
     },
   ];
 

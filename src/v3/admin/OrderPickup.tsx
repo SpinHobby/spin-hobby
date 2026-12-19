@@ -5,6 +5,7 @@ import { Button, StatusBadge } from "../../components";
 import { api } from "../../lib/api";
 import type { Order } from "../types";
 import { isPickupOrder, type WithDelivery } from "./orderDelivery";
+import { can } from "./orderStage";
 import "./orderPickup.scss";
 
 export function OrderPickupAndGift({
@@ -51,6 +52,7 @@ export function OrderPickupAndGift({
       );
       setReady(true);
       setEmailed(!!r.buyerHasEmail || r.customerEmailed);
+      update({}); // the drawer reads the order again: its status is now "Ready for pickup"
       flash(
         r.customerEmailed
           ? `Order #${o.id} is ready for pickup · customer emailed`
@@ -83,23 +85,28 @@ export function OrderPickupAndGift({
     }
   };
 
-  const open = o.status === "paid";
+  // the pickup steps while the server offers them (a paid pickup order not collected yet; orderStage.ts)
+  const open = can(o, "pickup_ready") || can(o, "picked_up");
+  // cancelled or refunded before the buyer collected it
+  const closed = o.status === "refunded" || o.status === "cancelled";
   return (
     <div className="ad-pickup">
       {pickup && (
         <div>
           <div className="ad-label">Pickup in Calgary</div>
           <div className="ad-pickup__row">
-            <StatusBadge tone={o.status === "shipped" ? "good" : ready ? "info" : "warn"}>
+            <StatusBadge tone={o.status === "shipped" ? "good" : closed ? "neutral" : ready ? "info" : "warn"}>
               {o.status === "shipped"
                 ? "Picked up"
-                : ready
-                  ? emailed
-                    ? "Ready · buyer emailed"
-                    : "Ready · email not sent"
-                  : open
-                    ? "Get it ready"
-                    : "Not paid"}
+                : closed
+                  ? "Nothing to collect"
+                  : ready
+                    ? emailed
+                      ? "Ready · buyer emailed"
+                      : "Ready · email not sent"
+                    : open
+                      ? "Get it ready"
+                      : "Not paid"}
             </StatusBadge>
             {open && (
               <span className="ad-row-gap">
