@@ -1326,6 +1326,21 @@ h1.sf-hero__eyebrow {
 .sf-shop {
   scroll-margin-top: 130px;
 }
+// flag "lazyRows" (LazyBlock.tsx): a home block far below the first screen is neither laid out nor painted until the visitor nears it,
+// and holds the height it last had (or LazyBlock's guess) in its place. Once shown it is an ordinary box. A block with nothing in it
+// (no recently viewed items) takes no room, as before. Where the browser knows hidden="until-found", that attribute hides the block
+// instead of the rule below: find only looks inside a block hidden that way.
+.sf-lazy {
+  &[data-waiting] {
+    contain-intrinsic-block-size: var(--lazy-h);
+  }
+  &[data-waiting]:not([hidden]) {
+    content-visibility: hidden;
+  }
+  &:empty {
+    display: none;
+  }
+}
 .sf-shop__head {
   display: flex;
   justify-content: space-between;
