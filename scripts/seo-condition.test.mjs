@@ -70,3 +70,19 @@ test("missing fields are fine", () => {
   assert.equal(itemCondition({}).condition, "new");
   assert.equal(itemCondition({ name: null, description: null }).condition, "new");
 });
+
+// The section copy (src/seo/sections.json) is shown on every section page, in the app and in the prebuilt
+// page, whatever condition the items listed there are in. It must not promise new or sealed stock, since
+// open-box, used and damaged items are sold in the same sections.
+test("section copy never calls every item new or sealed", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const copy = JSON.parse(await readFile(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
+  const texts = [];
+  const walk = (v) => {
+    if (typeof v === "string") texts.push(v);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(copy);
+  const claims = /\b(and new|brand[- ]new|sealed|unopened|mint condition)\b|\bnew,|\bnew\./i;
+  for (const t of texts) assert.doesNotMatch(t, claims, t);
+});
