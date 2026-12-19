@@ -1,11 +1,13 @@
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import "../components/styles/tokens.scss";
 import "./siteLayout.scss";
 import { useLocalState, useTheme } from "./hooks";
 import SiteFooter from "./SiteFooter";
 import { ShopLogo } from "./ShopLogo";
-import { WelcomeGate } from "./welcome/Welcome";
+
+// the first-sign-in welcome, fetched with these pages rather than with the shop's first page (it is checked on every page here)
+const WelcomeGate = lazy(() => import("./welcome/Welcome").then((m) => ({ default: m.WelcomeGate })));
 
 /**
  * Header + footer for the plain content pages (support, terms, privacy). Add a page to the layout route in
@@ -55,7 +57,9 @@ export default function SiteLayout() {
         </Suspense>
       </div>
       <SiteFooter />
-      <WelcomeGate />
+      <Suspense fallback={null}>
+        <WelcomeGate />
+      </Suspense>
     </div>
   );
 }

@@ -29,7 +29,7 @@ import {
   statusShort,
   type Currency,
 } from "../../v3/format";
-import { useRef, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
 import { isSquarePhoto, productPhoto, resized } from "../../v3/photo";
@@ -134,7 +134,19 @@ function cardPhoto(p: Product, url: string, tiny = false) {
   };
 }
 
-/** The product's first photo. With `hover`, a second photo (if there is one) fades in when a mouse rests on it. */
+/** Whether this screen's main pointer can hover (a mouse or trackpad), as the stylesheets' `@media (hover: hover)` sees it. */
+const HOVER = "(hover: hover)";
+function subscribeHover(on: () => void) {
+  const query = window.matchMedia?.(HOVER);
+  query?.addEventListener("change", on);
+  return () => query?.removeEventListener("change", on);
+}
+const canHover = () => !!window.matchMedia?.(HOVER).matches;
+
+/**
+ * The product's first photo. With `hover`, a second photo (if there is one) fades in when a mouse rests on it. Only where a mouse can
+ * rest on it: on a touch screen the second photo never shows, so it is not downloaded at all (one photo less per card on phones).
+ */
 export function ProductImage({
   p,
   className = "",
@@ -150,7 +162,8 @@ export function ProductImage({
   tiny?: boolean;
 }) {
   const src = p.images[0];
-  const alt = hover ? p.images[1] : undefined;
+  const mouse = useSyncExternalStore(subscribeHover, canHover);
+  const alt = hover && mouse ? p.images[1] : undefined;
   const box = useRef<HTMLDivElement>(null);
   useImageWait(box, src);
   return (

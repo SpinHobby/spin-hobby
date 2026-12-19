@@ -1,6 +1,5 @@
-import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { SignInPanel } from "../SignIn";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
 import { livelyOn, prefersReducedMotion, useModalFocus, usePresence } from "../../components/hooks";
@@ -16,6 +15,25 @@ import { ShopIcon } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { HolidayNotice } from "../HolidayNotice";
+
+// the sign-in form is not in the first page's code: it is fetched once the page is idle for a signed-out shopper, or when a pointer
+// or focus reaches the account button (AccountMenu)
+let signIn: typeof import("../SignIn") | undefined;
+const loadSignIn = () => import("../SignIn").then((m) => (signIn = m));
+const LazySignInPanel = lazy(() => loadSignIn().then((m) => ({ default: m.SignInPanel })));
+const preloadSignIn = () => void loadSignIn().catch(() => undefined);
+
+/** The menu's sign-in form: drawn at once when its code has arrived (a lazy component would still wait a beat on its first draw). */
+function SignInArea() {
+  // chosen once per opening, so the form is never swapped (and what was typed lost) when the code arrives while it is open
+  const [loaded] = useState(() => signIn);
+  if (loaded) return <loaded.SignInPanel compact allowSignup />;
+  return (
+    <Suspense fallback={null}>
+      <LazySignInPanel compact allowSignup />
+    </Suspense>
+  );
+}
 
 export function CartDrawer({
   lines,
@@ -347,6 +365,17 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
   const [open, setOpen] = useState(false);
   const layer = usePresence(open, 200);
   const ref = useRef<HTMLDivElement>(null);
+  // signed out: fetch the sign-in form once the page is idle, so it is there (and takes focus) the moment the menu opens
+  useEffect(() => {
+    if (email) return;
+    const load = preloadSignIn;
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(load, 2000);
+    return () => clearTimeout(t);
+  }, [email]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
@@ -392,6 +421,9 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
         type="button"
         className={`sf-head-link ${email ? "sf-account__btn" : ""}`}
         onClick={() => setOpen((o) => !o)}
+        // signed out: a pointer on the button or focus on it starts the sign-in form's fetch, if the idle fetch has not yet
+        onPointerEnter={email ? undefined : preloadSignIn}
+        onFocus={email ? undefined : preloadSignIn}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={email ? `Account: signed in as ${email}` : "Sign in"}
@@ -448,7 +480,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
             <>
               <div className="sf-menu__label">Sign in or create an account to sync your wishlist and track orders</div>
               <div className="sf-menu__signin">
-                <SignInPanel compact allowSignup />
+                <SignInArea />
               </div>
             </>
           )}

@@ -427,12 +427,17 @@ export function useScrollFade<T extends HTMLElement>() {
       el.toggleAttribute("data-fade-top", el.scrollTop > 2);
       el.toggleAttribute("data-fade-bottom", el.scrollTop + el.clientHeight < el.scrollHeight - 2);
     };
-    update();
     el.addEventListener("scroll", update, { passive: true });
-    // the box or what's inside it changes size (a window resize, a section opening)
+    // the box or what's inside it changes size (a window resize, a section opening). The observer also reports each box once as
+    // soon as it has been laid out, before it is painted: that is the first update. Reading the sizes here instead would make the
+    // browser lay out the whole page in the middle of drawing it, which cost phones about half a second on the home page.
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    ro?.observe(el);
-    for (const child of Array.from(el.children)) ro?.observe(child);
+    if (ro) {
+      ro.observe(el);
+      for (const child of Array.from(el.children)) ro.observe(child);
+    } else {
+      requestAnimationFrame(update);
+    }
     cleanup.current = () => {
       el.removeEventListener("scroll", update);
       ro?.disconnect();
@@ -642,11 +647,16 @@ export function useEnterAnimation<T extends HTMLElement>(key: unknown, rise = 10
 export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis: "x" | "y" = "x", scaled = false, enabled = true) {
   const ref = useRef<T>(null);
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0 });
+  const [placed, setPlaced] = useState(false);
   const [ready, setReady] = useState(false);
-  useLayoutEffect(() => {
+  // Placed from a resize observer, which reports the list once it has been laid out (and again whenever it changes size), never
+  // while the page is still being built: reading positions there made the browser lay out the whole page once per indicator on
+  // every render, most of the home page's freeze on phones. The indicator therefore moves one frame after the choice changes.
+  useEffect(() => {
     const list = ref.current;
     if (!list) return;
     const place = () => {
+      setPlaced(true);
       const on = list.querySelector<HTMLElement>('[data-on="true"]');
       if (!on) {
         setStyle({ opacity: 0 });
@@ -664,16 +674,20 @@ export function useSlidingIndicator<T extends HTMLElement>(active: unknown, axis
           : { transform: `translateX(${on.offsetLeft}px)`, width: on.offsetWidth, opacity: 1 },
       );
     };
-    place();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-    ro?.observe(list);
-    return () => ro?.disconnect();
+    if (typeof ResizeObserver === "undefined") {
+      place();
+      return;
+    }
+    const ro = new ResizeObserver(place);
+    ro.observe(list);
+    return () => ro.disconnect();
   }, [active, axis, scaled]);
+  // gliding turns on a frame after the first placement has been drawn, so the indicator never flies in from the corner
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !placed) return;
     const id = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(id);
-  }, [enabled]);
+  }, [enabled, placed]);
   return { ref, style, ready };
 }
 

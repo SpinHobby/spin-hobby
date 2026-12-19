@@ -5,7 +5,7 @@ import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -30,7 +30,7 @@ import { SITE_URL, useDocumentHead } from "../seo";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
 import { livelyCalm } from "./motion";
-import { productPath, purchaseCap, type CartLine } from "./data";
+import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
@@ -56,9 +56,11 @@ import { TrustLine } from "./TrustLine";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
-import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
 import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
+
+// a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
+const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
 function productJsonLd(p: Product, reviews?: ReviewSummary) {
@@ -196,17 +198,8 @@ export function ProductPage({
   onToast: (message: ToastInput) => void;
 }) {
   // Show what the card already knew straight away, then fill in description, JAN code and fresh stock. A product opened
-  // before shows its saved answer at once and is still asked for again (staleTime 0): stock and price must be current.
-  const loaded = useQuery({
-    queryKey: ["product", id.toLowerCase()],
-    queryFn: async () => {
-      const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
-      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
-      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
-      return res.item;
-    },
-    staleTime: 0,
-  });
+  // before shows its saved answer at once and is still asked for again (data.ts productQuery): stock and price must be current.
+  const loaded = useQuery(productQuery(id));
   const fromCard = sameId(initial, id) ? initial : null;
   // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
   const p = useMemo<Product | null>(
@@ -484,6 +477,9 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
         style={{ ...base.style, ...(frameStyle(frame, fit) as CSSProperties) }}
         alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
         loading={n === 0 ? "eager" : "lazy"}
+        // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
+        // page's head, scripts/generate-seo.mjs)
+        fetchPriority={n === 0 ? "high" : undefined}
         draggable={false}
       />
     </button>
@@ -510,7 +506,11 @@ function Gallery({ p }: { p: Product }) {
         <b>3D</b>
         <small>Turn it round</small>
       </button>
-      {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
+      {turning && (
+        <Suspense fallback={null}>
+          <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />
+        </Suspense>
+      )}
     </>
   );
   const go = (n: number) => {
