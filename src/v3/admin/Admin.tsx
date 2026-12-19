@@ -23,6 +23,7 @@ import { SCREENS, useAdminData, type Screen } from "./data";
 import { AccountsScreen } from "./Accounts";
 import { DiscountsScreen } from "./Discounts";
 import { RewardsScreen } from "./Rewards";
+import { SalesScreen } from "./Sales";
 import { ReviewsScreen } from "./Reviews";
 import { RequestsScreen } from "./Requests";
 import { SearchScreen } from "./SearchScreen";
@@ -62,6 +63,7 @@ export default function Admin() {
     ...(canAudit ? (["Audit"] as const) : []),
     ...(isOwner ? (["Accounts", "Discounts"] as const) : []),
     ...(isOwner && isOn("rewards") ? (["Rewards"] as const) : []),
+    ...(isOn("saleEvents") ? (["Sales"] as const) : []),
   ];
   const { data, setData, reload } = useAdminData(isStaff);
   // the photo editor is loaded up front, so a release made while this page is open cannot stop it opening (photoEditorChunk.ts)
@@ -76,6 +78,7 @@ export default function Admin() {
       hash === "Accounts" ||
       hash === "Discounts" ||
       (hash === "Rewards" && isOn("rewards")) ||
+      (hash === "Sales" && isOn("saleEvents")) ||
       (hash === "Avatar" && isOn("avatarStudio"))
       ? (hash as Screen)
       : "Dashboard";
@@ -209,6 +212,7 @@ export default function Admin() {
       {screen === "Rewards" &&
         isOn("rewards") &&
         (isOwner ? <RewardsScreen ctx={ctx} /> : <p className="ad-muted">Only owners can manage rewards.</p>)}
+      {screen === "Sales" && isOn("saleEvents") && <SalesScreen ctx={ctx} />}
       {screen === "Accounts" &&
         (isOwner ? (
           <AccountsScreen ctx={ctx} myId={auth.user?.id ?? null} />
