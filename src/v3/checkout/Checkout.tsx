@@ -980,9 +980,12 @@ export default function Checkout() {
                     <span>📦</span>Tracked shipping across Canada and the US
                   </li>
                 )}
-                <li>
-                  <span>🎁</span>Pre-orders are reserved now and ship on release
-                </li>
+                {/* a pickup cart never holds a pre-order (those can only be shipped: PickupAndGift.tsx), so the line is for shipping */}
+                {!pickup && (
+                  <li>
+                    <span>🎁</span>Pre-orders are reserved now and ship on release
+                  </li>
+                )}
               </ul>
             </div>
           </div>
