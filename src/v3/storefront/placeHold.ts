@@ -107,14 +107,23 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
   let found = 0;
   let changedAt = born;
   let height = -1;
+  /** Where the hold last left the window: a scroll that ends elsewhere while the page kept its height was not the hold's doing. */
+  let heldY = window.scrollY;
   const stop = () => {
     if (stopped) return;
     stopped = true;
     if (current === stop) current = null;
     cancelAnimationFrame(frame);
     for (const type of INPUTS) window.removeEventListener(type, stop, true);
+    window.removeEventListener("scroll", onScroll);
+  };
+  // the visitor moved the page without a wheel, a touch, a click or a key (the scrollbar dragged in Firefox, assistive technology) or
+  // the page's own code scrolled it: let go. A scroll the page itself causes as it fills in (its height changed) is not one.
+  const onScroll = () => {
+    if (Math.abs(window.scrollY - heldY) > 1 && document.documentElement.scrollHeight === height) stop();
   };
   for (const type of INPUTS) window.addEventListener(type, stop, { capture: true, passive: true });
+  window.addEventListener("scroll", onScroll, { passive: true });
   current = stop;
   const step = () => {
     if (stopped) return;
@@ -136,6 +145,7 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
         changedAt = now;
       }
     }
+    heldY = window.scrollY;
     if (now - changedAt > QUIET || (found ? now - found > LONGEST : now - born > FIND)) stop();
     else frame = requestAnimationFrame(step);
   };
