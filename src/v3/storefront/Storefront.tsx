@@ -1518,7 +1518,8 @@ export default function Storefront() {
                   onSelect={(id) => setCategory(id ? `id:${id}` : ALL)}
                 />
               ) : (
-                <div className="sf-panel sf-cats">
+                // until the home page's data says which categories there are, the list holds the sidebar's height (storefront.scss)
+                <div className={`sf-panel sf-cats${home ? "" : " sf-cats--waiting"}`}>
                   <div className="sh-eyebrow sf-cats__label">Categories</div>
                   {[[ALL, facets?.total ?? 0] as [string, number], ...categories].map(([c, count]) => (
                     <button key={c} type="button" className={filters.category === c ? "is-active" : ""} onClick={() => setCategory(c)}>

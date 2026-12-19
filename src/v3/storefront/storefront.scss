@@ -5279,6 +5279,14 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   padding: 2px 0 14px;
   border-radius: 0;
 }
+// The category tree arrives with the home page's data and is taller than the sidebar's own window: until then the short list holds that
+// height, so the filters and the Discord panel below it start out of view, where the tree puts them, instead of being pushed away from
+// the first screen ~0.6 s after load (a layout shift of 0.05 to 0.07 on a computer). A sheet (phones) is unchanged.
+.sf:not([data-sidebar="hidden"]) .sf-sidebar .sf-cats--waiting {
+  @media (min-width: 901px) {
+    min-height: calc(100vh - var(--header-h));
+  }
+}
 .sf-sidebar .sf-panel + .sf-panel {
   border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   padding-top: 16px;
