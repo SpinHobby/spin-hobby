@@ -87,6 +87,8 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { VarietyWall } from "./VarietyWall";
+import { LazyBlock } from "./LazyBlock";
+import { revealLazyBlocks } from "./lazyBlocks";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { seriesOfSearch, startFilters } from "./startFilters";
@@ -505,6 +507,7 @@ export default function Storefront() {
     pageScrollAt.current = Date.now();
     if (hold.current) hold.current.moved = true;
     window.setTimeout(() => {
+      revealLazyBlocks(); // flag "lazyRows": the rows on the way are drawn first, so the jump lands on the grid
       const el = shopRef.current;
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 130, behavior: "smooth" });
     }, 30);
@@ -830,6 +833,13 @@ export default function Storefront() {
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
   // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
   const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
+  // flag "lazyRows": every block but the first one in Page layout is in a LazyBlock, which can wait to be drawn until it comes near.
+  // Which blocks are wrapped depends only on Page layout, never on what has loaded or on the page (home or a category), so no block,
+  // the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it (a
+  // link to #events, Back to where the visitor was): there the page is drawn whole, as without the flag.
+  const lazyRows = isOn("lazyRows");
+  const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
+  const firstBlock = layout.sections.find((s) => s.visible)?.id;
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
       <Opening on={isOn("cloverTheme")}>
@@ -1627,7 +1637,16 @@ export default function Storefront() {
                   </div>
                 </div>
               )}
-              {layout.sections.map((s) => s.visible && <Fragment key={s.id}>{blocks[s.id]}</Fragment>)}
+              {layout.sections.map((s) =>
+                !s.visible || !blocks[s.id] ? null : lazyRows && s.id !== firstBlock ? (
+                  // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx)
+                  <LazyBlock key={s.id} id={s.id} wait={lazyWait} hold={homeWaiting}>
+                    {blocks[s.id]}
+                  </LazyBlock>
+                ) : (
+                  <Fragment key={s.id}>{blocks[s.id]}</Fragment>
+                ),
+              )}
             </main>
           </div>
         )}
