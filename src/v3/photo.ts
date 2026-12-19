@@ -246,8 +246,10 @@ function applyVars(el: HTMLImageElement, vars: Record<string, string>) {
   const transition = el.style.transition;
   el.style.transition = "none";
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
-  // apply now, before the animation comes back. Reading a computed style only works out styles; reading a size (offsetWidth, as
-  // before) also laid out the whole page once per photo, which made each photo's arrival a long freeze on phones.
+  // apply now, before the animation comes back. Working out the photo's style is what stops the transition: Chrome starts one only
+  // when it works out styles, and here that happens while transitions are off (checked 2026-12-18 on 24 card photos: with no read a
+  // transition ran on every one, with this read or offsetWidth on none). Reading a size (offsetWidth, as before) also laid out the
+  // whole page once per photo, which made each photo's arrival a long freeze on phones.
   void getComputedStyle(el).transform;
   el.style.transition = transition;
 }
