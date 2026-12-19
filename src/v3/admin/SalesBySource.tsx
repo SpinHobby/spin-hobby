@@ -137,7 +137,7 @@ export function SalesBySource() {
               {
                 label: "Revenue",
                 value: r ? money(r.totals.revenueCents) : "…",
-                note: "Order totals with tax and shipping, not refunded in full",
+                note: "Order totals with tax and shipping, refunds taken off",
               },
             ]}
           />
