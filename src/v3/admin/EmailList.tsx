@@ -11,7 +11,8 @@ interface Counts {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  footer: "Site footer",
+  footer: "Shop footer (home, sections, products)",
+  "content-page": "Content pages' footer (Events, About, Help)",
   home: "Home page",
   product: "Product pages",
   "sold-out": "Sold-out pages",
