@@ -3,15 +3,21 @@
 import { Banner, StatusBadge } from "../../components";
 import type { Order } from "../types";
 import type { StagedOrder } from "./orderStage";
-import { paidAfterCancelOf, providerName, unansweredOf } from "./orderPayment";
+import { answeringNow, paidAfterCancelOf, providerName, unansweredOf } from "./orderPayment";
 import { shopClockTime, shopWhen } from "./shopTime";
 
-/** The list's mark beside the stage badge, or null for an ordinary order. */
-export function PaymentMark({ o }: { o: Order }) {
+/**
+ * The list's mark beside the stage badge, or null for an ordinary order. `short` is the phone's copy under the order number (the
+ * Status column is off screen there): fewer words, same tones.
+ */
+export function PaymentMark({ o, short = false }: { o: Order; short?: boolean }) {
   const late = paidAfterCancelOf(o);
-  if (late?.open) return <StatusBadge tone="bad">PAID AFTER CANCEL</StatusBadge>;
-  if (unansweredOf(o)) return <StatusBadge tone="warn">PAYMENT UNANSWERED</StatusBadge>;
-  if (o.status === "cancelled" && (o as StagedOrder).cancelled_unanswered) return <StatusBadge tone="neutral">PAYMENT UNKNOWN</StatusBadge>;
+  const unanswered = unansweredOf(o);
+  if (late?.open) return <StatusBadge tone="bad">{short ? "PAID LATE" : "PAID AFTER CANCEL"}</StatusBadge>;
+  if (unanswered && answeringNow(unanswered)) return <StatusBadge tone="neutral">{short ? "PAYING" : "PAYMENT IN PROGRESS"}</StatusBadge>;
+  if (unanswered) return <StatusBadge tone="warn">{short ? "UNANSWERED" : "PAYMENT UNANSWERED"}</StatusBadge>;
+  if (o.status === "cancelled" && (o as StagedOrder).cancelled_unanswered)
+    return <StatusBadge tone="neutral">{short ? "UNKNOWN" : "PAYMENT UNKNOWN"}</StatusBadge>;
   return null;
 }
 
@@ -42,13 +48,26 @@ export function PaymentNotice({ o }: { o: Order }) {
     );
   }
   if (!unanswered) return null;
+  if (answeringNow(unanswered))
+    return (
+      <Banner tone="info">
+        <b>Payment in progress</b>: its charge was asked of {provider} at {shopClockTime(unanswered.latest_attempt_at)}, and {provider}{" "}
+        usually answers within seconds. Its items are held meanwhile. If no answer comes in the next couple of minutes, this order is marked
+        Payment unanswered, with what to do.
+      </Banner>
+    );
   const canCancelLater = Date.parse(unanswered.cancel_from) > Date.now();
+  // the in-progress answer is the provider's last real one; a later check that could not reach it says so after it
+  const laterCheck =
+    unanswered.in_progress && unanswered.reason && !/still in progress/.test(unanswered.reason)
+      ? ` Latest payment check${unanswered.last_checked_at ? ` (${shopClockTime(unanswered.last_checked_at)})` : ""}: ${unanswered.reason}, so that in-progress answer is the last one ${provider} gave.`
+      : "";
   return (
     <Banner tone="info">
       <b>Payment unanswered</b> since {shopWhen(unanswered.since)}. {provider} has not said whether this order was paid, so its items stay
       held and off sale.{" "}
       {unanswered.in_progress
-        ? `The last payment check says ${provider} still has the payment in progress: it may still go through, so Cancel order waits. Let it finish, or void it in ${provider}.`
+        ? `The payment check says ${provider} still has the payment in progress: it may still go through, so Cancel order waits. Let it finish, or void it in ${provider}.${laterCheck}`
         : unanswered.reason
           ? `Last payment check${unanswered.last_checked_at ? ` (${shopClockTime(unanswered.last_checked_at)})` : ""}: ${unanswered.reason}.`
           : unanswered.payment_check_on
@@ -74,8 +93,9 @@ export function UnansweredCancelWords({ o }: { o: Order }) {
         first: if the money arrived, don't cancel (the shop records it on its own).
       </p>
       <p>
-        If nothing arrived, cancelling frees its items for other shoppers straight away. If a payment still arrives later, it is recorded on
-        this order and the owner and staff are emailed to refund it or ship it. The buyer is not emailed.
+        If nothing arrived, cancelling frees its items for other shoppers straight away. Cancelling does not email the buyer. If a payment
+        still arrives later, it is recorded on this order, the buyer gets a receipt saying we are checking the items, and the owner and
+        staff are emailed to refund it or ship it.
       </p>
     </>
   );
