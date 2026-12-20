@@ -203,7 +203,20 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
   };
 
   const columns: Column<Order>[] = [
-    { key: "id", header: "Order", width: "80px", render: (o) => <span style={{ fontWeight: 800 }}>#{o.id}</span> },
+    {
+      key: "id",
+      header: "Order",
+      width: "80px",
+      render: (o) => (
+        <>
+          <span style={{ fontWeight: 800 }}>#{o.id}</span>
+          {/* on a phone the Status column is off screen: the payment's mark is repeated here (ordersScreen.scss) */}
+          <span className="ad-orders-mark">
+            <PaymentMark o={o} short />
+          </span>
+        </>
+      ),
+    },
     {
       key: "customer",
       header: "Customer",

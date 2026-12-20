@@ -11,3 +11,16 @@
     margin-left: auto;
   }
 }
+
+// The payment's short mark under the order number (OrdersScreen.tsx), for phones only: there the Status column, which carries the
+// full mark, is scrolled off screen.
+.ad-orders-mark {
+  display: none;
+  @media (max-width: 640px) {
+    display: block;
+    margin-top: 4px;
+    &:empty {
+      display: none;
+    }
+  }
+}
