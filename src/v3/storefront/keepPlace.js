@@ -63,3 +63,18 @@ export function landingY(target, maxScroll) {
   const y = Math.round(Math.min(Math.max(0, target), max));
   return { y, reachable: target <= max + 1 };
 }
+
+/**
+ * The id a link to a place on the page aims at (#events gives "events"), or null when there is none: no hash, a bare "#", or one that
+ * cannot be decoded (/#%E0%A4, a badly encoded link from elsewhere), which is treated as no hash rather than breaking the page.
+ * @param {string} hash the address's hash, with its "#"
+ * @returns {string | null}
+ */
+export function hashTarget(hash) {
+  if (hash.length < 2) return null;
+  try {
+    return decodeURIComponent(hash.slice(1)) || null;
+  } catch {
+    return null;
+  }
+}

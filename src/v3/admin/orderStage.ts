@@ -18,6 +18,12 @@ export type StagedOrder = Order & {
   refunded_cents?: number;
 };
 
+/**
+ * The Orders tab for the server's "shipped" view (status 'shipped'). A pickup order that was picked up is 'shipped' too, with the
+ * stage picked_up (its badge says PICKED UP), so while pickup is offered the tab names both stages it counts.
+ */
+export const shippedTabLabel = (pickupOffered: boolean) => (pickupOffered ? "Shipped / picked up" : "Shipped");
+
 /** Each stage's badge colours: the same pairs as the statuses' (data.ts), no new ones. */
 const STAGE_COLOURS: Record<OrderStage, keyof typeof ORDER_STATUS> = {
   pending: "pending",
