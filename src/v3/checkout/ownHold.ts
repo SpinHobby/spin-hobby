@@ -114,13 +114,15 @@ export function waitingOn(): WaitingOn | null {
 }
 
 /**
- * Whether a quote of these items and this code can say how the waited-on payment ended: it holds one of that checkout's items, or
- * its code (the server answers only for those).
+ * Whether a quote of these items and this code can say how the waited-on payment ended: it holds one of that checkout's items
+ * (true), or only its code ("code"). The server answers for a code only when it is limited in uses (a reusable public code may be
+ * used on other items meanwhile: the API's QuoteService OWN_ORDER_ABOUT), so its silence on a quote that shares only the code is no news.
  */
-export function covers(on: WaitingOn, asked: { variationIds: string[]; code: string | null }): boolean {
+export function covers(on: WaitingOn, asked: { variationIds: string[]; code: string | null }): boolean | "code" {
   if (!on.variationIds.length && !on.code) return true;
+  if (asked.variationIds.some((v) => on.variationIds.includes(v))) return true;
   const code = (c: string | null) => c?.trim().toUpperCase() || null;
-  return asked.variationIds.some((v) => on.variationIds.includes(v)) || (!!on.code && code(on.code) === code(asked.code));
+  return !!on.code && code(on.code) === code(asked.code) ? "code" : false;
 }
 
 /**
