@@ -235,10 +235,6 @@ export function setAsideItems(): string[] | null {
   const aside = setAside();
   return aside ? listOf(aside.kept[WAITING_KEY] ?? null).flatMap((w) => w.variationIds) : null;
 }
-/** The buyer chose to go on without signing in: what was set aside is dropped (their receipt email still says how it ended). */
-export function dropSetAside() {
-  write(PARKED_KEY, null);
-}
 
 /** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with this tab's proof added when it has one. */
 export function withHold(body: string | Record<string, unknown>): string {

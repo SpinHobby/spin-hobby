@@ -141,3 +141,13 @@ export function checkingState(
   const checking = checkingNow(quote, unsure) || pendingHere(list, cartIds) || signedOut;
   return { checking, signedOut, asksAgain: checking && !signedOut ? 30_000 : false };
 }
+
+/**
+ * What is left in the cart after a late payment went through, counted in lines: the ones whose own payment is still being checked
+ * (a payment still waited on holds them, so they may be paid already and are not called unpaid), and the ones not paid yet.
+ */
+export function leftInCart(left: { variationId: string; quantity: number }[], list: WaitingOn[]): { checking: number; unpaid: number } {
+  const kept = left.filter((l) => l.quantity > 0);
+  const checking = kept.filter((l) => pendingHere(list, [l.variationId])).length;
+  return { checking, unpaid: kept.length - checking };
+}
