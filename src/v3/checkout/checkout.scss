@@ -308,6 +308,10 @@
   font-weight: 600;
   color: var(--text2);
 }
+// the sign-in form under the message for a buyer signed out while their payment was checked
+.co-signin-again {
+  margin-top: 12px;
+}
 .co-alert {
   border-radius: 12px;
   padding: 12px 14px;
@@ -548,6 +552,10 @@
     color: var(--text2);
     max-width: 460px;
     line-height: 1.55;
+    // a link in the page's sentences (the late confirmation's "back to checkout") looks like the other links on it
+    a {
+      color: var(--blue);
+    }
   }
   .sh-btn {
     margin-top: 8px;
