@@ -21,12 +21,13 @@ export interface PaymentNews {
 
 /**
  * What this tab knows: whether it is waiting on an unsure payment of its own, and the order of that payment (when waiting) or of its
- * latest checkout. `covers`: the quote is for that payment's items or code, so it can say how it ended (true when left out).
+ * latest checkout. `covers`: the quote is for that payment's items or code, so it can say how it ended (true when left out); "code"
+ * when it shares only the code, which the server answers for only when the code is limited in uses (ownHold.ts covers).
  */
 export interface TabPayment {
   waiting: boolean;
   order: number | null;
-  covers?: boolean;
+  covers?: boolean | "code";
 }
 
 export type Outcome =
@@ -55,6 +56,8 @@ export function outcomeOf(fresh: PaymentNews, tab: TabPayment): Outcome | null {
   if (tab.covers === false) return null;
   if (ours && settled) return settled.paid ? { kind: "paid", payment: settled } : { kind: "unpaid" };
   if (settled === undefined && fresh.paymentChecking === undefined) return { kind: "unknown" };
+  // only the code ties this quote to the payment: if it is a reusable one the server says nothing, even while it is still checked
+  if (tab.covers === "code") return null;
   return { kind: "ended" };
 }
 

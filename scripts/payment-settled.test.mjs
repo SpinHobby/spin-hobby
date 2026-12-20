@@ -200,11 +200,24 @@ test("a quote of other items says nothing about the payment the tab waits on", (
   const other = { variationIds: ["v9"], code: null };
   assert.equal(hold.covers(ON, other), false);
   assert.equal(hold.covers(ON, { variationIds: ["v9", "v1"], code: null }), true);
-  assert.equal(hold.covers(ON, { variationIds: ["v9"], code: "once1" }), true);
+  assert.equal(hold.covers(ON, { variationIds: ["v9"], code: "once1" }), "code");
+  assert.equal(hold.covers(ON, { variationIds: ["v9", "v1"], code: "once1" }), true);
   assert.equal(hold.covers({ order: null, variationIds: [], code: null }, other), true);
   // nothing in that quote: no "we're no longer checking", no "didn't go through"
   assert.equal(outcomeOf({ paymentChecking: null, paymentSettled: null }, { ...waitingTab, covers: false }), null);
   assert.equal(outcomeOf({ paymentChecking: null }, { ...waitingTab, covers: false }), null);
+});
+
+test("a quote that shares only the code: the server's silence is no news (a reusable code is never answered for)", () => {
+  const byCode = { ...waitingTab, covers: "code" };
+  // the API's unsure-charge lets other items be bought with a reusable code meanwhile: no "still checking" for that cart, and
+  // the payment is not "no longer checked" for it either
+  assert.equal(outcomeOf({ paymentChecking: null, paymentSettled: null }, byCode), null);
+  // a limited code: the server answers for it, and that answer is taken
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: paid }, byCode), { kind: "paid", payment: paid });
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: unpaid }, byCode), { kind: "unpaid" });
+  // an API with neither field behaves as before
+  assert.deepEqual(outcomeOf({}, byCode), { kind: "unknown" });
 });
 
 test("what the tab waits on is kept from the first mark, and a payment of other items doesn't forget it", () => {
