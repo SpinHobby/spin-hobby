@@ -33,15 +33,16 @@ import { changedReason, codeLosesFreeShipping, noCertainAnswer, totalsMovedBy, u
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import {
   cartEmptied,
-  forgetHold,
+  covers,
   holdAccount,
   keepHold,
   markWaiting,
+  orderPaid,
   rememberCode,
   rememberedCode,
   stopWaiting,
   tabOrder,
-  waiting,
+  waitingOn,
   withHold,
 } from "./ownHold";
 import { afterPurchase, CHECK_ENDED, NOT_PAID, outcomeOf, UPDATES_ITSELF, type SettledPayment } from "./paymentSettled";
@@ -524,7 +525,7 @@ export default function Checkout() {
       }).catch(() => undefined);
     }
     rememberPlacedOrder(orderId, !buyingNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
-    forgetHold(); // paid: nothing of this tab is waiting any more
+    orderPaid(orderId); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
     for (const l of bought ? afterPurchase(cart.lines, bought) : cart.lines) cart.setQty(l.variationId, bought ? l.quantity : 0);
     if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status, late: !!bought });
@@ -542,7 +543,7 @@ export default function Checkout() {
     if (unconfirmedBy(e)) {
       // no certain answer: the money may still move, so paying stops now and the totals are asked for until it is settled
       unsureAt.current = Date.now();
-      markWaiting();
+      markWaiting({ order: tabOrder(), variationIds: cart.lines.map((l) => l.variationId), code: appliedCode || null });
       setPayError("");
       setUnsure(e instanceof Error ? e.message : otherwise);
       void client.invalidateQueries({ queryKey: ["cart", "quote"] });
@@ -626,12 +627,21 @@ export default function Checkout() {
   // keeps its proof; once it went through the buyer ends where a normal payment ends; once it didn't, they are told so, once.
   useEffect(() => {
     if (!answer) return;
+    // what this answer was asked about: only a quote of the waited-on payment's items or code can say how it ended
+    const asked = JSON.parse(askedKey) as { items: { variationId: string }[]; discountCode?: string };
+    const about = { variationIds: asked.items.map((i) => i.variationId), code: asked.discountCode ?? null };
     if (answer.paymentChecking) {
-      markWaiting();
+      markWaiting({ order: tabOrder(), ...about });
       return;
     }
     if (priced.dataUpdatedAt < unsureAt.current) return; // asked before the unsure answer came: the next answer says
-    const outcome = outcomeOf(answer, { waiting: waiting() || !!unsure, order: tabOrder() });
+    const on = waitingOn();
+    const outcome = outcomeOf(
+      answer,
+      on || unsure
+        ? { waiting: true, order: on ? on.order : tabOrder(), covers: !on || covers(on, about) }
+        : { waiting: false, order: tabOrder() },
+    );
     if (!outcome) return;
     if (outcome.kind === "paid") {
       finish(outcome.payment.orderId, outcome.payment.status, outcome.payment.items);
@@ -644,7 +654,7 @@ export default function Checkout() {
     if (outcome.kind !== "unknown") setSettledNote(outcome.kind === "unpaid" ? NOT_PAID : CHECK_ENDED);
     // finish and unsure are read as they are when a new answer comes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answer, priced.dataUpdatedAt]);
+  }, [answer, priced.dataUpdatedAt, askedKey]);
 
   // A pay button that turns itself off leaves the keyboard on the page's body: after a payment attempt it goes to the message that
   // says why instead.

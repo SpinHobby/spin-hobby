@@ -19,10 +19,14 @@ export interface PaymentNews {
   paymentSettled?: SettledPayment | null;
 }
 
-/** What this tab knows: it is waiting on an unsure payment of its own, and the order of its latest checkout. */
+/**
+ * What this tab knows: whether it is waiting on an unsure payment of its own, and the order of that payment (when waiting) or of its
+ * latest checkout. `covers`: the quote is for that payment's items or code, so it can say how it ended (true when left out).
+ */
 export interface TabPayment {
   waiting: boolean;
   order: number | null;
+  covers?: boolean;
 }
 
 export type Outcome =
@@ -37,17 +41,19 @@ export type Outcome =
   | { kind: "unknown" };
 
 /**
- * What a fresh quote says about this tab's earlier payment, or null when there is nothing to say (still checking, or nothing of this
- * tab's). A payment that went through counts when the tab was waiting on one, or when it is the tab's own latest checkout (a
- * payment whose answer never reached the tab at all). That it didn't go through is said only to a tab that was waiting, since a tab
- * whose card was simply declined was told so already.
+ * What a fresh quote says about this tab's earlier payment, or null when there is nothing to say (still checking, nothing of this
+ * tab's, or a quote of other items). Only news of the tab's own order counts: the one it waits on, or its latest checkout (a payment
+ * whose answer never reached the tab at all). A tab waiting with no order known (another device of the account) takes only "it went
+ * through", never another order's "didn't go through". That it didn't go through is said only to a tab that was waiting, since a
+ * tab whose card was simply declined was told so already.
  */
 export function outcomeOf(fresh: PaymentNews, tab: TabPayment): Outcome | null {
   if (fresh.paymentChecking) return null;
   const settled = fresh.paymentSettled;
-  if (settled?.paid && (tab.waiting || (tab.order !== null && settled.orderId === tab.order))) return { kind: "paid", payment: settled };
-  if (!tab.waiting) return null;
-  if (settled && !settled.paid) return { kind: "unpaid" };
+  const ours = !!settled && (tab.order === null ? tab.waiting && settled.paid : settled.orderId === tab.order);
+  if (!tab.waiting) return ours && settled?.paid ? { kind: "paid", payment: settled } : null;
+  if (tab.covers === false) return null;
+  if (ours && settled) return settled.paid ? { kind: "paid", payment: settled } : { kind: "unpaid" };
   if (settled === undefined && fresh.paymentChecking === undefined) return { kind: "unknown" };
   return { kind: "ended" };
 }

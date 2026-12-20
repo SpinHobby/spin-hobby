@@ -14,6 +14,8 @@ const { afterPurchase, outcomeOf } = await import("../src/v3/checkout/paymentSet
 const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
 const TOKEN = "t".repeat(43);
+/** What a tab waits on: order 149's unit and code. */
+const ON = { order: 149, variationIds: ["v1"], code: "ONCE1" };
 
 const paid = { orderId: 149, paid: true, status: "paid", items: [{ variationId: "v1", quantity: 1 }] };
 const unpaid = { orderId: 149, paid: false, status: "cancelled", items: [{ variationId: "v1", quantity: 1 }] };
@@ -106,12 +108,12 @@ beforeEach(() => {
 test("emptying the cart while the tab's payment is being checked keeps the proof; once settled, emptying forgets it", () => {
   hold.holdAccount("");
   hold.keepHold(TOKEN, 149);
-  hold.markWaiting();
+  hold.markWaiting(ON);
   assert.equal(hold.cartEmptied(), false);
   assert.equal(hold.holdProof(), TOKEN);
   assert.equal(hold.tabOrder(), 149);
   // a reload still knows it is waiting
-  assert.equal(store.get("spin.checkoutWaiting"), "1");
+  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting")), ON);
   hold.stopWaiting();
   assert.equal(hold.cartEmptied(), true);
   assert.equal(hold.holdProof(), null);
@@ -128,7 +130,7 @@ test("a change of account forgets what the tab kept: signing out, or someone els
     hold.forgetHold();
     hold.holdAccount(before);
     hold.keepHold(TOKEN, 150);
-    hold.markWaiting();
+    hold.markWaiting(ON);
     hold.rememberCode("ONCE1");
     hold.holdAccount(before); // the same person, every render: nothing changes
     assert.equal(hold.holdProof(), TOKEN);
@@ -171,7 +173,7 @@ test("with storage blocked, the page still remembers for itself", () => {
   };
   try {
     hold.keepHold(TOKEN, 151);
-    hold.markWaiting();
+    hold.markWaiting(ON);
     assert.equal(hold.holdProof(), TOKEN);
     assert.equal(hold.waiting(), true);
     assert.equal(hold.cartEmptied(), false);
@@ -180,4 +182,53 @@ test("with storage blocked, the page still remembers for itself", () => {
   } finally {
     globalThis.sessionStorage = saved;
   }
+});
+
+test("only news of the tab's own order counts: an older order of the buyer never answers for the one it waits on", () => {
+  const older = { ...unpaid, orderId: 120 };
+  const olderPaid = { ...paid, orderId: 120 };
+  // waiting on 149, the quote names an older declined or paid order: not news about 149, so nothing is claimed either way
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: older }, waitingTab), { kind: "ended" });
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: olderPaid }, waitingTab), { kind: "ended" });
+  // waiting with no order known (the account's payment, checked on another device): only "it went through" is taken
+  const unknownOrder = { waiting: true, order: null };
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: paid }, unknownOrder), { kind: "paid", payment: paid });
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: unpaid }, unknownOrder), { kind: "ended" });
+});
+
+test("a quote of other items says nothing about the payment the tab waits on", () => {
+  const other = { variationIds: ["v9"], code: null };
+  assert.equal(hold.covers(ON, other), false);
+  assert.equal(hold.covers(ON, { variationIds: ["v9", "v1"], code: null }), true);
+  assert.equal(hold.covers(ON, { variationIds: ["v9"], code: "once1" }), true);
+  assert.equal(hold.covers({ order: null, variationIds: [], code: null }, other), true);
+  // nothing in that quote: no "we're no longer checking", no "didn't go through"
+  assert.equal(outcomeOf({ paymentChecking: null, paymentSettled: null }, { ...waitingTab, covers: false }), null);
+  assert.equal(outcomeOf({ paymentChecking: null }, { ...waitingTab, covers: false }), null);
+});
+
+test("what the tab waits on is kept from the first mark, and a payment of other items doesn't forget it", () => {
+  hold.holdAccount("");
+  hold.keepHold(TOKEN, 149);
+  hold.markWaiting(ON);
+  // a checkout of another item, meanwhile: its order becomes the tab's latest, the waited-on one stays
+  hold.keepHold(TOKEN, 160);
+  hold.markWaiting({ order: 160, variationIds: ["v9"], code: null });
+  assert.deepEqual(hold.waitingOn(), ON);
+  assert.equal(hold.tabOrder(), 160);
+  // that other order is paid: the proof and the wait stay, since 149 is still being checked
+  hold.orderPaid(160);
+  assert.equal(hold.holdProof(), TOKEN);
+  assert.deepEqual(hold.waitingOn(), ON);
+  assert.equal(hold.tabOrder(), null);
+  assert.equal(hold.cartEmptied(), false);
+  // the waited-on order is paid: everything goes
+  hold.orderPaid(149);
+  assert.equal(hold.holdProof(), null);
+  assert.equal(hold.waiting(), false);
+  // a marker from before (a reload across the update) waits on anything
+  store.set("spin.checkoutWaiting", "1");
+  assert.deepEqual(hold.waitingOn(), { order: null, variationIds: [], code: null });
+  hold.orderPaid(170);
+  assert.equal(hold.waiting(), false);
 });
