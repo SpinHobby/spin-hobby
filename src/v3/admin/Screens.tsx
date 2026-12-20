@@ -71,6 +71,8 @@ import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
 import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
+import { cancelledUnpaidWords } from "./orderPayment";
+import { PaymentNotice } from "./PaymentWords";
 import { transitRange } from "../shopTransit";
 
 export interface Ctx {
@@ -1649,6 +1651,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
           {shopDate(o.created_at)} · via {provider}
         </span>
       </div>
+      <PaymentNotice o={o} />
       <div>
         <div className="ad-label">Customer</div>
         <div className="ad-strong">{customerName(o)}</div>
@@ -1712,8 +1715,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
             {refunded > 0
               ? ` · ${money(refunded)} refunded to the buyer`
               : o.status === "cancelled"
-                ? // a checkout let go before it was paid: no money was taken, so none went back
-                  " before payment · nothing was charged"
+                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.tsx)
                 : " · refunded before amounts were recorded here"}
           </span>
         </div>
