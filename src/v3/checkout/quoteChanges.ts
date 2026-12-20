@@ -113,3 +113,22 @@ export function totalsMovedBy(error: unknown): boolean {
   const code = (error as { payload?: { code?: unknown } } | null)?.payload?.code;
   return code === "ORDER_EXPIRED" || code === "DISCOUNT_USED_UP";
 }
+
+/**
+ * The provider gave no certain answer to this payment (504 PAYMENT_UNCONFIRMED, from /square/payments, /paypal/capture, the test
+ * payment, or /checkout/intent while an earlier one is being checked): it may still go through. Checkout stops paying at once (the
+ * buttons off, one message, the totals asked again and again every 30 seconds) until the server's quote says how it ended.
+ */
+export function unconfirmedBy(error: unknown): boolean {
+  return (error as { payload?: { code?: unknown } } | null)?.payload?.code === "PAYMENT_UNCONFIRMED";
+}
+
+/**
+ * A payment step that ended without a certain answer: no answer at all (the connection dropped, status 0), or a server error (a
+ * provider's 5xx reaches the browser as a 502). The totals are asked for again at once, so the server can say the payment is being
+ * checked (`paymentChecking`) before the buyer presses again. A declined card, wrong details or a sold item are certain answers.
+ */
+export function noCertainAnswer(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && (status === 0 || status >= 500);
+}
