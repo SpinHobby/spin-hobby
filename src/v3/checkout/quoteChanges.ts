@@ -17,6 +17,8 @@ export interface PricedCart {
   shippingOption?: { id: string; carrier: string; service: string; fullCents?: number } | null;
   /** Every option offered, cheapest first (older APIs send none). */
   shippingOptions?: { fullCents: number }[];
+  /** The buyer's own earlier payment for this cart is still being checked: the server's words for it (older APIs send none). */
+  paymentChecking?: string | null;
 }
 
 /** What the browser asked to be priced: the code and courier option it sent. */
@@ -39,7 +41,9 @@ function codeDropped(code: string, why: string): string {
 /**
  * Why paying stopped, when the server's totals differ from the ones on screen: the code is no longer available, a price changed,
  * an item sold or can't be had in that number, the courier option went. Ends with the new total when the cart can be paid as it
- * is now, and with what to do when it can't. Null when nothing the shopper would notice changed.
+ * is now, and with what to do when it can't. Null when nothing the shopper would notice changed. While the buyer's own earlier
+ * payment for this cart is still being checked (`paymentChecking`), only the server's words for that: nothing sold and no code was
+ * lost, they must just not pay again yet.
  */
 export function changedReason(
   asked: AskedFor,
@@ -47,6 +51,8 @@ export function changedReason(
   fresh: PricedCart,
   money: (cents: number) => string,
 ): string | null {
+  // their own earlier charge may still go through: nothing sold and no code was lost, they must just not pay again yet
+  if (fresh.paymentChecking) return fresh.paymentChecking;
   const said: string[] = [];
   const code = asked.discountCode?.trim();
   if (code && !fresh.discount) said.push(codeDropped(code.toUpperCase(), fresh.discountMessage?.trim() ?? ""));

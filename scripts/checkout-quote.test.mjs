@@ -249,3 +249,22 @@ test("a refusal at payment asks for the totals again only when the item or the c
   assert.equal(totalsMovedBy(null), false);
   assert.equal(totalsMovedBy(undefined), false);
 });
+
+test("while the buyer's own earlier payment is being checked, they are told so, never that their item sold or their code is gone", () => {
+  // the words of spin-hobby-server src/modules/orders/own-hold.ts (OWN_CHECKING_MESSAGE), sent as the quote's paymentChecking
+  const checking =
+    "We're still checking whether your earlier payment for this order went through. Please don't pay again yet: if it did, we'll email your receipt; if it didn't, you won't be charged and you can check out again in a few minutes.";
+  const fresh = quote({ paymentChecking: checking, discountCents: 500, discount: { code: "RACE1" }, totalCents: 5039 });
+  assert.equal(changedReason({ discountCode: "race1" }, withCode, fresh, money), checking);
+  // even if the same answer also carried a warning or lost the code, the buyer hears only that their payment is being checked
+  const odd = quote({
+    paymentChecking: checking,
+    warnings: [{ message: "Sorry, this item sold out." }],
+    discountMessage: "That code has been used up.",
+  });
+  const said = changedReason({ discountCode: "race1" }, withCode, odd, money);
+  assert.equal(said, checking);
+  assert.doesNotMatch(said, /sold or changed|used up|taken off/);
+  // an answer without it (older APIs, or nothing being checked) reads as before
+  assert.equal(changedReason({ discountCode: "race1" }, withCode, { ...withCode, paymentChecking: null }, money), null);
+});
