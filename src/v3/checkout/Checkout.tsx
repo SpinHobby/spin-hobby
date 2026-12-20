@@ -29,9 +29,23 @@ import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
-import { changedReason, codeLosesFreeShipping, totalsMovedBy } from "./quoteChanges";
+import { changedReason, codeLosesFreeShipping, noCertainAnswer, totalsMovedBy, unconfirmedBy } from "./quoteChanges";
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
-import { forgetHold, keepHold, withHold } from "./ownHold";
+import {
+  cartEmptied,
+  covers,
+  holdAccount,
+  keepHold,
+  markWaiting,
+  orderPaid,
+  rememberCode,
+  rememberedCode,
+  stopWaiting,
+  tabOrder,
+  waitingOn,
+  withHold,
+} from "./ownHold";
+import { afterPurchase, CHECK_ENDED, NOT_PAID, outcomeOf, UPDATES_ITSELF, type SettledPayment } from "./paymentSettled";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
@@ -94,6 +108,8 @@ interface Quote {
    * back): what to tell them ("Please don't pay again yet"). Paying waits until a quote no longer says so. Older APIs send nothing.
    */
   paymentChecking?: string | null;
+  /** How this buyer's own unsure payment for these items or this code ended (./paymentSettled.ts). Older APIs send nothing. */
+  paymentSettled?: SettledPayment | null;
 }
 
 /** One courier choice: `cents` is what the shopper pays (free-shipping rule applied), `fullCents` what the courier charges. */
@@ -153,6 +169,8 @@ export default function Checkout() {
   const location = useLocation();
   useDocumentHead({ title: "Checkout | Spin Hobby", description: "Checkout", path: location.pathname, noindex: true });
   const auth = useAuth();
+  // what this tab kept about its checkout belongs to whoever is signed in now: someone else's is forgotten before anything is sent
+  holdAccount(auth.email?.toLowerCase() ?? "");
   // "Buy now" (/checkout/now) checks out its one item instead of the cart, and the cart is left as it is.
   const buyingNow = location.pathname.startsWith(BUY_NOW_PATH);
   const fullCart = useCart();
@@ -175,11 +193,22 @@ export default function Checkout() {
   const [blurred, setBlurred] = useState<Set<string>>(new Set()); // fields the shopper has left: show their problems
   const leave = (field: string) => setBlurred((b) => (b.has(field) ? b : new Set(b).add(field)));
   const [payError, setPayError] = useState("");
-  const [done, setDone] = useState<{ orderId: number; status: string } | null>(null);
+  const [done, setDone] = useState<{ orderId: number; status: string; late?: boolean } | null>(null);
+  // a payment answered 504 PAYMENT_UNCONFIRMED: its words, the one message shown until the server's quote says how it ended
+  const [unsure, setUnsure] = useState("");
+  const unsureAt = useRef(0);
+  // said once when the earlier payment's check ended without it going through (./paymentSettled.ts)
+  const [settledNote, setSettledNote] = useState("");
+  const reasonId = useId();
+  const checkingRef = useRef<HTMLDivElement>(null);
+  const payHeadingRef = useRef<HTMLHeadingElement>(null);
+  const payErrorRef = useRef<HTMLDivElement>(null);
   const orderIdRef = useRef<number | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false); // phones: the order summary folds away above the form
   const [codeInput, setCodeInput] = useState("");
-  const [appliedCode, setAppliedCode] = useState(""); // sent with every quote while it applies
+  // sent with every quote while it applies, and kept for the tab across a reload (./ownHold.ts; the server still decides)
+  const [appliedCode, setAppliedCode] = useState(rememberedCode);
+  useEffect(() => rememberCode(appliedCode), [appliedCode]);
   const [codeMessage, setCodeMessage] = useState("");
   // ship or pick up in Calgary, and the gift note (PickupAndGift.tsx; behind the localPickup flag)
   const [delivery, setDelivery] = useState<Delivery>("ship");
@@ -218,13 +247,14 @@ export default function Checkout() {
   // A cart reminder email's link (/checkout?restore=<token>): put that cart back, then drop the token from the address.
   const restoreToken = new URLSearchParams(location.search).get("restore");
   const [restoring, setRestoring] = useState(!!restoreToken);
-  // the cart was emptied here: this tab has no unfinished checkout of its own to send back any more (./ownHold.ts)
+  // the cart was emptied here: this tab has no unfinished checkout of its own to send back any more, unless its payment is still
+  // being checked: the proof then stays, so a new checkout can't charge again (./ownHold.ts)
   const hadItems = useRef(false);
   useEffect(() => {
     if (hasItems) hadItems.current = true;
     else if (hadItems.current && !restoring) {
       hadItems.current = false;
-      forgetHold();
+      if (cartEmptied()) setAppliedCode("");
     }
   }, [hasItems, restoring]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
@@ -343,7 +373,12 @@ export default function Checkout() {
   const billErrors = billingSame || pickup ? {} : addressErrors(bill);
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
-  const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !quote.paymentChecking;
+  // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just answered 504
+  // PAYMENT_UNCONFIRMED): paying waits, and one message says why
+  const checking = !!quote?.paymentChecking || !!unsure;
+  // the server's words once its quote says so: they replace what the payment's own answer said
+  const checkingText = quote?.paymentChecking || unsure || "";
+  const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
   const canPay = formValid && quoteOk && !quoting;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
@@ -352,10 +387,11 @@ export default function Checkout() {
     Object.keys(billErrors).length > 0 && "your billing address",
   ].filter((m): m is string => Boolean(m));
   const missingText = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
-  const hint = quoting
-    ? "Updating totals…"
-    : quote?.paymentChecking
-      ? quote.paymentChecking
+  // while a payment is being checked its own message says why (and the 30-second re-asks don't flash "Updating totals…")
+  const hint = checking
+    ? ""
+    : quoting
+      ? "Updating totals…"
       : missing.length
         ? `Fill in ${missingText} above to pay.`
         : quote?.warnings.length
@@ -363,6 +399,9 @@ export default function Checkout() {
           : !quote && !quoteError
             ? "Working out your totals…"
             : "";
+
+  // what a pay button that is off is described by: the payment being checked, or what is still missing
+  const payReason = checking ? `${reasonId}-checking` : !canPay && hint ? `${reasonId}-hint` : undefined;
 
   /**
    * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
@@ -407,6 +446,8 @@ export default function Checkout() {
   const createIntent = useCallback(async () => {
     setPayError("");
     setTouched(true);
+    // their earlier payment is still being checked: never a second one (the server refuses it too)
+    if (checking) throw Object.assign(new Error(checkingText), { payload: { code: "PAYMENT_UNCONFIRMED" } });
     if (!canPay) throw new Error("Complete your details first.");
     clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
@@ -416,6 +457,10 @@ export default function Checkout() {
       queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(quoteKey) }),
       staleTime: 0,
     });
+    if (fresh.paymentChecking) {
+      takeServerQuote(fresh);
+      throw Object.assign(new Error(fresh.paymentChecking), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+    }
     const moved = changedReason(quoteInput, quote, fresh, price);
     if (moved) {
       takeServerQuote(fresh);
@@ -449,13 +494,17 @@ export default function Checkout() {
       throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
     });
     orderIdRef.current = res.orderId;
-    keepHold(res.holdToken); // this checkout is now the tab's own unfinished one, until it is paid
+    keepHold(res.holdToken, res.orderId); // this checkout is now the tab's own unfinished one, until it is paid
     return res;
     // takeServerQuote is made again each render from the values listed here
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canPay, quoteInput, quoteKey, quote, email, ship, bill, billingSame, pickup, gift, client, appliedCode]);
+  }, [canPay, checking, checkingText, quoteInput, quoteKey, quote, email, ship, bill, billingSame, pickup, gift, client, appliedCode]);
 
-  const finish = (orderId: number, status: string) => {
+  /**
+   * The order is paid: after the payment's own answer, or (`bought`) once the payment check recorded an earlier payment whose answer
+   * never came back, when only what that order bought leaves the cart.
+   */
+  const finish = (orderId: number, status: string, bought?: SettledPayment["items"]) => {
     if (auth.email && saveForNext && !pickup) {
       const a = toServerAddress(ship);
       // best effort: the order is placed either way
@@ -477,10 +526,10 @@ export default function Checkout() {
       }).catch(() => undefined);
     }
     rememberPlacedOrder(orderId, !buyingNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
-    forgetHold(); // paid: nothing of this tab is waiting any more
-    for (const l of cart.lines) cart.setQty(l.variationId, 0);
+    orderPaid(orderId); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
+    for (const l of bought ? afterPurchase(cart.lines, bought) : cart.lines) cart.setQty(l.variationId, bought ? l.quantity : 0);
     if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
-    setDone({ orderId, status });
+    setDone({ orderId, status, late: !!bought });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
     void client.invalidateQueries({ queryKey: ["products"] });
@@ -491,8 +540,18 @@ export default function Checkout() {
 
   /** Paying was refused: the server's reason, and when the item or the code behind the totals moved, the summary asks for them again. */
   const refused = (e: unknown, otherwise: string) => {
+    setSettledNote("");
+    if (unconfirmedBy(e)) {
+      // no certain answer: the money may still move, so paying stops now and the totals are asked for until it is settled
+      unsureAt.current = Date.now();
+      markWaiting({ order: tabOrder(), variationIds: cart.lines.map((l) => l.variationId), code: appliedCode || null });
+      setPayError("");
+      setUnsure(e instanceof Error ? e.message : otherwise);
+      void client.invalidateQueries({ queryKey: ["cart", "quote"] });
+      return;
+    }
     setPayError(e instanceof Error ? e.message : otherwise);
-    if (totalsMovedBy(e)) void client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    if (totalsMovedBy(e) || noCertainAnswer(e)) void client.invalidateQueries({ queryKey: ["cart", "quote"] });
   };
 
   const onPayPalCreate = async () => {
@@ -501,7 +560,7 @@ export default function Checkout() {
       if (!res.paypalOrderId) throw new Error("PayPal checkout isn't active. Refresh and try again.");
       return res.paypalOrderId;
     } catch (e) {
-      setPayError(e instanceof Error ? e.message : "Checkout failed.");
+      refused(e, "Checkout failed.");
       throw e;
     }
   };
@@ -518,6 +577,7 @@ export default function Checkout() {
   };
 
   const onSquarePay = async (tokenize: (amountCents: number) => Promise<{ sourceId: string; verificationToken?: string }>) => {
+    if (checking) return; // nothing is asked of the card while an earlier payment is being checked
     setTouched(true);
     setPayError("");
     if (!canPay || !quote) {
@@ -545,6 +605,7 @@ export default function Checkout() {
 
   /** A local copy of the shop with no payment keys: the order completes as a paid one would, with no money involved. */
   const onTestPay = async () => {
+    if (checking) return;
     setTouched(true);
     setPayError("");
     if (!canPay) {
@@ -563,9 +624,55 @@ export default function Checkout() {
     }
   };
 
+  // How this tab's earlier unsure payment stands, from each fresh quote (./paymentSettled.ts): while it is checked the tab waits and
+  // keeps its proof; once it went through the buyer ends where a normal payment ends; once it didn't, they are told so, once.
+  useEffect(() => {
+    if (!answer) return;
+    // what this answer was asked about: only a quote of the waited-on payment's items or code can say how it ended
+    const asked = JSON.parse(askedKey) as { items: { variationId: string }[]; discountCode?: string };
+    const about = { variationIds: asked.items.map((i) => i.variationId), code: asked.discountCode ?? null };
+    if (answer.paymentChecking) {
+      markWaiting({ order: tabOrder(), ...about });
+      // the checking message is the one thing said now: a provider error from the press that led here goes
+      setPayError("");
+      return;
+    }
+    if (priced.dataUpdatedAt < unsureAt.current) return; // asked before the unsure answer came: the next answer says
+    const on = waitingOn();
+    const outcome = outcomeOf(
+      answer,
+      on || unsure
+        ? { waiting: true, order: on ? on.order : tabOrder(), covers: !on || covers(on, about) }
+        : { waiting: false, order: tabOrder() },
+    );
+    if (!outcome) return;
+    if (outcome.kind === "paid") {
+      finish(outcome.payment.orderId, outcome.payment.status, outcome.payment.items);
+      return;
+    }
+    stopWaiting();
+    setUnsure("");
+    // an API that never says how it ended: what the payment's answer said stays, as it always did
+    setPayError(outcome.kind === "unknown" ? unsure : "");
+    if (outcome.kind !== "unknown") setSettledNote(outcome.kind === "unpaid" ? NOT_PAID : CHECK_ENDED);
+    // finish and unsure are read as they are when a new answer comes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer, priced.dataUpdatedAt, askedKey]);
+
+  // A pay button that turns itself off leaves the keyboard on the page's body: after a payment attempt it goes to the message that
+  // says why instead. The "didn't go through" sentence is announced by its live region, so the keyboard goes to the Payment heading
+  // above it rather than onto the sentence (which would read it twice).
+  useEffect(() => {
+    if (!touched) return;
+    const at = document.activeElement as HTMLButtonElement | null;
+    if (at && at !== document.body && !at.disabled) return;
+    (checking ? checkingRef : settledNote ? payHeadingRef : payErrorRef).current?.focus();
+  }, [touched, checking, settledNote, payError]);
+
   if (done)
     return (
       <Success
+        late={done.late}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
         email={email}
@@ -782,7 +889,7 @@ export default function Checkout() {
             </section>
 
             <section className="co-section" aria-labelledby="co-h-pay">
-              <h2 id="co-h-pay">
+              <h2 id="co-h-pay" tabIndex={-1} ref={payHeadingRef}>
                 <i>3</i>Payment
               </h2>
               <div className="co-accepted" aria-label="Accepted payment methods">
@@ -824,6 +931,7 @@ export default function Checkout() {
                         type="button"
                         className="sh-btn co-testpay__btn"
                         disabled={!quoteOk || quoting}
+                        aria-describedby={payReason}
                         onClick={() => void onTestPay()}
                       >
                         Place order: {totalLabel} (test, no money)
@@ -833,6 +941,7 @@ export default function Checkout() {
                     <SquarePay
                       config={config}
                       disabled={!quoteOk || quoting}
+                      describedBy={payReason}
                       amountLabel={totalLabel}
                       amountCents={quote?.totalCents ?? null}
                       onMethods={setSquareExtras}
@@ -859,12 +968,31 @@ export default function Checkout() {
                     ((config.provider === "paypal" && config.paypalClientId) ||
                       config.provider === "square" ||
                       config.provider === "test") && (
-                      <p className="co-note co-hint" aria-live="polite">
+                      <p className="co-note co-hint" aria-live="polite" id={`${reasonId}-hint`}>
                         {hint}
                       </p>
                     )}
+                  {checking && (
+                    <div className="co-alert co-alert--warn" role="alert" id={`${reasonId}-checking`} tabIndex={-1} ref={checkingRef}>
+                      {checkingText} {UPDATES_ITSELF}
+                    </div>
+                  )}
+                  {/* on the page from the start and empty, so the sentence put into it is announced */}
+                  <div role="status">
+                    {settledNote && !checking && (
+                      <div className="co-alert">
+                        {settledNote}
+                        {settledNote === CHECK_ENDED && (
+                          <>
+                            {" "}
+                            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {payError && (
-                    <div className="co-alert co-alert--error" role="alert">
+                    <div className="co-alert co-alert--error" role="alert" tabIndex={-1} ref={payErrorRef}>
                       {payError}
                     </div>
                   )}
@@ -1295,12 +1423,21 @@ function Success({
   preorder,
   email,
   pickupInstructions = null,
+  late = false,
 }: {
   orderId: number;
   preorder: boolean;
   email: string;
   pickupInstructions?: string | null;
+  /** The payment check recorded an earlier payment of this page's whose answer never came back (./paymentSettled.ts). */
+  late?: boolean;
 }) {
+  // the checkout this page showed is gone: the keyboard starts on the heading that says what happened
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lateId = useId(); // the focused heading is described by "Your earlier payment went through", so it is heard with it
+  useEffect(() => {
+    if (late) heading.current?.focus();
+  }, [late]);
   // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
   const confirmation = useOrderConfirmation(orderId, email, isOn("checkoutTruth"));
   const confirmed = confirmation.data;
@@ -1321,7 +1458,14 @@ function Success({
         <span className="sh-eyebrow" style={{ color: "var(--teal)" }}>
           Order confirmed
         </span>
-        <h1 className="sh-display">Thank you! Order #{orderId}</h1>
+        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined} aria-describedby={late ? `${lateId}-late` : undefined}>
+          Thank you! Order #{orderId}
+        </h1>
+        {late && (
+          <p id={`${lateId}-late`}>
+            <b>Your earlier payment went through,</b> so there's nothing more to pay.
+          </p>
+        )}
         {pickupText !== null ? (
           <PickupConfirmation instructions={pickupText} email={email} />
         ) : deliveryUnknown ? (
