@@ -10,7 +10,8 @@ globalThis.sessionStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
-const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, NOT_PAID, outcomeOf } = await import("../src/v3/checkout/paymentSettled.ts");
+const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, checksItemsFirst, NOT_PAID, outcomeOf } =
+  await import("../src/v3/checkout/paymentSettled.ts");
 const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
 const news = await import("../src/v3/checkout/unsureNews.ts");
@@ -572,4 +573,28 @@ test("signed out while a payment is checked: told so, Pay stays off for it; the 
   hold.holdAccount("hana@spinhobby.test");
   assert.equal(hold.waiting(), false);
   assert.equal(hold.setAsideItems(), null);
+});
+
+test("paid after staff cancelled it: the API's afterCancel reaches the confirmation, which then promises no packing", () => {
+  // the answer the API gives once a payment arrives on an order staff cancelled while it was unanswered (QuoteService.ownSettled)
+  const late = { ...paid, afterCancel: true };
+  for (const [action, tab] of [
+    [
+      news.cartNews(
+        { paymentChecking: null, paymentSettled: late },
+        { list: [ON], order: 149, unsure: "", about: { variationIds: ["v1"], code: null } },
+      ),
+    ],
+    [news.entryNews({ paymentChecking: null, paymentSettled: late }, ON)],
+    // the wait already ended (the page said it was no longer checking), and the tab's own latest checkout is that order
+    [null, outcomeOf({ paymentChecking: null, paymentSettled: late }, { waiting: false, order: 149 })],
+  ]) {
+    const payment = action ? action.paid : tab.payment;
+    assert.equal(payment.orderId, 149);
+    assert.equal(checksItemsFirst(payment), true);
+  }
+  // an ordinary late payment, and every answer of an API without the field: the confirmation as before
+  assert.equal(checksItemsFirst(paid), false);
+  assert.equal(checksItemsFirst(news.entryNews({ paymentChecking: null, paymentSettled: paid }, ON).paid), false);
+  assert.equal(checksItemsFirst(undefined), false);
 });

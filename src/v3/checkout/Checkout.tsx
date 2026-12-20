@@ -62,6 +62,8 @@ import {
   afterPurchase,
   CHECK_ENDED,
   CHECKING_HERE,
+  checksItemsFirst,
+  PAID_AFTER_CANCEL,
   SIGNED_OUT_WHILE_CHECKING,
   UPDATES_ITSELF,
   type PaymentNews,
@@ -234,6 +236,8 @@ export default function Checkout() {
     status: string;
     late?: boolean;
     left?: { checking: number; unpaid: number };
+    /** It went through only after it had been cancelled (./paymentSettled.ts checksItemsFirst): no packing is promised. */
+    checkingItems?: boolean;
   } | null>(null);
   // the payments this tab waits on live in sessionStorage (./ownHold.ts): a change to them draws the page again
   const [, redraw] = useState(0);
@@ -591,7 +595,7 @@ export default function Checkout() {
    * The order is paid: after the payment's own answer, or (`bought`) once the payment check recorded an earlier payment whose answer
    * never came back, when only what that order bought leaves the cart.
    */
-  const finish = (orderId: number, status: string, bought?: SettledPayment["items"]) => {
+  const finish = (orderId: number, status: string, bought?: SettledPayment["items"], checkingItems = false) => {
     // A late one says nothing the page doesn't know about that order: the form may have changed while it waited (pickup chosen, the
     // address edited), so no address is saved from it and the confirmation asks the server whether it ships or is picked up.
     const late = !!bought;
@@ -620,7 +624,7 @@ export default function Checkout() {
     const left = bought ? afterPurchase(cart.lines, bought) : cart.lines.map((l) => ({ variationId: l.variationId, quantity: 0 }));
     for (const l of left) cart.setQty(l.variationId, l.quantity);
     if (!late && pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
-    setDone({ orderId, status, late, left: leftInCart(left, waitingList()) });
+    setDone({ orderId, status, late, left: leftInCart(left, waitingList()), checkingItems: late && checkingItems });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
     void client.invalidateQueries({ queryKey: ["products"] });
@@ -651,7 +655,7 @@ export default function Checkout() {
 
   /** News of the tab's unsure payments (./unsureNews.ts): a confirmation, or the end of a wait and what to say about it. */
   const takeNews = (news: NewsAction) => {
-    if (news.paid) return finish(news.paid.orderId, news.paid.status, news.paid.items);
+    if (news.paid) return finish(news.paid.orderId, news.paid.status, news.paid.items, checksItemsFirst(news.paid));
     if (news.endAll) stopWaiting();
     else for (const order of news.ended) stopWaiting(order);
     if (news.unsure !== null) setUnsure(news.unsure);
@@ -795,6 +799,7 @@ export default function Checkout() {
       <Success
         late={done.late}
         left={done.left}
+        checkingItems={done.checkingItems}
         onBack={() => {
           // back to the cart that is left: what this page said before the confirmation is no longer true of it
           setDone(null);
@@ -1567,6 +1572,7 @@ function Success({
   late = false,
   left,
   onBack,
+  checkingItems = false,
 }: {
   orderId: number;
   preorder: boolean;
@@ -1581,6 +1587,11 @@ function Success({
   left?: { checking: number; unpaid: number };
   /** Going back to checkout from here, in the page (no reload): the page shows the cart again. */
   onBack?: () => void;
+  /**
+   * The late payment reached the shop after the order had been cancelled (./paymentSettled.ts checksItemsFirst): its items are checked
+   * before it ships or is refunded, so neither packing nor a pickup is promised (the receipt email says the same).
+   */
+  checkingItems?: boolean;
 }) {
   const checkingLeft = left?.checking ?? 0;
   const unpaidLeft = left?.unpaid ?? 0;
@@ -1641,7 +1652,12 @@ function Success({
             )}
           </p>
         )}
-        {pickupText !== null ? (
+        {checkingItems ? (
+          <p>
+            {PAID_AFTER_CANCEL} We'll email <b>{email || "you"}</b> either way: when it ships or is ready to collect, or with a full refund
+            if something is no longer available.
+          </p>
+        ) : pickupText !== null ? (
           <PickupConfirmation instructions={pickupText} email={email} />
         ) : deliveryUnknown ? (
           <p>
