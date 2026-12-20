@@ -184,6 +184,32 @@ test("a cart with lines means the general card: the order card is only for right
   delete globalThis.localStorage;
 });
 
+test("the error screen's record holds no copy of the cart, and is removed once it is read too old", () => {
+  const store = memoryStorage();
+  const cart = JSON.stringify([{ variationId: "v1", name: "Eva Blu-ray", unitPriceCents: 4400, quantity: 1 }]);
+  store.set(CART, cart);
+  rememberPlacedOrder(152, true, 1_000);
+  const saved = store.get("spinhobby-last-order");
+  assert.ok(!saved.includes("Eva Blu-ray") && !saved.includes("4400") && !saved.includes("v1"), saved);
+  assert.ok(saved.length < 120, "a small fingerprint, not a copy");
+  // the cart as paid (not yet emptied), then emptied: still the order card; refilled: the general card
+  assert.equal(recentPlacedOrder(1_000 + 60_000), 152);
+  store.set(CART, "[]");
+  assert.equal(recentPlacedOrder(1_000 + 60_000), 152);
+  store.set(CART, JSON.stringify([{ variationId: "v2", quantity: 1 }]));
+  assert.equal(recentPlacedOrder(1_000 + 60_000), null);
+  assert.ok(store.has("spinhobby-last-order"), "a refilled cart only hides the card for now");
+  // eleven minutes on: forgotten, and the entry is gone
+  store.set(CART, "[]");
+  assert.equal(recentPlacedOrder(1_000 + 11 * 60_000), null);
+  assert.equal(store.has("spinhobby-last-order"), false);
+  // an unreadable entry goes too
+  store.set("spinhobby-last-order", "not json");
+  assert.equal(recentPlacedOrder(2_000), null);
+  assert.equal(store.has("spinhobby-last-order"), false);
+  delete globalThis.localStorage;
+});
+
 // The API's refusals at payment as src/lib/api.ts throws them: the message, the status and the server's answer.
 const refusal = (status, code, message = "refused") =>
   Object.assign(new Error(message), { status, payload: { success: false, error: message, code } });
