@@ -308,6 +308,10 @@
   font-weight: 600;
   color: var(--text2);
 }
+// the sign-in form under the message for a buyer signed out while their payment was checked
+.co-signin-again {
+  margin-top: 12px;
+}
 .co-alert {
   border-radius: 12px;
   padding: 12px 14px;

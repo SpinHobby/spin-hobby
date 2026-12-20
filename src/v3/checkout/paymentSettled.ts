@@ -120,4 +120,4 @@ export const CHECKING_HERE =
   "We're checking whether your earlier payment for an item in this cart went through. Please don't pay again yet.";
 /** Shown, with Pay off for those items, to a buyer signed out (or whose session was lost) while their payment was being checked. */
 export const SIGNED_OUT_WHILE_CHECKING =
-  "You were signed out while we were checking your earlier payment for an item in this cart. Sign in again from the shop's menu to see how it ended, and please don't pay again for it until then: if it went through, your receipt is in your email.";
+  "You were signed out while we were checking your earlier payment for an item in this cart. Sign in again to see how it ended, and please don't pay again for it until then: if it went through, your receipt is in your email. To pay for the rest of the cart now, remove that item.";
