@@ -1,0 +1,143 @@
+/*
+ * How checkout follows EVERY unsure payment of this tab, not only the first (the list in ./ownHold.ts). Two sources of news:
+ *  - the cart's own quote (POST /cart/quote for what is in the cart): its `paymentChecking` keeps Pay off for this cart, and its
+ *    `paymentSettled` is taken when it names an order the tab waits on (cartNews);
+ *  - one quote per payment waited on, of that payment's own items (askAbout), asked every 30 seconds while it is waited on: the
+ *    server answers for the latest checkout of the buyer about those items, so each payment's news arrives whatever the cart holds
+ *    now, and a payment hidden behind a later one in a cart that holds both is still heard of (entryNews).
+ * A quote is GET-like (nothing is saved by asking). Pay stays off for a cart that holds an item of a payment still waited on until
+ * its news has come (pendingHere), so a payment that went through is never paid twice because its news was late.
+ * Kept free of side effects so `npm run test:checkout` runs it as it is.
+ */
+import { covers, type WaitingOn } from "./ownHold.ts";
+import { CHECK_ENDED, checkingNow, NOT_PAID, outcomeOf, type PaymentNews, type SettledPayment } from "./paymentSettled.ts";
+
+/** What checkout does with news of the tab's unsure payments. */
+export interface NewsAction {
+  /** It went through: that order's confirmation, as after a normal payment (only what it bought leaves the cart). */
+  paid?: SettledPayment;
+  /** The orders no longer waited on (their news came). */
+  ended: (number | null)[];
+  /** Nothing is waited on any more: an API that never says how a payment ended (the one before round E). */
+  endAll?: boolean;
+  /** The page's own "unsure" words from here on ("": none), or null to leave them. */
+  unsure: string | null;
+  /** The pay error from here on ("": none), or null to leave it. */
+  payError: string | null;
+  /** The sentence to say once ("": none). */
+  note: string;
+  /** Ask about each payment waited on now (askAbout), since this cart's quote can't say how they ended. */
+  askEach?: boolean;
+}
+
+/** How a quote about these items and this code relates to the payments waited on: the strongest tie to any of them. */
+export function coverage(list: WaitingOn[], about: { variationIds: string[]; code: string | null }): boolean | "code" {
+  let best: boolean | "code" = false;
+  for (const w of list) {
+    const c = covers(w, about);
+    if (c === true) return true;
+    if (c === "code") best = "code";
+  }
+  return best;
+}
+
+/**
+ * A payment waited on holds one of this cart's items and its news has not come yet: Pay stays off for this cart. Its quote then says
+ * `paymentChecking` while it is checked; once it is settled, its own quote (askAbout) says how, within moments.
+ */
+export function pendingHere(list: WaitingOn[], variationIds: string[]): boolean {
+  return list.some((w) => covers(w, { variationIds, code: null }) === true);
+}
+
+/** Payments waited on that can be asked about: the ones whose items are known (a marker from before "1" holds none). */
+export const askable = (list: WaitingOn[]) => list.filter((w) => w.variationIds.length > 0);
+
+/**
+ * The quote that asks about one payment waited on: its own items and nothing else (no code: a code limited in uses would tie the
+ * answer to a later checkout of other items with that code). Where it ships doesn't change the answer; the cart's own is sent.
+ */
+export function askAbout(on: WaitingOn, where: { country: string; province: string }) {
+  return {
+    items: [...new Set(on.variationIds)].map((variationId) => ({ variationId, quantity: 1 })),
+    shippingMethod: "standard" as const,
+    country: where.country,
+    province: where.province,
+  };
+}
+
+/**
+ * What the cart's own fresh quote (not still checking) says. News of any payment waited on is taken; the quote's silence about
+ * them is not taken as their end, since a cart that holds two of them is told only of the later one: each is asked about instead.
+ */
+export function cartNews(
+  fresh: PaymentNews,
+  tab: { list: WaitingOn[]; order: number | null; unsure: string; about: { variationIds: string[]; code: string | null } },
+): NewsAction | null {
+  const { list, order, unsure } = tab;
+  const waits = list.length > 0 || !!unsure;
+  const outcome = outcomeOf(
+    fresh,
+    waits
+      ? {
+          waiting: true,
+          order,
+          orders: list.length ? list.map((w) => w.order) : [order],
+          covers: list.length ? coverage(list, tab.about) : true,
+        }
+      : { waiting: false, order },
+  );
+  if (!outcome) return null;
+  switch (outcome.kind) {
+    case "paid":
+      return { paid: outcome.payment, ended: [], unsure: null, payError: null, note: "" };
+    case "unpaid":
+      return { ended: [fresh.paymentSettled!.orderId], unsure: "", payError: "", note: NOT_PAID };
+    case "elsewhere":
+      // nothing said of the payments waited on: their wait and proof stay, and this cart is no longer held up by the 504's words
+      return { ended: [], unsure: "", payError: null, note: "" };
+    case "unknown":
+      return { ended: [], endAll: true, unsure: "", payError: unsure, note: "" };
+    case "ended": {
+      // a payment that can't be asked about (a marker from before, or no marker at all) ends here, as it always did
+      const silent = list.filter((w) => w.variationIds.length === 0).map((w) => w.order);
+      if (askable(list).length) return { ended: silent, unsure: "", payError: null, note: "", askEach: true };
+      return { ended: silent, endAll: !list.length, unsure: "", payError: "", note: CHECK_ENDED };
+    }
+  }
+}
+
+/** What one payment's own quote (askAbout) says about it, or null while it is still being checked. */
+export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null {
+  const outcome = outcomeOf(fresh, { waiting: true, order: on.order, covers: true });
+  if (!outcome) return null;
+  switch (outcome.kind) {
+    case "paid":
+      return { paid: outcome.payment, ended: [], unsure: null, payError: null, note: "" };
+    case "unpaid":
+      return { ended: [on.order], unsure: "", payError: "", note: NOT_PAID };
+    case "unknown":
+      return { ended: [], endAll: true, unsure: "", payError: null, note: "" };
+    default:
+      // the check ended without the server saying how (or a later checkout of these items answers instead): neither is claimed
+      return { ended: [on.order], unsure: "", payError: "", note: CHECK_ENDED };
+  }
+}
+
+/**
+ * Whether the page is in its checking state, and why: the server's quote says a payment of the buyer's for this cart is checked, a
+ * payment just answered 504 PAYMENT_UNCONFIRMED (`unsure`), a payment waited on holds an item of this cart (pendingHere), or the
+ * buyer was signed out while one for an item of this cart was checked (`setAside`, ./ownHold.ts). While it is, Pay is off, and
+ * the page asks again every 30 seconds by itself (`asksAgain`), also after a request failed; signed out, there is nothing it may ask
+ * until they sign in again, so it doesn't say it updates by itself.
+ */
+export function checkingState(
+  quote: PaymentNews | null | undefined,
+  unsure: string,
+  list: WaitingOn[],
+  cartIds: string[],
+  setAside: string[] | null,
+): { checking: boolean; signedOut: boolean; asksAgain: number | false } {
+  const signedOut = !!setAside && cartIds.some((v) => setAside.includes(v));
+  const checking = checkingNow(quote, unsure) || pendingHere(list, cartIds) || signedOut;
+  return { checking, signedOut, asksAgain: checking && !signedOut ? 30_000 : false };
+}

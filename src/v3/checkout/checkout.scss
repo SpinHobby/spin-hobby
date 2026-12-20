@@ -548,6 +548,10 @@
     color: var(--text2);
     max-width: 460px;
     line-height: 1.55;
+    // a link in the page's sentences (the late confirmation's "back to checkout") looks like the other links on it
+    a {
+      color: var(--blue);
+    }
   }
   .sh-btn {
     margin-top: 8px;
