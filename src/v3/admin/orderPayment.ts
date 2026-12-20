@@ -9,6 +9,13 @@ export const providerName = (o: Order) => (o.provider === "paypal" ? "PayPal" : 
 
 /** The order's payment check said no definite answer: still held, and nobody knows yet whether the buyer was charged. */
 export const unansweredOf = (o: Order) => (o as StagedOrder).payment_unanswered ?? null;
+/**
+ * The server counts a charge as unanswered from its first second (its single rule). For the first ANSWERING_MS after the latest
+ * attempt the admin says "Payment in progress" instead, since an ordinary card payment is answered within seconds.
+ */
+export const ANSWERING_MS = 2 * 60_000;
+export const answeringNow = (u: { latest_attempt_at: string; in_progress: boolean }, now = Date.now()) =>
+  !u.in_progress && now - Date.parse(u.latest_attempt_at) < ANSWERING_MS;
 /** A payment arrived after the order was cancelled. */
 export const paidAfterCancelOf = (o: Order) => (o as StagedOrder).paid_after_cancel ?? null;
 
