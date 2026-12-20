@@ -31,6 +31,7 @@ import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
 import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
 import { changedReason, codeLosesFreeShipping, totalsMovedBy } from "./quoteChanges";
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
+import { forgetHold, keepHold, withHold } from "./ownHold";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
@@ -212,6 +213,15 @@ export default function Checkout() {
   // A cart reminder email's link (/checkout?restore=<token>): put that cart back, then drop the token from the address.
   const restoreToken = new URLSearchParams(location.search).get("restore");
   const [restoring, setRestoring] = useState(!!restoreToken);
+  // the cart was emptied here: this tab has no unfinished checkout of its own to send back any more (./ownHold.ts)
+  const hadItems = useRef(false);
+  useEffect(() => {
+    if (hasItems) hadItems.current = true;
+    else if (hadItems.current && !restoring) {
+      hadItems.current = false;
+      forgetHold();
+    }
+  }, [hasItems, restoring]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
   useEffect(() => {
     if (!restoreToken) return;
@@ -298,7 +308,8 @@ export default function Checkout() {
   const priced = useQuery({
     queryKey: ["cart", "quote", askedKey],
     enabled: hasLines && !done,
-    queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: askedKey }),
+    // with this tab's proof of its own unfinished checkout, which then doesn't hold its items against it (./ownHold.ts)
+    queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(askedKey) }),
     staleTime: 0,
     placeholderData: keepPreviousData, // the last totals stay on screen while new ones are worked out
     // coming back from a payment window must not hold up the payment that is under way
@@ -393,7 +404,7 @@ export default function Checkout() {
     // shown and explained, never charged unseen. The fresh answer replaces the one on screen.
     const fresh = await client.fetchQuery({
       queryKey: ["cart", "quote", quoteKey],
-      queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: quoteKey }),
+      queryFn: () => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(quoteKey) }),
       staleTime: 0,
     });
     const moved = changedReason(quoteInput, quote, fresh, price);
@@ -403,20 +414,24 @@ export default function Checkout() {
     }
     // a pickup order sends who collects it, never an address
     const contact = { firstName: ship.firstName.trim(), lastName: ship.lastName.trim(), phone: phoneWithCountry(ship.phone) };
-    const res = await api<{ orderId: number; provider: "paypal" | "square" | "test"; paypalOrderId?: string; amountCents?: number }>(
-      "/checkout/intent",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          quote: quoteInput,
-          email: email.trim(),
-          shipping: pickup ? contact : toServerAddress(ship),
-          billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
-          ...giftBody(gift),
-          source: visitSource(), // where the visit came from, for the owner's report (none if the browser asks not to be tracked)
-        }),
-      },
-    ).catch((e: unknown) => {
+    const res = await api<{
+      orderId: number;
+      provider: "paypal" | "square" | "test";
+      paypalOrderId?: string;
+      amountCents?: number;
+      holdToken?: string;
+    }>("/checkout/intent", {
+      method: "POST",
+      // the proof lets the server cancel this tab's own earlier unpaid checkout instead of counting it against this one
+      body: withHold({
+        quote: quoteInput,
+        email: email.trim(),
+        shipping: pickup ? contact : toServerAddress(ship),
+        billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
+        ...giftBody(gift),
+        source: visitSource(), // where the visit came from, for the owner's report (none if the browser asks not to be tracked)
+      }),
+    }).catch((e: unknown) => {
       // 409 CART_CHANGED carries the server's own quote (a single-use code another checkout holds, stock, the courier option):
       // the summary shows it and says what changed, so paying again pays that total instead of meeting the same refusal
       const payload = (e as { payload?: { code?: string; quote?: Quote } }).payload;
@@ -425,6 +440,7 @@ export default function Checkout() {
       throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
     });
     orderIdRef.current = res.orderId;
+    keepHold(res.holdToken); // this checkout is now the tab's own unfinished one, until it is paid
     return res;
     // takeServerQuote is made again each render from the values listed here
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,6 +468,7 @@ export default function Checkout() {
       }).catch(() => undefined);
     }
     rememberPlacedOrder(orderId, !buyingNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
+    forgetHold(); // paid: nothing of this tab is waiting any more
     for (const l of cart.lines) cart.setQty(l.variationId, 0);
     if (pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status });
