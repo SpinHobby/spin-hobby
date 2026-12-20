@@ -22,6 +22,7 @@ import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, 
 import { shopDate, shopDay } from "./shopTime";
 import { refundedOf, shippedTabLabel, stageBadge } from "./orderStage";
 import { OrderDrawer, type Ctx } from "./Screens";
+import { PaymentMark } from "./PaymentWords";
 import "./ordersScreen.scss";
 
 /*
@@ -236,12 +237,16 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
     {
       key: "status",
       header: "Status",
-      width: "110px",
+      width: "150px",
       render: (o) => {
         const st = stageBadge(o); // the server's one status for the order (orderStage.ts)
         return (
-          <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-            {st.label}
+          // the stage, and under it a payment that is unanswered or that arrived after a cancel (PaymentWords.tsx)
+          <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+            <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
+              {st.label}
+            </span>
+            <PaymentMark o={o} />
           </span>
         );
       },
