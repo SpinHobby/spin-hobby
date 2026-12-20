@@ -22,12 +22,30 @@ const quote = (over = {}) => ({
 });
 const withCode = quote({ discountCents: 500, discount: { code: "RACE1" }, totalCents: 5039 });
 
-test("the loser of a race for a single-use code: the code is named as no longer available, with the new total", () => {
-  const fresh = quote({ discountMessage: "That code has already been used." });
-  const said = changedReason({ discountCode: "race1" }, withCode, fresh, money);
+test("the loser of a race for a single-use code: one clean sentence for the code, then the new total", () => {
+  const fresh = quote({ discountMessage: "That code has been used up." });
+  const said = changedReason({ discountCode: "race6" }, withCode, fresh, money);
+  assert.equal(said, "The code RACE6 has been used up, so it has been taken off. Your new total is $55.64: check it, then pay again.");
+});
+
+test("each reason the server gives for taking a code off reads as one sentence naming the code", () => {
+  // every message of spin-hobby-server src/modules/discounts/discount-math.ts (applyDiscount)
+  const cases = [
+    ["That code isn't valid.", "The code RACE1 isn't valid, so it has been taken off."],
+    ["That code isn't active yet.", "The code RACE1 isn't active yet, so it has been taken off."],
+    ["That code has expired.", "The code RACE1 has expired, so it has been taken off."],
+    ["That code has been used up.", "The code RACE1 has been used up, so it has been taken off."],
+    ["That code needs an order of $50.00 or more.", "The code RACE1 needs an order of $50.00 or more, so it has been taken off."],
+  ];
+  for (const [why, sentence] of cases) {
+    const said = changedReason({ discountCode: "RACE1" }, withCode, quote({ discountMessage: why }), money);
+    assert.equal(said, `${sentence} Your new total is $55.64: check it, then pay again.`);
+    assert.doesNotMatch(said, /\(|That code/);
+  }
+  // wording the website does not know yet: the plain sentence, then the server's own words as their own sentence
   assert.equal(
-    said,
-    "The code RACE1 is no longer available (That code has already been used), so it has been taken off. Your new total is $55.64: check it, then pay again.",
+    changedReason({ discountCode: "RACE1" }, withCode, quote({ discountMessage: "Codes are paused today" }), money),
+    "The code RACE1 is no longer available, so it has been taken off. Codes are paused today. Your new total is $55.64: check it, then pay again.",
   );
 });
 
