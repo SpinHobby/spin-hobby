@@ -28,6 +28,8 @@ export interface TabPayment {
   waiting: boolean;
   order: number | null;
   covers?: boolean | "code";
+  /** Every order the tab waits on (null: one waited on with no order known), when it waits on more than `order`. */
+  orders?: (number | null)[];
 }
 
 export type Outcome =
@@ -49,17 +51,22 @@ export type Outcome =
 /**
  * What a fresh quote says about this tab's earlier payment, or null when there is nothing to say (still checking, or nothing of
  * this tab's); "elsewhere" when the tab waits and the quote is not about that payment. Only news of the tab's own order counts:
- * the one it waits on, or its latest checkout (a payment whose answer never reached the tab at all). A tab waiting with no order
- * known (another device of the account) takes only "it went through", never another order's "didn't go through". That it didn't
- * go through is said only to a tab that was waiting, since a tab whose card was simply declined was told so already.
+ * one it waits on, or its latest checkout (a payment whose answer never reached the tab at all). News of an order the tab waits on
+ * is taken whatever the cart holds (the server sends it only for an order this quote is about): it is never "elsewhere". A tab
+ * waiting with no order known (another device of the account) takes only "it went through", never another order's "didn't go
+ * through". That it didn't go through is said only to a tab that waited on that order, since a tab whose card was simply declined
+ * was told so already.
  */
 export function outcomeOf(fresh: PaymentNews, tab: TabPayment): Outcome | null {
   if (fresh.paymentChecking) return null;
   const settled = fresh.paymentSettled;
-  const ours = !!settled && (tab.order === null ? tab.waiting && settled.paid : settled.orderId === tab.order);
+  const waitedOn = tab.waiting ? (tab.orders ?? [tab.order]) : [];
+  const waited = !!settled && waitedOn.includes(settled.orderId);
+  const ours = !!settled && (waited || settled.orderId === tab.order || (settled.paid && waitedOn.includes(null)));
   if (!tab.waiting) return ours && settled?.paid ? { kind: "paid", payment: settled } : null;
+  if (ours && settled?.paid) return { kind: "paid", payment: settled };
+  if (waited) return { kind: "unpaid" };
   if (tab.covers === false) return { kind: "elsewhere" };
-  if (ours && settled) return settled.paid ? { kind: "paid", payment: settled } : { kind: "unpaid" };
   if (settled === undefined && fresh.paymentChecking === undefined) return { kind: "unknown" };
   // only the code ties this quote to the payment: if it is a reusable one the server says nothing, even while it is still checked
   if (tab.covers === "code") return { kind: "elsewhere" };
@@ -108,3 +115,9 @@ export const CHECK_ENDED =
   "We're no longer checking your earlier payment on this page. If it went through, your receipt will be in your email. Not sure? Write to us before you pay again:";
 /** Added to the "still checking" message on the page that asks again by itself (every 30 seconds). */
 export const UPDATES_ITSELF = "This page updates by itself.";
+/** Shown, with Pay off, while a payment waited on holds an item of this cart and the server's quote hasn't said yet how it ended. */
+export const CHECKING_HERE =
+  "We're checking whether your earlier payment for an item in this cart went through. Please don't pay again yet.";
+/** Shown, with Pay off for those items, to a buyer signed out (or whose session was lost) while their payment was being checked. */
+export const SIGNED_OUT_WHILE_CHECKING =
+  "You were signed out while we were checking your earlier payment for an item in this cart. Sign in again to see how it ended, and please don't pay again for it until then: if it went through, your receipt is in your email. To pay for the rest of the cart now, remove that item.";
