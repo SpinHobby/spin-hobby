@@ -376,7 +376,8 @@ export default function Checkout() {
   // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just answered 504
   // PAYMENT_UNCONFIRMED): paying waits, and one message says why
   const checking = !!quote?.paymentChecking || !!unsure;
-  const checkingText = unsure || quote?.paymentChecking || "";
+  // the server's words once its quote says so: they replace what the payment's own answer said
+  const checkingText = quote?.paymentChecking || unsure || "";
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
   const canPay = formValid && quoteOk && !quoting;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
@@ -632,6 +633,8 @@ export default function Checkout() {
     const about = { variationIds: asked.items.map((i) => i.variationId), code: asked.discountCode ?? null };
     if (answer.paymentChecking) {
       markWaiting({ order: tabOrder(), ...about });
+      // the checking message is the one thing said now: a provider error from the press that led here goes
+      setPayError("");
       return;
     }
     if (priced.dataUpdatedAt < unsureAt.current) return; // asked before the unsure answer came: the next answer says
