@@ -8,8 +8,8 @@
  * Kept with it, for the tab only (memory, plus sessionStorage so a reload keeps them):
  *  - the order of the tab's latest checkout, so a payment whose answer never came back is recognised as theirs once it is recorded;
  *  - that the tab is waiting on an unsure payment of its own (a quote said `paymentChecking`, or a payment answered 504
- *    PAYMENT_UNCONFIRMED): until that is settled, emptying the cart keeps the token, the server's only way to refuse that guest a
- *    second charge;
+ *    PAYMENT_UNCONFIRMED), with that order and what it held: until that is settled, emptying the cart keeps the token, the
+ *    server's only way to refuse that guest a second charge, and a checkout of other items in the meantime says nothing about it;
  *  - the discount code applied, so a reload keeps it (the server still decides whether it applies);
  *  - who was signed in when they were kept: when the account changes (signed out, or someone else signed in on a shared computer or
  *    the convention device), all of it is forgotten, so nobody is shown another person's payment or cancels their checkout.
@@ -71,9 +71,20 @@ export function forgetHold() {
   for (const key of [KEY, ORDER_KEY, WAITING_KEY, CODE_KEY, OWNER_KEY]) write(key, null);
 }
 
-/** This tab's payment had no certain answer: it waits for the shop's payment check, and keeps its proof until then. */
-export function markWaiting() {
-  write(WAITING_KEY, "1");
+/** The unsure payment this tab waits on: its order when known, and the items and code that checkout held. */
+export interface WaitingOn {
+  order: number | null;
+  variationIds: string[];
+  code: string | null;
+}
+
+/**
+ * This tab's payment had no certain answer: it waits for the shop's payment check, and keeps its proof until then. What it waits on
+ * is kept from the first time it is marked, so a later checkout of other items doesn't replace it.
+ */
+export function markWaiting(on: WaitingOn) {
+  if (waiting()) return;
+  write(WAITING_KEY, JSON.stringify(on));
 }
 /** The unsure payment was settled (either way): the token goes back to being forgotten with the cart. */
 export function stopWaiting() {
@@ -81,7 +92,46 @@ export function stopWaiting() {
 }
 /** This tab is waiting on an unsure payment of its own. */
 export function waiting(): boolean {
-  return read(WAITING_KEY) === "1";
+  return read(WAITING_KEY) !== null;
+}
+
+/** What this tab waits on, or null. A marker from before the order and items were kept ("1") waits on anything. */
+export function waitingOn(): WaitingOn | null {
+  const kept = read(WAITING_KEY);
+  if (kept === null) return null;
+  try {
+    const on = JSON.parse(kept) as Partial<WaitingOn> | null;
+    if (on && typeof on === "object")
+      return {
+        order: typeof on.order === "number" && Number.isInteger(on.order) && on.order > 0 ? on.order : null,
+        variationIds: Array.isArray(on.variationIds) ? on.variationIds.filter((v): v is string => typeof v === "string") : [],
+        code: typeof on.code === "string" && on.code ? on.code : null,
+      };
+  } catch {
+    /* the older marker */
+  }
+  return { order: null, variationIds: [], code: null };
+}
+
+/**
+ * Whether a quote of these items and this code can say how the waited-on payment ended: it holds one of that checkout's items, or
+ * its code (the server answers only for those).
+ */
+export function covers(on: WaitingOn, asked: { variationIds: string[]; code: string | null }): boolean {
+  if (!on.variationIds.length && !on.code) return true;
+  const code = (c: string | null) => c?.trim().toUpperCase() || null;
+  return asked.variationIds.some((v) => on.variationIds.includes(v)) || (!!on.code && code(on.code) === code(asked.code));
+}
+
+/**
+ * An order of this tab was paid. When it is the one the tab waits on (or nothing waits), everything is forgotten; when another
+ * payment of the tab is still being checked, its proof and what it waits on stay.
+ */
+export function orderPaid(orderId: number) {
+  const on = waitingOn();
+  if (!on || on.order === null || on.order === orderId) return forgetHold();
+  write(ORDER_KEY, null);
+  write(CODE_KEY, null);
 }
 
 /**
