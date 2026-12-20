@@ -89,6 +89,11 @@ interface Quote {
   shippingOption?: ShippingOption | null;
   /** Couriers' live rates (true) or the shop's flat standard/express prices (false). */
   shippingLive?: boolean;
+  /**
+   * This buyer's own earlier payment for these items or this code is still being checked (a card charge whose answer didn't come
+   * back): what to tell them ("Please don't pay again yet"). Paying waits until a quote no longer says so. Older APIs send nothing.
+   */
+  paymentChecking?: string | null;
 }
 
 /** One courier choice: `cents` is what the shopper pays (free-shipping rule applied), `fullCents` what the courier charges. */
@@ -314,6 +319,8 @@ export default function Checkout() {
     placeholderData: keepPreviousData, // the last totals stay on screen while new ones are worked out
     // coming back from a payment window must not hold up the payment that is under way
     refetchOnWindowFocus: false,
+    // while an earlier payment is being checked, ask again now and then, so paying opens once it is settled
+    refetchInterval: (q) => (q.state.data?.paymentChecking ? 30_000 : false),
   });
   const quote: Quote | null = hasLines ? (priced.data ?? null) : null;
   const quoteError = hasLines && !quote ? (errorMessage(priced.error) ?? "") : "";
@@ -336,7 +343,7 @@ export default function Checkout() {
   const billErrors = billingSame || pickup ? {} : addressErrors(bill);
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
-  const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0;
+  const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !quote.paymentChecking;
   const canPay = formValid && quoteOk && !quoting;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
@@ -347,13 +354,15 @@ export default function Checkout() {
   const missingText = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
   const hint = quoting
     ? "Updating totals…"
-    : missing.length
-      ? `Fill in ${missingText} above to pay.`
-      : quote?.warnings.length
-        ? "Update your cart to continue."
-        : !quote && !quoteError
-          ? "Working out your totals…"
-          : "";
+    : quote?.paymentChecking
+      ? quote.paymentChecking
+      : missing.length
+        ? `Fill in ${missingText} above to pay.`
+        : quote?.warnings.length
+          ? "Update your cart to continue."
+          : !quote && !quoteError
+            ? "Working out your totals…"
+            : "";
 
   /**
    * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
@@ -846,6 +855,7 @@ export default function Checkout() {
                   )}
                   {!canPay &&
                     hint &&
+                    hint !== payError &&
                     ((config.provider === "paypal" && config.paypalClientId) ||
                       config.provider === "square" ||
                       config.provider === "test") && (
