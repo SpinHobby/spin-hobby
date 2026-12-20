@@ -22,12 +22,30 @@ const quote = (over = {}) => ({
 });
 const withCode = quote({ discountCents: 500, discount: { code: "RACE1" }, totalCents: 5039 });
 
-test("the loser of a race for a single-use code: the code is named as no longer available, with the new total", () => {
-  const fresh = quote({ discountMessage: "That code has already been used." });
-  const said = changedReason({ discountCode: "race1" }, withCode, fresh, money);
+test("the loser of a race for a single-use code: one clean sentence for the code, then the new total", () => {
+  const fresh = quote({ discountMessage: "That code has been used up." });
+  const said = changedReason({ discountCode: "race6" }, withCode, fresh, money);
+  assert.equal(said, "The code RACE6 has been used up, so it has been taken off. Your new total is $55.64: check it, then pay again.");
+});
+
+test("each reason the server gives for taking a code off reads as one sentence naming the code", () => {
+  // every message of spin-hobby-server src/modules/discounts/discount-math.ts (applyDiscount)
+  const cases = [
+    ["That code isn't valid.", "The code RACE1 isn't valid, so it has been taken off."],
+    ["That code isn't active yet.", "The code RACE1 isn't active yet, so it has been taken off."],
+    ["That code has expired.", "The code RACE1 has expired, so it has been taken off."],
+    ["That code has been used up.", "The code RACE1 has been used up, so it has been taken off."],
+    ["That code needs an order of $50.00 or more.", "The code RACE1 needs an order of $50.00 or more, so it has been taken off."],
+  ];
+  for (const [why, sentence] of cases) {
+    const said = changedReason({ discountCode: "RACE1" }, withCode, quote({ discountMessage: why }), money);
+    assert.equal(said, `${sentence} Your new total is $55.64: check it, then pay again.`);
+    assert.doesNotMatch(said, /\(|That code/);
+  }
+  // wording the website does not know yet: the plain sentence, then the server's own words as their own sentence
   assert.equal(
-    said,
-    "The code RACE1 is no longer available (That code has already been used), so it has been taken off. Your new total is $55.64: check it, then pay again.",
+    changedReason({ discountCode: "RACE1" }, withCode, quote({ discountMessage: "Codes are paused today" }), money),
+    "The code RACE1 is no longer available, so it has been taken off. Codes are paused today. Your new total is $55.64: check it, then pay again.",
   );
 });
 
@@ -181,6 +199,32 @@ test("a cart with lines means the general card: the order card is only for right
   // a new purchase or payment starts: forgotten
   clearPlacedOrder();
   assert.equal(recentPlacedOrder(2_000), null);
+  delete globalThis.localStorage;
+});
+
+test("the error screen's record holds no copy of the cart, and is removed once it is read too old", () => {
+  const store = memoryStorage();
+  const cart = JSON.stringify([{ variationId: "v1", name: "Eva Blu-ray", unitPriceCents: 4400, quantity: 1 }]);
+  store.set(CART, cart);
+  rememberPlacedOrder(152, true, 1_000);
+  const saved = store.get("spinhobby-last-order");
+  assert.ok(!saved.includes("Eva Blu-ray") && !saved.includes("4400") && !saved.includes("v1"), saved);
+  assert.ok(saved.length < 120, "a small fingerprint, not a copy");
+  // the cart as paid (not yet emptied), then emptied: still the order card; refilled: the general card
+  assert.equal(recentPlacedOrder(1_000 + 60_000), 152);
+  store.set(CART, "[]");
+  assert.equal(recentPlacedOrder(1_000 + 60_000), 152);
+  store.set(CART, JSON.stringify([{ variationId: "v2", quantity: 1 }]));
+  assert.equal(recentPlacedOrder(1_000 + 60_000), null);
+  assert.ok(store.has("spinhobby-last-order"), "a refilled cart only hides the card for now");
+  // eleven minutes on: forgotten, and the entry is gone
+  store.set(CART, "[]");
+  assert.equal(recentPlacedOrder(1_000 + 11 * 60_000), null);
+  assert.equal(store.has("spinhobby-last-order"), false);
+  // an unreadable entry goes too
+  store.set("spinhobby-last-order", "not json");
+  assert.equal(recentPlacedOrder(2_000), null);
+  assert.equal(store.has("spinhobby-last-order"), false);
   delete globalThis.localStorage;
 });
 

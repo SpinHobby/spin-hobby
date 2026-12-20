@@ -20,7 +20,7 @@ import { customerName, type AdminData } from "./data";
 import { inUse } from "./inUse";
 import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
 import { shopDate, shopDay } from "./shopTime";
-import { refundedOf, stageBadge } from "./orderStage";
+import { refundedOf, shippedTabLabel, stageBadge } from "./orderStage";
 import { OrderDrawer, type Ctx } from "./Screens";
 import "./ordersScreen.scss";
 
@@ -37,7 +37,7 @@ const TABS: [label: string, view: string][] = [
   ["To ship", "to-ship"],
   ...(isOn("localPickup") ? ([["To pick up", "to-pick-up"]] as [string, string][]) : []),
   ["Pre-order", "preorder"],
-  ["Shipped", "shipped"],
+  [shippedTabLabel(isOn("localPickup")), "shipped"],
   ["Refunded / cancelled", "refunded"], // a cancelled order is a refunded one; its row says Cancelled
 ];
 const viewOf = (tab: string) => TABS.find(([label]) => label === tab)?.[1] ?? "all";

@@ -26,6 +26,17 @@ export interface AskedFor {
 }
 
 /**
+ * One sentence for a code the server took off. Its reasons (spin-hobby-server src/modules/discounts/discount-math.ts) all read
+ * "That code ...": "isn't valid", "isn't active yet", "has expired", "has been used up", "needs an order of $50.00 or more", so the
+ * sentence names the code in their place. Any other wording is kept as the server's own sentence after the plain one.
+ */
+function codeDropped(code: string, why: string): string {
+  const reason = /^That code (.+?)\.?$/.exec(why)?.[1];
+  if (reason) return `The code ${code} ${reason}, so it has been taken off.`;
+  return `The code ${code} is no longer available, so it has been taken off.${why ? ` ${/[.!?]$/.test(why) ? why : `${why}.`}` : ""}`;
+}
+
+/**
  * Why paying stopped, when the server's totals differ from the ones on screen: the code is no longer available, a price changed,
  * an item sold or can't be had in that number, the courier option went. Ends with the new total when the cart can be paid as it
  * is now, and with what to do when it can't. Null when nothing the shopper would notice changed.
@@ -38,12 +49,7 @@ export function changedReason(
 ): string | null {
   const said: string[] = [];
   const code = asked.discountCode?.trim();
-  if (code && !fresh.discount) {
-    const why = fresh.discountMessage?.trim();
-    said.push(
-      `The code ${code.toUpperCase()} is no longer available${why ? ` (${why.replace(/\.$/, "")})` : ""}, so it has been taken off.`,
-    );
-  }
+  if (code && !fresh.discount) said.push(codeDropped(code.toUpperCase(), fresh.discountMessage?.trim() ?? ""));
   if (fresh.warnings.length || !fresh.lines.length) said.push("Something in your cart sold or changed: see the note under your items.");
   else if (shown) {
     const before = new Map(shown.lines.map((l) => [l.variationId, l.unitPriceCents]));

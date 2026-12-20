@@ -5,6 +5,8 @@
  * starts (a line added to the cart, "Buy now", a new payment), and an order paid from the cart no longer counts once the cart holds
  * other lines than the ones paid for. (The cart is emptied in an effect, so a page that breaks while showing the confirmation can
  * still find the paid lines saved: those are the order's, not a new cart.) Best effort (storage may be blocked). No imports, so the error screen stays as light as it is.
+ * The record keeps the order number, the time and a fingerprint of the cart as paid for (never the cart's items or prices), and is
+ * removed when it is found too old.
  */
 
 const KEY = "spinhobby-last-order";
@@ -20,8 +22,8 @@ export const RECENT_ORDER_MS = 10 * 60_000;
 export function rememberPlacedOrder(orderId: number, fromCart = true, now = Date.now()) {
   try {
     // the cart as it was paid for, to tell those lines (not yet cleared) from a cart filled again afterwards
-    const cart = fromCart ? localStorage.getItem(CART_KEY) : null;
-    localStorage.setItem(KEY, JSON.stringify({ orderId, at: now, fromCart, cart }));
+    const raw = fromCart ? localStorage.getItem(CART_KEY) : null;
+    localStorage.setItem(KEY, JSON.stringify({ orderId, at: now, fromCart, cart: raw === null ? null : fingerprint(raw) }));
   } catch {
     /* private mode or storage full: the error screen keeps its general words */
   }
@@ -36,12 +38,22 @@ export function clearPlacedOrder() {
   }
 }
 
-/** The cart holds lines other than the ones that order paid for. */
+/**
+ * A short fingerprint of the saved cart (its length and a 32-bit FNV-1a hash of its text): enough to tell the cart as paid for from a
+ * different one, with nothing of its items or prices in it.
+ */
+function fingerprint(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+/** The cart holds lines other than the ones that order paid for (`paid`: the fingerprint of the cart as paid for). */
 function cartRefilled(paid: unknown): boolean {
   try {
     const raw = localStorage.getItem(CART_KEY);
     const lines = JSON.parse(raw ?? "[]") as unknown;
-    return Array.isArray(lines) && lines.length > 0 && raw !== paid;
+    return Array.isArray(lines) && lines.length > 0 && (raw === null || fingerprint(raw) !== paid);
   } catch {
     return false;
   }
@@ -56,11 +68,20 @@ export function recentPlacedOrder(now = Date.now()): number | null {
       fromCart?: unknown;
       cart?: unknown;
     } | null;
-    if (!saved || typeof saved.orderId !== "number" || !Number.isInteger(saved.orderId) || saved.orderId <= 0) return null;
-    if (typeof saved.at !== "number" || now - saved.at < 0 || now - saved.at > RECENT_ORDER_MS) return null;
+    if (!saved) return null;
+    if (typeof saved.orderId !== "number" || !Number.isInteger(saved.orderId) || saved.orderId <= 0 || typeof saved.at !== "number") {
+      clearPlacedOrder(); // not a record this code wrote
+      return null;
+    }
+    if (now - saved.at > RECENT_ORDER_MS) {
+      clearPlacedOrder(); // too old to talk about: removed, not just ignored
+      return null;
+    }
+    if (now - saved.at < 0) return null;
     if (saved.fromCart !== false && cartRefilled(saved.cart)) return null;
     return saved.orderId;
   } catch {
+    clearPlacedOrder(); // unreadable: removed
     return null;
   }
 }
