@@ -9,13 +9,41 @@ export type OrderStage =
   "pending" | "to_ship" | "to_pick_up" | "ready_for_pickup" | "picked_up" | "shipped" | "preorder" | "cancelled" | "refunded";
 export type OrderAction = "ship" | "pickup_ready" | "picked_up" | "refund" | "cancel" | "restock";
 
-/** The admin's order with the fields the server adds to each one (GET /admin/orders and /admin/orders/:id). */
+/** The payment check has no definite answer for the order's charge (the server's payment-facts.ts). */
+export interface PaymentUnanswered {
+  since: string;
+  latest_attempt_at: string;
+  /** When staff may cancel it: 15 minutes after its latest attempt (unless the provider says it is in progress). */
+  cancel_from: string;
+  provider: "square" | "paypal";
+  in_progress: boolean;
+  reason: string | null;
+  last_checked_at: string | null;
+  alerted: boolean;
+  payment_check_on: boolean;
+}
+/** A payment arrived after the order was cancelled; `open` while it waits for staff to ship or refund it. */
+export interface PaidAfterCancel {
+  at: string;
+  cancelled_by: "staff" | "hold" | "other";
+  stock_short: boolean;
+  also_paid: number[];
+  open: boolean;
+}
+
+/**
+ * The admin's order with the fields the server adds to each one (GET /admin/orders and /admin/orders/:id). The payment fields are null
+ * for an ordinary order and missing from an older server (orderPayment.tsx).
+ */
 export type StagedOrder = Order & {
   stage?: OrderStage;
   stage_label?: string;
   partly_refunded?: boolean;
   actions?: OrderAction[];
   refunded_cents?: number;
+  payment_unanswered?: PaymentUnanswered | null;
+  cancelled_unanswered?: { at: string } | null;
+  paid_after_cancel?: PaidAfterCancel | null;
 };
 
 /**

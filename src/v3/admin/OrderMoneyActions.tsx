@@ -4,6 +4,8 @@ import { api } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
 import { can } from "./orderStage";
+import { chargeMayHaveMoved } from "./orderPayment";
+import { UnansweredCancelWords } from "./PaymentWords";
 
 /**
  * The order drawer's Refund and Cancel order buttons (behind the `orderRefundTools` flag), each with its own dialog:
@@ -155,7 +157,9 @@ export function OrderMoneyActions({
             update({ status: res.status, refunded_cents: res.refundedCents ?? order.refunded_cents });
             flash(
               unpaid
-                ? `Order #${order.id} cancelled · its items are free for other shoppers`
+                ? `Order #${order.id} cancelled · its items are free for other shoppers${
+                    chargeMayHaveMoved(order) ? " · a payment that still arrives is recorded on it and the shop is emailed" : ""
+                  }`
                 : outcome(res, `Order #${order.id} cancelled and refunded`),
             );
             setOpen("");
@@ -343,7 +347,10 @@ function CancelDialog({
       onConfirm={confirm}
       message={
         <>
-          {unpaid ? (
+          {unpaid && chargeMayHaveMoved(order) ? (
+            // its charge was asked for and never answered: nobody knows whether money moved (orderPayment.tsx)
+            <UnansweredCancelWords o={order} />
+          ) : unpaid ? (
             <p>
               This checkout was never paid. Cancelling it ends it now, so its items are free for other shoppers straight away. Nobody is
               charged or emailed.
