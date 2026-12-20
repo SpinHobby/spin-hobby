@@ -2,45 +2,114 @@
  * The proof that this tab's unfinished checkout is the shopper's own (the server's orders/own-hold.ts). POST /checkout/intent
  * answers with a `holdToken`; it is sent back with every POST /cart/quote and POST /checkout/intent of this tab, so a checkout the
  * shopper left unpaid (the PayPal window closed, a 3-D Secure step abandoned, a payment that failed in the browser) never holds
- * its last unit or its single-use code against them. Kept for the tab only (memory, plus sessionStorage so a reload keeps it), and
- * forgotten once the order is paid or the cart is emptied. A token the server doesn't know proves nothing, so nothing breaks if it
- * is lost or stale.
+ * its last unit or its single-use code against them, and a payment of theirs that is still being checked is never charged twice.
+ * A token the server doesn't know proves nothing, so nothing breaks if it is lost or stale.
+ *
+ * Kept with it, for the tab only (memory, plus sessionStorage so a reload keeps them):
+ *  - the order of the tab's latest checkout, so a payment whose answer never came back is recognised as theirs once it is recorded;
+ *  - that the tab is waiting on an unsure payment of its own (a quote said `paymentChecking`, or a payment answered 504
+ *    PAYMENT_UNCONFIRMED): until that is settled, emptying the cart keeps the token, the server's only way to refuse that guest a
+ *    second charge;
+ *  - the discount code applied, so a reload keeps it (the server still decides whether it applies);
+ *  - who was signed in when they were kept: when the account changes (signed out, or someone else signed in on a shared computer or
+ *    the convention device), all of it is forgotten, so nobody is shown another person's payment or cancels their checkout.
+ * All of it is forgotten once the order is paid, or when the cart is emptied while nothing is waiting.
  */
 
 const KEY = "spin.checkoutHold";
+const ORDER_KEY = "spin.checkoutOrder";
+const WAITING_KEY = "spin.checkoutWaiting";
+const CODE_KEY = "spin.checkoutCode";
+const OWNER_KEY = "spin.checkoutFor";
 const SHAPE = /^[A-Za-z0-9_-]{43}$/;
-let held: string | null = null;
+/** What this page remembers when sessionStorage is blocked or full. */
+const memory = new Map<string, string>();
 
-/** The token of this tab's latest checkout, or null. */
-export function holdProof(): string | null {
-  if (held) return held;
+function read(key: string): string | null {
+  if (memory.has(key)) return memory.get(key)!;
   try {
-    const kept = sessionStorage.getItem(KEY);
-    return kept && SHAPE.test(kept) ? kept : null;
+    return sessionStorage.getItem(key);
   } catch {
     return null; // storage blocked: only what this page remembers
   }
 }
-
-/** Keeps the token a new checkout came back with (it replaces the earlier one, whose checkout the server just let go). */
-export function keepHold(token: unknown) {
-  if (typeof token !== "string" || !SHAPE.test(token)) return;
-  held = token;
+function write(key: string, value: string | null) {
+  if (value === null) memory.delete(key);
+  else memory.set(key, value);
   try {
-    sessionStorage.setItem(KEY, token);
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
   } catch {
     /* private mode or storage full: kept in memory for this page */
   }
 }
 
-/** The order was paid, or the cart emptied: nothing of this tab is waiting any more. */
+/** The token of this tab's latest checkout, or null. */
+export function holdProof(): string | null {
+  const kept = read(KEY);
+  return kept && SHAPE.test(kept) ? kept : null;
+}
+
+/**
+ * Keeps the token a new checkout came back with (it replaces the earlier one, whose checkout the server just let go), and that
+ * checkout's order. An API without tokens sends none: the order is still kept.
+ */
+export function keepHold(token: unknown, orderId?: unknown) {
+  if (typeof orderId === "number" && Number.isInteger(orderId) && orderId > 0) write(ORDER_KEY, String(orderId));
+  if (typeof token !== "string" || !SHAPE.test(token)) return;
+  write(KEY, token);
+}
+
+/** The order of this tab's latest checkout, or null. */
+export function tabOrder(): number | null {
+  const id = Number(read(ORDER_KEY));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** The order was paid, or the cart emptied with nothing waiting, or the account changed: nothing of this tab is waiting any more. */
 export function forgetHold() {
-  held = null;
-  try {
-    sessionStorage.removeItem(KEY);
-  } catch {
-    /* nothing kept */
-  }
+  for (const key of [KEY, ORDER_KEY, WAITING_KEY, CODE_KEY, OWNER_KEY]) write(key, null);
+}
+
+/** This tab's payment had no certain answer: it waits for the shop's payment check, and keeps its proof until then. */
+export function markWaiting() {
+  write(WAITING_KEY, "1");
+}
+/** The unsure payment was settled (either way): the token goes back to being forgotten with the cart. */
+export function stopWaiting() {
+  write(WAITING_KEY, null);
+}
+/** This tab is waiting on an unsure payment of its own. */
+export function waiting(): boolean {
+  return read(WAITING_KEY) === "1";
+}
+
+/**
+ * The cart was emptied: the tab has no unfinished checkout to send back, so everything is forgotten, unless its payment is still
+ * being checked (the proof is then what keeps a second checkout from charging again). Returns whether it was forgotten.
+ */
+export function cartEmptied(): boolean {
+  if (waiting()) return false;
+  forgetHold();
+  return true;
+}
+
+/** The code applied in this tab, kept across a reload. */
+export function rememberedCode(): string {
+  return read(CODE_KEY) ?? "";
+}
+export function rememberCode(code: string) {
+  write(CODE_KEY, code.trim() ? code.trim() : null);
+}
+
+/**
+ * Who is signed in now ("" for a guest), told on every render of checkout before anything is sent: what the tab kept for someone
+ * else is forgotten first.
+ */
+export function holdAccount(account: string) {
+  const was = read(OWNER_KEY);
+  if (was !== null && was !== account) forgetHold();
+  if (was !== account) write(OWNER_KEY, account);
 }
 
 /** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with this tab's proof added when it has one. */
