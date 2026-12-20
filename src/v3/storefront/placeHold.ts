@@ -1,4 +1,4 @@
-import { landingY } from "./keepPlace.js";
+import { hashTarget, landingY } from "./keepPlace.js";
 
 /*
  * Landing where the shopper meant on the home page, while it is still filling in. A link to a place on it (/#events) and Back from a
@@ -90,7 +90,8 @@ export function holdHash(id: string): () => void {
  */
 export function followHashJumps(): () => void {
   const onHash = () => {
-    if (window.location.hash.length > 1) holdHash(decodeURIComponent(window.location.hash.slice(1)));
+    const id = hashTarget(window.location.hash);
+    if (id) holdHash(id);
   };
   window.addEventListener("hashchange", onHash);
   return () => window.removeEventListener("hashchange", onHash);

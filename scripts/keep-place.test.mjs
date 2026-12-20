@@ -3,7 +3,7 @@
 // Run with `npm run test:scroll` (Node's own test runner; the website has no other test setup).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorIndex, keepShift, keptPlace, landingY, placeOf } from "../src/v3/storefront/keepPlace.js";
+import { anchorIndex, hashTarget, keepShift, keptPlace, landingY, placeOf } from "../src/v3/storefront/keepPlace.js";
 
 test("the first box of the column still on screen is the one kept in place", () => {
   // bottoms relative to the window's top: the first two are scrolled past, the third reaches into the window
@@ -74,4 +74,13 @@ test("Back and links to a place land on it, within the page", () => {
   // never above the top of the page, and a page shorter than the window cannot scroll at all
   assert.deepEqual(landingY(-40, 3000), { y: 0, reachable: true });
   assert.deepEqual(landingY(300, -200), { y: 0, reachable: false });
+});
+
+test("a link to a place on the page: its id, decoded; a hash that cannot be decoded is no hash, never an error", () => {
+  assert.equal(hashTarget("#events"), "events");
+  assert.equal(hashTarget("#sold%20title"), "sold title");
+  assert.equal(hashTarget("#%E0%A4"), null); // a cut-off UTF-8 sequence: decodeURIComponent throws on it
+  assert.equal(hashTarget("#%"), null);
+  assert.equal(hashTarget("#"), null);
+  assert.equal(hashTarget(""), null);
 });

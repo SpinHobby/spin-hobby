@@ -90,6 +90,7 @@ import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
+import { hashTarget } from "./keepPlace.js";
 import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck } from "./headerTuck";
 import { seriesOfSearch, startFilters } from "./startFilters";
@@ -390,8 +391,10 @@ export default function Storefront() {
     // the address's own #place, except when only the #place changed (a jump on this page keeps its history entry).
     const place = sameEntry ? undefined : scrollMemory.get(location.key);
     if (place) return holdPlace(place);
-    // (a jump on this page is already held from its hashchange; by the time React draws it the visitor may have jumped on again)
-    if (location.hash && location.hash === window.location.hash) return holdHash(decodeURIComponent(location.hash.slice(1)));
+    // (a jump on this page is already held from its hashchange; by the time React draws it the visitor may have jumped on again).
+    // A hash that cannot be decoded is no hash: the page starts at the top.
+    const target = hashTarget(location.hash);
+    if (target && location.hash === window.location.hash) return holdHash(target);
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
   }, [location.key, location.hash, productId, scrollMemory]);
 
