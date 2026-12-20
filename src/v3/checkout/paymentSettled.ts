@@ -11,6 +11,11 @@ export interface SettledPayment {
   paid: boolean;
   status: string;
   items: { variationId: string; quantity: number }[];
+  /**
+   * Sent (true) only for a paid order whose money arrived after the order had been cancelled (the API's `paid_after_cancel`): its items
+   * may be gone, so the shop checks them before it ships or refunds it. An older API never sends it.
+   */
+  afterCancel?: boolean;
 }
 
 /** The parts of a quote this reads. An API older than these fields sends neither (undefined, never null). */
@@ -106,6 +111,18 @@ export function afterPurchase(
   const took = new Map<string, number>();
   for (const b of bought) took.set(b.variationId, (took.get(b.variationId) ?? 0) + b.quantity);
   return lines.map((l) => ({ variationId: l.variationId, quantity: Math.max(0, l.quantity - (took.get(l.variationId) ?? 0)) }));
+}
+
+/**
+ * The late confirmation of an order paid after it had been cancelled promises no packing (checksItemsFirst): the receipt email says
+ * the same. Followed on the page by who is emailed, and how it ends.
+ */
+export const PAID_AFTER_CANCEL =
+  "Your payment reached us after this order had been cancelled, so we're checking that we still have everything for you.";
+
+/** The order went through only after it had been cancelled: its confirmation says PAID_AFTER_CANCEL, never "we're packing it up". */
+export function checksItemsFirst(payment: Pick<SettledPayment, "afterCancel"> | null | undefined): boolean {
+  return payment?.afterCancel === true;
 }
 
 /** Said once, when the earlier payment did not go through. */
