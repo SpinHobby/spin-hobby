@@ -10,7 +10,7 @@ globalThis.sessionStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
-const { afterPurchase, outcomeOf } = await import("../src/v3/checkout/paymentSettled.ts");
+const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, NOT_PAID, outcomeOf } = await import("../src/v3/checkout/paymentSettled.ts");
 const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
 const TOKEN = "t".repeat(43);
@@ -203,21 +203,59 @@ test("a quote of other items says nothing about the payment the tab waits on", (
   assert.equal(hold.covers(ON, { variationIds: ["v9"], code: "once1" }), "code");
   assert.equal(hold.covers(ON, { variationIds: ["v9", "v1"], code: "once1" }), true);
   assert.equal(hold.covers({ order: null, variationIds: [], code: null }, other), true);
-  // nothing in that quote: no "we're no longer checking", no "didn't go through"
-  assert.equal(outcomeOf({ paymentChecking: null, paymentSettled: null }, { ...waitingTab, covers: false }), null);
-  assert.equal(outcomeOf({ paymentChecking: null }, { ...waitingTab, covers: false }), null);
+  // nothing in that quote: no "we're no longer checking", no "didn't go through", only "not about it"
+  const elsewhere = { kind: "elsewhere" };
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: null }, { ...waitingTab, covers: false }), elsewhere);
+  assert.deepEqual(outcomeOf({ paymentChecking: null }, { ...waitingTab, covers: false }), elsewhere);
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: paid }, { ...waitingTab, covers: false }), elsewhere);
 });
 
 test("a quote that shares only the code: the server's silence is no news (a reusable code is never answered for)", () => {
   const byCode = { ...waitingTab, covers: "code" };
   // the API's unsure-charge lets other items be bought with a reusable code meanwhile: no "still checking" for that cart, and
   // the payment is not "no longer checked" for it either
-  assert.equal(outcomeOf({ paymentChecking: null, paymentSettled: null }, byCode), null);
+  assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: null }, byCode), { kind: "elsewhere" });
+  // still checked for that cart (a limited code): nothing to say yet
+  assert.equal(outcomeOf({ paymentChecking: "We're still checking…", paymentSettled: null }, byCode), null);
   // a limited code: the server answers for it, and that answer is taken
   assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: paid }, byCode), { kind: "paid", payment: paid });
   assert.deepEqual(outcomeOf({ paymentChecking: null, paymentSettled: unpaid }, byCode), { kind: "unpaid" });
   // an API with neither field behaves as before
   assert.deepEqual(outcomeOf({}, byCode), { kind: "unknown" });
+});
+
+test("what checkout does with each outcome: only a settled payment ends the wait, a quote of other items only lets this cart pay", () => {
+  const unsure = "We couldn't confirm your payment.";
+  assert.deepEqual(afterOutcome({ kind: "elsewhere" }, unsure), { stopWaiting: false, unsure: "", payError: null, note: "" });
+  assert.deepEqual(afterOutcome({ kind: "unpaid" }, unsure), { stopWaiting: true, unsure: "", payError: "", note: NOT_PAID });
+  assert.deepEqual(afterOutcome({ kind: "ended" }, unsure), { stopWaiting: true, unsure: "", payError: "", note: CHECK_ENDED });
+  assert.deepEqual(afterOutcome({ kind: "unknown" }, unsure), { stopWaiting: true, unsure: "", payError: unsure, note: "" });
+});
+
+test("a 504 on [v1] with a reusable code, then a cart of [v9] with that code: it can be paid, and the proof and the wait stay", () => {
+  // the tab's payment for v1 with PUB answered 504 PAYMENT_UNCONFIRMED (Checkout.tsx refused)
+  hold.holdAccount("");
+  hold.keepHold(TOKEN, 149);
+  const on = { order: 149, variationIds: ["v1"], code: "PUB" };
+  hold.markWaiting(on);
+  let unsure = "We couldn't confirm your payment.";
+  assert.equal(checkingNow({ paymentChecking: "We're still checking…" }, unsure), true);
+  // the cart becomes [v9] with PUB: the API (unsure-charge) says nothing of order 149 on it, and would take the payment
+  const fresh = { paymentChecking: null, paymentSettled: null };
+  const outcome = outcomeOf(fresh, { waiting: true, order: on.order, covers: hold.covers(on, { variationIds: ["v9"], code: "pub" }) });
+  assert.deepEqual(outcome, { kind: "elsewhere" });
+  const next = afterOutcome(outcome, unsure);
+  if (next.stopWaiting) hold.stopWaiting();
+  unsure = next.unsure;
+  // the pay button follows the server: not checking, so it is on (as after a reload), with no "no longer checking" note
+  assert.equal(checkingNow(fresh, unsure), false);
+  assert.equal(next.note, "");
+  // the proof and what the tab waits on stay, so emptying the cart keeps them and the server can still refuse a second charge
+  assert.deepEqual(hold.waitingOn(), on);
+  assert.equal(hold.holdProof(), TOKEN);
+  assert.equal(hold.cartEmptied(), false);
+  // back to [v1]: the server says it is still checked, and paying waits again
+  assert.equal(checkingNow({ paymentChecking: "We're still checking…" }, unsure), true);
 });
 
 test("what the tab waits on is kept from the first mark, and a payment of other items doesn't forget it", () => {

@@ -39,26 +39,56 @@ export type Outcome =
    * hold let go while its charge was still unsure): neither "it went through" nor "you weren't charged" can be said. */
   | { kind: "ended" }
   /** An API with neither field (the one before round E): nothing ever says the check ended, so the page keeps what it was told. */
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+  /** A quote of other items, or of other items with only the code (a reusable one the server never answers for): it says nothing
+   * of the waited-on payment, and the server's silence means this cart is not held up by it. The tab keeps waiting, with its proof,
+   * but this cart's pay button follows the server's `paymentChecking` alone, as after a reload (the server still refuses a second
+   * charge with 504 while its guard applies). */
+  | { kind: "elsewhere" };
 
 /**
- * What a fresh quote says about this tab's earlier payment, or null when there is nothing to say (still checking, nothing of this
- * tab's, or a quote of other items). Only news of the tab's own order counts: the one it waits on, or its latest checkout (a payment
- * whose answer never reached the tab at all). A tab waiting with no order known (another device of the account) takes only "it went
- * through", never another order's "didn't go through". That it didn't go through is said only to a tab that was waiting, since a
- * tab whose card was simply declined was told so already.
+ * What a fresh quote says about this tab's earlier payment, or null when there is nothing to say (still checking, or nothing of
+ * this tab's); "elsewhere" when the tab waits and the quote is not about that payment. Only news of the tab's own order counts:
+ * the one it waits on, or its latest checkout (a payment whose answer never reached the tab at all). A tab waiting with no order
+ * known (another device of the account) takes only "it went through", never another order's "didn't go through". That it didn't
+ * go through is said only to a tab that was waiting, since a tab whose card was simply declined was told so already.
  */
 export function outcomeOf(fresh: PaymentNews, tab: TabPayment): Outcome | null {
   if (fresh.paymentChecking) return null;
   const settled = fresh.paymentSettled;
   const ours = !!settled && (tab.order === null ? tab.waiting && settled.paid : settled.orderId === tab.order);
   if (!tab.waiting) return ours && settled?.paid ? { kind: "paid", payment: settled } : null;
-  if (tab.covers === false) return null;
+  if (tab.covers === false) return { kind: "elsewhere" };
   if (ours && settled) return settled.paid ? { kind: "paid", payment: settled } : { kind: "unpaid" };
   if (settled === undefined && fresh.paymentChecking === undefined) return { kind: "unknown" };
   // only the code ties this quote to the payment: if it is a reusable one the server says nothing, even while it is still checked
-  if (tab.covers === "code") return null;
+  if (tab.covers === "code") return { kind: "elsewhere" };
   return { kind: "ended" };
+}
+
+/**
+ * What checkout does with an outcome that is not "paid": its new `unsure`, its pay error (null: left as it is) and the note to say
+ * once (empty: none), and whether the wait ends.
+ */
+export function afterOutcome(
+  outcome: Exclude<Outcome, { kind: "paid" }>,
+  unsure: string,
+): { stopWaiting: boolean; unsure: string; payError: string | null; note: string } {
+  // nothing said of the waited-on payment: the wait and its proof stay, and this cart is no longer held up by the 504's words
+  // (a refusal of this cart's own payment, shown meanwhile, stays too)
+  if (outcome.kind === "elsewhere") return { stopWaiting: false, unsure: "", payError: null, note: "" };
+  return {
+    stopWaiting: true,
+    unsure: "",
+    // an API that never says how it ended: what the payment's answer said stays, as it always did
+    payError: outcome.kind === "unknown" ? unsure : "",
+    note: outcome.kind === "unpaid" ? NOT_PAID : outcome.kind === "ended" ? CHECK_ENDED : "",
+  };
+}
+
+/** The buyer's own earlier payment is still being checked: the server's quote says so, or a payment of this tab just answered 504. */
+export function checkingNow(quote: PaymentNews | null | undefined, unsure: string): boolean {
+  return !!quote?.paymentChecking || !!unsure;
 }
 
 /** The cart's quantities once a paid order took its items: what it bought comes off, whatever else is in the cart stays. */
