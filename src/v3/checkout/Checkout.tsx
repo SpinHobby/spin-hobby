@@ -201,7 +201,7 @@ export default function Checkout() {
   const [settledNote, setSettledNote] = useState("");
   const reasonId = useId();
   const checkingRef = useRef<HTMLDivElement>(null);
-  const settledRef = useRef<HTMLDivElement>(null);
+  const payHeadingRef = useRef<HTMLHeadingElement>(null);
   const payErrorRef = useRef<HTMLDivElement>(null);
   const orderIdRef = useRef<number | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false); // phones: the order summary folds away above the form
@@ -660,12 +660,13 @@ export default function Checkout() {
   }, [answer, priced.dataUpdatedAt, askedKey]);
 
   // A pay button that turns itself off leaves the keyboard on the page's body: after a payment attempt it goes to the message that
-  // says why instead.
+  // says why instead. The "didn't go through" sentence is announced by its live region, so the keyboard goes to the Payment heading
+  // above it rather than onto the sentence (which would read it twice).
   useEffect(() => {
     if (!touched) return;
     const at = document.activeElement as HTMLButtonElement | null;
     if (at && at !== document.body && !at.disabled) return;
-    (checking ? checkingRef : settledNote ? settledRef : payErrorRef).current?.focus();
+    (checking ? checkingRef : settledNote ? payHeadingRef : payErrorRef).current?.focus();
   }, [touched, checking, settledNote, payError]);
 
   if (done)
@@ -888,7 +889,7 @@ export default function Checkout() {
             </section>
 
             <section className="co-section" aria-labelledby="co-h-pay">
-              <h2 id="co-h-pay">
+              <h2 id="co-h-pay" tabIndex={-1} ref={payHeadingRef}>
                 <i>3</i>Payment
               </h2>
               <div className="co-accepted" aria-label="Accepted payment methods">
@@ -976,17 +977,20 @@ export default function Checkout() {
                       {checkingText} {UPDATES_ITSELF}
                     </div>
                   )}
-                  {settledNote && !checking && (
-                    <div className="co-alert" role="status" tabIndex={-1} ref={settledRef}>
-                      {settledNote}
-                      {settledNote === CHECK_ENDED && (
-                        <>
-                          {" "}
-                          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-                        </>
-                      )}
-                    </div>
-                  )}
+                  {/* on the page from the start and empty, so the sentence put into it is announced */}
+                  <div role="status">
+                    {settledNote && !checking && (
+                      <div className="co-alert">
+                        {settledNote}
+                        {settledNote === CHECK_ENDED && (
+                          <>
+                            {" "}
+                            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {payError && (
                     <div className="co-alert co-alert--error" role="alert" tabIndex={-1} ref={payErrorRef}>
                       {payError}
@@ -1430,6 +1434,7 @@ function Success({
 }) {
   // the checkout this page showed is gone: the keyboard starts on the heading that says what happened
   const heading = useRef<HTMLHeadingElement>(null);
+  const lateId = useId(); // the focused heading is described by "Your earlier payment went through", so it is heard with it
   useEffect(() => {
     if (late) heading.current?.focus();
   }, [late]);
@@ -1453,11 +1458,11 @@ function Success({
         <span className="sh-eyebrow" style={{ color: "var(--teal)" }}>
           Order confirmed
         </span>
-        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined}>
+        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined} aria-describedby={late ? `${lateId}-late` : undefined}>
           Thank you! Order #{orderId}
         </h1>
         {late && (
-          <p role="status">
+          <p id={`${lateId}-late`}>
             <b>Your earlier payment went through,</b> so there's nothing more to pay.
           </p>
         )}
