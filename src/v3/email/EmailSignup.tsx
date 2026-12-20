@@ -11,6 +11,8 @@ import "./emailSignup.scss";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The one error the email box shows, short enough for the single line kept for it under the box at phone width. */
 const BAD_EMAIL = "Enter an email address like name@example.com.";
+/** A refusal about the address itself: the server's email rule says "email is required." or "Enter a valid email address.". */
+const ABOUT_EMAIL = /\bemail\b/i;
 
 type State = { step: "idle" } | { step: "sending" } | { step: "sent"; email: string } | { step: "failed"; message: string };
 
@@ -51,6 +53,7 @@ export function EmailSignup({ source }: { source: SignupSource }) {
     if (inFlight.current) return;
     const address = email.trim();
     if (!EMAIL.test(address)) {
+      setState({ step: "idle" }); // a refusal shown from the last try no longer applies
       setFieldError(BAD_EMAIL);
       focusEmail();
       return;
@@ -71,12 +74,17 @@ export function EmailSignup({ source }: { source: SignupSource }) {
       });
       setState({ step: "sent", email: address });
     } catch (error) {
-      const { status, payload } = error as { status?: number; payload?: { code?: string } };
-      if (status === 400) {
+      const { status, payload, message } = error as { status?: number; payload?: { code?: string }; message?: string };
+      if (status === 400 && ABOUT_EMAIL.test(message ?? "")) {
         setState({ step: "idle" });
-        // one plain line, whatever the server's validation said: the error has one line of room under the box (emailSignup.scss)
+        // one plain line for the address, whatever the server's words: the error has one line of room under the box (emailSignup.scss)
         setFieldError(BAD_EMAIL);
         focusEmail();
+        return;
+      }
+      if (status === 400) {
+        // refused for something else (the form's own details): the server's words on the form's error line, the address left alone
+        setState({ step: "failed", message: message || "We couldn't sign you up just now. Please try again in a few minutes." });
         return;
       }
       if (payload?.code === "CONSENT_CHANGED") void queryClient.invalidateQueries({ queryKey: TERMS_KEY });
