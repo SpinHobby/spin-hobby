@@ -45,7 +45,7 @@ import {
   waitingOn,
   withHold,
 } from "./ownHold";
-import { afterPurchase, CHECK_ENDED, NOT_PAID, outcomeOf, UPDATES_ITSELF, type SettledPayment } from "./paymentSettled";
+import { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, outcomeOf, UPDATES_ITSELF, type SettledPayment } from "./paymentSettled";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
 
 const MASCOT = MASCOTS.chibi;
@@ -375,7 +375,7 @@ export default function Checkout() {
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
   // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just answered 504
   // PAYMENT_UNCONFIRMED): paying waits, and one message says why
-  const checking = !!quote?.paymentChecking || !!unsure;
+  const checking = checkingNow(quote, unsure);
   // the server's words once its quote says so: they replace what the payment's own answer said
   const checkingText = quote?.paymentChecking || unsure || "";
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
@@ -650,11 +650,12 @@ export default function Checkout() {
       finish(outcome.payment.orderId, outcome.payment.status, outcome.payment.items);
       return;
     }
-    stopWaiting();
-    setUnsure("");
-    // an API that never says how it ended: what the payment's answer said stays, as it always did
-    setPayError(outcome.kind === "unknown" ? unsure : "");
-    if (outcome.kind !== "unknown") setSettledNote(outcome.kind === "unpaid" ? NOT_PAID : CHECK_ENDED);
+    // a quote of other items ("elsewhere") keeps the wait and its proof, and this cart follows the server's paymentChecking alone
+    const next = afterOutcome(outcome, unsure);
+    if (next.stopWaiting) stopWaiting();
+    setUnsure(next.unsure);
+    if (next.payError !== null) setPayError(next.payError);
+    if (next.note) setSettledNote(next.note);
     // finish and unsure are read as they are when a new answer comes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer, priced.dataUpdatedAt, askedKey]);
