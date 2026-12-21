@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useGleamshelfComputers, type GleamshelfComputer } from "./gleamshelfComputers";
 import type { Ctx } from "./Screens";
+import { shopClockTime, shopWhen } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -193,7 +194,7 @@ function ConnectPanel({ ctx }: { ctx: Ctx }) {
           <div className="ad-imports__code" aria-live="polite">
             {code.code}
             <small>
-              address {code.server} · expires {new Date(code.expiresAt).toLocaleTimeString()}
+              address {code.server} · expires {shopClockTime(code.expiresAt)}
             </small>
           </div>
         )}
@@ -204,8 +205,7 @@ function ConnectPanel({ ctx }: { ctx: Ctx }) {
         {apps.map((a) => (
           <div key={a.id} className="ad-imports__app">
             <span>
-              <b>{a.label}</b>{" "}
-              <span className="ad-muted ad-sm">{a.lastUsedAt ? `last used ${new Date(a.lastUsedAt).toLocaleString()}` : "never used"}</span>
+              <b>{a.label}</b> <span className="ad-muted ad-sm">{a.lastUsedAt ? `last used ${shopWhen(a.lastUsedAt)}` : "never used"}</span>
             </span>
             <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => disconnect(a.id)}>
               Disconnect

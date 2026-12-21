@@ -21,6 +21,7 @@ import {
 } from "../../components";
 import { ORDER_STATUS } from "./data";
 import { Receipts } from "./Receipts";
+import { shopDate, shopDay } from "./shopTime";
 
 type AuditTab = "receipts" | "documents" | "sales" | "access";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -243,11 +244,6 @@ interface SalesReport {
 }
 type Preset = "month" | "lastMonth" | "year" | "custom";
 
-/** A day (YYYY-MM-DD) in the shop's time zone, which is how the API counts days. */
-const shopDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(date);
-/** "Oct 1, 2026" in the shop's time zone, so a sale shows on the day the report counts it, wherever the viewer is. */
-const shopDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "short", day: "numeric" });
 function presetRange(preset: Exclude<Preset, "custom">): [string, string] {
   const [y, m] = shopDay(new Date()).split("-").map(Number);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -337,7 +333,7 @@ function Sales() {
             <TextField label="To" type="date" value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
           </>
         )}
-        <span className="ad-muted ad-sm">Days in Toronto time · amounts in CAD</span>
+        <span className="ad-muted ad-sm">Days in Calgary time · amounts in CAD</span>
         {report && report.orders.length > 0 && (
           <Button variant="ghost" size="sm" onClick={() => downloadCsv(report)}>
             Download CSV

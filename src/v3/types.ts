@@ -113,6 +113,19 @@ export interface ProductPage {
   closeMatches?: boolean;
   /** Filters the server read out of a search's words ("under $50", "in stock"), to show next to the results. */
   understood?: string[];
+  /** The series a search's results fall in ("miku": Vocaloid and The Quintessential Quintuplets), most items first. Only for a search's
+   *  first page, with two or more series, and not when the search is already narrowed to one series. */
+  seriesMatches?: SeriesMatch[];
+}
+
+/** One series a search's results fall in: how many of them, the character the search named (if it named one) and one item's photo. */
+export interface SeriesMatch {
+  name: string;
+  /** The series' address form ("the-quintessential-quintuplets"), for ?series= and /series/<slug>. */
+  slug: string;
+  count: number;
+  character: string | null;
+  image: string | null;
 }
 
 export interface HeroSlide {
@@ -241,6 +254,16 @@ export interface Order {
   created_at: string;
   order_items?: OrderItem[];
 }
+
+/** One step in an order's history (placed, paid, shipped...), as GET /orders/:id returns them. */
+export interface OrderEvent {
+  id: number;
+  event_type: string;
+  created_at: string;
+}
+
+/** GET /orders/:id: an order with its items and status history. */
+export type OrderDetail = Order & { order_items: OrderItem[]; order_events: OrderEvent[] };
 
 export interface Dashboard {
   success: true;
