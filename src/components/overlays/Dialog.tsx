@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "../actions/Button";
-import { useEscape } from "../hooks";
+import { useModalFocus } from "../hooks";
 import "../styles/components.scss";
 
 /**
@@ -23,12 +23,9 @@ export function Dialog({
   dismissable?: boolean;
   children: ReactNode;
 }) {
-  useEscape(dismissable ? onClose : null);
   const box = useRef<HTMLDivElement>(null);
-  // keyboard users land inside the dialog, not behind it
-  useEffect(() => {
-    box.current?.focus();
-  }, []);
+  // keyboard users land inside the dialog and stay there; the page behind is inert; focus goes back to the opener on close
+  useModalFocus(box, { onClose: dismissable ? onClose : null });
   return (
     <div
       className="ui-dialog-backdrop"

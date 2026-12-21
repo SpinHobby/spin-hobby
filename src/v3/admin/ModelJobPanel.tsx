@@ -4,6 +4,7 @@ import { ModelDialog } from "../storefront/ModelDialog";
 import type { ProductModel } from "../types";
 import { inUse } from "./inUse";
 import { JobProgress } from "./JobProgress";
+import { shopWhen } from "./shopTime";
 import {
   PAGE_REFUSED,
   WORKING,
@@ -876,7 +877,7 @@ function Found({
         </>
       )}
       {pageBlock}
-      <span className="ad-muted ad-sm">Found {new Date(job.updatedAt).toLocaleString()}.</span>
+      <span className="ad-muted ad-sm">Found {shopWhen(job.updatedAt)}.</span>
     </>
   );
 }

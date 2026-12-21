@@ -45,6 +45,9 @@ export default function Events() {
   const upcoming = EVENTS.filter((e) => !isPastEvent(e));
   const past = EVENTS.filter((e) => isPastEvent(e)).reverse(); // most recent first
   const counts = eventCounts(past);
+  // with nothing confirmed yet: the first show of the last year that had any, so a shopper knows roughly when the season starts
+  const lastYear = past[0]?.start.slice(0, 4);
+  const opener = lastYear ? past.filter((e) => e.start.startsWith(lastYear)).at(-1) : undefined;
 
   return (
     <main className="ev-wrap">
@@ -85,7 +88,7 @@ export default function Events() {
           </ul>
         ) : (
           <p className="ev-note">
-            No upcoming events are scheduled right now. New dates are announced on our{" "}
+            No upcoming events are confirmed yet. Each date is added here as soon as it is booked, and announced on our{" "}
             <a href={DISCORD_URL} target="_blank" rel="noreferrer">
               Discord
             </a>{" "}
@@ -94,6 +97,8 @@ export default function Events() {
               Instagram
             </a>
             .
+            {opener &&
+              ` In ${opener.start.slice(0, 4)} the season opened with ${opener.name} on ${eventDateLabel(opener.start, opener.end)}.`}
           </p>
         )}
       </section>
