@@ -1070,6 +1070,9 @@ html[data-theme="dark"] .ad {
   &--lg {
     max-width: 720px;
   }
+  &--xl {
+    max-width: 1240px;
+  }
   &__head {
     display: flex;
     justify-content: space-between;
