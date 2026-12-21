@@ -30,21 +30,34 @@
 
 # Security headers on every page. frame-ancestors / X-Frame-Options: no other site may show the shop (checkout, admin) inside a
 # frame to trick clicks; the shop itself still embeds Square, PayPal and YouTube. Camera and microphone stay allowed for the site
-# itself (Admin's barcode scanner, the avatar). No full Content-Security-Policy yet: payments load scripts from several hosts.
+# itself (Admin's barcode scanner, the avatar); USB, serial, HID and Bluetooth devices are never asked for. X-Permitted-Cross-
+# Domain-Policies: no Flash or PDF plug-in may read the site's data.
+# The full Content-Security-Policy is not here: scripts/csp.mjs writes it into dist/_headers at the end of the build (report-only
+# for now), because the API's address differs between the live site and staging and its hashes must match the built pages. See
+# docs/SECURITY.md. HSTS is Netlify's own (max-age one year); includeSubDomains is the owner's call (docs/SECURITY.md).
 [[headers]]
   for = "/*"
   [headers.values]
     X-Frame-Options = "SAMEORIGIN"
     Content-Security-Policy = "frame-ancestors 'self'"
     X-Content-Type-Options = "nosniff"
+    X-Permitted-Cross-Domain-Policies = "none"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=(), usb=(), serial=(), hid=(), bluetooth=()"
 
 # The built code, styles, pictures and fonts (vite.config.ts: assetsDir) have a content hash in every name: a changed file gets a new
 # name, so browsers may keep each one for a year without asking again. Only that folder: the pages, manifest.json, sitemap.xml, the
 # feed and the unhashed pictures in public/assets keep Netlify's default (always check for a newer copy).
 [[headers]]
   for = "/assets/build/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# The shop's own copies of its fonts (scripts/fetch-fonts.mjs, flag "fontLoading"): every font file's address carries the font's version
+# (mplusrounded1c/v22/...) and fonts.css is asked for with a hash of its content (?v=...), so a changed file always has a new address and
+# browsers may keep these for a year too. Only this folder: the rest of public/assets keeps Netlify's default.
+[[headers]]
+  for = "/assets/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 

@@ -12,7 +12,7 @@
     "heic-decode": "^2.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -20,6 +20,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.2.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
@@ -33,11 +34,15 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit -p .",
-    "build": "tsc && vite build && node scripts/generate-seo.mjs",
+    "build": "tsc && vite build && node scripts/generate-seo.mjs && node scripts/csp.mjs",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
+    "test:seo": "node --test scripts/seo-condition.test.mjs scripts/seo-rules.test.mjs scripts/shop-time.test.mjs scripts/seo-pages.test.mjs",
+    "test:csp": "node --test scripts/csp.test.mjs scripts/font-loading.test.mjs",
+    "test:checkout": "node --experimental-strip-types --test scripts/checkout-quote.test.mjs scripts/own-hold.test.mjs scripts/payment-settled.test.mjs",
+    "test:scroll": "node --test scripts/keep-place.test.mjs",
     "dev:gleamshelf": "vite --mode gleamshelf",
     "gleamshelf:update": "node scripts/update-gleamshelf.mjs"
   },

@@ -17,9 +17,9 @@ import { PanelLayout, Card, Toolbar, SearchInput, DataTable, Drawer, Form, TextF
 ```
 src/components/
   index.ts          everything below, importable from one place
-  hooks.ts          useToast, useEscape, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
+  hooks.ts          useToast, useEscape, useModalFocus, useAnnouncer, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
   layout/           PanelLayout, PanelStatus, Card, CardGrid, Stats, Collapse, ScrollRow
-  navigation/       Tabs
+  navigation/       Tabs, RouteAnnouncer (says each new page and puts focus at its start; mounted once in App.tsx)
   actions/          Button, LinkButton, IconButton
   inputs/           Form, Field, TextField, SelectField, TextareaField, FormRow, SectionLabel        (Form.tsx)
                     CheckboxField, Switch, RadioGroup, SegmentedControl                             (Choice.tsx)
@@ -75,6 +75,8 @@ src/components/
 | `ProgressBar`, `Spinner`, `Skeleton` | Progress; "working on it"; a loading placeholder | `tone`/`note`; `size`; `width`/`height` |
 | `Avatar` | A round photo, or initials | `src`, `size` |
 | `useToast`, `useTheme`, `useEscape` | A short message; light/dark; close on Escape | |
+| `useModalFocus` | Makes an overlay a real modal: focus moves in, Tab stays inside, Escape closes, the page behind is inert, focus goes back to the opener. Drawer and Dialog use it; use it for any new overlay | `open`, `onClose`, `keep` (the backdrop), `modal: false` for a popover |
+| `useAnnouncer` / `announce` | The site's one polite live region: say a short message to screen-reader users ("Added to cart") | |
 | `useSlidingIndicator` | The highlight that glides to the chosen tab (used by the side panel, Tabs, SegmentedControl, the shop's section tabs and categories) | `axis`: `x` or `y` |
 | `useEnterAnimation` | A short fade-and-rise each time a key changes (a new page or section); put it on the part that changes | `rise` in pixels |
 | `useContentSwap` | Replacing a list with another (a tab's products): the old fades out, the new rises in one by one; a placeholder if it's slow. Pair with the `ui-leaving` and `ui-stagger` classes | `slowAfter`, `giveUpAfter` (ms) |

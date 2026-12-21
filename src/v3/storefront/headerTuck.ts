@@ -17,7 +17,8 @@ export function useHeaderTuck(header: RefObject<HTMLElement | null>, search: Ref
 
   useEffect(() => {
     const phone = window.matchMedia(PHONE);
-    let last = window.scrollY;
+    // where the page was scrolled to, read with the first measure below (reading it now would also lay the page out)
+    let last: number | null = null;
     let frame = 0;
     const measure = () => {
       const h = header.current?.getBoundingClientRect().top ?? 0;
@@ -28,19 +29,29 @@ export function useHeaderTuck(header: RefObject<HTMLElement | null>, search: Ref
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const y = window.scrollY;
+        const before = last ?? y;
         if (!phone.matches || y < TUCK_AFTER) setTucked(false);
-        else if (y > last + JITTER) setTucked(true);
-        else if (y < last - JITTER) setTucked(false);
+        else if (y > before + JITTER) setTucked(true);
+        else if (y < before - JITTER) setTucked(false);
         else return;
         last = y;
       });
     };
-    measure();
+    // the first measure once the header has been laid out (a resize observer reports it before it is painted), not straight away:
+    // reading positions while the page is being built makes the browser lay it all out an extra time
+    const start = () => {
+      last ??= window.scrollY;
+      measure();
+    };
+    const first = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(start);
+    if (first && header.current) first.observe(header.current);
+    else start();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", measure);
     phone.addEventListener("change", measure);
     return () => {
       cancelAnimationFrame(frame);
+      first?.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", measure);
       phone.removeEventListener("change", measure);
