@@ -8,6 +8,7 @@ import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
 import { addedMessage } from "../storefront/nudges";
 import { NotifyDialog } from "../storefront/Overlays";
 import type { Product } from "../types";
+import "../../components/styles/tokens.scss";
 import "./wishlist.scss";
 
 const PAGE = 5;
@@ -165,7 +166,11 @@ export function Wishlist() {
           }}
         />
       )}
-      {toast}
+      {toast && (
+        <div className="sh-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </>
   );
 }
