@@ -9,6 +9,18 @@
 [images]
   remote_images = ["https://items-images-[a-z]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com/.*"]
 
+# Netlify reads public/_redirects (copied to dist) before these rules, and the first rule that matches wins; a rule without ! only
+# applies when no file exists at the address. So public/_redirects carries the same two rules below in the same order, and these
+# are kept in step with it.
+
+# A file under /assets/ that doesn't exist (an old release's code asked for by a tab left open) is a real 404, not the app's page
+# with 200: the browser then fails the download cleanly (src/lib/staleRelease.ts reloads once) and no cache keeps the page under
+# the file's name. Files that exist are served as normal. Must come before the catch-all.
+[[redirects]]
+  from = "/assets/*"
+  to = "/app.html"
+  status = 404
+
 # Addresses with a page written at build time (scripts/generate-seo.mjs: the home page, sections, categories, series, products)
 # are served from it; everything else gets the plain app. index.html is the home page, so it can't be the fallback.
 [[redirects]]
@@ -27,6 +39,14 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+
+# The built code, styles, pictures and fonts (vite.config.ts: assetsDir) have a content hash in every name: a changed file gets a new
+# name, so browsers may keep each one for a year without asking again. Only that folder: the pages, manifest.json, sitemap.xml, the
+# feed and the unhashed pictures in public/assets keep Netlify's default (always check for a newer copy).
+[[headers]]
+  for = "/assets/build/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 # Staging: the `staging` branch is deployed as its own Netlify site, https://spin-hobby-staging.netlify.app
 # (a branch deploy of the main site would be https://staging--spinhobby.netlify.app). Either way it talks
