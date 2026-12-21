@@ -189,14 +189,15 @@ export interface Homepage {
   promos?: { closingSoon: number; maxDiscountPct: number };
 }
 
-export type Role = "customer" | "staff" | "owner";
+/** `accountant` only looks at Admin > Audit. */
+export type Role = "customer" | "accountant" | "staff" | "owner";
 export interface AppUser {
   id: string;
   email: string;
   role: Role;
   firstName?: string | null;
   lastName?: string | null;
-  /** May open Admin > Audit: every owner, and staff the owner allowed. */
+  /** May open Admin > Audit: every owner and accountant, and staff the owner allowed. */
   canAudit?: boolean;
   /** Confirmed their email with a code (or signed in with Google/Discord). Needed to use points and buy limited items, not to shop. */
   emailVerified?: boolean;

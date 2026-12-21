@@ -412,7 +412,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
     if (email) setOpen(false);
   }, [email]);
 
-  const isStaff = user?.role === "staff" || user?.role === "owner";
+  const isStaff = !!user && user.role !== "customer"; // the accountant has a page there too
   const name = greetingName(user);
 
   return (
@@ -498,7 +498,7 @@ export function WelcomeCard({ user, isNew, onClose }: { user: AppUser; isNew: bo
   }, [onClose]);
   useEscape(onClose);
   const name = greetingName(user);
-  const isStaff = user.role === "staff" || user.role === "owner";
+  const isStaff = user.role !== "customer";
   return (
     <div className="sf-welcome" role="status" aria-live="polite">
       <span className="sf-avatar sf-avatar--lg" aria-hidden>
