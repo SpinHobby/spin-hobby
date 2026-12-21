@@ -65,7 +65,7 @@ src/components/
 | `LineList` | A short list of lines inside a card | `id`, `value`, `onClick` |
 | `Pagination` | "Showing 51–100 of 128" with page buttons | `page` starts at 1 |
 | `Drawer` | A panel sliding in from the right, for one item | `size`: `md`/`lg`; `footer`, `footerSpread` |
-| `Dialog` | A box in the middle for a short form or choice | `size`: `sm`/`md`/`lg`; `dismissable={false}` |
+| `Dialog` | A box in the middle for a short form or choice | `size`: `sm`/`md`/`lg`/`xl`; `dismissable={false}` |
 | `ConfirmDialog` | "Are you sure?" before something irreversible | `confirmLabel` (name the action), `danger`, `busy` |
 | `Menu` | A "⋯" button with a short list of actions | `danger`/`disabled` items, `align`, custom `trigger` |
 | `Banner` | A notice across the top | `tone`: `info`/`success`/`error`; `action`, `onDismiss` |
