@@ -10,7 +10,6 @@ import {
   FilterChips,
   LinkButton,
   Pagination,
-  ProgressBar,
   RadioGroup,
   SearchInput,
   SelectField,
@@ -28,12 +27,12 @@ import { dateLabel, money } from "../format";
 import { useDebounced } from "./catalog";
 import { ReceiptReview, ReceiptStatus } from "./ReceiptReview";
 import {
-  fileSize,
   paperDay,
   paperMoney,
   PROBLEMS,
   RECEIPTS,
   RECEIPTS_KEY,
+  type FolderLook,
   type GstSettings,
   type ReceiptEntry,
   type ReceiptList,
@@ -48,13 +47,14 @@ const VIEWS: { key: ReceiptView; label: string }[] = [
   { key: "confirmed", label: "Confirmed" },
   { key: "duplicates", label: "Maybe twice" },
   { key: "gst_number", label: "No GST number" },
+  { key: "file_problem", label: "File problem" },
   { key: "excluded", label: "Not counted" },
 ];
-// what the API takes; the phone's camera is offered too
-const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.pdf,.heic,.heif";
+/** The page looks in the folder by itself when nobody did for this long. */
+const LOOK_EVERY_MS = 10 * 60_000;
 
 /**
- * Admin > Audit > Receipts: add the shop's receipts, check what was read from them, and hand the year to the accountant. `canEdit` is off
+ * Admin > Audit > Receipts: take in the shop's receipts from its Google Drive folder, check what was read from them, and hand the year to the accountant. `canEdit` is off
  * for the accountant, who only looks and downloads (the API refuses the rest).
  */
 export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdit: boolean; flash: (m: string) => void }) {
@@ -66,7 +66,7 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
   const q = useDebounced(search.trim(), 300);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<{ id: string; ids: string[] } | null>(null);
-  const [dialog, setDialog] = useState<"export" | "gst" | "reader" | null>(null);
+  const [dialog, setDialog] = useState<"export" | "gst" | "reader" | "drive" | null>(null);
   useEffect(() => setPage(1), [year, view, category, q]);
 
   const setupQuery = useQuery({
@@ -84,11 +84,8 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
     refetchInterval: (query) => (query.state.data?.reading && online ? 5000 : false),
   });
   const list = listQuery.data;
-  const uploads = useUploads(() => queryClient.invalidateQueries({ queryKey: RECEIPTS_KEY }));
-  const addFiles = (files: File[]) => {
-    if (!files.length) return;
-    uploads.add(files);
-    // new receipts have no date yet, so no year would show them
+  /** New receipts have no date yet, so no year would show them. */
+  const showNew = () => {
     setYear("all");
     setView("attention");
     setSearch("");
@@ -155,7 +152,7 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
   if (!setup) return <Spinner label="Loading receipts" />;
 
   const s = list?.summary;
-  const empty = setup.storage.files === 0;
+  const empty = setup.drive.files === 0;
   const when = year === "all" ? "all years" : year === "undated" ? "no date yet" : year;
   const waiting = list?.reading ?? 0;
 
@@ -166,8 +163,7 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
         check it before you file.
       </Banner>
 
-      {canEdit && <AddFiles onFiles={addFiles} maxBytes={setup.maxBytes} />}
-      <UploadProgress uploads={uploads} onOpen={(id) => setOpen({ id, ids: [] })} />
+      <Folder setup={setup} canEdit={canEdit} isOwner={isOwner} onNew={showNew} onConnect={() => setDialog("drive")} />
 
       {waiting > 0 && !online && canEdit && (
         <Banner action={isOwner ? { label: "Reading", onClick: () => setDialog("reader") } : undefined}>
@@ -258,7 +254,7 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
           empty={
             empty ? (
               <EmptyState title="No receipts yet">
-                {canEdit ? "Add photos, scans, e-Transfer screenshots or PDFs above." : "The shop has not added any yet."}
+                {canEdit ? "Put them in the Google Drive folder, then look for new receipts." : "The shop has not added any yet."}
               </EmptyState>
             ) : view === "attention" ? (
               <EmptyState title="Nothing to check">Everything here is confirmed or set aside.</EmptyState>
@@ -274,8 +270,8 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
 
       {s && s.lines.length > 0 && <TaxLines lines={s.lines} when={when} />}
       <p className="ad-muted ad-sm" style={{ margin: 0 }}>
-        {setup.storage.files} files kept, {fileSize(setup.storage.bytes)} in all, in private storage. The app never deletes or changes an
-        original. Keep the paper too: the CRA can ask for records up to 6 years after the end of the tax year.
+        {setup.drive.files} files known. The originals stay in your Google Drive; the app can only read them, never change or delete them.
+        Do not delete them there. Keep the paper too: the CRA can ask for records up to 6 years after the end of the tax year.
       </p>
 
       {open && (
@@ -295,6 +291,7 @@ export function Receipts({ isOwner, canEdit, flash }: { isOwner: boolean; canEdi
       {dialog === "export" && (
         <ExportDialog years={setup.years} year={year} onClose={() => setDialog(null)} flash={flash} canEdit={canEdit} />
       )}
+      {dialog === "drive" && <DriveDialog account={setup.drive.account} onClose={() => setDialog(null)} />}
       {dialog === "gst" && <GstDialog gst={setup.gst} onClose={() => setDialog(null)} flash={flash} />}
       {dialog === "reader" && <ReaderDialog setup={setup} onClose={() => setDialog(null)} flash={flash} />}
     </>
@@ -342,161 +339,215 @@ function TaxLines({ lines, when }: { lines: SummaryLine[]; when: string }) {
   );
 }
 
-// ---------------------------------------------------------------- adding files
+// ---------------------------------------------------------------- the Google Drive folder
 
-function AddFiles({ onFiles, maxBytes }: { onFiles: (files: File[]) => void; maxBytes: number }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
+/** Where the receipts come from: the shop's private Google Drive folder. The page looks in it when it opens, and when asked. */
+function Folder({
+  setup: { drive, maxBytes },
+  canEdit,
+  isOwner,
+  onNew,
+  onConnect,
+}: {
+  setup: ReceiptSetup;
+  canEdit: boolean;
+  isOwner: boolean;
+  onNew: () => void;
+  onConnect: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<FolderLook | null>(null);
+  /** The look the page starts by itself does not touch the filters; it offers to show what is new. */
+  const [offer, setOffer] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+
+  /** One request takes in files for about 20 seconds; a first big folder needs several. */
+  const look = async (asked: boolean) => {
+    setBusy(true);
+    setOffer(!asked);
+    setError(null);
+    setResult(null);
+    const added: FolderLook["added"] = [];
+    try {
+      let last = Infinity;
+      for (let more = true; more && alive.current;) {
+        const now = await api<FolderLook>(`${RECEIPTS}/look`, { method: "POST" });
+        if (asked && !added.length && now.added.length) onNew();
+        added.push(...now.added);
+        setResult({ ...now, added: [...added] });
+        // when a round gets no further, asking again would not help
+        more = now.left > 0 && (now.added.length > 0 || now.left < last);
+        last = now.left;
+        await queryClient.invalidateQueries({ queryKey: RECEIPTS_KEY });
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const old = !drive.checkedAt || Date.now() - Date.parse(drive.checkedAt) > LOOK_EVERY_MS;
+  const started = useRef(false);
+  useEffect(() => {
+    if (!canEdit || !drive.connected || !old || started.current) return;
+    started.current = true;
+    void look(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
+  }, [canEdit, drive.connected, old]);
+
+  if (!drive.connected)
+    return (
+      <Banner tone="error" action={isOwner ? { label: "How to connect it", onClick: onConnect } : undefined}>
+        {drive.account.badKey
+          ? "The key in GOOGLE_SERVICE_ACCOUNT_JSON on Render can't be read. Put the whole JSON file there."
+          : "The Google Drive folder for receipts is not connected yet."}
+        {!isOwner && " The owner can connect it."}
+      </Banner>
+    );
+  if (!canEdit) return null;
   return (
-    <div
-      className={`ad-rcpt__drop ${over ? "is-over" : ""}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        onFiles([...e.dataTransfer.files]);
-      }}
-    >
-      <b>Drop your receipts here</b>
-      <span className="ad-muted ad-sm">
-        Photos, scans, e-Transfer screenshots and PDFs, as many as you like. Up to {Math.round(maxBytes / 1024 / 1024)} MB each.
+    <Card padded>
+      <div className="ad-rcpt__folder">
+        <div>
+          <b>Put your receipts in the Google Drive folder</b>
+          <p className="ad-muted ad-sm" style={{ margin: "4px 0 0" }}>
+            Photos, scans, e-Transfer screenshots and PDFs, as many as you like, up to {Math.round(maxBytes / 1024 / 1024)} MB each. Folders
+            inside it are fine.{" "}
+            {drive.checkedAt &&
+              `Last looked: ${new Date(drive.checkedAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}`}
+          </p>
+        </div>
+        <span className="ad-rcpt__tools">
+          <a className="ui-link" href={drive.folderUrl!} target="_blank" rel="noreferrer">
+            Open the folder ↗
+          </a>
+          <Button size="sm" onClick={() => look(true)} loading={busy}>
+            Look for new receipts
+          </Button>
+        </span>
+      </div>
+      {error && (
+        <Banner tone="error" action={isOwner ? { label: "How to connect it", onClick: onConnect } : undefined}>
+          {error}
+        </Banner>
+      )}
+      {result && (
+        <LookResult result={result} busy={busy} onClear={() => setResult(null)} onShow={offer && result.added.length ? onNew : undefined} />
+      )}
+    </Card>
+  );
+}
+
+function LookResult({
+  result: { added, copies, refused, left },
+  busy,
+  onClear,
+  onShow,
+}: {
+  result: FolderLook;
+  busy: boolean;
+  onClear: () => void;
+  onShow?: () => void;
+}) {
+  return (
+    <div className="ad-sm" role="status">
+      <b>{added.length ? `${added.length} new ${added.length === 1 ? "receipt" : "receipts"} added.` : "No new receipts."}</b>{" "}
+      {left > 0 && (busy ? `${left} more to go. Keep this page open.` : `${left} could not be added yet. Look again.`)}
+      {copies.length > 0 && (
+        <p style={{ margin: "6px 0 0" }}>
+          Copies of receipts already here, not added again: {copies.map((c) => `${c.name} (${c.label})`).join(", ")}
+        </p>
+      )}
+      {refused.length > 0 && (
+        <>
+          <p style={{ margin: "6px 0 0" }}>Not added:</p>
+          <ul className="ad-rcpt__failed">
+            {refused.map((f, i) => (
+              <li key={i}>
+                <b>{f.name}</b>: {f.reason}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <span className="ad-rcpt__links">
+        {onShow && <LinkButton onClick={onShow}>Show the new receipts</LinkButton>}
+        {!busy && <LinkButton onClick={onClear}>Hide this</LinkButton>}
       </span>
-      <Button onClick={() => input.current?.click()}>Choose files</Button>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept={ACCEPT}
-        hidden
-        aria-label="Receipt files"
-        onChange={(e) => {
-          onFiles([...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
     </div>
   );
 }
 
-interface Upload {
-  key: number;
-  file: File;
-  state: "waiting" | "sending" | "added" | "known" | "failed";
-  /** Why it failed. */
-  error?: string;
-  receipt?: { id: string; label: string };
-}
-
-/** Sends files one after the other, so hundreds at once don't flood the small server. One that fails does not stop the others. */
-function useUploads(onAdded: () => void) {
-  const [items, setItems] = useState<Upload[]>([]);
-  const queue = useRef<Upload[]>([]);
-  const running = useRef(false);
-  const added = useRef(onAdded);
-  added.current = onAdded;
-  const nextKey = useRef(1);
-  const mark = (key: number, change: Partial<Upload>) => setItems((all) => all.map((u) => (u.key === key ? { ...u, ...change } : u)));
-
-  const pump = async () => {
-    if (running.current) return;
-    running.current = true;
-    let sinceRefresh = 0;
-    for (let u = queue.current.shift(); u; u = queue.current.shift()) {
-      mark(u.key, { state: "sending", error: undefined });
-      const body = new FormData();
-      body.append("fileName", u.file.name);
-      body.append("file", u.file);
-      try {
-        const res = await api<{ duplicate: boolean; receipt: { id: string; label: string } }>(RECEIPTS, { method: "POST", body });
-        mark(u.key, { state: res.duplicate ? "known" : "added", receipt: res.receipt });
-      } catch (e) {
-        mark(u.key, { state: "failed", error: errorMessage(e) ?? undefined });
-      }
-      // the list grows while a big batch goes up, without asking for it after every single file
-      if (++sinceRefresh >= 10 || !queue.current.length) {
-        sinceRefresh = 0;
-        added.current();
-      }
-    }
-    running.current = false;
-  };
-  const start = (more: Upload[]) => {
-    queue.current.push(...more);
-    void pump();
-  };
-  const busy = items.some((u) => u.state === "waiting" || u.state === "sending");
-  useEffect(() => {
-    if (!busy) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
-
-  return {
-    items,
-    busy,
-    add: (files: File[]) => {
-      const more = files.map<Upload>((file) => ({ key: nextKey.current++, file, state: "waiting" }));
-      setItems((all) => [...(running.current ? all : []), ...more]);
-      start(more);
-    },
-    retry: () => {
-      const failed = items.filter((u) => u.state === "failed");
-      failed.forEach((u) => mark(u.key, { state: "waiting", error: undefined }));
-      start(failed);
-    },
-    clear: () => setItems([]),
-  };
-}
-
-function UploadProgress({ uploads, onOpen }: { uploads: ReturnType<typeof useUploads>; onOpen: (id: string) => void }) {
-  const { items, busy } = uploads;
-  if (!items.length) return null;
-  const count = (state: Upload["state"]) => items.filter((u) => u.state === state).length;
-  const done = items.length - count("waiting") - count("sending");
-  const failed = items.filter((u) => u.state === "failed");
-  const known = items.filter((u) => u.state === "known");
+/** What the owner does once, outside this app. Every step is free. With a Google account already there (Documents uses it), less is needed. */
+function DriveDialog({ account, onClose }: { account: ReceiptSetup["drive"]["account"]; onClose: () => void }) {
+  const folder = (
+    <li>
+      In <b>Google Drive</b>, make a folder for the receipts. Under Share, keep General access on <b>Restricted</b>, never "Anyone with the
+      link".
+    </li>
+  );
+  const staff = <li>Staff who add receipts need the folder too: share it with their own Google account as Editor.</li>;
+  const folderId = (
+    <>
+      <code className="ad-rcpt__code">RECEIPTS_DRIVE_FOLDER_ID</code>
+      with the address of the folder (press "Copy link" in Google Drive).
+    </>
+  );
+  const save = <li>Save. The server starts again. Then open this page again.</li>;
   return (
-    <Card padded>
-      <ProgressBar
-        value={(done / items.length) * 100}
-        tone={failed.length ? "warn" : busy ? "primary" : "good"}
-        label={busy ? "Adding your files. Keep this page open." : `${count("added")} added`}
-        note={`${done} of ${items.length}`}
-      />
-      {known.length > 0 && (
-        <p className="ad-sm" style={{ margin: 0 }}>
-          Already here, not added again:{" "}
-          {known.map((u, i) => (
-            <span key={u.key}>
-              {i > 0 && ", "}
-              {u.file.name} (<LinkButton onClick={() => onOpen(u.receipt!.id)}>{u.receipt!.label}</LinkButton>)
-            </span>
-          ))}
-        </p>
+    <Dialog title="Connect Google Drive" onClose={onClose}>
+      <p style={{ margin: 0 }}>
+        You do this once, and it is free. Do not add a payment card if Google offers it; it is not needed.
+        {account.email && " The shop already has a Google account of its own, so only these steps are left:"}
+      </p>
+      {account.email ? (
+        <ol className="ad-rcpt__steps">
+          {folder}
+          <li>
+            Share the folder with this address as <b>Viewer</b>. The shop can then read the receipts, but never change or delete them.
+            <code className="ad-rcpt__code">{account.email}</code>
+          </li>
+          {staff}
+          <li>
+            In <b>Render</b>, open the shop's server, then Environment, and add {folderId}
+          </li>
+          {save}
+          <li>
+            Still not working? Open <b>console.cloud.google.com</b> and check that the <b>Google Drive API</b> is turned on.
+          </li>
+        </ol>
+      ) : (
+        <ol className="ad-rcpt__steps">
+          {folder}
+          <li>
+            Open <b>console.cloud.google.com</b>, make a project, and turn on the <b>Google Drive API</b>.
+          </li>
+          <li>
+            Under IAM & Admin, open <b>Service accounts</b> and create one. It needs no roles. Copy its email address.
+          </li>
+          <li>
+            Share the folder with that email address as <b>Viewer</b>. The shop can then read the receipts, but never change or delete them.
+          </li>
+          {staff}
+          <li>
+            In the service account, open <b>Keys</b> and create a new key of type <b>JSON</b>. A file downloads. It is a secret: do not send
+            it to anyone, and do not paste it in a chat.
+          </li>
+          <li>
+            In <b>Render</b>, open the shop's server, then Environment, and add
+            <code className="ad-rcpt__code">GOOGLE_SERVICE_ACCOUNT_JSON</code>
+            with everything in the JSON file, and {folderId}
+          </li>
+          {save}
+        </ol>
       )}
-      {failed.length > 0 && (
-        <Banner tone="error" action={busy ? undefined : { label: "Try these again", onClick: uploads.retry }}>
-          Not added:
-          <ul className="ad-rcpt__failed">
-            {failed.map((u) => (
-              <li key={u.key}>
-                <b>{u.file.name}</b>: {u.error}
-              </li>
-            ))}
-          </ul>
-        </Banner>
-      )}
-      {!busy && (
-        <div>
-          <LinkButton onClick={uploads.clear}>Hide this</LinkButton>
-        </div>
-      )}
-    </Card>
+    </Dialog>
   );
 }
 

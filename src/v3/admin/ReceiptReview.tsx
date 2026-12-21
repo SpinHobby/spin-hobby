@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Banner,
   Button,
@@ -66,7 +66,8 @@ export function ReceiptReview({
     queryKey: key,
     queryFn: () => api<{ receipt: ReceiptDetail }>(`${RECEIPTS}/${id}`).then((r) => r.receipt),
     // the computer is reading it now: show its values as soon as they are there
-    refetchInterval: (q) => (["waiting", "reading"].includes(q.state.data?.readStatus ?? "") ? 5000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.status === "to_review" && ["waiting", "reading"].includes(q.state.data.readStatus) ? 5000 : false,
   });
   const entry = query.data;
   const [draft, setDraft] = useState<Draft>({});
@@ -117,7 +118,8 @@ export function ReceiptReview({
     try {
       const { receipt } = await work();
       queryClient.setQueryData(key, receipt);
-      setDraft({});
+      // the other changes do not save what was typed: keep it
+      if (["save", "confirm", "exclude"].includes(name)) setDraft({});
       queryClient.invalidateQueries({ queryKey: [...RECEIPTS_KEY, "list"] });
       return receipt;
     } catch (e) {
@@ -170,6 +172,7 @@ export function ReceiptReview({
     else onClose();
   };
   const another = async () => {
+    if (!(await save())) return;
     setBusy("another");
     try {
       const { receipt } = await api<{ receipt: { id: string; label: string } }>(`${RECEIPTS}/${id}/another`, { method: "POST" });
@@ -208,7 +211,19 @@ export function ReceiptReview({
       );
     }
     const unchanged = now === (MONEY.includes(name) ? centsText(Number(read.value)) : String(read.value));
-    return read.note && unchanged ? <p className="ad-rcpt__seen">{read.note}</p> : null;
+    if (unchanged) return read.note ? <p className="ad-rcpt__seen">{read.note}</p> : null;
+    return (
+      <p className="ad-rcpt__seen">
+        The computer read:{" "}
+        <button
+          type="button"
+          className="sh-chip"
+          onClick={() => set(name, MONEY.includes(name) ? centsText(Number(read.value)) : String(read.value))}
+        >
+          Use {show(read.value!)}
+        </button>
+      </p>
+    );
   };
   const need = (name: string) => (showMissing && missing.includes(name) ? "Please fill in" : null);
   const amount = (name: keyof Draft & string, label: string, hint?: string) => (
@@ -276,7 +291,19 @@ export function ReceiptReview({
         )
       ) : (
         <div className="ad-rcpt">
-          <Paper id={id} name={entry.file.name} mimeType={entry.file.mimeType} />
+          <Paper
+            // the accepted new version of a file is another picture
+            key={`${id} ${entry.file.state} ${entry.file.bytes}`}
+            id={id}
+            name={entry.file.name}
+            mimeType={entry.file.mimeType}
+            driveUrl={canEdit ? entry.file.driveUrl : null}
+            onProblem={() => {
+              if (entry.file.state !== "ok") return;
+              query.refetch();
+              queryClient.invalidateQueries({ queryKey: [...RECEIPTS_KEY, "list"] });
+            }}
+          />
           <div className="ad-rcpt__side">
             <State entry={entry} />
             {error && <Banner tone="error">{error}</Banner>}
@@ -311,7 +338,27 @@ export function ReceiptReview({
               </Banner>
             )}
             {entry.warnings.map((w) => (
-              <Banner key={w}>{WARNINGS[w] ?? w}</Banner>
+              <Banner key={w} tone={w.startsWith("file_") ? "error" : undefined}>
+                {WARNINGS[w] ?? w}
+                {w === "file_changed" && canEdit && (
+                  <>
+                    {" "}
+                    Open it in Google Drive and look. If the new file is right, use it: this receipt must then be checked again. If not, put
+                    the old version back in Google Drive and press Look for new receipts.
+                    <span className="ad-rcpt__choices">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={busy === "accept"}
+                        disabled={!!busy}
+                        onClick={() => run("accept", () => post("accept-file"))}
+                      >
+                        The new file is right: use it
+                      </Button>
+                    </span>
+                  </>
+                )}
+              </Banner>
             ))}
 
             <Form onSubmit={save}>
@@ -526,7 +573,7 @@ export function ReceiptReview({
           }
         >
           <p className="ad-muted" style={{ marginTop: 0 }}>
-            The file stays here and nothing is deleted. You can count it again later.
+            The file stays in Google Drive and nothing is deleted. You can count it again later.
           </p>
           <FilterChips label="Why" value={aside} onChange={setAside} options={SET_ASIDE.map((r) => ({ key: r, label: r }))} />
           <TextField label="Why" maxLength={300} value={aside} onChange={(e) => setAside(e.target.value)} />
@@ -557,14 +604,32 @@ function State({ entry }: { entry: ReceiptDetail }) {
   );
 }
 
-export function ReceiptStatus({ entry }: { entry: Pick<ReceiptDetail, "status" | "duplicates"> }) {
+export function ReceiptStatus({ entry }: { entry: Pick<ReceiptDetail, "status" | "duplicates" | "file"> }) {
   if (entry.status === "excluded") return <StatusBadge>Not counted</StatusBadge>;
+  if (entry.file.state !== "ok")
+    return <StatusBadge tone="bad">{entry.file.state === "missing" ? "File missing" : "File changed"}</StatusBadge>;
   if (entry.duplicates.length) return <StatusBadge tone="bad">Twice?</StatusBadge>;
   return entry.status === "confirmed" ? <StatusBadge tone="good">Confirmed</StatusBadge> : <StatusBadge tone="warn">To check</StatusBadge>;
 }
 
 /** The original file. Opening it is logged by the API. */
-function Paper({ id, name, mimeType }: { id: string; name: string; mimeType: string }) {
+function Paper({
+  id,
+  name,
+  mimeType,
+  driveUrl,
+  onProblem,
+}: {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Not for the accountant: the folder is not shared with them. */
+  driveUrl: string | null;
+  /** The file could not be given: the entry may now say why. */
+  onProblem: () => void;
+}) {
+  const problem = useRef(onProblem);
+  problem.current = onProblem;
   const [shown, setShown] = useState<{ url: string; original: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -584,7 +649,11 @@ function Paper({ id, name, mimeType }: { id: string; name: string; mimeType: str
         const show = mimeType === "image/heic" ? await heicPreview(blob, name) : blob;
         if (live) setShown({ url: urlOf(show), original: urlOf(blob) });
       })
-      .catch((e) => live && setError(errorMessage(e)));
+      .catch((e) => {
+        if (!live) return;
+        setError(errorMessage(e));
+        problem.current();
+      });
     return () => {
       live = false;
       urls.forEach((u) => URL.revokeObjectURL(u));
@@ -613,11 +682,18 @@ function Paper({ id, name, mimeType }: { id: string; name: string; mimeType: str
       )}
       <div className="ad-rcpt__file ad-muted ad-sm">
         <span>{name}</span>
-        {shown && (
-          <a className="ui-link" href={shown.original} download={name}>
-            Download the original
-          </a>
-        )}
+        <span className="ad-rcpt__links">
+          {driveUrl && (
+            <a className="ui-link" href={driveUrl} target="_blank" rel="noreferrer">
+              Google Drive ↗
+            </a>
+          )}
+          {shown && (
+            <a className="ui-link" href={shown.original} download={name}>
+              Download the original
+            </a>
+          )}
+        </span>
       </div>
     </div>
   );
@@ -645,6 +721,7 @@ function History({ entry, setup }: { entry: ReceiptDetail; setup: ReceiptSetup }
     if (v === null || v === undefined || v === "") return "empty";
     if (MONEY.includes(field)) return centsText(Number(v));
     if (typeof v === "boolean") return v ? "yes" : "no";
+    if (field === "fingerprint") return `${String(v).slice(0, 12)}…`;
     const list = { category: setup.categories, paymentMethod: setup.paymentMethods, docType: setup.docTypes }[field];
     return list?.find((x) => x.key === v)?.label ?? String(v);
   };
