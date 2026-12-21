@@ -54,7 +54,7 @@ import {
  * like the admin (an account page, a settings page): copy what you need from here, and see src/components/README.md for how to use each one.
  */
 type Tab = "layout" | "buttons" | "forms" | "choices" | "lists" | "overlays" | "feedback" | "shop" | "example";
-const TABS: { key: Tab; label: string; badge?: number }[] = [
+const TABS: { key: Tab; label: string; badge?: number; alert?: string }[] = [
   { key: "layout", label: "Layout & cards" },
   { key: "buttons", label: "Buttons & menus" },
   { key: "forms", label: "Text fields & forms" },
@@ -63,7 +63,7 @@ const TABS: { key: Tab; label: string; badge?: number }[] = [
   { key: "overlays", label: "Drawers & dialogs" },
   { key: "feedback", label: "Messages & status" },
   { key: "shop", label: "Shop cards" },
-  { key: "example", label: "Example page", badge: 2 },
+  { key: "example", label: "Example page", badge: 2, alert: "1 new" },
 ];
 
 interface SampleOrder {

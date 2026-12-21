@@ -1,0 +1,30 @@
+// Admin > Homepage > Page layout: the top-bar message fields and their preview (AnnouncementFields.tsx).
+.ad-annc {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+.ad-annc__preview {
+  display: grid;
+  gap: 6px;
+}
+.ad-annc__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+// the shop's top bar itself (storefront.scss "utility bar" gives its colours, type and height), as a rounded strip with the
+// radius and inset of the admin's other preview lines (admin.scss .ad-*__headline)
+.ad-annc__bar {
+  border-radius: 8px;
+  .sf-utility__inner {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .sf-gold,
+  b {
+    color: var(--gold);
+  }
+}

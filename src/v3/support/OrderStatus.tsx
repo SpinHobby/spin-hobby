@@ -7,13 +7,17 @@ import { dateLabel, price } from "../format";
 import { SUPPORT_EMAIL } from "../links";
 import { photo } from "../photo";
 import { useDocumentHead } from "../seo";
+import { isPickupLookup, PICKUP_STAGE, PICKUP_STATUS } from "./orderStatusPickup";
 
 /** What GET /orders/lookup returns: only what a shopper needs to follow their order. */
 interface FoundOrder {
   id: number;
   status: string;
+  /** The order's stage by the shop's own rule (the admin shows the same): cancelled, ready for pickup, picked up... */
+  stage?: string;
   createdAt: string;
   shippingMethod: string;
+  delivery?: "ship" | "pickup";
   subtotalCents: number;
   discountCode?: string | null;
   discountCents?: number;
@@ -42,7 +46,15 @@ const STATUS: Record<string, { label: string; tone: "wait" | "good" | "done"; ne
   refunded: { label: "Refunded", tone: "done", next: "This order was refunded to the card or account you paid with." },
   cancelled: { label: "Cancelled", tone: "done", next: "This order was cancelled." },
 };
-const EVENT: Record<string, string> = { created: "Order placed", paid: "Paid", shipped: "Shipped", refunded: "Refunded" };
+const EVENT: Record<string, string> = {
+  created: "Order placed",
+  paid: "Paid",
+  shipped: "Shipped",
+  pickup_ready: "Ready for pickup",
+  picked_up: "Picked up",
+  refunded: "Refunded",
+  cancelled: "Cancelled",
+};
 
 /** A carrier's tracking page, where we know it. */
 function trackingUrl(carrier: string | null, number: string) {
@@ -140,7 +152,18 @@ export default function OrderStatus() {
 }
 
 function OrderCard({ order: o }: { order: FoundOrder }) {
-  const st = STATUS[o.status] ?? { label: o.status, tone: "wait" as const, next: "" };
+  const pickup = isPickupLookup(o);
+  const st =
+    (pickup && ((o.stage && PICKUP_STAGE[o.stage]) || PICKUP_STATUS[o.status])) ||
+    // an order the shop cancelled after it was paid is refunded in full, and says so with the amount
+    (o.stage === "cancelled" && o.status === "refunded"
+      ? {
+          label: "Cancelled",
+          tone: "done" as const,
+          next: `This order was cancelled and ${price(o.refundedCents || o.totalCents)} refunded to the card or account you paid with.`,
+        }
+      : null) ||
+    (STATUS[o.status] ?? { label: o.status, tone: "wait" as const, next: "" });
   const link = o.trackingNumber ? trackingUrl(o.carrier, o.trackingNumber) : null;
   const where = [o.shipTo.city, o.shipTo.province, o.shipTo.country].filter(Boolean).join(", ");
   return (
@@ -151,7 +174,7 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
       </div>
       <p className="sp-hint">
         Placed {dateLabel(o.createdAt)}
-        {where && ` · shipping to ${where}`}. {st.next}
+        {pickup ? " · pickup in Calgary" : where && ` · shipping to ${where}`}. {st.next}
       </p>
 
       {o.trackingNumber && (
@@ -191,7 +214,7 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
             <dd>−{price(o.discountCents)}</dd>
           </>
         )}
-        <dt>Shipping ({o.shippingMethod})</dt>
+        <dt>{pickup ? "Pickup in Calgary" : `Shipping (${o.shippingMethod})`}</dt>
         <dd>{o.shippingCents ? price(o.shippingCents) : "Free"}</dd>
         <dt>Tax</dt>
         <dd>{price(o.taxCents)}</dd>

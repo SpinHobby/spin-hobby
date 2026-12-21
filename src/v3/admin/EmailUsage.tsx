@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
+import { shopClockTime, shopWhen } from "./shopTime";
 
 interface Usage {
   transport: "resend" | "mailpit" | "off";
@@ -12,11 +13,10 @@ interface Usage {
   waiting: { total: number; byKind: Record<"code" | "order" | "welcome" | "news", number>; oldestAt: string | null };
 }
 
-/** The next midnight UTC (when Resend's day turns over) in the viewer's own clock, e.g. "7:00 p.m.". */
+/** The next midnight UTC (when Resend's day turns over) on the shop's clock, e.g. "6:00 p.m. Calgary time". */
 const resetTime = () => {
   const now = new Date();
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return next.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  return shopClockTime(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 };
 
 /** Warn from this share of a limit: news emails stop at 80%, so the owner hears about it just before. */
@@ -88,7 +88,7 @@ export function EmailUsage() {
           server.
         </p>
       )}
-      <Meter label="Today" used={u.today} limit={u.dailyLimit} resets={`Resets at ${resetTime()} your time (midnight UTC)`} />
+      <Meter label="Today" used={u.today} limit={u.dailyLimit} resets={`Resets at ${resetTime()} (midnight UTC)`} />
       <Meter label="This month" used={u.month} limit={u.monthlyLimit} resets="Resets on the 1st (UTC)" />
       <p className="ad-sm" style={{ margin: "10px 0 0" }}>
         {u.waiting.total === 0 ? (
@@ -99,8 +99,7 @@ export function EmailUsage() {
               {u.waiting.total} waiting
             </span>{" "}
             ({kinds.map((k) => `${u.waiting.byKind[k]} ${KIND_LABEL[k][u.waiting.byKind[k] === 1 ? 0 : 1]}`).join(", ")})
-            {u.waiting.oldestAt &&
-              `. Oldest since ${new Date(u.waiting.oldestAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}
+            {u.waiting.oldestAt && `. Oldest since ${shopWhen(u.waiting.oldestAt)}`}
           </>
         )}
       </p>
