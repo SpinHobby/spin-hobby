@@ -1,6 +1,6 @@
 // What Admin > Audit > Receipts gets from the API, and the small helpers its screens share.
 
-export type ReceiptView = "attention" | "all" | "confirmed" | "excluded" | "duplicates" | "gst_number";
+export type ReceiptView = "attention" | "all" | "confirmed" | "excluded" | "duplicates" | "gst_number" | "file_problem";
 
 export interface ReceiptEntry {
   id: string;
@@ -28,7 +28,14 @@ export interface ReceiptEntry {
   receiptCount: number | null;
   version: number;
   addedAt: string;
-  file: { name: string; mimeType: string; bytes: number };
+  file: {
+    name: string;
+    mimeType: string;
+    bytes: number;
+    /** As last seen in Google Drive. */
+    state: "ok" | "missing" | "changed";
+    driveUrl: string;
+  };
   missing: string[];
   warnings: string[];
   claim: { totalCents: number; gstCents: number; gstCountedCents: number; amountCents: number } | null;
@@ -98,6 +105,14 @@ export interface ReceiptReader {
   lastSeenAt: string | null;
   online: boolean;
 }
+/** What one look through the Drive folder did. */
+export interface FolderLook {
+  added: { id: string; label: string }[];
+  copies: { name: string; label: string }[];
+  refused: { name: string; reason: string }[];
+  /** New files it had no time for: look again. */
+  left: number;
+}
 export interface ReceiptSetup {
   today: string;
   categories: ReceiptCategory[];
@@ -105,7 +120,15 @@ export interface ReceiptSetup {
   docTypes: Choice[];
   gst: GstSettings;
   years: number[];
-  storage: { files: number; bytes: number };
+  drive: {
+    connected: boolean;
+    folderUrl: string | null;
+    files: number;
+    /** When a look through the folder was last finished. */
+    checkedAt: string | null;
+    /** The shop's Google account the folder is shared with; `badKey`: there is a key, but it can't be read. */
+    account: { email: string | null; badKey: boolean };
+  };
   maxBytes: number;
   readers: ReceiptReader[];
 }
@@ -143,6 +166,9 @@ export const PROBLEMS: Record<string, string> = {
   category: "category",
 };
 export const WARNINGS: Record<string, string> = {
+  file_missing:
+    "The original file is not in the Google Drive folder any more. Put it back (look in the Trash of Google Drive), then press Look for new receipts. If it is gone for good, scan the paper again and put the scan in the folder; then set this one to Don't count it.",
+  file_changed: "The file in Google Drive was changed after it was added here.",
   gst_high: "The GST looks too high for this total. Please check both amounts.",
   gst_number:
     "From $100, the CRA wants the supplier's GST number on the receipt before GST can be claimed back. Type it if it is on the paper, or ask the supplier for a receipt that shows it.",
@@ -167,9 +193,11 @@ export const FIELD_NAMES: Record<string, string> = {
   reference: "Reference",
   note: "Note",
   reason: "Reason",
+  fingerprint: "Fingerprint of the file",
 };
 export const ACTIONS: Record<string, string> = {
-  uploaded: "added the file",
+  added: "added the file from Google Drive",
+  file_accepted: "accepted the changed file",
   added_from_same_file: "added this entry from the same file",
   read: "read the file",
   edited: "changed",
@@ -179,8 +207,3 @@ export const ACTIONS: Record<string, string> = {
   not_duplicate: "said it is a different purchase than",
   read_again: "asked to read it again",
 };
-
-export function fileSize(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}

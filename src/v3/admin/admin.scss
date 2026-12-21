@@ -3486,20 +3486,19 @@
 }
 
 // ---- Audit > Receipts
-.ad-rcpt__drop {
+.ad-rcpt__folder {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 22px 16px;
-  text-align: center;
-  background: var(--surface);
-  border: 2px dashed var(--border);
-  border-radius: 14px;
-  &.is-over {
-    border-color: var(--primary);
-    background: var(--surface2);
+  gap: 12px;
+  > div {
+    flex: 1 1 320px;
   }
+}
+.ad-rcpt__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 .ad-rcpt__failed {
   margin: 6px 0 0;
@@ -3508,6 +3507,7 @@
 .ad-rcpt__tools {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-left: auto;
 }
