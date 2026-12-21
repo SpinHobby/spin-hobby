@@ -20,36 +20,39 @@ import {
   type Column,
 } from "../../components";
 import { ORDER_STATUS } from "./data";
-import type { Ctx } from "./Screens";
+import { Receipts } from "./Receipts";
 
-type AuditTab = "documents" | "sales" | "access";
+type AuditTab = "receipts" | "documents" | "sales" | "access";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 /**
- * Admin > Audit: the shop's audit documents (one Google Drive folder, read through the API) and sales records for a period, for the
- * owner and the staff they allow. The API refuses everyone else, so this screen only decides what to show.
+ * Admin > Audit: the shop's receipts, its audit documents (one Google Drive folder, read through the API) and sales records for a period,
+ * for the owner, the accountant and the staff the owner allows. `canEdit` is off for the accountant, who only looks and downloads. The API
+ * refuses everyone else, so this screen only decides what to show.
  */
-export function AuditScreen({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<AuditTab>("documents");
+export function AuditScreen({ isOwner, canEdit, flash }: { isOwner: boolean; canEdit: boolean; flash: (m: string) => void }) {
+  const [tab, setTab] = useState<AuditTab>("receipts");
   return (
     <>
       <p className="ad-muted" style={{ margin: 0 }}>
-        Records for your accountant or an audit. Only owners and the staff they allow can open this page, and every document opened is
-        logged.
+        Records for your accountant or an audit. Only owners, the accountant and the staff the owner allows can open this page, and every
+        document opened is logged.
       </p>
       <Tabs<AuditTab>
         label="Audit"
         value={tab}
         onChange={setTab}
         items={[
+          { key: "receipts", label: "Receipts" },
           { key: "documents", label: "Documents" },
           { key: "sales", label: "Sales records" },
-          ...(ctx.isOwner ? [{ key: "access" as const, label: "Who can see this" }] : []),
+          ...(isOwner ? [{ key: "access" as const, label: "Who can see this" }] : []),
         ]}
       />
+      {tab === "receipts" && <Receipts isOwner={isOwner} canEdit={canEdit} flash={flash} />}
       {tab === "documents" && <Documents />}
       {tab === "sales" && <Sales />}
-      {tab === "access" && ctx.isOwner && <Access flash={ctx.flash} />}
+      {tab === "access" && isOwner && <Access flash={flash} />}
     </>
   );
 }
@@ -432,7 +435,7 @@ function downloadCsv(report: SalesReport) {
 interface Account {
   id: string;
   email: string;
-  role: "staff" | "owner";
+  role: "accountant" | "staff" | "owner";
   can_audit: boolean;
 }
 
@@ -460,16 +463,18 @@ function Access({ flash }: { flash: (m: string) => void }) {
   return (
     <Card title="Who can open Audit" padded>
       <p className="ad-muted" style={{ margin: 0 }}>
-        Owners always can. Turn it on for the staff who help with the books; it takes effect the next time they open the admin.
+        Owners always can. Turn it on for the staff who help with the books; it takes effect the next time they open the admin. For your
+        accountant: they make an account on the website, then set its role to Accountant in Admin &gt; Accounts. An accountant can look and
+        download here, but change nothing, and sees no other admin page.
       </p>
       {!accounts ? (
         <Spinner label="Loading accounts" />
       ) : (
         accounts.map((a) =>
-          a.role === "owner" ? (
+          a.role !== "staff" ? (
             <div key={a.id} className="ad-audit__account">
               <span>{a.email}</span>
-              <span className="ad-muted ad-sm">Owner · always</span>
+              <span className="ad-muted ad-sm">{a.role === "owner" ? "Owner · always" : "Accountant · can only look"}</span>
             </div>
           ) : (
             <Switch key={a.id} checked={a.can_audit} onChange={(v) => set(a, v)} label={a.email} description="Staff" />

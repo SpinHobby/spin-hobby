@@ -5,7 +5,8 @@ import "../styles/components.scss";
 
 /**
  * A box in the middle of the screen that asks for attention (a short form, a choice). Render it only while it is open. Closes on ×,
- * Escape and a click outside (unless `dismissable={false}`, for something that must be answered). `size`: `sm` 400px, `md` 520px, `lg` 720px.
+ * Escape and a click outside (unless `dismissable={false}`, for something that must be answered). `size`: `sm` 400px, `md` 520px, `lg` 720px,
+ * `xl` 1240px (two things side by side).
  */
 export function Dialog({
   title,
@@ -18,7 +19,7 @@ export function Dialog({
   title: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   dismissable?: boolean;
   children: ReactNode;
 }) {

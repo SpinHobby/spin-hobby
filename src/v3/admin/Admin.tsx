@@ -52,7 +52,9 @@ export default function Admin() {
   const { toast, flash } = useToast();
   const isStaff = auth.user?.role === "staff" || auth.user?.role === "owner";
   const isOwner = auth.user?.role === "owner";
-  // Audit is only for owners and the staff the owner allowed (the API checks too)
+  // sees only Audit, and can change nothing there
+  const isAccountant = auth.user?.role === "accountant";
+  // Audit is only for owners, the accountant and the staff the owner allowed (the API checks too)
   const canAudit = isOwner || !!auth.user?.canAudit;
   const showAvatar = isStaff && isOn("avatarStudio");
   const screens: Screen[] = [
@@ -104,6 +106,21 @@ export default function Admin() {
       </div>
     );
   }
+  if (auth.session && isAccountant)
+    return (
+      <PanelLayout
+        tag="BOOKS"
+        navLabel="Admin"
+        tabs={[{ key: "Audit", label: "Audit" }]}
+        active="Audit"
+        onSelect={() => undefined}
+        title="Audit"
+        topActions={<TopActions theme={theme} toggle={toggle} email={auth.email} role="Accountant" signOut={auth.signOut} />}
+        toast={toast}
+      >
+        <AuditScreen isOwner={false} canEdit={false} flash={flash} />
+      </PanelLayout>
+    );
   if (!auth.session || !isStaff) {
     return <Gate signedInAs={auth.session ? auth.email : null} onSignOut={auth.signOut} />;
   }
@@ -155,23 +172,7 @@ export default function Admin() {
           </button>
         </>
       }
-      topActions={
-        <>
-          <button type="button" className="ui-theme" onClick={toggle} aria-label="Toggle dark mode">
-            {theme === "dark" ? "☀" : "☾"}
-          </button>
-          <a href="/" target="_blank" rel="noreferrer" className="ui-top__store">
-            View store ↗
-          </a>
-          <div className="ui-user" title={auth.email ?? "Demo"}>
-            <span className="ui-avatar">{initials(auth.email)}</span>
-            <span className="ui-user__role">{auth.user?.role === "owner" ? "Owner" : "Staff"}</span>
-            <button type="button" className="ui-user__out" onClick={auth.signOut}>
-              Sign out
-            </button>
-          </div>
-        </>
-      }
+      topActions={<TopActions theme={theme} toggle={toggle} email={auth.email} role={isOwner ? "Owner" : "Staff"} signOut={auth.signOut} />}
       banner={
         data.errors.length > 0 && (
           <Banner tone="error" action={{ label: "Retry", onClick: reload }}>
@@ -201,7 +202,12 @@ export default function Admin() {
           <AvatarScreen />
         </Suspense>
       )}
-      {screen === "Audit" && (canAudit ? <AuditScreen ctx={ctx} /> : <p className="ad-muted">Ask the owner for access to Audit.</p>)}
+      {screen === "Audit" &&
+        (canAudit ? (
+          <AuditScreen isOwner={isOwner} canEdit flash={flash} />
+        ) : (
+          <p className="ad-muted">Ask the owner for access to Audit.</p>
+        ))}
       {screen === "Discounts" &&
         (isOwner ? <DiscountsScreen ctx={ctx} /> : <p className="ad-muted">Only owners can manage discount codes.</p>)}
       {screen === "Rewards" &&
@@ -214,6 +220,38 @@ export default function Admin() {
           <p className="ad-muted">Only owners can manage accounts.</p>
         ))}
     </PanelLayout>
+  );
+}
+
+function TopActions({
+  theme,
+  toggle,
+  email,
+  role,
+  signOut,
+}: {
+  theme: string;
+  toggle: () => void;
+  email: string | null;
+  role: string;
+  signOut: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="ui-theme" onClick={toggle} aria-label="Toggle dark mode">
+        {theme === "dark" ? "☀" : "☾"}
+      </button>
+      <a href="/" target="_blank" rel="noreferrer" className="ui-top__store">
+        View store ↗
+      </a>
+      <div className="ui-user" title={email ?? "Demo"}>
+        <span className="ui-avatar">{initials(email)}</span>
+        <span className="ui-user__role">{role}</span>
+        <button type="button" className="ui-user__out" onClick={signOut}>
+          Sign out
+        </button>
+      </div>
+    </>
   );
 }
 
