@@ -52,9 +52,9 @@ function countVisit() {
 }
 
 let reported = 0;
-/** Sends an error from this browser to the API (at most 5 per page, so a loop can't flood it). */
-function reportError(message: string, stack?: string) {
-  if (reported >= 5 || !message) return;
+/** Sends an error from this browser to the API (at most 5 per page, so a loop can't flood it). Also used by src/ErrorScreen.tsx. */
+export function reportError(message: string, stack?: string) {
+  if (inDev || reported >= 5 || !message) return;
   reported++;
   send("/client-errors", {
     message: message.slice(0, 500),
