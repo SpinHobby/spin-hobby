@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, PanelLayout, Spinner, useTheme } from "@/components";
+import { Orders } from "./Orders";
 import { Profile } from "./Profile";
 import { Wishlist } from "./Wishlist";
 import { useAuth } from "../hooks";
@@ -50,6 +51,7 @@ export default function Account() {
         )
       ) : (
         <>
+          {selectedTab === "orders" && <Orders />}
           {import.meta.env.DEV && selectedTab === "wishlist" && <Wishlist />}
           {selectedTab === "profile" && <Profile user={user} onSignOut={() => void signOut()} />}
         </>

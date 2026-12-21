@@ -254,6 +254,16 @@ export interface Order {
   order_items?: OrderItem[];
 }
 
+/** One step in an order's history (placed, paid, shipped...), as GET /orders/:id returns them. */
+export interface OrderEvent {
+  id: number;
+  event_type: string;
+  created_at: string;
+}
+
+/** GET /orders/:id: an order with its items and status history. */
+export type OrderDetail = Order & { order_items: OrderItem[]; order_events: OrderEvent[] };
+
 export interface Dashboard {
   success: true;
   salesTodayCents: number;
