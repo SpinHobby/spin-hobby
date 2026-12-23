@@ -10,16 +10,20 @@ globalThis.sessionStorage = {
   removeItem: (k) => store.delete(k),
 };
 const {
+  alreadyTaken,
   forgetHold,
   holdAccount,
   holdProof,
   keepHold,
+  letGo,
   markChecked,
+  markTaken,
   markWaiting,
   orderPaid,
   placedEmail,
   rememberPlacedEmail,
   sentEmail,
+  setAsideItems,
   waitingList,
   withHold,
 } = await import("../src/v3/checkout/ownHold.ts");
@@ -85,6 +89,36 @@ test("the email of the order placed last outlives the emptied cart, not the next
   forgetHold();
   holdAccount("someone@example.com");
   assert.equal(placedEmail(7), null);
+});
+
+test("what an order bought is marked as taken out of the cart once, for as long as news of it may come", () => {
+  const on = { order: 7, variationIds: ["v1"], code: null };
+  assert.equal(markTaken(7), false); // nothing waits on it: its news came first
+  keepHold(TOKEN, 7, on);
+  markWaiting(on);
+  markWaiting({ ...on, order: 8, variationIds: ["v2"] });
+  assert.equal(alreadyTaken(7), false);
+  assert.equal(markTaken(7), true);
+  assert.equal(markTaken(7), false);
+  assert.deepEqual([alreadyTaken(7), alreadyTaken(8)], [true, false]);
+  letGo(on); // its order is still the tab's latest checkout, whose news is still taken
+  assert.equal(alreadyTaken(7), true);
+  orderPaid(7, ["v1"]);
+  assert.equal(alreadyTaken(7), false);
+});
+
+test("it is marked too while the buyer is signed out, and still is once they are back", () => {
+  const on = { order: 7, variationIds: ["v1"], code: null };
+  holdAccount("hana@example.com");
+  keepHold(TOKEN, 7, on);
+  markWaiting(on);
+  holdAccount("");
+  assert.deepEqual(setAsideItems(), ["v1"]);
+  assert.equal(markTaken(7), true);
+  assert.equal(markTaken(7), false);
+  holdAccount("hana@example.com");
+  assert.equal(alreadyTaken(7), true);
+  assert.equal(holdProof(), TOKEN);
 });
 
 test("anything that isn't a token is never kept or sent", () => {

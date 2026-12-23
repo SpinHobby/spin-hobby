@@ -128,6 +128,7 @@ test("a charge is over only when its refusal says that no money moved: anything 
     refusal(0), // the connection dropped
     refusal(500),
     refusal(502),
+    refusal(408), // something between the browser and the shop gave up waiting
     refusal(504, "PAYMENT_UNCONFIRMED"),
     refusal(402, undefined, "Square did not complete this payment."), // it may still complete
     refusal(409, undefined, "This order can no longer be captured."), // it may be paid already

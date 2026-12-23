@@ -8,6 +8,7 @@ import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
+import { afterPurchase } from "../checkout/paymentSettled";
 import { changeLines, onLinesChange, savedLines } from "./savedLines";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
@@ -384,11 +385,19 @@ function useLines(key: string) {
     },
     [key],
   );
+  /** Takes out what an order bought, also for a page that has since closed. Returns what is left. */
+  const take = useCallback(
+    (bought: { variationId: string; quantity: number }[]) => {
+      changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
+      return savedLines(key);
+    },
+    [key],
+  );
   const count = useMemo(() => lines.reduce((s, l) => s + l.quantity, 0), [lines]);
   const subtotal = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.unitPriceCents, 0), [lines]);
   const has = useCallback((variationId: string) => lines.some((l) => l.variationId === variationId), [lines]);
   const qtyOf = useCallback((variationId: string) => lines.find((l) => l.variationId === variationId)?.quantity ?? 0, [lines]);
-  return { lines, add, setQty, count, subtotal, has, qtyOf };
+  return { lines, add, setQty, take, count, subtotal, has, qtyOf };
 }
 
 // ---------------------------------------------------------------- wishlist
