@@ -117,6 +117,7 @@ type Provider = "test" | "square" | "paypal";
 function fakeShop(provider: Provider = "test") {
   const shop = {
     quotes: [] as Asked[],
+    quoteStatus: 200,
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
@@ -129,7 +130,7 @@ function fakeShop(provider: Provider = "test") {
       case "/cart/quote": {
         const asked = JSON.parse(String(init?.body)) as Asked;
         shop.quotes.push(asked);
-        return json(200, shop.quote(asked));
+        return json(shop.quoteStatus, shop.quote(asked));
       }
       case "/checkout/intent":
         return json(200, { orderId: shop.order, provider, paypalOrderId: "PAYPAL-1", holdToken: TOKEN });
@@ -501,5 +502,46 @@ describe("Checkout, after a payment is refused", () => {
     await pass(30_000);
     expect(shop.quotes).toHaveLength(asked);
     expect(payButton().disabled).toBe(false);
+  });
+});
+
+describe("Checkout, when the totals can't be loaded", () => {
+  const unreachable = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("says so by the Pay button until the shop answers again, which it finds out by itself", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Can't reach the shop server.");
+    expect(payButton().getAttribute("aria-describedby")).toBe(alert.id);
+    await pass(10_000);
+    expect(screen.getByRole("alert")).toBe(alert); // the same message through each try: it is announced once
+    shop.quote = totals;
+    await pass(10_000);
+    await payable();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tries again at once when asked to", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    shop.quote = totals;
+    fireEvent.click(again);
+    await payable();
+  });
+
+  it("leaves a refusal that asking again won't change to the buyer", async () => {
+    const shop = fakeShop();
+    shop.quoteStatus = 400;
+    open();
+    await screen.findByRole("button", { name: "Try again" });
+    const asked = shop.quotes.length;
+    await pass(30_000);
+    expect(shop.quotes).toHaveLength(asked);
   });
 });
