@@ -16,6 +16,8 @@ interface FoundOrder {
   status: string;
   /** The order's stage by the shop's own rule (the admin shows the same): cancelled, ready for pickup, picked up... */
   stage?: string;
+  /** Paid after it had been cancelled, and the shop is still checking its items. Absent from an older server. */
+  afterCancel?: boolean;
   createdAt: string;
   shippingMethod: string;
   delivery?: "ship" | "pickup";

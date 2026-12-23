@@ -1,5 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_LABEL, trackingUrl } from "./orderWords";
+import { EVENT_LABEL, movedOn, statusWords, trackingUrl } from "./orderWords";
+
+const paid = { status: "paid", refundedCents: 0, totalCents: 5000 };
+
+describe("statusWords for an order paid after it was cancelled", () => {
+  it("promises no packing and ends with tracking for an order that ships", () => {
+    const words = statusWords({ ...paid, stage: "to_ship", delivery: "ship", afterCancel: true });
+    expect(words.label).toBe("Paid");
+    expect(words.next).toBe(
+      "Your payment reached us after this order had been cancelled, so we're checking that we still have everything for you. " +
+        "We'll email you either way: your tracking once it ships, or a full refund if something is no longer available.",
+    );
+  });
+
+  it("ends with ready to collect for a pickup, and says nothing of shipping", () => {
+    const { next } = statusWords({ ...paid, stage: "to_pick_up", delivery: "pickup", afterCancel: true });
+    expect(next).toContain("either way: when it is ready to collect, or a full refund");
+    expect(next).not.toMatch(/ships|tracking/);
+  });
+
+  it("keeps the usual words without the fact (an ordinary order, or an older API)", () => {
+    const usual = "We're packing it. You'll get an email with tracking when it ships.";
+    expect(statusWords({ ...paid, stage: "to_ship", afterCancel: false }).next).toBe(usual);
+    expect(statusWords(paid).next).toBe(usual);
+  });
+});
+
+describe("movedOn", () => {
+  it("is true once an order is sent, ready, handed over, cancelled or refunded", () => {
+    for (const stage of ["shipped", "ready_for_pickup", "picked_up", "cancelled", "refunded"])
+      expect(movedOn({ status: "paid", stage }), stage).toBe(true);
+    for (const stage of ["to_ship", "to_pick_up", "preorder"]) expect(movedOn({ status: "paid", stage }), stage).toBe(false);
+  });
+
+  it("goes by the status when the API sends no stage", () => {
+    expect(movedOn({ status: "refunded" })).toBe(true);
+    expect(movedOn({ status: "paid" })).toBe(false);
+  });
+});
 
 describe("trackingUrl", () => {
   it("opens the carrier's own tracking page", () => {
