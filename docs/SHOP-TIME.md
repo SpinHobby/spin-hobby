@@ -40,7 +40,7 @@ it as written, so its labels are right anyway).
 | Place | What it shows | Clock |
 | --- | --- | --- |
 | Product page and cards: "Order by Dec 20" | the order-by day (`dayLabel`) | shop day, as saved |
-| Product page and cards: "Last day to order", "Closes in 3 days" | `closingLabel` (`src/v3/storefront/nudges.ts`) | shop time: open until 11:59:59 p.m. Calgary time on the order-by day, as the server closes it |
+| Product page and cards: "Last day to order", "Closes in 3 days" | `closingLabel` (`src/v3/storefront/nudges.ts`) | shop time: open until midnight at the end of the order-by day in Calgary, as the server closes it |
 | The announcement bar's end and countdown | `formatShopTime` + "Calgary time" | shop time |
 | Delivery estimates, the Christmas notice | `shopCalendarToday` | shop calendar (the day the order ships from) |
 | Events: upcoming or past | `todayISO` (`src/v3/events/dates.ts`) | shop day |
@@ -53,6 +53,5 @@ it as written, so its labels are right anyway).
 ## The last day of a pre-order
 
 "Order by Dec 20" means orders are taken until the end of Dec 20 in Calgary. The server's cart check and the database's
-product status take an order at 11:59:59 p.m. and refuse one from midnight; the storefront's countdown (`shopDayEndIso`)
-counts to 11:59:59 p.m., so for under a second it may say closed while the cart still takes the order. See the server's
-`docs/SHOP-TIME.md`.
+product status take an order at 11:59:59 p.m. and refuse one from midnight; the storefront's countdown (`shopNextDayStartIso`)
+counts to the same midnight. See the server's `docs/SHOP-TIME.md`.
