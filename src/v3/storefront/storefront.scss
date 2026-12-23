@@ -2189,6 +2189,10 @@ h1.sf-hero__eyebrow {
     @media (max-width: 640px) {
       --jump-top: 146px;
     }
+    // signed out, the logo and the account buttons no longer fit side by side on the smallest phones: one row more (174 px)
+    @media (max-width: 359px) {
+      --jump-top: 186px;
+    }
   }
   @include sidebar-sheet;
 }
