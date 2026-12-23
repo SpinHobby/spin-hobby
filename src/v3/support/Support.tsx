@@ -5,6 +5,7 @@ import "./support.scss";
 import { handlingLabel, price, storeFormat } from "../format";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE, SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
+import { hashTarget } from "../storefront/keepPlace.js";
 import { useStoreConfig } from "../storeConfig";
 
 /** Topic buttons open the visitor's mail app with a ready subject line and a prompt for the details we need. */
@@ -39,7 +40,8 @@ export default function Support() {
 
   // Footer links point at /support#shipping etc.: open that answer and bring it into view.
   useEffect(() => {
-    const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    const id = hashTarget(hash); // null for a hash that cannot be decoded (/support#%E0%A4): the page opens at the top
+    const target = id ? document.getElementById(id) : null;
     if (!target) {
       window.scrollTo({ top: 0 });
       return;

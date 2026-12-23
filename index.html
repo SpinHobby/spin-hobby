@@ -58,13 +58,32 @@
         }
       }
     </script>
-    <!-- Fonts from the v3 design handoff -->
+    <!--
+      Fonts from the v3 design handoff. Loaded without holding up the first paint: the page shows at once in the fallback fonts
+      (system-ui, tokens.scss) and swaps to these when they arrive. Only the weights the stylesheets use: the rounded display face
+      at 700 and 800 (headings, prices), Plus Jakarta Sans at 400 to 800. scripts/generate-seo.mjs copies this head into every page.
+      Flag "fontLoading" (src/features.ts) decides which font links follow this note: Google Fonts' where it is off, the shop's own
+      copies where it is on. The build makes that choice and leaves no marks behind (scripts/font-loading.mjs, public/assets/fonts).
+    -->
+    <!-- fontLoading: Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      onload="
+        this.onload = null;
+        this.rel = 'stylesheet';
+      "
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+    <!-- /fontLoading -->
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <!-- Added to the home screen: open full screen (no Safari chrome), and use this short name instead of the full <title>. -->
