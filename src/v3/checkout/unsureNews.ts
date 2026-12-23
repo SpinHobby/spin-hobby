@@ -10,7 +10,7 @@
  * with nobody knowing how, that news has not come: the payment stays waited on (`unanswered`) and is still asked about.
  * Kept free of side effects so `npm run test:checkout` runs it as it is.
  */
-import { covers, type WaitingOn } from "./ownHold.ts";
+import { covers, orderUnsure, type WaitingOn } from "./ownHold.ts";
 import {
   CHECK_ENDED,
   CHECKING_EMPTY,
@@ -81,6 +81,9 @@ export function askAbout(on: WaitingOn, where: { country: string; province: stri
   };
 }
 
+/** The orders whose news is taken as this payment's (null: any order that went through, see outcomeOf). */
+const ordersOf = (on: WaitingOn) => (on.guessed ? [on.order, null] : [on.order]);
+
 /**
  * What the cart's own fresh quote (not still checking) says. News of any payment waited on is taken; the quote's silence about
  * them is not taken as their end, since a cart that holds two of them is told only of the later one: each is asked about instead.
@@ -97,7 +100,7 @@ export function cartNews(
       ? {
           waiting: true,
           order,
-          orders: list.length ? list.map((w) => w.order) : [order],
+          orders: list.length ? list.flatMap(ordersOf) : [order],
           covers: list.length ? coverage(list, tab.about) : true,
         }
       : { waiting: false, order },
@@ -124,7 +127,7 @@ export function cartNews(
 
 /** What one payment's own quote (askAbout) says about it, or null while there is nothing new. */
 export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null {
-  const outcome = outcomeOf(fresh, { waiting: true, order: on.order, covers: true });
+  const outcome = outcomeOf(fresh, { waiting: true, order: on.order, orders: ordersOf(on), covers: true });
   if (!outcome) return null;
   switch (outcome.kind) {
     case "paid":
@@ -134,9 +137,9 @@ export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null 
     case "unknown":
       return { ended: [], endAll: true, unsure: "", payError: null, note: "" };
     default:
-      // a payment made elsewhere, its order unknown: the latest one for these items took nothing, but whether that is the one waited
-      // on can't be told, so the wait ends without claiming it
-      if (on.order === null && fresh.paymentSettled) return { ended: [on], unsure: "", payError: "", note: CHECK_ENDED };
+      // its order isn't known for certain (it may have been made elsewhere): the latest one for these items took nothing, but whether
+      // that is the one waited on can't be told, so the wait ends without claiming it
+      if (orderUnsure(on) && fresh.paymentSettled) return { ended: [on], unsure: "", payError: "", note: CHECK_ENDED };
       // the check ended without the server saying how (or a later checkout of these items answers instead): neither is claimed
       return on.unanswered ? null : { ended: [], unanswered: on, unsure: "", payError: "", note: "" };
   }

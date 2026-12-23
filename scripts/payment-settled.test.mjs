@@ -749,12 +749,41 @@ test("a payment being checked is taken for the tab's latest checkout only when t
   // the tab's own latest checkout: with everything it held, whatever is left of the cart now
   hold.keepHold(TOKEN, 301, { variationIds: ["A", "D"], code: null });
   hold.markChecked({ variationIds: ["A"], code: null });
-  assert.deepEqual(hold.waitingList(), [{ order: 301, variationIds: ["A", "D"], code: null }]);
+  assert.deepEqual(hold.waitingList(), [{ order: 301, variationIds: ["A", "D"], code: null, guessed: true }]);
   // an order kept by an earlier version came alone
   hold.forgetHold();
   store.set("spin.checkoutOrder", "302");
   hold.markChecked({ variationIds: ["A"], code: null });
-  assert.deepEqual(hold.waitingList(), [{ order: 302, variationIds: ["A"], code: null }]);
+  assert.deepEqual(hold.waitingList(), [{ order: 302, variationIds: ["A"], code: null, guessed: true }]);
+});
+
+test("the tab's own unfinished checkout of an item, then the same item paid for on another device: the news is that payment's", () => {
+  const checkedElsewhere = () => {
+    hold.forgetHold();
+    hold.holdAccount("hana@spinhobby.test");
+    hold.keepHold(TOKEN, 299, { variationIds: ["A"], code: null, buyNow: true }); // declined, or its PayPal window closed
+    hold.markChecked({ variationIds: ["A"], code: null });
+    return hold.waitingOn();
+  };
+  // it went through: its confirmation, from the cart's own quote or the payment's
+  let on = checkedElsewhere();
+  assert.equal(hold.wasBuyNow(PHONE, ["A"]), true);
+  assert.equal(news.cartNews(settled(PHONE, true, "A"), cart("A")).paid.orderId, PHONE);
+  assert.equal(take(news.entryNews(settled(PHONE, true, "A"), on)).paid.orderId, PHONE);
+  assert.equal(hold.waiting(), false);
+  // it didn't: the wait ends without a claim, and Pay comes on
+  on = checkedElsewhere();
+  assert.equal(take(news.entryNews(settled(PHONE, false, "A"), on)).note, CHECK_ENDED);
+  assert.equal(hasPayOff("A"), false);
+  // the guess was right (the page was reloaded before its answer came): said as for any payment of the tab
+  on = checkedElsewhere();
+  assert.equal(take(news.entryNews(settled(299, false, "A"), on)).note, NOT_PAID);
+  assert.equal(hold.waiting(), false);
+  // an order the tab knows for certain is never settled by another one's news
+  hold.keepHold(TOKEN, 299, { variationIds: ["A"], code: null });
+  hold.markWaiting({ order: 299, variationIds: ["A"], code: null });
+  assert.equal(take(news.entryNews(settled(PHONE, false, "A"), hold.waitingOn())).note, "");
+  assert.equal(hasPayOff("A"), true);
 });
 
 test("a payment made on another device ends without a claim, and never ends the wait for another one", () => {
