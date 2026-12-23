@@ -88,6 +88,7 @@ const settled = (paid: boolean, overrides: Partial<SettledPayment> = {}): Paymen
 interface Asked {
   items: { variationId: string; quantity: number }[];
   discountCode?: string;
+  email?: string;
   holdToken?: string;
 }
 const asks = (asked: Asked, item: { variationId: string }) => asked.items.some((i) => i.variationId === item.variationId);
@@ -767,6 +768,97 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     await act(() => approvePayPal());
     await confirmed();
     await waitFor(() => expect(JSON.parse(localStorage.getItem(CART)!)).toMatchObject([{ variationId: REM.variationId, quantity: 1 }]));
+  });
+});
+
+/** What the buyer types over the email in the form. */
+const typeEmail = (value: string) => fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value } });
+const total = (dollars: string) => screen.findByText(`$${dollars} CAD`, { selector: ".co-row--total span" });
+
+describe("Checkout, with a discount code for one use per customer", () => {
+  const USED = "You've already used this code.";
+  const CODE = "FIRST1";
+  /** A shop where hana@example.com has already used the code: her quotes are priced without it, and say so. */
+  function shopWithCode() {
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      if (!asked.discountCode) return plain;
+      if (asked.email === "hana@example.com") return { ...plain, discountMessage: USED };
+      return { ...plain, discount: { code: CODE, label: "$10 off" }, discountCents: 1000, totalCents: plain.totalCents - 1000 };
+    };
+    return shop;
+  }
+  const apply = () => {
+    fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: CODE } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  };
+
+  it("tells a guest who has used it before Pay is pressed", async () => {
+    const shop = shopWithCode();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(""));
+    open();
+    await total("58.99");
+    apply();
+    await total("48.99");
+    expect(shop.quotes.at(-1)).not.toHaveProperty("email");
+
+    typeEmail(" Hana@Example.com");
+    await screen.findByText(USED);
+    await total("58.99");
+    expect(shop.quotes.find((asked) => asked.email)).toMatchObject({ email: "hana@example.com", discountCode: CODE });
+    await waitFor(() => expect(shop.quotes.at(-1)).not.toHaveProperty("email"));
+    expect(shop.payments).toBe(0);
+  });
+
+  it("takes the code again as soon as the email is corrected", async () => {
+    shopWithCode();
+    rememberCode(CODE);
+    open();
+    await screen.findByText(USED);
+    typeEmail("hanako@example.com");
+    apply();
+    await total("48.99");
+    expect(screen.queryByText(USED)).toBeNull();
+    await payable();
+  });
+
+  it("asks once for an email typed at a stretch, and not at all for an unfinished one", async () => {
+    const shop = shopWithCode();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(""));
+    rememberCode(CODE);
+    open();
+    await total("48.99");
+    await pass(1000);
+    const asked = shop.quotes.length;
+    typeEmail("aki@example");
+    await pass(1000);
+    expect(shop.quotes).toHaveLength(asked);
+    for (const value of ["aki@example.c", "aki@example.co", "aki@example.com"]) typeEmail(value);
+    await pass(1000);
+    expect(shop.quotes.slice(asked).map((q) => q.email)).toEqual(["aki@example.com"]);
+  });
+
+  it("prices nothing again, with Pay left on, when an email is typed with no code applied", async () => {
+    const shop = shopWithCode();
+    open();
+    await payable();
+    const asked = shop.quotes.length;
+    typeEmail("aki@example.com");
+    expect(payButton().disabled).toBe(false);
+    await pass(1000);
+    expect(shop.quotes).toHaveLength(asked);
+    expect(shop.quotes.some((q) => "email" in q)).toBe(false);
+  });
+
+  it("asks about an earlier payment without the email", async () => {
+    const shop = shopWithCode();
+    rememberCode(CODE);
+    keepHold(TOKEN, ORDER);
+    markWaiting({ order: ORDER, variationIds: [MIKU.variationId], code: CODE });
+    open();
+    await waitFor(() => expect(shop.quotes.some((asked) => asks(asked, MIKU))).toBe(true));
+    for (const asked of shop.quotes.filter((q) => asks(q, MIKU))) expect(asked).not.toHaveProperty("email");
   });
 });
 
