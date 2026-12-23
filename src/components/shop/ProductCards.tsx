@@ -171,11 +171,15 @@ export function ProductImage({
       {src ? (
         <img {...cardPhoto(p, src, tiny)} alt={p.name} loading="lazy" />
       ) : (
-        label && (
-          <span className="sf-img__ph" aria-hidden>
-            [ product image ]
-          </span>
-        )
+        <>
+          {/* what the photo's alt would have said */}
+          <span className="sh-visually-hidden">{p.name}</span>
+          {label && (
+            <span className="sf-img__ph" aria-hidden>
+              [ product image ]
+            </span>
+          )}
+        </>
       )}
       {alt && <img className="sf-img__alt" {...cardPhoto(p, alt)} alt="" loading="lazy" aria-hidden />}
     </div>
@@ -550,7 +554,8 @@ export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?
 export function PreorderCard({ p, a }: { p: Product; a: CardActions }) {
   return (
     <article className="sf-pre">
-      <ProductLink p={p} a={a} className="sf-pre__media" label={p.name}>
+      {/* no label of its own: the photo's alt names it, together with the words on the badges */}
+      <ProductLink p={p} a={a} className="sf-pre__media">
         <ProductImage p={p} hover />
         <span className="sh-badge sf-card__badge" style={{ background: "var(--blue)" }}>
           PRE-ORDER
@@ -598,7 +603,10 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
           type="button"
           className={`sf-mini__add ${added ? "is-added" : ""}`}
           onClick={() => (added && a.onViewCart ? a.onViewCart(p) : a.onAdd(p))}
-          aria-label={added ? `${p.name} is in your cart${a.onViewCart ? ". View cart" : ""}` : `Add ${p.name} to cart`}
+          // begins with the price, the words on the button, so voice control finds it
+          aria-label={`${price(p.priceCents, a.currency)}. ${
+            added ? `${p.name} is in your cart${a.onViewCart ? ". View cart" : ""}` : `Add ${p.name} to cart`
+          }`}
         >
           {price(p.priceCents, a.currency)}
           <span className="sf-mini__dot">
