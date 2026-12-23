@@ -1,4 +1,5 @@
 import { code128Widths } from "./code128";
+import { SITE_QR } from "./siteQr";
 
 // Sticker sheets for a Cricut "Print Then Cut": each sheet is one PNG the size of Cricut's largest print-then-cut area
 // (6.75 × 9.25 in) at 300 dpi. The labels are white and the space between them is transparent, so Design Space draws a
@@ -29,6 +30,8 @@ export interface StickerLabel {
   handle?: string | null;
   /** Price tags: the price in red (sale items, on black-and-red tape); black otherwise. */
   redPrice?: boolean;
+  /** Price tags: a QR code to the website in place of the mascot. */
+  siteQr?: boolean;
 }
 
 /** Labels that fit on one sheet in this size. */
@@ -52,33 +55,26 @@ const MASCOT_CROP = { x: 50, y: 0, w: 675, h: 675 }; // in the picture's own pix
 
 /** The mascot as line art (a friend's drawing, the old sticker's): head and ears, black lines on transparent, for the label printer. */
 const LINE_MASCOT_URL = "/assets/mascot/line-head.png";
-let lineMascot: Promise<HTMLImageElement> | null = null;
-function loadLineMascot(): Promise<HTMLImageElement> {
-  lineMascot ??= new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      lineMascot = null;
-      reject(new Error("Couldn't load the mascot drawing"));
-    };
-    img.src = LINE_MASCOT_URL;
-  });
-  return lineMascot;
-}
 
-let mascot: Promise<HTMLImageElement> | null = null;
-function loadMascot() {
-  mascot ??= new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      mascot = null;
-      reject(new Error("Couldn't load the mascot picture"));
-    };
-    img.src = MASCOT_URL;
-  });
-  return mascot;
+/** A function that loads this picture once and keeps it; a failed load is tried again next time. */
+function pictureLoader(url: string, what: string) {
+  let picture: Promise<HTMLImageElement> | null = null;
+  return () => {
+    picture ??= new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => {
+        picture = null;
+        reject(new Error(`Couldn't load ${what}`));
+      };
+      img.src = url;
+    });
+    return picture;
+  };
 }
+const loadLineMascot = pictureLoader(LINE_MASCOT_URL, "the mascot drawing");
+const loadMascot = pictureLoader(MASCOT_URL, "the mascot picture");
+const loadSiteQr = pictureLoader(SITE_QR.picture, "the website's QR code");
 
 const UI_FONT = `"Plus Jakarta Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
 const NAVY = "#1d2a53";
@@ -88,8 +84,9 @@ const MUTED = "#6b6f80";
 
 /** Draws sheets of labels; returns one canvas per sheet. */
 export async function renderSheets(labels: StickerLabel[], size: LabelSize): Promise<HTMLCanvasElement[]> {
-  const [art] = await Promise.all([
+  const [art, qr] = await Promise.all([
     size === "tag" ? loadLineMascot() : loadMascot(),
+    size === "tag" && labels.some((l) => l.siteQr) ? loadSiteQr() : null,
     document.fonts?.load(`700 30px ${UI_FONT}`).catch(() => undefined),
     document.fonts?.load(`500 20px ${UI_FONT}`).catch(() => undefined),
   ]);
@@ -109,7 +106,7 @@ export async function renderSheets(labels: StickerLabel[], size: LabelSize): Pro
     labels.slice(start, start + each).forEach((label, i) => {
       const x = (i % cols) * (w + gap);
       const y = Math.floor(i / cols) * (h + gap);
-      if (tag) drawPriceTag(ctx, label, x, y, w, h, art);
+      if (tag) drawPriceTag(ctx, label, x, y, w, h, art, label.siteQr ? qr : null);
       else drawLabel(ctx, label, x, y, w, h, art);
     });
     sheets.push(canvas);
@@ -191,6 +188,9 @@ function tagTrim(h: number) {
   return Math.round(h * 0.05);
 }
 
+/** The website's QR code on a price tag, in pixels with its blank border: whole pixels per square, so every square prints the same size. */
+const TAG_QR = SITE_QR.modules * 4;
+
 /** Where a price tag's two columns are, in pixels from its left edge: the price on the left, what to scan on the right (h: the layout height). */
 function tagColumns(w: number, h: number) {
   const pad = Math.round(h * 0.055);
@@ -204,6 +204,9 @@ function tagColumns(w: number, h: number) {
  * the price over the empty corner beside her ears and spinhobby.com across her chest (both white-edged so they read over the lines); on the
  * right the product's name, the barcode of its SKU (the cashier's Square app scans it), the code, and the social handle with the Instagram
  * mark when one is given (no Facebook mark: the shop's Facebook page doesn't have the same name for now).
+ *
+ * With `qr`, the website's QR code has the left column under the price, instead of the mascot and spinhobby.com: beside the barcode it would
+ * leave too little room for longer codes, which the cashier would then have to type.
  */
 function drawPriceTag(
   ctx: CanvasRenderingContext2D,
@@ -213,6 +216,7 @@ function drawPriceTag(
   w: number,
   tagH: number,
   art: HTMLImageElement,
+  qr: HTMLImageElement | null,
 ) {
   // laid out on a taller tag, its top and bottom padding cut off (see tagTrim)
   const trim = tagTrim(tagH);
@@ -228,16 +232,20 @@ function drawPriceTag(
   ctx.textBaseline = "top";
   ctx.lineJoin = "round";
 
-  // the mascot first, bottom-aligned and as big as the column allows: her chin sits about 72% down the drawing, so at this size the whole
-  // face stays above the website line across her chest
-  const artSize = Math.min(left.w, Math.round(h * 0.8));
-  const artX = x + left.x + Math.round((left.w - artSize) / 2);
-  const artY = y + h - artSize;
-  ctx.drawImage(art, artX, artY, artSize, artSize);
+  if (qr) {
+    ctx.drawImage(qr, x + left.x + Math.round((left.w - TAG_QR) / 2), tagY + tagH - TAG_QR, TAG_QR, TAG_QR);
+  } else {
+    // the mascot first, bottom-aligned and as big as the column allows: her chin sits about 72% down the drawing, so at this size the whole
+    // face stays above the website line across her chest
+    const artSize = Math.min(left.w, Math.round(h * 0.8));
+    const artX = x + left.x + Math.round((left.w - artSize) / 2);
+    const artY = y + h - artSize;
+    ctx.drawImage(art, artX, artY, artSize, artSize);
+  }
 
-  // the price over the top of the column, white-edged where it crosses her ears
+  // the price over the top of the column, white-edged where it crosses her ears; above the QR code when there is one
   const price = label.price ?? "";
-  let size = Math.round(h * 0.42);
+  let size = Math.round(h * (qr ? 0.3 : 0.42));
   ctx.font = `800 ${size}px ${UI_FONT}`;
   while (size > 20 && ctx.measureText(price).width > left.w) {
     size -= 4;
@@ -251,16 +259,18 @@ function drawPriceTag(
   ctx.fillStyle = label.redPrice ? TAG_RED : "#000000";
   ctx.fillText(price, x + left.x, priceY, left.w);
 
-  // the website across her chest
-  const siteSize = Math.round(h * 0.11);
-  ctx.font = `800 ${siteSize}px ${UI_FONT}`;
-  ctx.textAlign = "center";
-  const siteY = y + h - pad - siteSize;
-  ctx.lineWidth = Math.round(siteSize * 0.45);
-  ctx.strokeText("spinhobby.com", x + left.x + left.w / 2, siteY, left.w);
   ctx.fillStyle = "#000000";
-  ctx.fillText("spinhobby.com", x + left.x + left.w / 2, siteY, left.w);
-  ctx.textAlign = "start";
+  if (!qr) {
+    // the website across her chest
+    const siteSize = Math.round(h * 0.11);
+    ctx.font = `800 ${siteSize}px ${UI_FONT}`;
+    ctx.textAlign = "center";
+    const siteY = y + h - pad - siteSize;
+    ctx.lineWidth = Math.round(siteSize * 0.45);
+    ctx.strokeText("spinhobby.com", x + left.x + left.w / 2, siteY, left.w);
+    ctx.fillText("spinhobby.com", x + left.x + left.w / 2, siteY, left.w);
+    ctx.textAlign = "start";
+  }
 
   // right column: the name, the barcode and its code, the handle
   const nameSize = Math.round(h * 0.1);

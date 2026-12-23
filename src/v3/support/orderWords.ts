@@ -1,5 +1,7 @@
 // An order in a shopper's words: its status, its history and its tracking link. The Order status page (no account needed) and the
-// account page's Orders tab both read them from here, so the two never describe the same order differently.
+// account page's Orders tab both read them from here, and checkout's confirmation once an order has moved on, so they never describe
+// the same order differently.
+import { eitherWay, PAID_AFTER_CANCEL } from "../checkout/paymentSettled";
 import { price } from "../format";
 import { isPickupLookup, PICKUP_STAGE, PICKUP_STATUS } from "./orderStatusPickup";
 
@@ -41,7 +43,15 @@ export function statusWords(o: {
   delivery?: "ship" | "pickup";
   refundedCents: number;
   totalCents: number;
+  /** Paid after it had been cancelled, and the shop is still checking its items. An older API never sends it. */
+  afterCancel?: boolean;
 }): StatusWords {
+  const words = usualWords(o);
+  if (!o.afterCancel) return words;
+  return { ...words, next: `${PAID_AFTER_CANCEL} We'll email you either way: ${eitherWay(isPickupLookup(o) ? "pickup" : "ship")}` };
+}
+
+function usualWords(o: Parameters<typeof statusWords>[0]): StatusWords {
   const pickup = isPickupLookup(o) ? (o.stage && PICKUP_STAGE[o.stage]) || PICKUP_STATUS[o.status] : undefined;
   if (pickup) return pickup;
   // an order the shop cancelled after it was paid is refunded in full, and says so with the amount
@@ -53,6 +63,11 @@ export function statusWords(o: {
     };
   return STATUS[o.status] ?? { label: o.status, tone: "wait", next: "" };
 }
+
+const MOVED_ON = ["shipped", "ready_for_pickup", "picked_up", "cancelled", "refunded"];
+
+/** The order is past the wait its confirmation describes: sent, ready to collect, handed over, cancelled or refunded. */
+export const movedOn = (o: { status: string; stage?: string }) => MOVED_ON.includes(o.stage ?? o.status);
 
 /** A carrier's tracking page, where we know it. */
 export function trackingUrl(carrier: string | null, number: string) {

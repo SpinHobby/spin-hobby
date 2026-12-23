@@ -33,6 +33,7 @@ import {
   setRestoring,
   type ToastInput,
   useAnnouncer,
+  useCloseWhenDocked,
   useModalFocus,
   usePresence,
   useScrollFade,
@@ -820,18 +821,7 @@ export default function Storefront() {
     [fadeRef],
   );
   useModalFocus(sheetRef, { open: filtersOpen, onClose: () => setFiltersOpen(false), keep: [sheetBackdrop] });
-  // a window that grows past the phone layout (a tablet turned, a window widened) puts the sidebar back in the page as a column: the
-  // sheet is then closed, or the page would stay inert behind a sheet that is no longer there. The stylesheet decides what a sheet is
-  // (narrow screens, or Page layout hiding the sidebar), so it is asked rather than a second copy of its breakpoint.
-  useEffect(() => {
-    if (!filtersOpen) return;
-    const check = () => {
-      const el = sheetRef.current;
-      if (el && getComputedStyle(el).position !== "fixed") setFiltersOpen(false);
-    };
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, [filtersOpen]);
+  useCloseWhenDocked(sheetRef, filtersOpen, () => setFiltersOpen(false));
 
   // The homepage blocks, in the order and with the visibility the owner chose (Admin > Homepage > Page layout).
   const homeReady = isHome && !!home;
@@ -1299,8 +1289,8 @@ export default function Storefront() {
       // the category bar the homepage looked lopsided (user, 2026-11-14)
       {...layoutAttrs(layout)}
     >
-      <a className="sf-skip" href="#shop">
-        Skip to products
+      <a className="sf-skip" href={productId ? "#product" : "#shop"}>
+        {productId ? "Skip to product" : "Skip to products"}
       </a>
 
       {/* Utility bar (the owner can switch it off in Page layout) */}
@@ -1472,7 +1462,7 @@ export default function Storefront() {
 
       <div ref={pageRef}>
         {productId ? (
-          <div className="sf-wrap">
+          <main id="product" className="sf-wrap">
             <ProductPage
               id={productId}
               initial={initialProduct}
@@ -1491,7 +1481,7 @@ export default function Storefront() {
                 window.scrollTo({ top: 0 });
               }}
             />
-          </div>
+          </main>
         ) : (
           <div className="sf-wrap sf-body">
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
