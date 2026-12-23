@@ -33,6 +33,7 @@ import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { useOrderConfirmation } from "./orderConfirmation";
+import { CartChanged, QuoteProblem } from "./QuoteProblem";
 import { shopOptionTime } from "../shopTransit";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
@@ -486,14 +487,24 @@ export default function Checkout() {
       ? "Updating totals…"
       : missing.length
         ? `Fill in ${missingText} above to pay.`
-        : quote?.warnings.length
-          ? "Update your cart to continue."
-          : !quote && !quoteError
-            ? "Working out your totals…"
-            : "";
+        : !quote && !quoteError
+          ? "Working out your totals…"
+          : "";
 
-  // what a pay button that is off is described by: the payment being checked, or what is still missing
-  const payReason = checking ? `${reasonId}-checking` : !canPay && hint ? `${reasonId}-hint` : undefined;
+  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away
+  // (while a payment is being checked its own message is the one thing said there)
+  const warnings = quote?.warnings ?? [];
+  const quoteProblem = !checking && (warnings.length > 0 || !!quoteError);
+  // new warnings open the folded summary once; the same ones coming back with a fresh quote don't reopen one the shopper closed
+  const warningsKey = checking ? "" : warnings.map((w) => w.variationId + w.code).join();
+  useEffect(() => {
+    if (warningsKey) setSummaryOpen(true);
+  }, [warningsKey]);
+
+  // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
+  const payReason = checking
+    ? `${reasonId}-checking`
+    : [!canPay && hint && `${reasonId}-hint`, quoteProblem && `${reasonId}-quote`].filter(Boolean).join(" ") || undefined;
 
   /**
    * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
@@ -509,6 +520,16 @@ export default function Checkout() {
     if (!quote) return;
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
+  };
+  // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
+  const updateByPay = () => {
+    setPayError(""); // "Update your cart to continue" from a stopped payment is done now
+    applyQuote();
+    payHeadingRef.current?.focus({ preventScroll: true });
+  };
+  const retryQuote = () => {
+    void priced.refetch();
+    payHeadingRef.current?.focus({ preventScroll: true });
   };
 
   const toServerAddress = (a: Address) => ({
@@ -1046,6 +1067,15 @@ export default function Checkout() {
                 <div className="co-paybox">
                   {!formValid && touched && <div className="co-alert">Check the highlighted fields above.</div>}
                   {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
+                  {quoteProblem && (
+                    <QuoteProblem
+                      id={`${reasonId}-quote`}
+                      warnings={warnings}
+                      error={quoteError}
+                      onUpdate={updateByPay}
+                      onRetry={retryQuote}
+                    />
+                  )}
                   {config.provider === "paypal" && config.paypalClientId ? (
                     <PayPalPay
                       clientId={config.paypalClientId}
@@ -1180,6 +1210,11 @@ export default function Checkout() {
             <button type="button" className="co-aside__toggle" onClick={() => setSummaryOpen((o) => !o)} aria-expanded={summaryOpen}>
               <span>
                 {summaryOpen ? "Hide" : "Show"} order summary <i>{summaryOpen ? "▴" : "▾"}</i>
+                {(warnings.length > 0 || quoteError) && (
+                  <em className="co-aside__flag" role="img" aria-label="Needs your attention">
+                    !
+                  </em>
+                )}
               </span>
               <b>{totalLabel}</b>
             </button>
@@ -1237,17 +1272,9 @@ export default function Checkout() {
                   );
                 })}
               </div>
-              {quote && quote.warnings.length > 0 && (
+              {warnings.length > 0 && (
                 <div className="co-alert co-alert--warn">
-                  <b>Your cart changed</b>
-                  <ul>
-                    {quote.warnings.map((w) => (
-                      <li key={w.variationId + w.code}>{w.message}</li>
-                    ))}
-                  </ul>
-                  <button type="button" className="sh-btn sh-btn--ghost" onClick={applyQuote}>
-                    Update my cart
-                  </button>
+                  <CartChanged warnings={warnings} onUpdate={applyQuote} />
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}
