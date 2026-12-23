@@ -24,7 +24,7 @@ const {
   outcomeOf,
   UNANSWERED_EMPTY,
 } = await import("../src/v3/checkout/paymentSettled.ts");
-const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
+const { declinedBy, noCertainAnswer, refusedForCertain, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
 const news = await import("../src/v3/checkout/unsureNews.ts");
 const TOKEN = "t".repeat(43);
@@ -112,6 +112,32 @@ test("a payment with no certain answer asks for the totals again, so the server 
   // a wallet sheet closed, nothing thrown
   assert.equal(noCertainAnswer(new Error("closed")), false);
   assert.equal(noCertainAnswer(null), false);
+});
+
+test("a charge is over only when its refusal says that no money moved: anything else may have gone through", () => {
+  for (const certain of [
+    refusal(402, "PAYMENT_DECLINED"),
+    refusal(409, "ORDER_EXPIRED"),
+    refusal(409, "DISCOUNT_USED_UP"),
+    refusal(400),
+    refusal(404),
+    refusal(429),
+  ])
+    assert.equal(refusedForCertain(certain), true);
+  for (const open of [
+    refusal(0), // the connection dropped
+    refusal(500),
+    refusal(502),
+    refusal(504, "PAYMENT_UNCONFIRMED"),
+    refusal(402, undefined, "Square did not complete this payment."), // it may still complete
+    refusal(409, undefined, "This order can no longer be captured."), // it may be paid already
+    new Error("closed"),
+    null, // an answer cut off halfway
+  ])
+    assert.equal(refusedForCertain(open), false);
+  assert.equal(declinedBy(refusal(402, "PAYMENT_DECLINED")), true);
+  assert.equal(declinedBy(refusal(409, "ORDER_EXPIRED")), false);
+  assert.equal(declinedBy(null), false);
 });
 
 beforeEach(() => {
@@ -858,5 +884,30 @@ test("a payment let go of opens Pay for its items, and is still the tab's own if
   assert.equal(hasPayOff("X"), false);
   assert.equal(hold.holdProof(), TOKEN);
   assert.equal(news.cartNews(settled(100, true, "X"), cart("X")).paid.orderId, 100);
-  assert.equal(news.cartNews(settled(100, false, "X"), cart("X")), null);
+  assert.equal(news.cartNews(settled(100, false, "X"), cart("X")), null, "refused: the buyer was told so already");
+});
+
+test("a charge under way when the buyer is signed out: its answer is taken, and nothing is left set aside for it", () => {
+  for (const settle of [() => hold.letGo(A), () => hold.orderPaid(100, ["X"])]) {
+    hold.holdAccount("hana@spinhobby.test");
+    hold.keepHold(TOKEN, 100, { variationIds: ["X"], code: null });
+    hold.markWaiting(A);
+    hold.markWaiting(B);
+    hold.holdAccount("");
+    assert.deepEqual(hold.setAsideItems(), ["X", "Y"]);
+    settle();
+    assert.deepEqual(hold.setAsideItems(), ["Y"], "the other payment is still theirs to hear about");
+    hold.orderPaid(101, ["Y"]);
+    assert.equal(hold.setAsideItems(), null);
+    hold.forgetHold();
+  }
+});
+
+test("a page that opened after the buyer left another one is told when that one's charge begins or ends", () => {
+  let told = 0;
+  const stop = hold.onLeftCharge(() => told++);
+  hold.leftChargeMoved();
+  stop();
+  hold.leftChargeMoved();
+  assert.equal(told, 1);
 });

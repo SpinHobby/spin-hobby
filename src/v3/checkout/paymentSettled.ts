@@ -153,6 +153,9 @@ export const UPDATES_ITSELF = "This page updates by itself.";
 /** Shown, with Pay off, while a payment waited on holds an item of this cart and the server's quote hasn't said yet how it ended. */
 export const CHECKING_HERE =
   "We're checking whether your earlier payment for an item in this cart went through. Please don't pay again yet.";
+/** Shown, with Pay off, once a charge ended with no answer (the connection dropped, a server error), until the server has been asked. */
+export const CHARGE_ANSWER_LOST =
+  "We didn't get an answer about your payment, so we're checking whether it went through. Please don't pay again yet.";
 /** Shown, with Pay off, once the server has had nothing to say for a while about a payment for an item of the cart. Our address follows. */
 export const UNANSWERED_HERE =
   "We couldn't find out whether your earlier payment for an item in this cart went through. If it did, your receipt will be in your email. To pay for the rest of the cart now, remove that item. Not sure? Write to us before you pay for it again:";
