@@ -17,7 +17,7 @@ import { PanelLayout, Card, Toolbar, SearchInput, DataTable, Drawer, Form, TextF
 ```
 src/components/
   index.ts          everything below, importable from one place
-  hooks.ts          useToast, useEscape, useModalFocus, useAnnouncer, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
+  hooks.ts          useToast, useEscape, useModalFocus, useCloseWhenDocked, useAnnouncer, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
   layout/           PanelLayout, PanelStatus, Card, CardGrid, Stats, Collapse, ScrollRow
   navigation/       Tabs, RouteAnnouncer (says each new page and puts focus at its start; mounted once in App.tsx)
   actions/          Button, LinkButton, IconButton
