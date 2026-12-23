@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
-import { purchaseCap, useCart } from "./data";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { purchaseCap, startBuyNow, useBuyNow, useCart, type CartLine } from "./data";
 import type { Product } from "../types";
 
 let nextId = 0;
@@ -116,5 +116,98 @@ describe("useCart", () => {
     act(() => result.current.setQty(p.variationId, 50));
 
     expect(result.current.lines[0].quantity).toBe(2);
+  });
+});
+
+describe("the cart and Buy now, across tabs and the parts of a page", () => {
+  const CART = "spinhobby-cart-v3";
+  const BUY_NOW = "spinhobby-buy-now-v1";
+  const saved = (key = CART) => JSON.parse(localStorage.getItem(key)!) as CartLine[];
+  /** Another tab saves this (null: it cleared the storage), and the browser tells this one. */
+  const otherTab = (key: string | null, value: string | null) =>
+    act(() => {
+      if (key === null) localStorage.clear();
+      else if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("follows an item added, changed or removed in another tab, and writes nothing back", () => {
+    const { result } = renderHook(() => useCart());
+    const p = product();
+    act(() => result.current.add(p));
+    const [line] = saved();
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const other = (lines: CartLine[]) => {
+      otherTab(CART, JSON.stringify(lines));
+      expect(result.current.lines).toEqual(lines);
+      expect(write).toHaveBeenCalledTimes(1); // the other tab's own
+      write.mockClear();
+    };
+    other([{ ...line, quantity: 3 }]);
+    other([line, { ...line, variationId: "var-other" }]);
+    other([]);
+  });
+
+  it("changes what is saved now, not what this tab drew before", () => {
+    const { result } = renderHook(() => useCart());
+    const [mine, theirs] = [product(), product()];
+    act(() => result.current.add(mine));
+    const [line] = saved();
+    // saved by another tab a moment ago; the browser hasn't told this one yet
+    localStorage.setItem(CART, JSON.stringify([line, { ...line, variationId: theirs.variationId }]));
+    act(() => result.current.setQty(mine.variationId, 0));
+    expect(saved().map((l) => l.variationId)).toEqual([theirs.variationId]);
+    expect(result.current.lines).toEqual(saved());
+  });
+
+  it("is one cart for every part of the page, with Buy now apart from it", () => {
+    const parts = renderHook(() => ({ a: useCart(), b: useCart(), now: useBuyNow() }));
+    const [p, single] = [product(), product()];
+    act(() => parts.result.current.a.add(p));
+    expect(parts.result.current.b.has(p.variationId)).toBe(true);
+    act(() => startBuyNow(single));
+    expect(parts.result.current.now.lines.map((l) => l.variationId)).toEqual([single.variationId]);
+    otherTab(BUY_NOW, "[]");
+    expect(parts.result.current.now.count).toBe(0);
+    expect(parts.result.current.a.count).toBe(1);
+  });
+
+  it("is up to date again when the Back button brings the page back whole", () => {
+    const { result } = renderHook(() => useCart());
+    act(() => result.current.add(product()));
+    localStorage.setItem(CART, "[]");
+    act(() => void window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    expect(result.current.count).toBe(0);
+  });
+
+  it.each(["not json", "{}", "null", '"text"', "[null, 7, {}]"])("reads damaged storage (%s) as empty, and can be filled again", (raw) => {
+    localStorage.setItem(CART, raw);
+    const { result } = renderHook(() => useCart());
+    expect(result.current.lines).toEqual([]);
+    act(() => result.current.add(product()));
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("empties when another tab clears the storage", () => {
+    const { result } = renderHook(() => useCart());
+    act(() => result.current.add(product()));
+    otherTab(null, null);
+    expect(result.current.count).toBe(0);
+  });
+
+  it("keeps working for this page when the browser blocks its storage", () => {
+    const blocked = () => {
+      throw new DOMException("Blocked", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    const { result } = renderHook(() => useCart());
+    const p = product();
+    act(() => result.current.add(p));
+    expect(result.current.count).toBe(1);
+    act(() => result.current.setQty(p.variationId, 0));
+    expect(result.current.count).toBe(0);
   });
 });

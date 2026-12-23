@@ -383,18 +383,19 @@ export default function Checkout() {
   const restoreToken = new URLSearchParams(location.search).get("restore");
   const [restoring, setRestoring] = useState(!!restoreToken);
   // the cart was emptied here: this tab has no unfinished checkout of its own to send back any more, unless its payment is still
-  // being checked: the proof then stays, so a new checkout can't charge again (./ownHold.ts)
+  // being checked: the proof then stays, so a new checkout can't charge again (./ownHold.ts). Emptied from another tab while this one
+  // is paying, it waits until that payment has answered.
   const hadItems = useRef(false);
   useEffect(() => {
     if (hasItems) hadItems.current = true;
-    else if (hadItems.current && !restoring) {
+    else if (hadItems.current && !restoring && !paying) {
       hadItems.current = false;
       // the code goes from the page either way: a payment still checked keeps its own code in what the tab waits on, and a new,
       // unrelated cart must not be tied to that payment by it
       cartEmptied();
       setAppliedCode("");
     }
-  }, [hasItems, restoring]);
+  }, [hasItems, restoring, paying]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
   useEffect(() => {
     if (!restoreToken) return;
@@ -670,6 +671,10 @@ export default function Checkout() {
       throw new Error(moved);
     }
     if (gone.current) throw new Error("Checkout was left before paying.");
+    // or an item left the cart since Pay was pressed: another tab may just have paid for it
+    const { lines } = buyingNow ? lists.current.single : lists.current.fullCart;
+    if (quoteInput.items.some((i) => !lines.some((l) => l.variationId === i.variationId)))
+      throw new Error("Your cart changed. Check the new total, then pay again.");
     // a pickup order sends who collects it, never an address
     const contact = { firstName: ship.firstName.trim(), lastName: ship.lastName.trim(), phone: phoneWithCountry(ship.phone) };
     const sent = email.trim();
@@ -1037,8 +1042,9 @@ export default function Checkout() {
   const subtotal = totals?.subtotalCents ?? cart.subtotal;
   const totalLabel = totals ? price(totals.totalCents) : "—";
 
-  // Nothing left to buy now (paid already, or opened later): the cart's checkout instead.
-  if (buyingNow && cart.lines.length === 0) return <Navigate to="/checkout" replace />;
+  // Nothing left to buy now (paid already, or opened later): the cart's checkout instead. Not while this page is paying (the list was
+  // emptied from another tab): the card form or PayPal window stays until the payment has answered.
+  if (buyingNow && cart.lines.length === 0 && !paying) return <Navigate to="/checkout" replace />;
   if (restoring) {
     return (
       <div className="sh co">
@@ -1049,7 +1055,7 @@ export default function Checkout() {
       </div>
     );
   }
-  if (cart.lines.length === 0) {
+  if (cart.lines.length === 0 && !paying) {
     const waitingWords = emptyCartWords(waitList);
     return (
       <div className="sh co">
