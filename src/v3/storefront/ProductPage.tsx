@@ -6,6 +6,7 @@ import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -22,9 +23,17 @@ import {
   storeFormat,
   type Currency,
 } from "../format";
-import { useAuth, useEscape } from "../hooks";
+import { useAuth } from "../hooks";
 import { HEART_ART } from "../mascots";
-import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
+import {
+  markJustOn,
+  useFlash,
+  useImageWait,
+  useModalFocus,
+  usePresence,
+  useSlidingIndicator,
+  type ToastInput,
+} from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
@@ -684,10 +693,10 @@ function Lightbox({
   onIndex: (n: number) => void;
   onClose: () => void;
 }) {
-  useEscape(onClose);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // opened from one photo and closed on another: the first is hidden by then, so focus goes to the one now showing
+  useModalFocus(box, { onClose, fallback: () => document.querySelector<HTMLElement>(".sf-pp__slide.is-active") });
   useEffect(() => {
-    closeRef.current?.focus();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const keys = (e: KeyboardEvent) => {
@@ -700,8 +709,9 @@ function Lightbox({
       window.removeEventListener("keydown", keys);
     };
   }, [index, onIndex]);
-  return (
-    <div className="sf-lightbox" role="dialog" aria-modal="true" aria-label={`${name} photos`} onClick={onClose}>
+  // drawn at the top of the site's own root, as the 3D view is: inside the sticky photo column the page header covered its Close button
+  return createPortal(
+    <div ref={box} className="sf-lightbox" role="dialog" aria-modal="true" aria-label={`${name} photos`} onClick={onClose}>
       <img
         {...photo(images[index], 1600, isCutout({ cutouts }, images[index]), productId)}
         // the enlarged photo fills up to the whole window: the copy that is sharp at that size on this screen
@@ -709,7 +719,7 @@ function Lightbox({
         alt={`${name}, photo ${index + 1} of ${images.length}`}
         onClick={(e) => e.stopPropagation()}
       />
-      <button ref={closeRef} type="button" className="sf-lightbox__close" onClick={onClose} aria-label="Close">
+      <button data-autofocus type="button" className="sf-lightbox__close" onClick={onClose} aria-label="Close">
         ×
       </button>
       {images.length > 1 && (
@@ -741,7 +751,8 @@ function Lightbox({
           </span>
         </>
       )}
-    </div>
+    </div>,
+    document.querySelector(".sh") ?? document.body,
   );
 }
 
