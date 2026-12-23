@@ -92,8 +92,11 @@ describe("EmailSignup", () => {
     expect(sent()).toHaveLength(0);
   });
 
-  it("shows the server's refusal of the address at the email box", async () => {
-    answer = () => Promise.reject(refusal(400, "Enter a valid email address."));
+  it.each([
+    ["by its code, whatever the words", refusal(400, "That address can't get mail.", "EMAIL_INVALID")],
+    ["by the words of an older server, which sends no code", refusal(400, "Enter a valid email address.")],
+  ])("shows the server's refusal of the address at the email box: %s", async (_how, error) => {
+    answer = () => Promise.reject(error);
     show();
     type(emailBox(), "hana@example.c0m");
     press();
@@ -105,6 +108,7 @@ describe("EmailSignup", () => {
   it.each([
     ["too many tries", refusal(429, "Too many requests"), "Too many tries from here. Please wait a few minutes and try again."],
     ["a field the shopper never sees", refusal(400, "source must be one of: footer, content-page"), TRY_LATER],
+    ["another refusal that happens to say email", refusal(400, "source must be one of: email, footer", "SOURCE_INVALID"), TRY_LATER],
     ["a server error", refusal(500, "Internal server error"), TRY_LATER],
     ["no answer", refusal(0, "Can't reach the shop server."), TRY_LATER],
   ])("says in plain words why it failed and keeps the address: %s", async (_why, error, words) => {
