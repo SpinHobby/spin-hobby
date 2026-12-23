@@ -10,7 +10,7 @@ globalThis.sessionStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
-const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, checksItemsFirst, NOT_PAID, outcomeOf } =
+const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, checksItemsFirst, eitherWay, NOT_PAID, outcomeOf } =
   await import("../src/v3/checkout/paymentSettled.ts");
 const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
@@ -597,4 +597,13 @@ test("paid after staff cancelled it: the API's afterCancel reaches the confirmat
   assert.equal(checksItemsFirst(paid), false);
   assert.equal(checksItemsFirst(news.entryNews({ paymentChecking: null, paymentSettled: paid }, ON).paid), false);
   assert.equal(checksItemsFirst(undefined), false);
+});
+
+test("paid after a cancel: the confirmation ends with tracking or with collecting, never both, and with neither while it can't tell", () => {
+  assert.match(eitherWay("ship"), /^your tracking once it ships, or a full refund/);
+  assert.doesNotMatch(eitherWay("ship"), /collect/);
+  assert.match(eitherWay("pickup"), /^when it is ready to collect, or a full refund/);
+  assert.doesNotMatch(eitherWay("pickup"), /ship|tracking/);
+  assert.doesNotMatch(eitherWay(null), /ship|tracking|collect/);
+  assert.match(eitherWay(null), /or a full refund/);
 });

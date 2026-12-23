@@ -8,14 +8,25 @@ import { photo } from "../photo";
 import { isPickupLookup } from "../support/orderStatusPickup";
 import { EVENT_LABEL, trackingUrl, type StatusWords } from "../support/orderWords";
 import type { Order, OrderDetail } from "../types";
-import { addressLine, collectorName, orderWords, refundedCents, wasPaid } from "./orderView";
+import { addressLine, collectorName, orderWords, partRefundCents } from "./orderView";
 import "./orders.scss";
 
 const TONE: Record<StatusWords["tone"], "neutral" | "good" | "warn"> = { wait: "warn", good: "good", done: "neutral" };
 
-function statusBadge(order: Order | OrderDetail) {
+function statusBadge(order: Order) {
   const words = orderWords(order);
   return <StatusBadge tone={TONE[words.tone]}>{words.label}</StatusBadge>;
+}
+
+/** The list's total, with what went back under it when only part of the order was refunded. */
+function listTotal(order: Order) {
+  const refunded = partRefundCents(order);
+  return (
+    <span className="acct-orders__list-total">
+      <span className="ui-strong">{price(order.total_cents)}</span>
+      {refunded > 0 && <span className="ui-muted ui-sm">{price(refunded)} refunded</span>}
+    </span>
+  );
 }
 
 /** Saved answers are kept per shopper, so signing in as someone else never shows the last person's orders. */
@@ -29,13 +40,7 @@ export function Orders() {
   const columns: Column<Order>[] = [
     { key: "id", header: "Order", width: "90px", render: (o) => <span className="ui-strong">#{o.id}</span> },
     { key: "placed", header: "Date", width: "1fr", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
-    {
-      key: "total",
-      header: "Total",
-      width: "130px",
-      align: "right",
-      render: (o) => <span className="ui-strong">{price(o.total_cents)}</span>,
-    },
+    { key: "total", header: "Total", width: "160px", align: "right", render: listTotal },
     { key: "status", header: "Status", width: "170px", render: (o) => statusBadge(o) },
   ];
 
@@ -56,7 +61,7 @@ export function Orders() {
     );
   }
 
-  const rows = orders.data.filter(wasPaid);
+  const rows = orders.data;
   if (!rows.length) {
     return <EmptyState title="No orders yet">Orders you place will show up here.</EmptyState>;
   }
@@ -84,7 +89,7 @@ export function Orders() {
           value={(o) => (
             <span className="acct-orders__line-value">
               {statusBadge(o)}
-              <span className="ui-strong">{price(o.total_cents)}</span>
+              {listTotal(o)}
             </span>
           )}
           onClick={(o) => setOpenId(o.id)}
@@ -101,7 +106,8 @@ function OrderDrawer({ order, onClose }: { order: Order; onClose: () => void }) 
     queryKey: [...ordersKey(), order.id],
     queryFn: () => api<{ order: OrderDetail }>(`/orders/${order.id}`).then((r) => r.order),
   });
-  const detail = query.data;
+  // staff opening an order of their own get it without its stage: the list's row has it
+  const detail = query.data && { ...order, ...query.data };
 
   return (
     <Drawer title={`Order #${order.id}`} onClose={onClose}>
@@ -130,7 +136,7 @@ function OrderDrawer({ order, onClose }: { order: Order; onClose: () => void }) 
 function OrderDetails({ order: o }: { order: OrderDetail }) {
   const pickup = isPickupLookup({ delivery: o.delivery_method ?? undefined });
   const { next } = orderWords(o);
-  const refunded = refundedCents(o.order_events);
+  const refunded = o.refunded_cents ?? 0;
   const link = o.tracking_number ? trackingUrl(o.carrier, o.tracking_number) : null;
   const collector = collectorName(o.shipping_address);
 

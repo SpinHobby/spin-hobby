@@ -270,8 +270,12 @@ export interface Order {
   billing_address?: Address | null;
   shipping_address?: Address | null;
   created_at: string;
-  /** The order's stage by the shop's own rule (OrderStage). GET /orders/:id sends it, GET /orders does not. */
+  /** The order's stage by the shop's own rule (OrderStage). Staff opening an order of their own get it in the list only. */
   stage?: OrderStage;
+  /** What the shopper got back so far (sent where `stage` is). */
+  refunded_cents?: number;
+  /** Paid after it had been cancelled, and the shop is still checking its items (sent where `stage` is). */
+  after_cancel?: boolean;
   /** Not on GET /orders: a shopper's list has no items. */
   order_items?: OrderItem[];
 }
