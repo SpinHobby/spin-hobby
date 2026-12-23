@@ -882,16 +882,16 @@
   min-width: 0;
 }
 .ad-table--products .ad-tr {
-  grid-template-columns: 28px 44px minmax(190px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 128px 80px 64px 144px;
+  grid-template-columns: 28px 44px minmax(190px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 128px 80px 120px 144px;
 }
 .ad-table--products[data-density="wide"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(170px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 80px 64px 144px;
+  grid-template-columns: 28px 44px minmax(170px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 80px 120px 144px;
 }
 .ad-table--products[data-density="medium"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(150px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 64px 144px;
+  grid-template-columns: 28px 44px minmax(150px, 2fr) 128px minmax(100px, 1fr) 80px 92px 104px 120px 144px;
 }
 .ad-table--products[data-density="narrow"] .ad-tr {
-  grid-template-columns: 28px 44px minmax(140px, 2fr) 120px 80px 92px 104px 64px 144px;
+  grid-template-columns: 28px 44px minmax(140px, 2fr) 120px 80px 92px 104px 120px 144px;
 }
 .ad-table--products[data-density="wide"] .c-rel,
 .ad-table--products[data-density="medium"] .c-rel,
@@ -1903,6 +1903,17 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+.ad-imports__retry {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+  font-size: 13px;
+  .ad-imports__row {
+    margin-top: 6px;
+    align-items: center;
+  }
+}
 .ad-imports__health {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1965,6 +1976,50 @@
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
+}
+// Admin > Gleamshelf: the connected computers and what they do for the shop
+// a status dot (green on, gold off) wherever Gleamshelf's state is shown
+.ad-gleam__computer .ad-dot,
+.ad-redo__status .ad-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: baseline;
+  margin-right: 4px;
+}
+.ad-gleam__computers,
+.ad-gleam__uses {
+  padding: 16px;
+  margin: 4px 0 12px;
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    line-height: 1.7;
+  }
+}
+.ad-gleam__computer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  &:last-child {
+    border-bottom: 0;
+  }
+  .ad-dot {
+    margin-top: 6px;
+  }
+}
+// Products > Redo with Gleamshelf
+.ad-redo__parts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ad-redo__status {
+  margin: 4px 0 12px;
 }
 .ad-check {
   display: flex;
@@ -2131,6 +2186,11 @@
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
+  // as in the 3D section: the progress bar's 240px is a width in a row, and became a height in this column
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+    align-self: stretch;
+  }
 }
 .ad-photoq__zoom {
   position: fixed;
@@ -2598,6 +2658,13 @@
     white-space: nowrap;
   }
 }
+.ad-bglib__starters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .ad-bglib__actions {
   display: flex;
   gap: 12px;
@@ -2712,6 +2779,14 @@
     background: transparent !important;
     border-radius: 0 !important;
     filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.22));
+    /* the product already blended into its background: the whole square */
+    &.is-blended {
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
+      filter: none;
+    }
   }
 }
 .ad-photos__bg {
@@ -2976,6 +3051,221 @@
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+// a product's 3D model (ProductModel3D.tsx), below its photos
+.ad-model3d {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ad-model3d__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+// "Start 3D" (ModelJobPanel.tsx): the photo computer's 3D job for this product, above the fields set by hand
+.ad-model3d__byhand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  &[open] > summary {
+    margin-bottom: 4px;
+  }
+}
+.ad-modeljob {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .sh-btn,
+  .ad-link {
+    min-height: 44px;
+  }
+  .ad-row-gap {
+    align-items: center;
+  }
+  // the progress bar is made for a row, where its 240px is a width: in this column that basis became a height and left a tall gap
+  > .ad-jobprogress {
+    flex: 0 0 auto;
+  }
+}
+.ad-modeljob__head {
+  margin: 0;
+  font-size: 15px;
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+// the line for "Asking the photo computer…" keeps its height, so nothing below it jumps when it comes and goes
+.ad-modeljob__busy {
+  min-height: 1.4em;
+}
+.ad-modeljob__verdict {
+  margin: 0;
+  font-weight: 600;
+}
+.ad-modeljob__notes {
+  margin: 0;
+  padding-left: 18px;
+}
+.ad-modeljob__say {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--surface2);
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+.ad-modeljob__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    margin-bottom: 6px;
+  }
+}
+.ad-modeljob__photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  > img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--ph1);
+    border-radius: 6px;
+  }
+  &.is-on {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  &.is-unusable > img {
+    opacity: 0.55;
+  }
+}
+.ad-modeljob__order {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.ad-modeljob__line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ad-modeljob__tick,
+.ad-modeljob__engine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  > input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--muted);
+  }
+}
+.ad-modeljob__engines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  > legend {
+    padding: 0;
+    font-weight: 600;
+  }
+}
+.ad-modeljob__height {
+  max-width: 420px;
+}
+.ad-modeljob__sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ad-modeljob__danger {
+  color: var(--red);
+}
+// a shop page's photos matched by title only: the sentence and the box staff tick (never pre-ticked) before Generate
+.ad-modeljob__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+// "From the page you gave: <host>" under the heading (contract amendment A4): long hosts break instead of widening the panel
+.ad-modeljob__given {
+  overflow-wrap: anywhere;
+}
+// "Know the product's page?": a small block set apart by a line, the address field and "Use this page" in one row that wraps on a phone.
+// Its own class only, so the progress bar (.ad-modeljob > .ad-jobprogress) and the photo grid keep their sizes
+.ad-modeljob__page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ad-modeljob__pagehead {
+  margin: 0;
+  font-size: 14px;
+}
+.ad-modeljob__pageform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  > .sh-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 520px;
+    min-height: 44px;
+  }
+}
 .ad-ebaybox__state {
   margin-left: 6px;
   &.is-active {
@@ -3088,6 +3378,10 @@
 }
 
 // Descriptions: one proposal per card (the product's photo beside the editable proposal)
+// a part left unticked is not applied: its field is dimmed
+.ad-describe__main :is(input, textarea, select):disabled {
+  opacity: 0.5;
+}
 .ad-describe {
   display: grid;
   grid-template-columns: 140px minmax(0, 1fr);
@@ -3189,6 +3483,194 @@
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
+}
+
+// ---- Audit > Receipts
+.ad-rcpt__folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  > div {
+    flex: 1 1 320px;
+  }
+}
+.ad-rcpt__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.ad-rcpt__failed {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.ad-rcpt__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.ad-rcpt__filters {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.ad-rcpt__who,
+.ad-rcpt__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.ad-rcpt__who > span,
+.ad-rcpt__who > b {
+  overflow-wrap: anywhere;
+}
+.ad-rcpt__blank {
+  color: var(--muted);
+  font-style: italic;
+}
+.ad-rcpt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.ad-rcpt__paper {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 8px;
+  iframe,
+  .ad-rcpt__img {
+    width: 100%;
+    height: calc(90vh - 200px);
+    min-height: 320px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+  }
+}
+.ad-rcpt__img {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 0;
+  cursor: zoom-in;
+  img {
+    max-width: 100%;
+    max-height: calc(90vh - 202px);
+  }
+  &.is-zoomed {
+    display: block;
+    cursor: zoom-out;
+    img {
+      width: 200%;
+      max-width: none;
+      max-height: none;
+    }
+  }
+}
+.ad-rcpt__file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.ad-rcpt__side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ad-rcpt__state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  .sh-badge {
+    flex: none;
+  }
+}
+.ad-rcpt__seen {
+  margin: 6px 0 0;
+  color: var(--text2);
+  font-size: 13px;
+  .sh-chip {
+    margin: 0 4px 4px 0;
+  }
+}
+.ad-rcpt__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ad-rcpt__refund {
+  align-self: end;
+}
+.ad-rcpt__claim {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface2);
+  border-radius: 10px;
+}
+.ad-rcpt__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.ad-rcpt__history {
+  summary {
+    cursor: pointer;
+  }
+  ol {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+.ad-rcpt__foot {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+.ad-rcpt__steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 20px;
+}
+.ad-rcpt__code {
+  display: block;
+  margin: 6px 0;
+  padding: 8px 12px;
+  background: var(--surface2);
+  border-radius: 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .ad-rcpt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ad-rcpt__paper {
+    position: static;
+    iframe,
+    .ad-rcpt__img {
+      height: 46vh;
+    }
+  }
 }
 
 // ---- Accounts (owner only)
@@ -4037,4 +4519,320 @@
   gap: 10px;
   font-weight: 700;
   font-size: 13.5px;
+}
+/* making a background from Poly Haven's free library (PolyHavenMaker) */
+.ad-phaven {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ad-phaven__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  button {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &.is-on {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px var(--gold) inset;
+      font-weight: 700;
+    }
+  }
+}
+.ad-phaven__body {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ad-phaven__make,
+.ad-phaven__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ad-phaven__preview {
+  position: relative;
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2, rgba(127, 127, 127, 0.1));
+  }
+}
+.ad-phaven__note {
+  position: absolute;
+  inset: auto 8px 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--bg, rgba(127, 127, 127, 0.2));
+  color: var(--muted);
+}
+.ad-phaven__slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  input {
+    width: 100%;
+  }
+}
+.ad-phaven__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ad-phaven__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.ad-phaven__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 7px;
+  }
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &.is-on {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold) inset;
+  }
+}
+
+// ------------------------------------------------------------ product lists (ProductLists.tsx): catalogues for consignment partners
+.ad-plist {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ad-plist__setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 18px;
+  padding: 14px 18px 0;
+  .ad-field {
+    flex: 1 1 220px;
+    max-width: 340px;
+  }
+}
+.ad-zh {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  .sh-btn,
+  .ui-btn {
+    white-space: nowrap;
+  }
+}
+.ad-zh__note {
+  max-width: 26ch;
+  font-size: 11.5px;
+  line-height: 1.3;
+  &.is-ok {
+    color: var(--sh-success, #1a7f37);
+  }
+  &.is-warn {
+    color: var(--sh-warning, #9a6700);
+  }
+  &.is-error {
+    color: var(--sh-danger, #cf222e);
+  }
+}
+.ad-plist__columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 12px 18px 0;
+  padding: 0;
+  border: 0;
+  legend {
+    float: left;
+    margin-right: 4px;
+    font-weight: 600;
+  }
+}
+.ad-plist__share.ad-field {
+  flex: 0 1 200px;
+}
+.ad-plist__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: auto;
+  padding-top: 22px;
+  text-align: right;
+}
+.ad-plist__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px 14px;
+}
+.ad-plist__inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ad-plist__code {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+// an older, non 5-digit SKU (an SH- code from Labels): shown as it is, marked quietly
+.ad-plist__legacy {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.ad-plist__upc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  .sh-input {
+    width: 100%;
+    padding-block: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.ad-plist__upc-row {
+  display: flex;
+  gap: 4px;
+  .sh-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ad-plist__scan {
+  flex: none;
+  padding: 4px 8px;
+}
+.ad-plist__upc-note {
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  line-height: 1.3;
+  .ad-error {
+    font-size: 11.5px;
+  }
+}
+// "saved, but check this": amber, dark enough to read on white
+.ad-plist__warn {
+  color: color-mix(in srgb, var(--gold) 55%, var(--text));
+  font-weight: 600;
+}
+.ad-plist__saved {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.ad-plist__save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  .ad-field {
+    flex: 1 1 260px;
+    max-width: 420px;
+  }
+}
+.ad-plist__lists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    &.is-open b {
+      color: var(--blue);
+    }
+  }
+}
+.ad-plist__dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ad-plist__results {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  li {
+    padding: 2px 0;
+  }
+}
+@media (max-width: 640px) {
+  .ad-plist__summary {
+    margin-left: 0;
+    padding-top: 0;
+    text-align: left;
+  }
+}
+
+// Products table, "On site" cell: the switch above the Zero & hide button
+.ad-onsite {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  .ad-zh__note {
+    max-width: 112px;
+  }
 }

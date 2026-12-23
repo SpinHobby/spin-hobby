@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { api } from "../../lib/api";
 import { dateLabel } from "../format";
 import type { AdminState, Product } from "../types";
+import { shopWhen } from "./shopTime";
 
 // ---------------------------------------------------------------- states
 
@@ -137,7 +138,7 @@ export function filtersFromShortcut(name: string): CatalogFilters | null {
  * `title` gives both, for a tooltip.
  */
 export function addedLabel(p: Pick<Product, "createdAt" | "squareCreatedAt" | "addedHereAt">) {
-  const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "not known");
+  const when = (iso: string | null | undefined) => (iso ? shopWhen(iso) : "not known");
   const title = `Added in Square: ${p.squareCreatedAt ? when(p.squareCreatedAt) : "not in Square yet"}\nAdded to our database: ${when(p.addedHereAt ?? p.createdAt)}`;
   if (p.squareCreatedAt) return { text: `Added in Square ${dateLabel(p.squareCreatedAt)}`, short: dateLabel(p.squareCreatedAt), title };
   if (p.createdAt) return { text: `Added here ${dateLabel(p.createdAt)}`, short: `${dateLabel(p.createdAt)} (here)`, title };
@@ -258,12 +259,13 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>) {
 
 /** Below this the table becomes a list of cards; above it, columns drop away one by one as space shrinks. */
 // Widths are what each column set needs (columns + gaps + padding, see admin.scss) so a row never scrolls sideways.
-export const CARD_BELOW = 954;
+// every step is 56 px wider than before the "On site" column took the Zero & hide button
+export const CARD_BELOW = 1010;
 export type Density = "full" | "wide" | "medium" | "narrow" | "cards";
 export function densityFor(width: number): Density {
-  if (width === 0 || width >= 1354) return "full";
-  if (width >= 1194) return "wide"; // drops "Release / order by"
-  if (width >= 1084) return "medium"; // ...and "Added"
+  if (width === 0 || width >= 1410) return "full";
+  if (width >= 1250) return "wide"; // drops "Release / order by"
+  if (width >= 1140) return "medium"; // ...and "Added"
   if (width >= CARD_BELOW) return "narrow"; // ...and "Category"
   return "cards";
 }

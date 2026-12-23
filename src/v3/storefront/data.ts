@@ -1,11 +1,13 @@
 import { track } from "../../lib/analytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { errorMessage } from "../../lib/query";
+import { isOn } from "../../features";
+import { errorMessage, queryClient } from "../../lib/query";
 import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
+import { clearPlacedOrder } from "../checkout/lastOrder";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -52,7 +54,8 @@ export const AVAIL = [
 ] as const;
 export type AvailName = (typeof AVAIL)[number]["name"];
 
-export type ShopSort = SortKey | "featured";
+/** "mixed" is the home page's own starting order (shown as "Featured" in the picker); it is only used while the mixedGrid flag is on. */
+export type ShopSort = SortKey | "featured" | "mixed";
 export const SORTS: { value: ShopSort; label: string }[] = [
   { value: "featured", label: "Featured" },
   { value: "new", label: "Newest" },
@@ -80,8 +83,24 @@ export const DEFAULT_AVAIL: Filters["avail"] = { "In stock": true, "Pre-order": 
 // 30, not 24: the shop page shows more before "Show more" (the owner, 2026-11-24), and 30 fills whole rows at 2, 3, 5 and 6 a row
 const PAGE = 30;
 
+/** The plain home page: no search, category, series, price or availability change, not the wishlist. */
+export function isPlainHome(f: Filters, wishlistIds: string[] | null = null) {
+  return (
+    f.nav === "Home" &&
+    f.category === ALL &&
+    !f.categoryId &&
+    !f.query.trim() &&
+    !f.series &&
+    f.price === "Any" &&
+    AVAIL.every((a) => f.avail[a.name] === DEFAULT_AVAIL[a.name]) &&
+    !wishlistIds
+  );
+}
+
 function toQuery(f: Filters, wishlistIds: string[] | null) {
-  const q = new URLSearchParams({ limit: String(PAGE), sort: f.sort });
+  // the mixed order only where the shopper has chosen nothing; anywhere else it is the usual "featured"
+  const sort = f.sort === "mixed" ? (isOn("mixedGrid") && isPlainHome(f, wishlistIds) ? "variety" : "featured") : f.sort;
+  const q = new URLSearchParams({ limit: String(PAGE), sort });
   const group = NAV_GROUP[f.nav];
   if (group) q.set("group", group);
   if (f.categoryId) q.set("categoryId", f.categoryId);
@@ -107,12 +126,81 @@ export interface Facets {
 export type HomeData = Omit<Homepage, "success"> & {
   promos?: { closingSoon: number; maxDiscountPct: number };
   freeShippingThresholdCents?: number;
+  /** How many items can be bought now, counted by the server; only sent when the server's HOME_COUNTS is on. */
+  buyableCount?: number;
 };
+
+// Each read below is defined once, for its hook and for prefetchStorefront, so a read started early is the very one the page uses.
+const homeQuery = queryOptions({ queryKey: ["homepage"], queryFn: () => api<HomeData>("/homepage"), staleTime: 60_000 });
+const facetsQuery = queryOptions({ queryKey: ["products", "facets"], queryFn: () => api<Facets>("/products/facets"), staleTime: 60_000 });
+const productsKey = (query: string) => ["products", "list", query] as const;
+const productListQuery = (query: string) =>
+  infiniteQueryOptions({
+    queryKey: productsKey(query),
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams(query);
+      if (pageParam) q.set("cursor", pageParam);
+      return api<ProductPage>(`/products?${q}`);
+    },
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
+  });
+
+/** Product ids whose page was asked for by prefetchStorefront, before the page itself was drawn, until that page is left. */
+const prefetchedProducts = new Set<string>();
+// The prefetched answer is only for the page it was asked for: once that page has gone (the product page stops showing it), opening the
+// product again asks again, however soon, as for any product.
+queryClient.getQueryCache().subscribe((e) => {
+  if (e.type === "observerRemoved" && e.query.queryKey[0] === "product") prefetchedProducts.delete(String(e.query.queryKey[1]));
+});
+/** One product with its description, JAN code and fresh stock (the product page). */
+export const productQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["product", id.toLowerCase()],
+    queryFn: async () => {
+      const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
+      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
+      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
+      return res.item;
+    },
+    // Stock and price must be current, so a product opened before is asked for again each time (0). The one exception is the answer
+    // asked for while the page was loading (prefetchStorefront): it is seconds old when the page draws, so it is not asked for twice.
+    // It is that page's alone: leaving the page ends it (above), so coming back within the 10 seconds asks again.
+    staleTime: (q) => (q.state.dataUpdateCount === 1 && prefetchedProducts.has(id.toLowerCase()) ? 10_000 : 0),
+  });
+
+/**
+ * Starts the reads the first storefront page needs (the home sections, the sidebar counts, the first list of products and, on a product
+ * page, the product) straight away, together with the store settings, instead of after them: nothing is drawn until the settings answer
+ * (App.tsx), and only then did the page ask for its own data, one round trip later. The page then finds them under the same keys.
+ */
+export function prefetchStorefront(pathname: string, search: string, filters: Filters) {
+  void queryClient.prefetchQuery(homeQuery);
+  void queryClient.prefetchQuery(facetsQuery);
+  const id = productIdFromPath(pathname);
+  // the list only where the page keeps its first filters: a section, category, series or search page changes them once it has drawn.
+  // A home visit from a tagged ad or email link (?utm_source=, ?gclid= ...) is still the plain home page, so it is prefetched too.
+  if ((pathname === "/" && onlyTracking(search)) || id)
+    void queryClient.prefetchInfiniteQuery(productListQuery(toQuery(filters, null).toString()));
+  if (id) {
+    prefetchedProducts.add(id.toLowerCase());
+    void queryClient.prefetchQuery(productQuery(id));
+  }
+}
+
+/** Parameters a link carries for attribution only: the page draws the same with or without them. */
+const TRACKING = /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|igshid|srsltid)$/i;
+
+/** True when an address's query is empty or holds nothing but tracking parameters. */
+export function onlyTracking(search: string): boolean {
+  for (const key of new URLSearchParams(search).keys()) if (!TRACKING.test(key)) return false;
+  return true;
+}
 
 /** Homepage sections + sidebar counts: shared by every page that asks, and refreshed when a shopper comes back to them. */
 export function useStorefront() {
-  const home = useQuery({ queryKey: ["homepage"], queryFn: () => api<HomeData>("/homepage"), staleTime: 60_000 });
-  const facets = useQuery({ queryKey: ["products", "facets"], queryFn: () => api<Facets>("/products/facets"), staleTime: 60_000 });
+  const home = useQuery(homeQuery);
+  const facets = useQuery(facetsQuery);
   // the page is drawn from both together, so neither is handed over until both have arrived
   const ready = !!home.data && !!facets.data;
   const { refetch: reloadHome } = home;
@@ -141,14 +229,7 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
   const active = seen ? query : settled;
 
   const list = useInfiniteQuery({
-    queryKey: productsKey(active),
-    queryFn: ({ pageParam }) => {
-      const q = new URLSearchParams(active);
-      if (pageParam) q.set("cursor", pageParam);
-      return api<ProductPage>(`/products?${q}`);
-    },
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
+    ...productListQuery(active),
     // the previous list stays on screen (dimmed by `loading`) until the new one arrives
     placeholderData: keepPreviousData,
   });
@@ -174,6 +255,7 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     didYouMean: first?.didYouMean,
     closeMatches: first?.closeMatches,
     understood: first?.understood,
+    seriesMatches: first?.seriesMatches,
     loading,
     loadingMore: isFetchingNextPage,
     error: loading ? null : errorMessage(list.error),
@@ -181,7 +263,6 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     retry,
   };
 }
-const productsKey = (query: string) => ["products", "list", query] as const;
 
 // ---------------------------------------------------------------- cart
 export interface CartLine {
@@ -197,7 +278,13 @@ export interface CartLine {
   quantity: number;
   isPreorder: boolean;
   maxPerCustomer: number | null;
+  /** The most of this item the cart may hold: the per-customer limit or the stock seen when it was added (see purchaseCap). Lines saved
+   *  before this field existed have none, and fall back to the per-customer limit. The server's price check stays the final word. */
+  cap?: number;
 }
+
+/** The most a cart line's quantity may be raised to. */
+export const lineCap = (l: CartLine): number => l.cap ?? l.maxPerCustomer ?? 99;
 
 // ---------------------------------------------------------------- product pages
 /** /product/<id>/<name-slug>. Only the id matters; the slug is for people reading the link. */
@@ -241,6 +328,7 @@ function cartLine(p: Product, qty: number): CartLine {
     quantity: Math.min(qty, purchaseCap(p)),
     isPreorder: p.status === "pre",
     maxPerCustomer: p.maxPerCustomer,
+    cap: purchaseCap(p),
   };
 }
 
@@ -255,6 +343,7 @@ export const BUY_NOW_PATH = "/checkout/now";
  */
 export function startBuyNow(p: Product, qty = 1) {
   track("add_to_cart", p.id); // the funnel's "added to cart" step, or checkouts would outnumber it
+  clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order (src/v3/checkout/lastOrder.ts)
   try {
     localStorage.setItem(BUY_NOW_KEY, JSON.stringify([cartLine(p, qty)]));
   } catch {
@@ -276,11 +365,12 @@ function useLines(key: string) {
   const add = useCallback(
     (p: Product, qty = 1) => {
       track("add_to_cart", p.id);
+      clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order
       setLines((current) => {
         const existing = current.find((l) => l.variationId === p.variationId);
         if (existing) {
           const cap = purchaseCap(p);
-          return current.map((l) => (l.variationId === p.variationId ? { ...l, quantity: Math.min(l.quantity + qty, cap) } : l));
+          return current.map((l) => (l.variationId === p.variationId ? { ...l, quantity: Math.min(l.quantity + qty, cap), cap } : l));
         }
         return [...current, cartLine(p, qty)];
       });
@@ -292,7 +382,7 @@ function useLines(key: string) {
       setLines((current) =>
         quantity <= 0
           ? current.filter((l) => l.variationId !== variationId)
-          : current.map((l) => (l.variationId === variationId ? { ...l, quantity: Math.min(quantity, l.maxPerCustomer ?? 99) } : l)),
+          : current.map((l) => (l.variationId === variationId ? { ...l, quantity: Math.min(quantity, lineCap(l)) } : l)),
       );
     },
     [setLines],
@@ -322,6 +412,8 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
 export function useWishlist(userId: string | null, onError: (message: string) => void) {
   const [guest, setGuest] = useLocalState<string[]>(GUEST_WISHLIST_KEY, []);
   const [account, setAccount] = useState<string[]>([]);
+  // the account whose list has arrived (so a count that jumps from 0 to the saved number is not mistaken for a press)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const guestNow = useRef(guest);
   guestNow.current = guest;
   const previousUser = useRef<string | null>(userId);
@@ -329,6 +421,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   useEffect(() => {
     const before = previousUser.current;
     previousUser.current = userId;
+    setLoadedFor(null);
     if (!userId) {
       setAccount([]);
       if (before) setGuest([]); // just signed out
@@ -349,8 +442,11 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       if (!live) return;
       setAccount([...moved.filter((id): id is string => id !== null), ...saved]);
       setGuest([]);
+      setLoadedFor(userId);
     })().catch(() => {
-      if (live) onError("Your wishlist couldn't be loaded. Try again in a moment.");
+      if (!live) return;
+      setLoadedFor(userId);
+      onError("Your wishlist couldn't be loaded. Try again in a moment.");
     });
     return () => {
       live = false;
@@ -381,5 +477,5 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   );
 
   const set = useMemo(() => new Set(ids), [ids]);
-  return { ids: set, list: ids, count: ids.length, toggle };
+  return { ids: set, list: ids, count: ids.length, loaded: !userId || loadedFor === userId, toggle };
 }

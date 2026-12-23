@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
+import { blendInto } from "./blend/blend";
 
 /**
  * Product photos synced from Square are large originals (about 1920 px, ~500 KB each). Netlify's image service
@@ -68,6 +69,12 @@ export interface PhotoFit {
 
 const fits = new Map<string, PhotoFit>();
 const fitListeners = new Set<() => void>();
+/** How many pixels wide the copy each fit was worked out on was: a larger copy of the same photo replaces it (0: it could not be read). */
+const fitWidths = new Map<string, number>();
+/** The photos on the page that have loaded, so a better look at a photo reframes every copy of it. */
+const shown = new Set<HTMLImageElement>();
+/** What each of them shows now, by the element: React can reuse an element for another photo (a thumbnail picked on the product page). */
+const showing = new WeakMap<HTMLImageElement, { url: string; src: string | null; frame: PhotoFrame | undefined }>();
 
 /** What is known about `url` so far (undefined until a copy of it has loaded once). */
 export const fitOf = (url: string | null | undefined): PhotoFit | undefined => (url ? fits.get(url) : undefined);
@@ -215,12 +222,25 @@ export function measureBars(img: HTMLImageElement): PhotoFit {
   return { aspect, box };
 }
 
-/** Looks at a photo that just loaded (once per address); `el` gets the cropped frame straight away. */
+/**
+ * Looks at a photo that just loaded; `el` gets the cropped frame straight away. One photo can be on the page in several copies (the
+ * product page's 1200 px photo and its 160 px thumbnail, a card and its small tile on the home page's wall), and a small copy, shrunk
+ * by the image service, can show its bars a pixel or two differently. So the crop always comes from the largest copy looked at so far,
+ * and every copy on the page is reframed when a larger one arrives: whichever copy loads first, the page ends with the same framing on
+ * every load, and the product page's main photo is framed by its own pixels, not by its thumbnail's.
+ */
 function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | undefined) {
   if (!el.naturalWidth) return;
+  // photos that have left the page are let go (none is kept after the visitor moves on), and this one is noted with what it shows now
+  for (const img of shown) if (!img.isConnected) shown.delete(img);
+  if (el.isConnected) {
+    shown.add(el);
+    showing.set(el, { url, src: el.getAttribute("src"), frame });
+  }
   const known = fits.get(url);
-  if (known) {
-    // the same photo again (a card and its thumbnail, say): it gets the crop worked out the first time
+  const knownWidth = fitWidths.get(url) ?? -1;
+  if (known && knownWidth >= el.naturalWidth) {
+    // the same photo again, no larger than before: it gets the crop already worked out
     applyVars(el, frameStyle(frame, known));
     return;
   }
@@ -228,12 +248,24 @@ function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | unde
   try {
     fit = measureBars(el);
   } catch {
-    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is
-    rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is, and
+    // any copy that can be read replaces what is noted here
+    if (known) {
+      applyVars(el, frameStyle(frame, known));
+    } else {
+      fitWidths.set(url, 0);
+      rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    }
     return;
   }
+  fitWidths.set(url, el.naturalWidth);
   rememberFit(url, fit);
-  applyVars(el, frameStyle(frame, fit));
+  for (const img of shown) {
+    const now = showing.get(img);
+    // skipped once it has been given another photo, even before that one has loaded
+    if (now?.url === url && img.getAttribute("src") === now.src) applyVars(img, frameStyle(now.frame, fit));
+  }
+  if (!el.isConnected) applyVars(el, frameStyle(frame, fit));
 }
 
 /**
@@ -245,7 +277,11 @@ function applyVars(el: HTMLImageElement, vars: Record<string, string>) {
   const transition = el.style.transition;
   el.style.transition = "none";
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
-  void el.offsetWidth; // apply now, before the animation comes back
+  // apply now, before the animation comes back. Working out the photo's style is what stops the transition: Chrome starts one only
+  // when it works out styles, and here that happens while transitions are off (checked 2026-12-18 on 24 card photos: with no read a
+  // transition ran on every one, with this read or offsetWidth on none). Reading a size (offsetWidth, as before) also laid out the
+  // whole page once per photo, which made each photo's arrival a long freeze on phones.
+  void getComputedStyle(el).transform;
   el.style.transition = transition;
 }
 
@@ -279,7 +315,7 @@ export function framedPhoto(url: string, width: number, cutout = false, frame?: 
     onLoad: cutout ? undefined : (e: SyntheticEvent<HTMLImageElement>) => lookAtPhoto(url, e.currentTarget, frame),
     // a photo the browser already had can finish loading before the page listens for it: look at it as soon as it is on the page
     ref: cutout
-      ? undefined
+      ? base.ref
       : (el: HTMLImageElement | null) => {
           if (el?.complete) lookAtPhoto(url, el, frame);
         },
@@ -349,13 +385,20 @@ export function resized(url: string, width: number): string {
  * photos on phones). If the resizing service ever fails, the image falls back to the original photo, so a shopper
  * never sees a broken picture. A transparent cut-out (`cutout`) is drawn on the shop background: the picture's own
  * background shows through its see-through parts only, so changing the shop background changes every such photo. A product with a
- * background of its own (`productId`) is drawn on that one.
+ * background of its own (`productId`) is drawn on that one. Once made, a blended copy replaces it: the product standing in the background
+ * with a contact shadow and matching light (blend/blend.ts); until then, or if it cannot be made, the picture over the background shows.
  */
 export function photo(url: string, width: number, cutout = false, productId?: string | null) {
   const background = cutout ? backgroundOf(productId) : null;
   return {
     src: resized(url, width),
-    ...(cutout ? { style: { background: `${background ? `url("${background}") center / cover no-repeat, ` : ""}#fff` } } : {}),
+    ...(cutout
+      ? {
+          style: { background: `${background ? `url("${background}") center / cover no-repeat, ` : ""}#fff` },
+          // then blended into that background (shadow, light, standing on the table) once a copy is made: blend/blendCore.ts
+          ref: (el: HTMLImageElement | null) => blendInto(el, background, width),
+        }
+      : {}),
     onError: (e: SyntheticEvent<HTMLImageElement>) => {
       if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
     },
