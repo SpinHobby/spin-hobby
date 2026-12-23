@@ -1087,6 +1087,7 @@ h1.sf-hero__eyebrow {
 .sf-hero__dots {
   display: flex;
   align-items: center;
+  margin: 0 -9px; // the outer targets' padding, so the first and last dot stay as near the arrows as they look
   // a 6 px dot in a 24 px target: the background only fills the content box
   button {
     box-sizing: content-box;
