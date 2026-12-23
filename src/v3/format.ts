@@ -1,4 +1,4 @@
-import { dateWords, shopCalendarToday } from "../shopTime.js";
+import { dateWords, shopCalendarToday, shopDay } from "../shopTime.js";
 import { isCarrierHoliday } from "./carrierHolidays";
 import type { Product, ProductStatus } from "./types";
 
@@ -138,8 +138,19 @@ export const STATUS_META: Record<ProductStatus, { badge: string; color: string }
   out: { badge: "SOLD OUT", color: "var(--muted)" },
 };
 
+/**
+ * The second half of a pre-order's status line: the last day to order, when there is one still ahead (`today` is the
+ * shop's day, "yyyy-mm-dd"). A missing date or one that has passed is never shown: the pre-order is still open, so the
+ * line says so instead of "order by TBA" or a day the shopper thinks they missed.
+ */
+function orderByWords(orderByDate: string | null | undefined, today: string) {
+  const day = orderByDate?.slice(0, 10);
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < today) return "pre-order now";
+  return day === today ? "order by today" : `order by ${dayLabel(day)}`;
+}
+
 // Copy rules from server/src/lib/status.ts in the handoff.
-export function statusLabel(p: Product) {
+export function statusLabel(p: Product, today: string = shopDay()) {
   const s = normalizeStatus(p.status);
   const n = p.stockCount;
   switch (s) {
@@ -149,7 +160,11 @@ export function statusLabel(p: Product) {
       if (n === 1) return `Only 1 left · ships in ${handlingLabel()}`;
       return n ? `${n} in stock · ships in ${handlingLabel()}` : `In stock · ships in ${handlingLabel()}`;
     case "pre":
-      return `Release ${monthLabel(p.releaseMonth)} · order by ${dayLabel(p.orderByDate)}`;
+      if (!p.releaseMonth) {
+        const words = orderByWords(p.orderByDate, today);
+        return words === "pre-order now" ? "Pre-order · release date to be announced" : `Release date to be announced · ${words}`;
+      }
+      return `Release ${monthLabel(p.releaseMonth)} · ${orderByWords(p.orderByDate, today)}`;
     case "out":
       return p.status === "closed" ? "Pre-order closed" : "Sold out · restock alerts available";
   }
@@ -163,7 +178,7 @@ export function statusShort(p: Product) {
       if (p.stockCount === 1) return "Only 1 left";
       return p.stockCount ? `${p.stockCount} in stock` : "In stock";
     case "pre":
-      return `Pre-order · ${monthLabel(p.releaseMonth)}`;
+      return p.releaseMonth ? `Pre-order · ${monthLabel(p.releaseMonth)}` : "Pre-order";
     case "out":
       return "Sold out";
   }
