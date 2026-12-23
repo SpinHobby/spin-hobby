@@ -272,7 +272,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await payable();
   });
 
-  it("lets a cart of other items be paid while the earlier payment is still checked, and keeps waiting for it", async () => {
+  it("lets a cart of other items be paid while the earlier payment is still checked, and still hears how it ended", async () => {
     const shop = fakeShop();
     shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? STILL : SILENT) });
     fillCart(MIKU);
@@ -281,6 +281,11 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await payable();
     expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
     expect(waitingList().map((w) => w.order)).toEqual([ORDER]);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    await pass(30_000);
+    await confirmed();
+    expect(inCart()).toEqual([MIKU.variationId]);
   });
 
   it("tells a buyer who was signed out meanwhile to sign in again, and keeps Pay off for that item", async () => {

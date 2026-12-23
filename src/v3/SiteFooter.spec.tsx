@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
@@ -88,5 +88,15 @@ describe("SiteFooter's email sign-up", () => {
     expect(footer()).not.toBeNull();
     expect(form()).toBeNull();
     expect(timesAsked()).toBe(0);
+  });
+
+  it("stays without the form when, already on screen, it moves to a page that shows it", async () => {
+    serverSays(() => Promise.resolve(TERMS));
+    show("/order-status");
+    fireEvent.click(screen.getByRole("link", { name: "About us" }));
+    expect(footer()).not.toBeNull();
+    await pass(0);
+    expect(timesAsked()).toBe(1);
+    expect(form()).toBeNull();
   });
 });
