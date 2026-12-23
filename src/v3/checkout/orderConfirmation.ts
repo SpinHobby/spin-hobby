@@ -1,0 +1,44 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+
+/** What GET /orders/confirmation returns: Order status's summary plus where it goes and how (a pickup order: who collects it, no address). */
+export interface ConfirmedOrder {
+  id: number;
+  status: string;
+  subtotalCents: number;
+  discountCode: string | null;
+  discountCents: number;
+  shippingCents: number;
+  taxCents: number;
+  totalCents: number;
+  refundedCents: number;
+  items: { name: string; imageUrl: string | null; quantity: number; unitPriceCents: number; isPreorder: boolean }[];
+  shipTo: null | {
+    firstName: string | null;
+    lastName: string | null;
+    address1: string | null;
+    address2: string | null;
+    city: string | null;
+    province: string | null;
+    postalCode: string | null;
+    country: string | null;
+  };
+  delivery: { method: string; carrier: string | null; service: string | null; days: number | null };
+  /** Set for a pickup order (shipTo is then null): the collector and the owner's instructions. Absent from an older server. */
+  pickup?: { firstName: string | null; lastName: string | null; instructions: string | null } | null;
+}
+
+/** The confirmation's server answer, shared by the thank-you line above it (pickup or not) and the details card. */
+export function useOrderConfirmation(orderId: number, email: string, enabled = true) {
+  const trimmed = email.trim();
+  return useQuery({
+    queryKey: ["orders", "confirmation", orderId, trimmed.toLowerCase()],
+    queryFn: () =>
+      api<{ order: ConfirmedOrder }>(`/orders/confirmation?${new URLSearchParams({ order: String(orderId), email: trimmed })}`).then(
+        (r) => r.order,
+      ),
+    enabled: enabled && !!trimmed,
+    retry: false,
+    staleTime: Infinity,
+  });
+}

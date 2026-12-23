@@ -155,22 +155,51 @@ export async function apiBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
+/** Extras for apiFile; each is off unless asked for, so the photo tools keep their behaviour. */
+export interface ApiFileOptions {
+  /** The message when the server's error has none of its own (default: "The photo could not be processed."). */
+  fallbackError?: string;
+  /** Token revoked or expired early: refresh once and retry, as api() does. */
+  retryOn401?: boolean;
+  /** Watched, as api() requests are: a sleeping or booting server shows the "waking up" banner (see serverStatus.ts). */
+  watched?: boolean;
+}
+
 /** Sends a request (usually a photo as a form) and returns the file that comes back plus the response headers. */
-export async function apiFile(path: string, init: ApiRequest = {}): Promise<{ blob: Blob; headers: Headers }> {
+export async function apiFile(
+  path: string,
+  init: ApiRequest = {},
+  options: ApiFileOptions = {},
+): Promise<{ blob: Blob; headers: Headers }> {
+  const send = async (token: string | null) => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    let response: Response;
+    try {
+      response = options.watched
+        ? await watchedFetch(API_URL, `${API_URL}${path}`, { ...init, headers })
+        : await fetch(`${API_URL}${path}`, { ...init, headers });
+    } catch {
+      throw new Error("Can't reach the shop server. Check your connection and try again.");
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(payload.error ?? options.fallbackError ?? "The photo could not be processed."), {
+        status: response.status,
+      });
+    }
+    return { blob: await response.blob(), headers: response.headers };
+  };
   const token = await accessToken();
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
-  } catch {
-    throw new Error("Can't reach the shop server. Check your connection and try again.");
+    return await send(token);
+  } catch (error) {
+    if (options.retryOn401 && token && (error as { status?: number }).status === 401) {
+      const next = await refreshSession();
+      if (next) return send(next.accessToken);
+    }
+    throw error;
   }
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error ?? "The photo could not be processed.");
-  }
-  return { blob: await response.blob(), headers: response.headers };
 }
 
 // ---------------------------------------------------------------- sign-in
@@ -184,6 +213,8 @@ export interface AuthProviders {
   discord: boolean;
   dev?: boolean;
   username?: boolean;
+  /** Staging only: a browser that signed in once with the staging admin password may sign in with one click (quickSignIn). */
+  quick?: boolean;
 }
 
 let providersPromise: Promise<AuthProviders> | null = null;
@@ -194,6 +225,53 @@ export function authProviders(): Promise<AuthProviders> {
 
 export async function signInWithPassword(email: string, password: string) {
   setSession(await request<Session>("/auth/login", { method: "POST", body: JSON.stringify({ email: email.trim(), password }) }, null));
+  // a name with no "@" is the staging admin's: the server remembers this browser, so next time it is one click
+  if (!email.includes("@")) void rememberStagingDevice();
+}
+
+/* ---------- Staging: one-click sign-in on a remembered device ----------
+ * Staging is public, so there is no open "sign in as owner" button. A browser that has signed in once with the staging admin name
+ * and password is given a device key (kept in this browser only); with it, the sign-in page shows "Sign in as owner / staff". The
+ * server signs the key, forgets every device when the staging password changes, and the key runs out by itself. */
+const DEVICE_KEY = "sh.staging.device";
+
+/** Whether this browser holds a staging device key. */
+export function hasStagingDevice() {
+  try {
+    return Boolean(localStorage.getItem(DEVICE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+async function rememberStagingDevice() {
+  try {
+    const { key } = await api<{ key: string }>("/auth/staging/device", { method: "POST" });
+    localStorage.setItem(DEVICE_KEY, key);
+  } catch {
+    /* not staging, an older server, or storage blocked: sign-in by password still works */
+  }
+}
+
+/** Staging: signs this remembered browser in as the owner or the staff account. A key the server no longer accepts is dropped. */
+export async function quickSignIn(role: "owner" | "staff") {
+  let key: string | null = null;
+  try {
+    key = localStorage.getItem(DEVICE_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  if (!key) throw new Error("This browser is not remembered yet. Sign in with the staging name and password once.");
+  try {
+    setSession(await request<Session>("/auth/staging/quick", { method: "POST", body: JSON.stringify({ key, role }) }, null));
+  } catch (e) {
+    try {
+      localStorage.removeItem(DEVICE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    throw e;
+  }
 }
 
 /** Creates a customer account and signs straight in; the server emails a 6-digit code to confirm the address (see Welcome). */

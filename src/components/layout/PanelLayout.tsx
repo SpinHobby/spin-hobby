@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useEnterAnimation, useSlidingIndicator } from "../hooks";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useAnnouncer, useEnterAnimation, useSlidingIndicator } from "../hooks";
 import "../styles/tokens.scss";
 import "../styles/components.scss";
 
@@ -8,6 +8,8 @@ export interface PanelTab<K extends string = string> {
   label: string;
   /** A count shown beside the tab (hidden at 0). */
   badge?: number;
+  /** News since the tab was last opened ("3 new"), in a red badge before the count; it is also said to screen readers with the tab. */
+  alert?: string;
 }
 
 /**
@@ -63,6 +65,13 @@ export function PanelLayout<K extends string>({
     shown.current = active;
     window.scrollTo({ top: 0 });
   }, [active]);
+  // A text toast is said through the site's one live region, which stays outside any open drawer: a drawer makes the rest of the page
+  // inert, so a toast caused from inside it (a failed refund in the order drawer) would otherwise be shown but never read.
+  const say = useAnnouncer();
+  const toastText = typeof toast === "string" || typeof toast === "number" ? String(toast) : null;
+  useEffect(() => {
+    if (toastText) say(toastText);
+  }, [toastText, say]);
   const select = (key: K) => {
     onSelect(key);
     setNavOpen(false);
@@ -92,6 +101,7 @@ export function PanelLayout<K extends string>({
                 <span className="ui-side__dot" />
                 {t.label}
               </span>
+              {t.alert && <span className="ui-side__badge ui-side__badge--alert">{t.alert}</span>}
               {!!t.badge && t.badge > 0 && <span className="ui-side__badge">{t.badge}</span>}
             </button>
           ))}
@@ -113,7 +123,7 @@ export function PanelLayout<K extends string>({
         </main>
       </div>
       {toast && (
-        <div key={String(toast)} className="sh-toast" role="status" aria-live="polite">
+        <div key={String(toast)} className="sh-toast" role={toastText ? undefined : "status"} aria-live={toastText ? undefined : "polite"}>
           {toast}
         </div>
       )}

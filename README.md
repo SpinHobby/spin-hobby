@@ -55,6 +55,7 @@ product card's buttons (`src/components/shop/ProductCards.spec.tsx`).
 | `src/v3/checkout/` | Checkout and payments |
 | `src/features.ts` | Features that are on locally, on staging, or on the live site |
 | `docs/SEO.md` | How the shop gets found on Google |
+| `docs/PRODUCT-3D.md` | A product's 3D model on its page and in AR (switch `product3d`) |
 
 ## Branches and deploys
 
