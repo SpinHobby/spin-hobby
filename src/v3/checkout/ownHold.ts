@@ -100,6 +100,8 @@ export interface Held {
 /** The unsure payment this tab waits on: its order when known, and what that checkout held. */
 export interface WaitingOn extends Held {
   order: number | null;
+  /** The server said a payment is being checked without naming it, and `order` is only the tab's latest checkout of these items. */
+  guessed?: true;
   /** Its own proof, when the tab's token is no longer the one that proves it. */
   holdToken?: string;
   /** Its check ended without anyone knowing whether it went through. */
@@ -117,10 +119,14 @@ function entry(on: unknown): WaitingOn {
     variationIds: Array.isArray(o.variationIds) ? o.variationIds.filter((v): v is string => typeof v === "string") : [],
     code: typeof o.code === "string" && o.code ? o.code : null,
     ...(o.buyNow === true ? { buyNow: true } : {}),
+    ...(o.guessed === true ? { guessed: true } : {}),
     ...(typeof o.holdToken === "string" && SHAPE.test(o.holdToken) ? { holdToken: o.holdToken } : {}),
     ...(o.unanswered === true ? { unanswered: true } : {}),
   };
 }
+
+/** Which order this payment made isn't known for certain: news of another order for its items may be its own. */
+export const orderUnsure = (on: WaitingOn) => on.order === null || !!on.guessed;
 
 /** Every unsure payment this tab waits on, the earliest first (empty when none). */
 export function waitingList(): WaitingOn[] {
@@ -160,14 +166,16 @@ export function markWaiting(on: WaitingOn) {
 }
 /**
  * The server says a payment of the buyer's own for these items or this code is being checked, but not which order: one already waited
- * on, else the tab's latest checkout when that held one of these items, else a payment the tab doesn't know (made on another device).
+ * on, else the tab's latest checkout when that held one of these items (a guess: the payment may still be another device's), else a
+ * payment the tab doesn't know (made on another device).
  */
 export function markChecked(asked: Held) {
   if (waitingList().some((w) => covers(w, asked) !== false)) return;
   const latest = tabCheckout();
   const own = latest && covers(latest, asked) === true ? latest : null;
   // an order kept by an earlier version came with nothing it held: what was asked about stands for it
-  markWaiting(own?.variationIds.length ? own : { ...asked, order: own?.order ?? null });
+  const on = own?.variationIds.length ? own : { ...asked, order: own?.order ?? null };
+  markWaiting(own ? { ...on, guessed: true } : on);
 }
 /**
  * An unsure payment was settled (either way): it is no longer waited on. With nothing given, nothing is waited on any more (an API that
@@ -205,12 +213,12 @@ export function covers(on: WaitingOn, asked: { variationIds: string[]; code: str
 }
 
 /**
- * An order of this tab was paid: it is no longer waited on, nor is a payment with no order known for one of these items (what was
+ * An order of this tab was paid: it is no longer waited on, nor is a payment with no certain order for one of these items (what was
  * bought, or asked about when the news came). When nothing else is waited on, everything is forgotten; while another payment of the
  * tab is still being checked, or its latest checkout is another one (which may be being charged), the proof and what it waits on stay.
  */
 export function orderPaid(orderId: number, variationIds: string[] = []) {
-  const rest = waitingList().filter((w) => (w.order === null ? covers(w, { variationIds, code: null }) !== true : w.order !== orderId));
+  const rest = waitingList().filter((w) => w.order !== orderId && !(orderUnsure(w) && covers(w, { variationIds, code: null }) === true));
   const latest = tabOrder();
   const settled = latest === null || latest === orderId;
   if (!rest.length && settled) return forgetHold();
@@ -222,8 +230,7 @@ export function orderPaid(orderId: number, variationIds: string[] = []) {
 /** Whether a payment the tab waited on (or its latest checkout) was "Buy now": what it bought then leaves that list, not the cart. */
 export function wasBuyNow(orderId: number, variationIds: string[]): boolean {
   const list = waitingList();
-  const on =
-    list.find((w) => w.order === orderId) ?? list.find((w) => w.order === null && covers(w, { variationIds, code: null }) === true);
+  const on = list.find((w) => w.order === orderId) ?? list.find((w) => orderUnsure(w) && covers(w, { variationIds, code: null }) === true);
   const latest = tabCheckout();
   return (on ?? (latest?.order === orderId ? latest : null))?.buyNow === true;
 }
