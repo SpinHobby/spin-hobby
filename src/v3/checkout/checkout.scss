@@ -547,6 +547,15 @@
   &.co-success img {
     width: 180px;
   }
+  // an earlier payment's news; on the page from the start so it is announced, and taking no room while there is none
+  &__news {
+    display: grid;
+    gap: 10px;
+    max-width: 480px;
+    &:empty {
+      margin-top: -10px;
+    }
+  }
   h1 {
     margin: 0;
     font-size: 28px;
