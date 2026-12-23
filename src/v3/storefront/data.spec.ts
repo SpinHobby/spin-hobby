@@ -106,16 +106,15 @@ describe("useCart", () => {
     expect(result.current.lines[0].quantity).toBe(5);
   });
 
-  // setQty only has the saved line, not the product, so it clamps to maxPerCustomer (or 99) — not purchaseCap.
-  // An in-stock item with no per-customer limit can be set above its stock count from the cart page; this test
-  // records that as-is, rather than fixing it here.
-  it("setQty clamps to the line's maxPerCustomer, not the product's current stock", () => {
+  // The cart line now remembers the product's cap when it is added (lineCap in data.ts), so the cart page can no longer
+  // raise an in-stock item above its stock count. This test used to record that gap; staging has since closed it.
+  it("setQty clamps to the cap saved on the line, so not above the product's stock", () => {
     const { result } = renderHook(() => useCart());
     const p = product({ stockCount: 2, maxPerCustomer: null });
 
     act(() => result.current.add(p));
     act(() => result.current.setQty(p.variationId, 50));
 
-    expect(result.current.lines[0].quantity).toBe(50);
+    expect(result.current.lines[0].quantity).toBe(2);
   });
 });
