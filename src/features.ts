@@ -137,6 +137,9 @@ const FEATURES = {
    *  Cancel order button (OrderMoneyActions). Off on the live site, which keeps the plain full-refund button, until the owner has tried it
    *  on staging and Square's restock adjustment has been checked against the Square sandbox. Staff-facing only. */
   orderRefundTools: { local: true, staging: true, production: false },
+  /** "No duties or brokerage within Canada" under the four facts below the home page banner (TrustStrip). On staging for testing; waiting
+   *  for the owner to approve the words for the live site. */
+  noDutiesLine: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
