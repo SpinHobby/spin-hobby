@@ -2,7 +2,7 @@ import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { dayLabel, discountPct, money, monthLabel, relativeAge, shortDate, statusLabel } from "../format";
+import { dayLabel, discountPct, money, monthLabel, relativeAge, statusLabel } from "../format";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
 import { HeroRow } from "../storefront/Storefront";
 import { BACKDROP_PHOTOS, MAX_ADS, MAX_PICKED, adTiming, dealBackdrops, type AdBackdrop } from "../../components/shop/adRules";
@@ -14,6 +14,8 @@ import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, S
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
+import { SalesBySource } from "./SalesBySource";
+import { EmailList } from "./EmailList";
 import { EmailUsage } from "./EmailUsage";
 import { SearchMisses } from "./SearchMisses";
 import { GleamshelfStats } from "./GleamshelfStats";
@@ -40,10 +42,10 @@ import {
 } from "./catalog";
 import { CategorySelect } from "./Categories";
 import { buildTree, indentLabel } from "../categoryTree";
-import { addressLine, customerName, ORDER_STATUS, type AdminData, type Screen } from "./data";
+import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, DataTable, Drawer, EmptyState, FilterChips, SearchInput, Skeleton, Toolbar, type Column } from "../../components";
+import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -52,16 +54,26 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PageLayoutCard } from "./PageLayout";
+import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
 import { RedoDialog } from "./Redo";
 import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
+import { useCharacterSuggestions } from "./characterHealth";
+import { OrderPickupAndGift } from "./OrderPickup";
+import { isPickupOrder, pickupLabel } from "./orderDelivery";
+import { can, refundedOf, stageBadge, type StagedOrder } from "./orderStage";
+import { shopDate, shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
+import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
+import { cancelledUnpaidWords } from "./orderPayment";
+import { PaymentNotice } from "./PaymentWords";
+import { transitRange } from "../shopTransit";
 
 export interface Ctx {
   data: AdminData;
@@ -101,7 +113,8 @@ const PREVIEW_ACTIONS: CardActions = {
 
 /** Mirrors the server's product_status() so previews match what shoppers will see after saving. */
 function previewStatus(availability: Availability, stock: number | null, orderBy: string | null, lowThreshold: number): Product["status"] {
-  if (availability === "preorder") return orderBy && Date.parse(orderBy) < Date.now() - 86_400_000 ? "closed" : "pre";
+  // open until the end of the order-by day on the shop's clock, as the server and the storefront say (docs/SHOP-TIME.md)
+  if (availability === "preorder") return orderBy && Date.now() > Date.parse(shopDayEndIso(orderBy) ?? "") ? "closed" : "pre";
   if (stock == null) return "in";
   if (stock <= 0) return "out";
   return stock <= lowThreshold ? "low" : "in";
@@ -123,7 +136,7 @@ function StorefrontPreview({ label, children, className = "" }: { label: string;
 export function DashboardScreen({ ctx }: { ctx: Ctx }) {
   const d = ctx.data.dashboard;
   const loading = ctx.data.loading;
-  const toShip = ctx.data.orders.filter((o) => o.status === "paid" || o.status === "fulfilled");
+  const toShip = ctx.data.orders.filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o));
   const ordersToday = d?.ordersToday ?? 0;
   const kpis = [
     {
@@ -251,9 +264,11 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <ShopperFunnel />
+      {ctx.isOwner && <SalesBySource />}
       <GleamshelfStats />
       <SearchMisses flash={ctx.flash} />
       <EmailUsage />
+      {isOn("emailSignup") && ctx.isOwner && <EmailList flash={ctx.flash} />}
     </>
   );
 }
@@ -1071,6 +1086,7 @@ function ProductDrawer({
     compareAt: p.compareAtCents ? (p.compareAtCents / 100).toFixed(2) : "",
     maxPer: p.maxPerCustomer ? String(p.maxPerCustomer) : "",
     series: p.series ?? "",
+    character: p.character ?? "",
     maker: p.manufacturer ?? "",
     line: p.productLine ?? "",
     type: p.productType ?? "",
@@ -1083,6 +1099,7 @@ function ProductDrawer({
   const [notifying, setNotifying] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const { list: seriesList } = useSeriesList();
+  const characterNames = useCharacterSuggestions();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const squareUrl = `https://app.squareup.com/dashboard/items/library/${encodeURIComponent(p.id)}`;
@@ -1128,6 +1145,7 @@ function ProductDrawer({
         compare_at_cents: compare ?? "",
         max_per_customer: maxPer ?? "",
         series: form.series.trim(),
+        character: form.character.trim(),
         manufacturer: form.maker.trim(),
         product_line: form.line.trim(),
         product_type: form.type.trim(),
@@ -1141,6 +1159,7 @@ function ProductDrawer({
         compareAtCents: compare,
         maxPerCustomer: maxPer,
         series: form.series.trim() || null,
+        character: form.character.trim() || null,
         manufacturer: form.maker.trim() || null,
         productLine: form.line.trim() || null,
         productType: form.type.trim() || null,
@@ -1426,6 +1445,25 @@ function ProductDrawer({
             </label>
             <SeriesSelect value={form.series} onChange={(name) => setForm((f) => ({ ...f, series: name }))} list={seriesList} />
             <label className="ad-field">
+              <span className="ad-field__top">
+                Character <small>optional</small>
+              </span>
+              <input
+                className="sh-input"
+                maxLength={120}
+                list="ad-character-suggestions"
+                placeholder="e.g. Hatsune Miku"
+                value={form.character}
+                onChange={set("character")}
+              />
+              <datalist id="ad-character-suggestions">
+                {characterNames.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <small className="ad-muted">Pick a name already in use when one fits, so a character is spelled one way.</small>
+            </label>
+            <label className="ad-field">
               Maker
               <input className="sh-input" maxLength={120} placeholder="e.g. Banpresto" value={form.maker} onChange={set("maker")} />
             </label>
@@ -1481,123 +1519,31 @@ function ProductDrawer({
 }
 
 // ================================================================ Orders
-const ORDER_TABS: Record<string, (o: Order) => boolean> = {
-  All: () => true,
-  "To ship": (o) => o.status === "paid" || o.status === "fulfilled",
-  "Pre-order": (o) => o.status === "preorder_reserved",
-  Shipped: (o) => o.status === "shipped",
-  Refunded: (o) => o.status === "refunded",
-};
-
-export function OrdersScreen({ ctx }: { ctx: Ctx }) {
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const handler = (e: Event) => setOpenId((e as CustomEvent<number>).detail);
-    window.addEventListener("ad:open-order", handler);
-    return () => window.removeEventListener("ad:open-order", handler);
-  }, []);
-  const orders = ctx.data.orders;
-  const q = query.trim().toLowerCase().replace(/^#/, "");
-  const rows = orders
-    .filter(ORDER_TABS[ctx.orderTab] ?? (() => true))
-    .filter((o) => !q || String(o.id).includes(q) || o.billing_email.includes(q) || customerName(o).toLowerCase().includes(q));
-  const open = orders.find((o) => o.id === openId) ?? null;
-  const columns: Column<Order>[] = [
-    { key: "id", header: "Order", width: "80px", render: (o) => <span style={{ fontWeight: 800 }}>#{o.id}</span> },
-    {
-      key: "customer",
-      header: "Customer",
-      width: "1.6fr",
-      render: (o) => (
-        <>
-          <div className="ui-ellipsis" style={{ fontWeight: 600 }}>
-            {customerName(o)}
-          </div>
-          <div className="ui-muted ui-sm ui-ellipsis">{o.billing_email}</div>
-        </>
-      ),
-    },
-    {
-      key: "items",
-      header: "Items",
-      width: "1.4fr",
-      render: (o) => (
-        <span className="ui-text2 ui-ellipsis" style={{ display: "block" }}>
-          {(o.order_items ?? []).map((i) => i.name).join(", ") || "—"}
-        </span>
-      ),
-    },
-    { key: "placed", header: "Placed", width: "110px", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
-    {
-      key: "pay",
-      header: "Pay",
-      width: "80px",
-      render: (o) => <span className="ui-text2 ui-sm">{o.provider === "square" ? "Square" : "PayPal"}</span>,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: "110px",
-      render: (o) => {
-        const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-        return (
-          <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-            {st.label}
-          </span>
-        );
-      },
-    },
-    {
-      key: "total",
-      header: "Total",
-      width: "100px",
-      align: "right",
-      render: (o) => <span style={{ fontWeight: 800 }}>{money(o.total_cents)}</span>,
-    },
-  ];
-
-  return (
-    <>
-      <Toolbar>
-        <SearchInput label="Search orders" placeholder="Search order #, email or name…" value={query} onChange={setQuery} />
-        <FilterChips
-          label="Order status"
-          value={ctx.orderTab}
-          onChange={ctx.setOrderTab}
-          options={Object.keys(ORDER_TABS).map((n) => ({ key: n, label: n, count: orders.filter(ORDER_TABS[n]).length }))}
-        />
-      </Toolbar>
-      <DataTable
-        label="Orders"
-        columns={columns}
-        rows={rows}
-        rowKey={(o) => o.id}
-        onRowClick={(o) => setOpenId(o.id)}
-        selectedKey={openId}
-        loading={ctx.data.loading}
-        minWidth={780}
-        roomy
-        empty={orders.length ? "No orders in this view." : "No orders yet. Paid web orders appear here automatically."}
-      />
-      {open && <OrderDrawer key={open.id} ctx={ctx} o={open} onClose={() => setOpenId(null)} />}
-    </>
-  );
-}
-
+// The Orders list is OrdersScreen.tsx (pages, refresh, batch slips, export); one order's drawer is here.
 const CARRIERS = ["Canada Post", "UPS", "Purolator", "FedEx", "USPS", "Other"];
 
-function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
+export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
   const [tracking, setTracking] = useState(o.tracking_number ?? "");
   const [carrier, setCarrier] = useState(o.carrier ?? "Canada Post");
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
-  const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = o.status === "paid" || o.status === "fulfilled";
-  const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
+  // the order's one status and what can be done with it are the server's (orderStage.ts): never Mark shipped or tracking for a pickup,
+  // never Refund or Mark shipped on a cancelled or fully refunded order
+  const st = stageBadge(o);
+  const stage = (o as StagedOrder).stage;
+  const canShip = can(o, "ship");
+  const canRefund = can(o, "refund");
+  const refunded = refundedOf(o);
   const provider = o.provider === "square" ? "Square" : "PayPal";
-  const update = (patch: Partial<Order>) =>
+  const patchOrder = (patch: Partial<StagedOrder>) =>
     ctx.setData((d) => ({ ...d, orders: d.orders.map((x) => (x.id === o.id ? { ...x, ...patch } : x)) }));
+  /** Shows a change at once, then reads the order again, so its stage and actions are the server's after every step. */
+  const update = (patch: Partial<StagedOrder>) => {
+    patchOrder(patch);
+    api<{ order: StagedOrder }>(`/admin/orders/${o.id}`)
+      .then((r) => patchOrder(r.order))
+      .catch(() => undefined);
+  };
 
   const ship = async () => {
     if (!tracking.trim()) {
@@ -1669,22 +1615,30 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
       footerSpread
       footer={
         <>
-          <button
-            type="button"
-            className="sh-btn sh-btn--danger"
-            onClick={refund}
-            disabled={!canRefund || !ctx.isOwner || busy !== ""}
-            title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
-          >
-            {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
-          </button>
+          {isOn("orderRefundTools") ? (
+            <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
+          ) : (
+            canRefund && (
+              <button
+                type="button"
+                className="sh-btn sh-btn--danger"
+                onClick={refund}
+                disabled={!ctx.isOwner || busy !== ""}
+                title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
+              >
+                {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
+              </button>
+            )
+          )}
           <div className="ad-row-gap">
             <button type="button" className="sh-btn sh-btn--ghost" onClick={packingSlip} disabled={busy !== ""}>
               Packing slip
             </button>
-            <button type="button" className="sh-btn" onClick={ship} disabled={!canShip || busy !== ""}>
-              {busy === "ship" ? "Saving…" : "Mark shipped"}
-            </button>
+            {canShip && (
+              <button type="button" className="sh-btn" onClick={ship} disabled={busy !== ""}>
+                {busy === "ship" ? "Saving…" : "Mark shipped"}
+              </button>
+            )}
           </div>
         </>
       }
@@ -1694,9 +1648,10 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           {st.label}
         </span>
         <span className="ad-muted" style={{ fontSize: 13 }}>
-          {shortDate(o.created_at)} · via {provider}
+          {shopDate(o.created_at)} · via {provider}
         </span>
       </div>
+      <PaymentNotice o={o} />
       <div>
         <div className="ad-label">Customer</div>
         <div className="ad-strong">{customerName(o)}</div>
@@ -1717,6 +1672,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
       </div>
+      <OrderPickupAndGift o={o} flash={ctx.flash} update={update} />
       <div>
         <div className="ad-label">Items</div>
         {(o.order_items ?? []).map((it) => (
@@ -1737,7 +1693,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
         <div className="ad-between ad-text2" style={{ paddingTop: 10, fontSize: 13.5 }}>
-          <span>Shipping ({o.shipping_method === "express" ? "Express" : "Standard"})</span>
+          <span>{pickupLabel(o) ?? `Shipping (${o.shipping_method === "express" ? "Express" : "Standard"})`}</span>
           <span>{o.shipping_cents ? money(o.shipping_cents) : "Free"}</span>
         </div>
         {o.tax_cents > 0 && (
@@ -1750,18 +1706,31 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           <span>Total</span>
           <span>{money(o.total_cents)}</span>
         </div>
+        {isOn("orderRefundTools") && <RefundedSoFar order={o} />}
       </div>
-      {o.status === "shipped" && o.tracking_number ? (
+      {(stage === "cancelled" || stage === "refunded") && (
+        <div className="ad-callout">
+          <span>
+            <b>{stage === "cancelled" ? "Cancelled" : "Refunded"}</b>
+            {refunded > 0
+              ? ` · ${money(refunded)} refunded to the buyer`
+              : o.status === "cancelled"
+                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.tsx)
+                : " · refunded before amounts were recorded here"}
+          </span>
+        </div>
+      )}
+      {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
           <span>
             Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
           </span>
         </div>
-      ) : (
+      ) : canShip ? (
         <div className="ad-grid2 ad-grid2--track">
           <label className="ad-field">
             Carrier
-            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)} disabled={!canShip}>
+            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
               {CARRIERS.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -1774,11 +1743,10 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
               placeholder="Canada Post / UPS tracking"
               value={tracking}
               onChange={(e) => setTracking(e.target.value)}
-              disabled={!canShip}
             />
           </label>
         </div>
-      )}
+      ) : null}
     </Drawer>
   );
 }
@@ -2008,6 +1976,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             </div>
           </Card>
           <EventsCard ctx={ctx} />
+          {isOn("organizerPage") && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
         </div>
       </div>
@@ -2015,14 +1984,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
-/** A day ("2026-12-01") as the moment it starts or ends here, and back. */
-const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : null);
-const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59`).toISOString() : null);
-const dayOf = (at: string | null | undefined) => {
-  if (!at) return "";
-  const d = new Date(at);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** A day ("2026-12-01") as the moment it starts or ends on the shop's clock, and back. */
+const dayStart = (day: string) => shopDayStartIso(day);
+const dayEnd = (day: string) => shopDayEndIso(day);
+const dayOf = (at: string | null | undefined) => (at ? shopDay(new Date(at)) : "");
 const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "products", label: "Product photos", help: "The shop picks recent products with photos. Nothing to keep up to date." },
   { value: "photo", label: "My photo", help: "One photo you upload, for example the booth at an event." },
@@ -2623,11 +2588,11 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           <section className="ad-card ad-pad">
             <div className="ad-h3">Shipping (CAD)</div>
             <label className="ad-kv">
-              <span>Standard (5–7 days)</span>
+              <span>Standard ({transitRange("standard")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("standard")} />
             </label>
             <label className="ad-kv">
-              <span>Express (2–3 days)</span>
+              <span>Express ({transitRange("express")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("express")} />
             </label>
             <label className="ad-kv">

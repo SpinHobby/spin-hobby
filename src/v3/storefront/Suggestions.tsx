@@ -86,7 +86,12 @@ export function CheckoutAddOns({ itemIds, currency, onAdd }: { itemIds: string[]
             </span>
             <span className="sf-pick__name">{p.name}</span>
           </span>
-          <button type="button" className="sf-pick__add" onClick={() => onAdd(p)} aria-label={`Add ${p.name} to this order`}>
+          <button
+            type="button"
+            className="sf-pick__add"
+            onClick={() => onAdd(p)}
+            aria-label={`+ ${price(p.priceCents, currency)}: add ${p.name} to this order`}
+          >
             + {price(p.priceCents, currency)}
           </button>
         </div>

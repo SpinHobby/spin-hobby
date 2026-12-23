@@ -1,0 +1,26 @@
+// HolidayNotice.tsx: "Christmas gift?" beside the delivery estimate. The same tinted box as the shared Banner (components.scss
+// .ui-banner), kept here so the shop and checkout don't load the whole panel stylesheet for one line. Tokens only.
+.holiday-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text2);
+  background: color-mix(in srgb, var(--gold) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 50%, var(--border));
+  b {
+    color: var(--text);
+  }
+  svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  &--in-time {
+    background: color-mix(in srgb, var(--teal) 12%, var(--surface));
+    border-color: color-mix(in srgb, var(--teal) 45%, var(--border));
+  }
+}

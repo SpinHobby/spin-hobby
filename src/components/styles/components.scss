@@ -177,6 +177,15 @@ html[data-theme="dark"] .ad {
     color: #1d2a53;
     padding: 1px 7px;
     border-radius: 99px;
+    // news ("3 new"), before the tab's count
+    &--alert {
+      background: var(--red);
+      color: var(--on-red);
+      margin-left: auto;
+      & + .ui-side__badge {
+        margin-left: 4px;
+      }
+    }
   }
   &__foot {
     padding: 14px 16px;
@@ -1061,6 +1070,9 @@ html[data-theme="dark"] .ad {
   &--lg {
     max-width: 720px;
   }
+  &--xl {
+    max-width: 1240px;
+  }
   &__head {
     display: flex;
     justify-content: space-between;
@@ -1391,7 +1403,7 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 :where(.ui-panel) :where(button, a, [role="tab"], [role="switch"]):focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 

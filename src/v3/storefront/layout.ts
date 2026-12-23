@@ -2,7 +2,8 @@
  * The storefront layout the owner picks in Admin > Homepage > Page layout. The API always sends it complete (defaults filled in), and
  * the server checks every value (spin-hobby-server src/modules/admin/settings/layout.ts); keep the two in step.
  */
-export type LayoutSection = "hero" | "trust" | "preorders" | "lists" | "series" | "recent" | "shop" | "sold" | "about" | "events";
+export type LayoutSection =
+  "hero" | "trust" | "preorders" | "lists" | "series" | "recent" | "under35" | "fresh" | "shop" | "sold" | "about" | "events";
 export type ProductView = "grid" | "compact" | "list";
 
 export interface StorefrontLayout {
@@ -22,10 +23,31 @@ export interface StorefrontLayout {
   announcementBar: boolean;
   /** The header logo: the original badge picture, or the clean wordmark (ShopLogo.tsx). */
   logo: "badge" | "wordmark";
+  /** The owner's message for the top bar while it is live, in place of the free-shipping line (AnnouncementBar.tsx); null: none.
+   *  Older servers send nothing. */
+  announcement?: Announcement | null;
 }
 
+/** The owner's top-bar message, as the server checked it (spin-hobby-server src/modules/admin/settings/announcement.ts). */
+export interface Announcement {
+  /** Plain text, one line, at most ANNOUNCEMENT_MAX_TEXT characters. */
+  text: string;
+  /** A path on this site ("/sale") or an https:// address; null for none. */
+  link: string | null;
+  /** ISO times; null: no limit that way. */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** Show the time left until endsAt. */
+  countdown: boolean;
+}
+
+/** The longest announcement the server takes. */
+export const ANNOUNCEMENT_MAX_TEXT = 140;
+
 export const DEFAULT_LAYOUT: StorefrontLayout = {
-  sections: (["hero", "trust", "preorders", "lists", "series", "recent", "shop", "sold", "about", "events"] as const).map((id) => ({
+  sections: (
+    ["hero", "trust", "preorders", "lists", "series", "recent", "under35", "fresh", "shop", "sold", "about", "events"] as const
+  ).map((id) => ({
     id,
     visible: true,
   })),
@@ -36,6 +58,7 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
   width: "standard",
   announcementBar: true,
   logo: "badge",
+  announcement: null,
 };
 
 /** What each block is called in the admin. */
@@ -46,6 +69,14 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   lists: { name: "Weekly ranking + Just arrived", hint: "Two side-by-side lists" },
   series: { name: "Shop by series", hint: "Photo tiles of the series with the most to buy (shows with three series or more)" },
   recent: { name: "Recently viewed", hint: "What this shopper looked at lately (only shows once they have)" },
+  under35: {
+    name: "Under $35",
+    hint: "A scrolling row of items to buy under $35 CAD (shows with four or more; only while the Under $35 feature is on)",
+  },
+  fresh: {
+    name: "Added this week",
+    hint: "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on)",
+  },
   shop: { name: "Product grid", hint: "The catalog itself; it can move but never hides" },
   sold: { name: "Recently sold", hint: 'Sold items, greyed, each with "Ask us to find one" (only shows once something has sold)' },
   about: { name: "About the shop", hint: "Shop by type and popular series links" },
