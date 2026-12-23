@@ -35,8 +35,9 @@ export const ASK_FOR_MS = 120_000;
 const ASK_EVERY_MS = 30_000;
 const ASK_SELDOM_MS = 300_000;
 
-/** The page has asked long enough: whether this payment went through can't be found out here. */
-export const cantTell = (on: WaitingOn, now = Date.now()) => on.unansweredSince !== undefined && now - on.unansweredSince >= ASK_FOR_MS;
+/** The page has asked long enough: whether this payment went through can't be found out here (one the shop said was paid is known). */
+export const cantTell = (on: WaitingOn, now = Date.now()) =>
+  !on.taken && on.unansweredSince !== undefined && now - on.unansweredSince >= ASK_FOR_MS;
 
 /** How often the payments waited on are asked about (askAbout). */
 export const askEvery = (list: WaitingOn[]) => (list.every((w) => cantTell(w)) ? ASK_SELDOM_MS : ASK_EVERY_MS);

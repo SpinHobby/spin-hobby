@@ -104,13 +104,13 @@ export function checkingNow(quote: PaymentNews | null | undefined, unsure: strin
 }
 
 /** The cart's quantities once a paid order took its items: what it bought comes off, whatever else is in the cart stays. */
-export function afterPurchase(
-  lines: { variationId: string; quantity: number }[],
+export function afterPurchase<Line extends { variationId: string; quantity: number }>(
+  lines: Line[],
   bought: { variationId: string; quantity: number }[],
-): { variationId: string; quantity: number }[] {
+): Line[] {
   const took = new Map<string, number>();
   for (const b of bought) took.set(b.variationId, (took.get(b.variationId) ?? 0) + b.quantity);
-  return lines.map((l) => ({ variationId: l.variationId, quantity: Math.max(0, l.quantity - (took.get(l.variationId) ?? 0)) }));
+  return lines.map((l) => ({ ...l, quantity: Math.max(0, l.quantity - (took.get(l.variationId) ?? 0)) }));
 }
 
 /**

@@ -112,6 +112,8 @@ export interface WaitingOn extends Held {
   guessed?: true;
   /** Its own proof, when the tab's token is no longer the one that proves it. */
   holdToken?: string;
+  /** The shop said it was paid after the buyer had left the page: what it bought is out of the cart already. */
+  taken?: true;
   /** Since when (ms) the server, asked about it, has had nothing to say: whether it went through isn't known. */
   unansweredSince?: number;
 }
@@ -130,6 +132,7 @@ function entry(on: unknown): WaitingOn {
     ...(typeof o.email === "string" && EMAIL.test(o.email) ? { email: o.email } : {}),
     ...(o.guessed === true ? { guessed: true } : {}),
     ...(typeof o.holdToken === "string" && SHAPE.test(o.holdToken) ? { holdToken: o.holdToken } : {}),
+    ...(o.taken === true ? { taken: true } : {}),
     ...(typeof o.unansweredSince === "number" ? { unansweredSince: o.unansweredSince } : {}),
   };
 }
@@ -211,6 +214,24 @@ export function markUnanswered(on: WaitingOn, now = Date.now()) {
 /** The server is checking this payment after all. */
 export function markAnswered(on: WaitingOn) {
   writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unansweredSince: undefined } : w)));
+}
+/**
+ * What this order bought is being taken out of the cart now. False when that was done already, or its news came another way first: the
+ * units are then left alone, since any in the cart by now are for another order.
+ */
+export function markTaken(order: number): boolean {
+  const mark = (w: WaitingOn): WaitingOn => (w.order === order ? { ...w, taken: true } : w);
+  const waits = (list: WaitingOn[]) => list.some((w) => w.order === order && !w.taken);
+  if (waits(waitingList())) writeList(waitingList().map(mark));
+  else if (waits(asideList())) changeAside((list) => list.map(mark));
+  else return false;
+  const latest = tabCheckout();
+  if (latest?.order === order) write(ORDER_KEY, JSON.stringify(mark(latest)));
+  return true;
+}
+/** What this order bought is out of the cart already (markTaken). */
+export function alreadyTaken(orderId: number): boolean {
+  return [...waitingList(), tabCheckout()].some((w) => w?.order === orderId && w.taken);
 }
 
 const pages = new Set<() => void>();
@@ -358,11 +379,16 @@ function setAside(): SetAside | null {
   }
 }
 
+/** The payments set aside when the buyer was signed out (holdAccount). */
+const asideList = () => listOf(setAside()?.kept[WAITING_KEY] ?? null);
 /** A payment set aside was answered after all (its charge was under way when the buyer was signed out): it is no longer kept there. */
 function dropAside(order: number | null) {
+  if (order !== null) changeAside((list) => list.filter((w) => w.order !== order));
+}
+function changeAside(change: (list: WaitingOn[]) => WaitingOn[]) {
   const aside = setAside();
-  if (!aside || order === null) return;
-  const rest = packed(listOf(aside.kept[WAITING_KEY] ?? null).filter((w) => w.order !== order));
+  if (!aside) return;
+  const rest = packed(change(asideList()));
   write(PARKED_KEY, rest && JSON.stringify({ ...aside, kept: { ...aside.kept, [WAITING_KEY]: rest } }));
 }
 
@@ -371,8 +397,7 @@ function dropAside(order: number | null) {
  * set aside. Only the items, never who or which order: whoever uses the tab now is told only that they were signed out.
  */
 export function setAsideItems(): string[] | null {
-  const aside = setAside();
-  return aside ? listOf(aside.kept[WAITING_KEY] ?? null).flatMap((w) => w.variationIds) : null;
+  return setAside() && asideList().flatMap((w) => w.variationIds);
 }
 
 /** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with a proof added: this tab's, when it has one, by default. */

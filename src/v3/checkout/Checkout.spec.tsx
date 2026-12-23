@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
-import type { CartLine } from "../storefront/data";
+import { useCart, type CartLine } from "../storefront/data";
 import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
 import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, placedEmail, rememberCode, waitingList } from "./ownHold";
@@ -584,6 +584,10 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     };
     return { shop, page, answer };
   }
+  /** The news of an order that bought one of each. */
+  const both = settled(true, {
+    items: [REM, MIKU].map(({ variationId }) => ({ variationId, quantity: 1 })),
+  });
   const paidAnswer = () => json(200, { orderId: ORDER, status: "paid" });
 
   it("says nothing new and asks nothing more during an ordinary purchase", async () => {
@@ -626,6 +630,49 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     await confirmed();
     expect(shop.payments).toBe(1);
     await cartHolds();
+  });
+
+  const quantities = () => (JSON.parse(localStorage.getItem(CART)!) as CartLine[]).map((l) => [l.variationId, l.quantity]);
+
+  it("paid after the buyer left the page: leaves the cart at once, and only once", async () => {
+    fillCart(REM, MIKU);
+    const { page, answer } = await pressPay();
+    page.unmount();
+    const shopPage = renderHook(() => useCart()); // the shop page open now
+    act(() => shopPage.result.current.setQty(MIKU.variationId, 3));
+    await answer(paidAnswer, null);
+    expect(quantities()).toEqual([[MIKU.variationId, 2]]);
+    expect(shopPage.result.current.count).toBe(2);
+
+    // wanting another one: the confirmation, whenever it comes, takes nothing more
+    fillCart(MIKU, REM);
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? both : SILENT) });
+    open();
+    await confirmed();
+    expect(quantities()).toEqual([
+      [MIKU.variationId, 1],
+      [REM.variationId, 1],
+    ]);
+  });
+
+  it("is not taken out again by its own answer when the page open now heard of it first", async () => {
+    const { shop, page, answer } = await pressPay();
+    page.unmount();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    open();
+    await confirmed();
+    await cartHolds();
+    fillCart(REM);
+    await answer(paidAnswer, settled(true));
+    expect(inCart()).toEqual([REM.variationId]);
+  });
+
+  it("declined after the buyer left the page: leaves the cart as it was", async () => {
+    const { page, answer } = await pressPay();
+    page.unmount();
+    await answer(declined, settled(false));
+    expect(inCart()).toEqual([REM.variationId]);
   });
 
   it("refused after the buyer left the page: the page open now says so, or simply opens Pay when no payment was made", async () => {

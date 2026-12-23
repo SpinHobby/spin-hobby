@@ -53,6 +53,7 @@ import {
 } from "./quoteChanges";
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import {
+  alreadyTaken,
   cartEmptied,
   holdAccount,
   holdProof,
@@ -61,6 +62,7 @@ import {
   letGo,
   markAnswered,
   markChecked,
+  markTaken,
   markUnanswered,
   markWaiting,
   onLeftCharge,
@@ -82,7 +84,6 @@ import {
   type WaitingOn,
 } from "./ownHold";
 import {
-  afterPurchase,
   CHARGE_ANSWER_LOST,
   CHECK_ENDED,
   CHECKING_HERE,
@@ -753,12 +754,12 @@ export default function Checkout() {
     const boughtNow = buyNow ?? wasBuyNow(orderId, orderIds);
     const now = lists.current;
     const from = boughtNow ? now.single : now.fullCart;
+    const taken = alreadyTaken(orderId);
     const orderEmail = sentEmail(orderId);
     rememberPlacedEmail(orderId, orderEmail);
     rememberPlacedOrder(orderId, !boughtNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     orderPaid(orderId, orderIds); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
-    const after = afterPurchase(from.lines, paid.items);
-    for (const l of after) from.setQty(l.variationId, l.quantity);
+    const after = taken ? from.lines : from.take(paid.items);
     const left = boughtNow ? now.fullCart.lines : after; // the confirmation leads back to the cart
     if (!late && pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
     setDone({ orderId, status, email: orderEmail, late, left: leftInCart(left, waitingList()), checkingItems: checksItemsFirst(paid) });
@@ -811,7 +812,9 @@ export default function Checkout() {
     chargeEndedAt.current = Date.now();
     setCharging(null);
     if (gone.current) {
-      // the page open now asks the server how it ended; only a refusal the server doesn't report as a payment is settled here
+      // the page open now asks the server how it ended; only a refusal the server doesn't report as a payment is settled here, and
+      // what a paid one bought leaves the cart at once, whichever page of the shop is open
+      if (paid?.orderId && markTaken(made.order)) (made.held.buyNow ? lists.current.single : lists.current.fullCart).take(made.items);
       if (refusedForCertain(error) && !declinedBy(error)) letGo(on);
       return leftChargeMoved();
     }
