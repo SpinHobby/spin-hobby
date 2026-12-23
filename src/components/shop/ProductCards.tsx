@@ -572,7 +572,8 @@ export function PreorderCard({ p, a }: { p: Product; a: CardActions }) {
 
 export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; rank?: number; quickAdd?: boolean }) {
   const s = normalizeStatus(p.status);
-  const rankColor = rank === 1 ? "var(--gold)" : rank && rank <= 3 ? "var(--blue)" : "var(--muted)";
+  // the gold deepened with the text colour, as in StatusBadge: plain gold is unreadable on a white panel
+  const rankColor = rank === 1 ? "color-mix(in srgb, var(--gold) 45%, var(--text))" : rank && rank <= 3 ? "var(--blue)" : "var(--muted)";
   const added = a.inCart(p);
   return (
     <div className="sf-mini">
