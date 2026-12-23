@@ -16,6 +16,8 @@ import {
   PAY_AGAIN_RISK,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_HERE,
+  REFUNDED,
+  type OwnPayment,
   type PaymentNews,
   type SettledPayment,
 } from "./paymentSettled";
@@ -90,6 +92,7 @@ interface Asked {
   discountCode?: string;
   email?: string;
   holdToken?: string;
+  aboutOrder?: number;
 }
 const asks = (asked: Asked, item: { variationId: string }) => asked.items.some((i) => i.variationId === item.variationId);
 
@@ -343,6 +346,57 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     fireEvent.click(payButton());
     await screen.findByRole("heading", { name: `Thank you! Order #${NEXT_ORDER}` });
     expect(shop.payments).toBe(1);
+  });
+
+  /** The shop's quotes say nothing by themselves (settled long ago, or a later order came since), only of the order named. */
+  const saysOnlyOf = (state: OwnPayment["state"]) => (asked: Asked) => ({
+    ...totals(asked),
+    ...(asked.aboutOrder === ORDER
+      ? {
+          aboutOrder: {
+            orderId: ORDER,
+            state,
+            status: state,
+            items: [{ variationId: REM.variationId, quantity: 1 }],
+          },
+        }
+      : {}),
+  });
+
+  it("shows the order it named once the shop says it was paid, however little a quote says by itself", async () => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf("paid");
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    await cartHolds();
+    expect(shop.payments).toBe(0);
+  });
+
+  it.each<[OwnPayment["state"], string]>([
+    ["unpaid", NOT_PAID],
+    ["refunded", REFUNDED],
+  ])("opens Pay at once when the order it named turns out %s, and says so", async (state, words) => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf(state);
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(words);
+    await payable();
+    await cartHolds(REM);
+    expect(waitingList()).toEqual([]);
+  });
+
+  it("never offers to pay again while the order it named is still being checked", async () => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf("checking");
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 60_000);
+    screen.getByText(new RegExp(CHECKING_HERE));
+    expect(screen.queryByRole("button", { name: "Let me pay again" })).toBeNull();
+    expect(payButton().disabled).toBe(true);
   });
 
   it("stops at the press on Pay when the earlier payment turns out to have gone through", async () => {
