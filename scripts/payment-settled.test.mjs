@@ -17,6 +17,7 @@ const {
   CHECKING_EMPTY,
   checkingNow,
   checksItemsFirst,
+  eitherWay,
   NOT_PAID,
   NOT_PAID_EMPTY,
   ONE_NOT_PAID,
@@ -812,4 +813,13 @@ test("the empty cart says a payment is being checked, and how it ended", () => {
   assert.equal(news.noteWords(a.note, hold.waitingList(), true), NOT_PAID_EMPTY);
   assert.equal(news.noteWords(a.note, hold.waitingList(), false), NOT_PAID);
   assert.equal(news.noteWords(CHECK_ENDED, [B], true), CHECK_ENDED);
+});
+
+test("paid after a cancel: the confirmation ends with tracking or with collecting, never both, and with neither while it can't tell", () => {
+  assert.match(eitherWay("ship"), /^your tracking once it ships, or a full refund/);
+  assert.doesNotMatch(eitherWay("ship"), /collect/);
+  assert.match(eitherWay("pickup"), /^when it is ready to collect, or a full refund/);
+  assert.doesNotMatch(eitherWay("pickup"), /ship|tracking/);
+  assert.doesNotMatch(eitherWay(null), /ship|tracking|collect/);
+  assert.match(eitherWay(null), /or a full refund/);
 });

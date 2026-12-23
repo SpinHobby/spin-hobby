@@ -115,10 +115,24 @@ export function afterPurchase(
 
 /**
  * The late confirmation of an order paid after it had been cancelled promises no packing (checksItemsFirst): the receipt email says
- * the same. Followed on the page by who is emailed, and how it ends.
+ * the same. Followed on the page by who is emailed, and how it ends (eitherWay).
  */
 export const PAID_AFTER_CANCEL =
   "Your payment reached us after this order had been cancelled, so we're checking that we still have everything for you.";
+
+/**
+ * How the shop's check ends, after "We'll email you either way: ", in the receipt email's words for an order that ships or is picked
+ * up. Null while the page doesn't know which: neither is promised.
+ */
+export function eitherWay(delivery: "ship" | "pickup" | null): string {
+  const kept =
+    delivery === "pickup"
+      ? "when it is ready to collect"
+      : delivery === "ship"
+        ? "your tracking once it ships"
+        : "what happens next once we've checked";
+  return `${kept}, or a full refund if something is no longer available.`;
+}
 
 /** The order went through only after it had been cancelled: its confirmation says PAID_AFTER_CANCEL, never "we're packing it up". */
 export function checksItemsFirst(payment: Pick<SettledPayment, "afterCancel"> | null | undefined): boolean {

@@ -1,29 +1,23 @@
-// The account page's orders (GET /orders and /orders/:id) as the shopper sees them: which ones show, their status in the Order status
-// page's words, what was refunded and where they go.
+// The account page's orders (GET /orders and /orders/:id) as the shopper sees them: their status in the Order status page's words,
+// a part refund and where they go.
 import { statusWords, type StatusWords } from "../support/orderWords";
-import type { Address, Order, OrderEvent } from "../types";
+import type { Address, Order } from "../types";
 
-/**
- * Whether the order got past checkout. A checkout that was never paid (still open, or let go when the shopper tried again) is
- * not an order to the shopper. Any other status means the shop has been paid, so it shows even without a payment time.
- */
-export const wasPaid = (o: Pick<Order, "status" | "paid_at">) => !!o.paid_at || (o.status !== "pending" && o.status !== "cancelled");
+/** What went back on an order that goes on, or 0: a full refund is in the order's status already. */
+export function partRefundCents(o: Pick<Order, "refunded_cents" | "total_cents">) {
+  const refunded = o.refunded_cents ?? 0;
+  return refunded < o.total_cents ? refunded : 0;
+}
 
-/** What the shopper got back so far: the amounts on the order's "refunded" steps. */
-export const refundedCents = (events: OrderEvent[]) =>
-  events.filter((e) => e.event_type === "refunded").reduce((sum, e) => sum + Number(e.data?.amount_cents ?? 0), 0);
-
-/**
- * The order's status, worded as on the Order status page. GET /orders sends no stage and no history, so a row there goes by its
- * status alone; the open order (GET /orders/:id) has both.
- */
-export function orderWords(o: Order & { order_events?: OrderEvent[] }): StatusWords {
+/** The order's status, worded as on the Order status page. */
+export function orderWords(o: Order): StatusWords {
   return statusWords({
     status: o.status,
     stage: o.stage,
     delivery: o.delivery_method ?? undefined,
-    refundedCents: refundedCents(o.order_events ?? []),
+    refundedCents: o.refunded_cents ?? 0,
     totalCents: o.total_cents,
+    afterCancel: o.after_cancel,
   });
 }
 

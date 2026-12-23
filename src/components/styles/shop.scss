@@ -343,11 +343,13 @@ $ad-leave: 0.32s; // keep in step with LEAVE_MS in BannerAds.tsx
   }
 }
 .sf-ads__nav {
+  width: max-content; // on a phone it may reach past the narrow text column: its buttons keep their size
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .sf-ads__arrow {
+  flex: none;
   width: 30px;
   height: 30px;
   border-radius: 50%;

@@ -32,7 +32,8 @@ import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./forma
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
-import { useOrderConfirmation } from "./orderConfirmation";
+import { confirmedWords, useOrderConfirmation } from "./orderConfirmation";
+import { movedOn } from "../support/orderWords";
 import { shopOptionTime } from "../shopTransit";
 import { framedPhoto } from "../photo";
 import { CheckoutAddOns } from "../storefront/Suggestions";
@@ -40,7 +41,7 @@ import type { Product } from "../types";
 import { ShopLogo } from "../ShopLogo";
 import { HolidayNotice } from "../HolidayNotice";
 import { checkoutChoices, deliveryOptionName } from "../holidayDelivery";
-import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact } from "./PickupAndGift";
+import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact, PickupInstructions } from "./PickupAndGift";
 import { changedReason, codeLosesFreeShipping, noCertainAnswer, totalsMovedBy, unconfirmedBy } from "./quoteChanges";
 import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import {
@@ -67,6 +68,7 @@ import {
   CHECK_ENDED,
   CHECKING_HERE,
   checksItemsFirst,
+  eitherWay,
   PAID_AFTER_CANCEL,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_EMPTY,
@@ -858,7 +860,8 @@ export default function Checkout() {
         pickupInstructions={!done.late && pickup ? offer : null}
       />
     );
-  if (returning) return <Success orderId={returning} preorder={false} email={email} pickupInstructions={recalledPickup(returning)} />;
+  if (returning)
+    return <Success reloaded orderId={returning} preorder={false} email={email} pickupInstructions={recalledPickup(returning)} />;
 
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
@@ -1640,6 +1643,7 @@ function Success({
   left,
   onBack,
   checkingItems = false,
+  reloaded = false,
 }: {
   orderId: number;
   preorder: boolean;
@@ -1656,9 +1660,12 @@ function Success({
   onBack?: () => void;
   /**
    * The late payment reached the shop after the order had been cancelled (./paymentSettled.ts checksItemsFirst): its items are checked
-   * before it ships or is refunded, so neither packing nor a pickup is promised (the receipt email says the same).
+   * before it ships or is refunded, so neither packing nor a pickup is promised (the receipt email says the same). Once the server
+   * answers for the order, its own afterCancel says so instead.
    */
   checkingItems?: boolean;
+  /** The page was opened again after the purchase: only the server knows how the order stands now. */
+  reloaded?: boolean;
 }) {
   const checkingLeft = left?.checking ?? 0;
   const unpaidLeft = left?.unpaid ?? 0;
@@ -1673,8 +1680,10 @@ function Success({
   const confirmed = confirmation.data;
   const pickupText = pickupInstructions ?? (confirmed?.pickup ? (confirmed.pickup.instructions ?? "") : null);
   // until the server says whether it ships or is picked up, promise neither (a pre-order always ships)
-  // (a late one: until the server says, since the form may have changed while the payment was checked)
-  const deliveryUnknown = pickupText === null && !preorder && (confirmation.isLoading || (late && !confirmed));
+  // (a late one: until the server says, since the form may have changed while the payment was checked; so too a reloaded one)
+  const deliveryUnknown = pickupText === null && !preorder && (confirmation.isLoading || ((late || reloaded) && !confirmed));
+  const itemsChecked = confirmed?.afterCancel ?? checkingItems;
+  const showInstructions = itemsChecked || confirmed?.stage === "ready_for_pickup"; // PickupConfirmation brings its own
   return (
     <div className="sh co">
       <header className="co-bar">
@@ -1719,10 +1728,12 @@ function Success({
             )}
           </p>
         )}
-        {checkingItems ? (
+        {confirmed && movedOn(confirmed) ? (
+          <p>{confirmedWords(confirmed).next}</p>
+        ) : itemsChecked ? (
           <p>
-            {PAID_AFTER_CANCEL} We'll email <b>{email || "you"}</b> either way: when it ships or is ready to collect, or with a full refund
-            if something is no longer available.
+            {PAID_AFTER_CANCEL} We'll email <b>{email || "you"}</b> either way:{" "}
+            {eitherWay(confirmed ? (confirmed.pickup ? "pickup" : "ship") : null)}
           </p>
         ) : pickupText !== null ? (
           <PickupConfirmation instructions={pickupText} email={email} />
@@ -1738,6 +1749,7 @@ function Success({
             <b>{email || "your inbox"}</b>.
           </p>
         )}
+        {showInstructions && pickupText && <PickupInstructions text={pickupText} />}
         <p className="co-note">
           Follow it any time on <a href={`/order-status?order=${orderId}`}>Order status</a>. Questions? Email{" "}
           <a href={`mailto:${SUPPORT_EMAIL}?subject=Order%20%23${orderId}`}>{SUPPORT_EMAIL}</a> with your order number.
