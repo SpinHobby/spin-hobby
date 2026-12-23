@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Banner, Button, Card, EmptyState, Skeleton } from "@/components";
+import { useAnnouncer } from "@/components/hooks";
 import { MiniRow, type CardActions } from "@/components/shop/ProductCards";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/query";
@@ -31,13 +32,18 @@ export function RestockAlerts({ userId }: { userId: string }) {
   });
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const say = useAnnouncer();
+  const list = useRef<HTMLDivElement>(null);
 
   const cancel = async (id: string) => {
     setCancelling(id);
     setError(null);
     try {
       await api(`/alerts/${id}`, { method: "DELETE" });
-      queryClient.setQueryData<RestockAlert[]>(queryKey, (list) => list?.filter((a) => a.id !== id));
+      queryClient.setQueryData<RestockAlert[]>(queryKey, (waiting) => waiting?.filter((a) => a.id !== id));
+      say("Alert cancelled.");
+      // the pressed button goes with its row, so the keyboard would be sent back to the top of the page
+      list.current?.focus({ preventScroll: true });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -69,28 +75,31 @@ export function RestockAlerts({ userId }: { userId: string }) {
         </Banner>
       )}
       {alerts.isPending && <Skeleton height={66} />}
-      {alerts.data &&
-        (alerts.data.length === 0 ? (
-          <EmptyState>You're not waiting for anything.</EmptyState>
-        ) : (
-          <ul className="acct-alerts">
-            {alerts.data.map(({ id, product }) => (
-              <li key={id}>
-                <MiniRow p={product} a={actions} />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Cancel the alert for ${product.name}`}
-                  loading={cancelling === id}
-                  disabled={cancelling !== null}
-                  onClick={() => void cancel(id)}
-                >
-                  Cancel
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ))}
+      {alerts.data && (
+        <div ref={list} tabIndex={-1} data-focus-start="">
+          {alerts.data.length === 0 ? (
+            <EmptyState>You're not waiting for anything.</EmptyState>
+          ) : (
+            <ul className="acct-alerts">
+              {alerts.data.map(({ id, product }) => (
+                <li key={id}>
+                  <MiniRow p={product} a={actions} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Cancel the alert for ${product.name}`}
+                    loading={cancelling === id}
+                    disabled={cancelling !== null}
+                    onClick={() => void cancel(id)}
+                  >
+                    Cancel
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
