@@ -16,7 +16,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^20.10.4",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.10.4",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.2.1",
@@ -25,12 +26,14 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
+    "jsdom": "^29.1.1",
     "prettier": "3.10.3",
     "sass": "^1.69.5",
     "sharp": "^0.35.6",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8.72.2",
-    "vite": "^7.3.7"
+    "vite": "^7.3.7",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "dev": "vite",
@@ -41,6 +44,8 @@
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:seo": "node --test scripts/seo-condition.test.mjs scripts/seo-rules.test.mjs scripts/shop-time.test.mjs scripts/seo-pages.test.mjs",
     "test:csp": "node --test scripts/csp.test.mjs scripts/font-loading.test.mjs",
     "test:checkout": "node --experimental-strip-types --test scripts/checkout-quote.test.mjs scripts/own-hold.test.mjs scripts/payment-settled.test.mjs",
