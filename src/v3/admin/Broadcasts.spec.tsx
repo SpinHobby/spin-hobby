@@ -126,6 +126,27 @@ describe("Admin > Send news", () => {
     await button("Send me a test");
   });
 
+  it("keeps what is typed while a save is on its way, and asks to save it too", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const respond = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, init) => {
+      const result = await respond(path, init);
+      if (init?.method === "PUT") await answered;
+      return result;
+    });
+    show();
+    await openDraft();
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Message/ });
+    fireEvent.change(message, { target: { value: "Hello again" } });
+    fireEvent.click(await button("Save draft"));
+    await waitFor(() => expect(server.broadcasts[0].body).toBe("Hello again"));
+    fireEvent.change(message, { target: { value: "Hello again, collectors" } });
+    answer();
+    await waitFor(async () => expect((await button("Save draft")).hasAttribute("disabled")).toBe(false));
+    expect(message.value).toBe("Hello again, collectors");
+  });
+
   it("asks before closing with unsaved words", async () => {
     show();
     await openDraft();
