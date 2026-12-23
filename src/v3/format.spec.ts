@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { price, storeFormat } from "./format";
+import { price, statusLabel, statusShort, storeFormat } from "./format";
+import type { Product } from "./types";
 
 // storeFormat.fxCadUsd is mutable module state (/checkout/config replaces it at runtime), so pin it rather than
 // trusting whatever the default happens to be.
@@ -35,5 +36,34 @@ describe("price", () => {
   it("{ code: false } drops the code and the ≈ (a struck-out old price beside the real one)", () => {
     expect(price(5500, "CAD", { code: false })).toBe("$55.00");
     expect(price(5500, "USD", { code: false })).toBe("$40.15");
+  });
+});
+
+describe("a pre-order's status line", () => {
+  const today = "2026-12-16";
+  const pre = (releaseMonth: string | null, orderByDate: string | null) =>
+    ({ status: "pre", releaseMonth, orderByDate }) as unknown as Product;
+
+  it("shows a last day to order that is still ahead, as before", () => {
+    expect(statusLabel(pre("2027-03", "2026-12-20"), today)).toBe("Release Mar 2027 · order by Dec 20");
+  });
+
+  it("says today when the last day is today", () => {
+    expect(statusLabel(pre("2027-03", "2026-12-16"), today)).toBe("Release Mar 2027 · order by today");
+  });
+
+  it("never shows TBA or a day that has passed", () => {
+    expect(statusLabel(pre("2027-03", null), today)).toBe("Release Mar 2027 · pre-order now");
+    expect(statusLabel(pre("2027-03", "2026-11-03"), today)).toBe("Release Mar 2027 · pre-order now");
+  });
+
+  it("says the release date is to be announced when there is none", () => {
+    expect(statusLabel(pre(null, null), today)).toBe("Pre-order · release date to be announced");
+    expect(statusLabel(pre(null, "2026-12-20"), today)).toBe("Release date to be announced · order by Dec 20");
+  });
+
+  it("the short form drops TBA", () => {
+    expect(statusShort(pre(null, null))).toBe("Pre-order");
+    expect(statusShort(pre("2027-03", null))).toBe("Pre-order · Mar 2027");
   });
 });
