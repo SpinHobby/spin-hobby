@@ -8,10 +8,11 @@
  * Kept with it, for the tab only (memory, plus sessionStorage so a reload keeps them):
  *  - the tab's latest checkout (its order and what it held), so a payment whose answer never came back is recognised as theirs once it
  *    is recorded, and a payment of other items (another device of the account) is never taken for it;
- *  - every unsure payment of its own the tab waits on (a quote said `paymentChecking`, or a payment answered 504
- *    PAYMENT_UNCONFIRMED), each with its order and what it held: a second unsure payment, for other items, is kept beside the first,
- *    and each is forgotten when it is settled. One whose check ended with nobody knowing how (staff cancelled it unanswered) is kept
- *    too (`unanswered`): it may still go through. Until all are settled, emptying the cart keeps the token, the server's only way to
+ *  - every payment of its own the tab waits on, each with its order and what it held: a charge from the moment it is asked for until
+ *    its answer comes (so leaving the page, a dropped connection or a change of account can't lose it), and one a quote said
+ *    `paymentChecking` about. A second one, for other items, is kept beside the first, and each is forgotten when it is settled. One the
+ *    server has nothing to say about (staff cancelled it unanswered, the charge never reached the shop) is kept too, with since when
+ *    (`unansweredSince`): it may still go through. Until all are settled, emptying the cart keeps the token, the server's only way to
  *    refuse that guest a second charge, and a checkout of other items in the meantime says nothing about them;
  *  - the discount code applied, so a reload keeps it (the server still decides whether it applies);
  *  - who was signed in when they were kept: when the account changes (signed out, or someone else signed in on a shared computer or
@@ -104,8 +105,8 @@ export interface WaitingOn extends Held {
   guessed?: true;
   /** Its own proof, when the tab's token is no longer the one that proves it. */
   holdToken?: string;
-  /** Its check ended without anyone knowing whether it went through. */
-  unanswered?: true;
+  /** Since when (ms) the server, asked about it, has had nothing to say: whether it went through isn't known. */
+  unansweredSince?: number;
 }
 
 /** A marker from before the order and items were kept ("1"): it waits on anything. */
@@ -121,7 +122,7 @@ function entry(on: unknown): WaitingOn {
     ...(o.buyNow === true ? { buyNow: true } : {}),
     ...(o.guessed === true ? { guessed: true } : {}),
     ...(typeof o.holdToken === "string" && SHAPE.test(o.holdToken) ? { holdToken: o.holdToken } : {}),
-    ...(o.unanswered === true ? { unanswered: true } : {}),
+    ...(typeof o.unansweredSince === "number" ? { unansweredSince: o.unansweredSince } : {}),
   };
 }
 
@@ -144,8 +145,9 @@ function listOf(kept: string | null): WaitingOn[] {
 }
 /** One payment is kept as the single object earlier versions wrote, so a tab keeps its wait if the website is rolled back. */
 function writeList(list: WaitingOn[]) {
-  write(WAITING_KEY, list.length === 0 ? null : JSON.stringify(list.length === 1 ? list[0] : list));
+  write(WAITING_KEY, packed(list));
 }
+const packed = (list: WaitingOn[]) => (list.length === 0 ? null : JSON.stringify(list.length === 1 ? list[0] : list));
 /** These payments, each keeping `token` as its proof unless it has its own: for when another token becomes the tab's. */
 const provenBy = (list: WaitingOn[], token: string | null) => list.map((w) => entry({ holdToken: token, ...w }));
 /** The same payment waited on: by its order, or by its items when no order is known. */
@@ -153,7 +155,7 @@ export const sameWait = (a: WaitingOn, b: WaitingOn) =>
   a.order === b.order && (a.order !== null || a.variationIds.join() === b.variationIds.join());
 
 /**
- * This tab's payment had no certain answer: it waits for the shop's payment check, and keeps its proof until then. A payment already
+ * This tab asks for a payment, or one had no certain answer: it waits for the shop's word, and keeps its proof until then. A payment already
  * waited on keeps what was first kept for it; another one (a second unsure payment, for other items) is added beside it. With no
  * order known (a quote said `paymentChecking` before the tab knew its order), it is added only when no payment already waited on
  * holds one of these items or this code.
@@ -186,9 +188,34 @@ export function stopWaiting(on?: WaitingOn) {
   writeList(waitingList().filter((w) => !sameWait(w, on)));
   if (on.order !== null && on.order === tabOrder()) write(ORDER_KEY, null);
 }
-/** The check of this payment ended and nobody knows how: it stays waited on, since it may still go through. */
-export function markUnanswered(on: WaitingOn) {
-  writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unanswered: true } : w)));
+/**
+ * This payment no longer holds anything up: it was refused for certain, or the buyer chose to pay again without knowing. Its order
+ * stays the tab's latest checkout, so news that it was paid after all is still taken as the tab's own.
+ */
+export function letGo(on: WaitingOn) {
+  writeList(waitingList().filter((w) => !sameWait(w, on)));
+  dropAside(on.order);
+}
+/** The server has nothing to say about this payment: it stays waited on, since it may still go through. */
+export function markUnanswered(on: WaitingOn, now = Date.now()) {
+  writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unansweredSince: now } : w)));
+}
+/** The server is checking this payment after all. */
+export function markAnswered(on: WaitingOn) {
+  writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unansweredSince: undefined } : w)));
+}
+
+const pages = new Set<() => void>();
+/** Calls `fn` when a charge asked for by a page the buyer has left begins or ends. Returns how to stop. */
+export function onLeftCharge(fn: () => void) {
+  pages.add(fn);
+  return () => {
+    pages.delete(fn);
+  };
+}
+/** A charge outlives the page that asked for it (Back was pressed): the checkout page open now, if any, looks again. */
+export function leftChargeMoved() {
+  pages.forEach((fn) => fn());
 }
 /** This tab is waiting on an unsure payment of its own. */
 export function waiting(): boolean {
@@ -219,6 +246,7 @@ export function covers(on: WaitingOn, asked: { variationIds: string[]; code: str
  */
 export function orderPaid(orderId: number, variationIds: string[] = []) {
   const rest = waitingList().filter((w) => w.order !== orderId && !(orderUnsure(w) && covers(w, { variationIds, code: null }) === true));
+  dropAside(orderId);
   const latest = tabOrder();
   const settled = latest === null || latest === orderId;
   if (!rest.length && settled) return forgetHold();
@@ -294,6 +322,14 @@ function setAside(): SetAside | null {
   } catch {
     return null;
   }
+}
+
+/** A payment set aside was answered after all (its charge was under way when the buyer was signed out): it is no longer kept there. */
+function dropAside(order: number | null) {
+  const aside = setAside();
+  if (!aside || order === null) return;
+  const rest = packed(listOf(aside.kept[WAITING_KEY] ?? null).filter((w) => w.order !== order));
+  write(PARKED_KEY, rest && JSON.stringify({ ...aside, kept: { ...aside.kept, [WAITING_KEY]: rest } }));
 }
 
 /**

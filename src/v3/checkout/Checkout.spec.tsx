@@ -4,12 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
 import type { CartLine } from "../storefront/data";
+import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
 import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, rememberCode, waitingList } from "./ownHold";
 import {
+  CHARGE_ANSWER_LOST,
   CHECK_ENDED,
+  CHECKING_HERE,
   NOT_PAID,
   PAID_AFTER_CANCEL,
+  PAY_AGAIN_RISK,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_HERE,
   type PaymentNews,
@@ -19,6 +23,8 @@ import {
 // The providers' own buttons load their scripts from PayPal and Square; here each is a plain button that calls checkout the same way.
 /** The PayPal window stays open after Pay is pressed, until "Close PayPal"; otherwise it is approved at once. */
 let paypalStaysOpen = false;
+/** Approves the PayPal window opened last, as the page was when it opened. */
+let approvePayPal: () => Promise<void>;
 vi.mock("@paypal/react-paypal-js", () => ({
   PayPalScriptProvider: ({ children }: { children: React.ReactNode }) => children,
   PayPalButtons: (p: {
@@ -33,7 +39,10 @@ vi.mock("@paypal/react-paypal-js", () => ({
         disabled={p.disabled}
         onClick={() =>
           void p.createOrder().then(
-            (orderID) => (paypalStaysOpen ? undefined : p.onApprove({ orderID })),
+            (orderID) => {
+              approvePayPal = () => p.onApprove({ orderID });
+              return paypalStaysOpen ? undefined : approvePayPal();
+            },
             () => undefined,
           )
         }
@@ -117,6 +126,7 @@ type Provider = "test" | "square" | "paypal";
 function fakeShop(provider: Provider = "test") {
   const shop = {
     quotes: [] as Asked[],
+    quoteStatus: 200,
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
@@ -129,7 +139,7 @@ function fakeShop(provider: Provider = "test") {
       case "/cart/quote": {
         const asked = JSON.parse(String(init?.body)) as Asked;
         shop.quotes.push(asked);
-        return json(200, shop.quote(asked));
+        return json(shop.quoteStatus, shop.quote(asked));
       }
       case "/checkout/intent":
         return json(200, { orderId: shop.order, provider, paypalOrderId: "PAYPAL-1", holdToken: TOKEN });
@@ -182,6 +192,7 @@ const open = (path = "/checkout") =>
 const payButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/ });
 const payable = () => waitFor(() => expect(payButton().disabled).toBe(false));
 const confirmed = () => screen.findByRole("heading", { name: `Thank you! Order #${ORDER}` });
+const cantFindOut = new RegExp(UNANSWERED_HERE.slice(0, 80));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
@@ -291,21 +302,59 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     expect(screen.queryByText(/packing it up/)).toBeNull();
   });
 
-  it("claims neither way when the check ended without an answer, says where to ask, and keeps Pay off for that item", async () => {
+  it("claims neither way when the shop has nothing to say: it asks for a while, then says so and where to ask, with Pay still off", async () => {
     const shop = fakeShop();
     waitOn(ORDER, REM);
     open();
-    const said = await screen.findByText(new RegExp(UNANSWERED_HERE.slice(0, 80)));
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    await pass(ASK_FOR_MS + 30_000);
+    const said = await screen.findByText(cantFindOut);
+    expect(said.textContent).toContain(`(order #${ORDER})`);
     expect(within(said).getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
     expect(screen.queryByText(NOT_PAID)).toBeNull();
     await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
     expect(payButton().disabled).toBe(true);
-    expect(waitingList()).toMatchObject([{ order: ORDER, unanswered: true }]);
 
-    // it may still go through: the page keeps asking, and late news leads to the confirmation
+    // it may still go through: the page keeps asking, less often, and late news leads to the confirmation
+    const asked = shop.quotes.length;
+    await pass(120_000);
+    expect(shop.quotes).toHaveLength(asked);
     shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
-    await pass(30_000);
+    await pass(180_000);
     await confirmed();
+  });
+
+  it("lets the buyer pay again, told of the risk, once the shop can't tell how the earlier payment ended", async () => {
+    const shop = fakeShop();
+    shop.order = NEXT_ORDER;
+    shop.payment = () => json(200, { orderId: NEXT_ORDER, status: "paid" });
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    expect((await screen.findByText(cantFindOut)).textContent).toContain(PAY_AGAIN_RISK);
+    fireEvent.click(screen.getByRole("button", { name: "Let me pay again" }));
+    await payable();
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    fireEvent.click(payButton());
+    await screen.findByRole("heading", { name: `Thank you! Order #${NEXT_ORDER}` });
+    expect(shop.payments).toBe(1);
+  });
+
+  it("stops at the press on Pay when the earlier payment turns out to have gone through", async () => {
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    fireEvent.click(await screen.findByRole("button", { name: "Let me pay again" }));
+    await payable();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+    await cartHolds();
   });
 
   it("lets a cart of other items be paid while the earlier payment is still checked, and still hears how it ended", async () => {
@@ -501,5 +550,263 @@ describe("Checkout, after a payment is refused", () => {
     await pass(30_000);
     expect(shop.quotes).toHaveLength(asked);
     expect(payButton().disabled).toBe(false);
+  });
+});
+
+describe("Checkout, while a charge is under way and when its answer is lost", () => {
+  const dropped = (): Response => {
+    throw new TypeError("Failed to fetch");
+  };
+  const declined = refusal(402, "PAYMENT_DECLINED", "Your card was declined.");
+
+  /** A shop that charges when `answer` is called: until then the charge is under way, and its quotes say so once it has the request. */
+  async function pressPay(provider: Provider = "test", path?: string) {
+    const shop = fakeShop(provider);
+    let respond!: (r: () => Response) => void;
+    shop.payment = () => new Promise<() => Response>((resolve) => (respond = resolve)).then((r) => r());
+    shop.quote = (asked) => ({ ...totals(asked), ...(shop.payments && asks(asked, REM) ? STILL : SILENT) });
+    const page = open(path);
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    /** The charge ends: what its answer is, and what the shop's quotes about its item say from then on. */
+    const answer = async (response: () => Response, news: PaymentNews | null) => {
+      shop.quote = (asked) => {
+        if (!news) throw new TypeError("Failed to fetch");
+        return { ...totals(asked), ...(asks(asked, REM) ? news : SILENT) };
+      };
+      respond(response);
+      await pass(100);
+    };
+    return { shop, page, answer };
+  }
+  const paidAnswer = () => json(200, { orderId: ORDER, status: "paid" });
+
+  it("says nothing new and asks nothing more during an ordinary purchase", async () => {
+    const { shop, answer } = await pressPay();
+    const asked = shop.quotes.length;
+    await pass(5000);
+    expect(shop.quotes).toHaveLength(asked);
+    expect(screen.queryByText(/earlier payment|still checking/)).toBeNull();
+    await answer(paidAnswer, SILENT);
+    await confirmed();
+    expect(shop.quotes).toHaveLength(asked);
+    expect(screen.queryByText(/earlier payment/)).toBeNull();
+    expect(waitingList()).toEqual([]);
+    expect(holdProof()).toBeNull();
+    await cartHolds();
+  });
+
+  it("after Back and Forward, offers no Pay for it and leads to its confirmation as soon as it is paid", async () => {
+    fill(BUY_NOW, [REM]);
+    fillCart(MIKU);
+    const { shop, page, answer } = await pressPay("test", "/checkout/now");
+    page.unmount();
+    open("/checkout/now");
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    await answer(paidAnswer, settled(true));
+    await confirmed();
+    expect(shop.payments).toBe(1);
+    await waitFor(() => expect(listed(BUY_NOW)).toEqual([]));
+    expect(inCart()).toEqual([MIKU.variationId]);
+  });
+
+  it("answered while the buyer is elsewhere in the shop: leaves that page alone, and the next checkout shows the order", async () => {
+    const { shop, page, answer } = await pressPay();
+    page.unmount();
+    window.history.replaceState(null, "", "/product/rem");
+    await answer(paidAnswer, settled(true));
+    expect(window.location.pathname).toBe("/product/rem");
+    open();
+    await confirmed();
+    expect(shop.payments).toBe(1);
+    await cartHolds();
+  });
+
+  it("refused after the buyer left the page: the page open now says so, or simply opens Pay when no payment was made", async () => {
+    const first = await pressPay();
+    first.page.unmount();
+    const second = open();
+    await screen.findByText(new RegExp(CHECKING));
+    await first.answer(declined, settled(false));
+    await screen.findByText(NOT_PAID);
+    await payable();
+    second.unmount();
+    queryClient.clear();
+
+    const next = await pressPay();
+    next.page.unmount();
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    await next.answer(refusal(409, "ORDER_EXPIRED", "It has just sold."), SILENT);
+    await payable();
+    expect(waitingList()).toEqual([]);
+  });
+
+  it("charges nothing when the buyer leaves before the charge is asked for", async () => {
+    const shop = fakeShop("square");
+    const page = open();
+    await payable();
+    fireEvent.click(payButton());
+    page.unmount();
+    await pass(1000);
+    expect(shop.payments).toBe(0);
+  });
+
+  it.each<[string, Provider, () => Response]>([
+    ["the connection dropped", "square", dropped],
+    ["the connection dropped", "paypal", dropped],
+    ["a proxy answered 502", "square", () => new Response("Bad gateway", { status: 502 })],
+    ["the answer was cut off", "test", () => new Response('{"orderId":', { status: 200 })],
+    ["the provider had not completed it", "square", refusal(402, "", "Square did not complete this payment.")],
+  ])("waits for the shop's word, with Pay off, when %s (%s)", async (_why, provider, response) => {
+    const { shop, answer } = await pressPay(provider);
+    await answer(response, null); // the totals can't be asked for either
+    await screen.findByText(new RegExp(CHARGE_ANSWER_LOST));
+    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await pass(60_000);
+    expect(payButton().disabled).toBe(true);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
+    expect(shop.payments).toBe(1);
+  });
+
+  it("keeps Pay off for the item when it is removed and put back after its answer was lost", async () => {
+    const { answer } = await pressPay();
+    await answer(dropped, null);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await cartHolds();
+    expect(holdProof()).toBe(TOKEN);
+    cleanup();
+    fillCart(REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(payButton().disabled).toBe(true);
+  });
+
+  /** Signs in or out in another tab, which this one follows. */
+  const signedInAs = (email: string | null) => {
+    const session = email && { accessToken: "a", refreshToken: "r", expiresAt: Date.now() / 1000 + 3600, user: { email } };
+    if (session) localStorage.setItem("spinhobby-session", JSON.stringify(session));
+    else localStorage.removeItem("spinhobby-session");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "spinhobby-session" })));
+  };
+
+  it("remembers the charge when a guest signs in during it and its answer is lost", async () => {
+    const { shop, answer } = await pressPay();
+    signedInAs("hana@example.com");
+    await answer(dropped, STILL);
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    const asked = shop.quotes.length;
+    shop.quote = (about) => ({ ...totals(about), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
+    expect(shop.quotes[asked]!.holdToken).toBe(TOKEN);
+    signedInAs(null);
+  });
+
+  it("remembers the charge when the sign-in is lost with its answer, until the buyer signs in again", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs(null);
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    expect(payButton().disabled).toBe(true);
+    await answer(dropped, settled(true));
+    signedInAs("hana@example.com");
+    await confirmed();
+    signedInAs(null);
+  });
+
+  it("never calls an item not paid yet when its own charge has just lost its answer", async () => {
+    fillCart(MIKU);
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    shop.order = NEXT_ORDER;
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? STILL : SILENT) });
+    let drop!: () => void;
+    shop.payment = () => new Promise<Response>((_, reject) => (drop = () => reject(new TypeError("Failed to fetch"))));
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    await pass(31_000);
+    drop();
+    await confirmed();
+    screen.getByText(/We're still checking your payment for another item/);
+    expect(screen.queryByText(/not paid yet/)).toBeNull();
+  });
+
+  it("keeps a decline on screen, with Pay on, when the cart was changed while the card was being charged", async () => {
+    const { answer } = await pressPay("square");
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(1000);
+    await answer(declined, settled(false));
+    expect((await screen.findByRole("alert")).textContent).toBe("Your card was declined.");
+    await payable();
+    screen.getByText("Your card was declined.");
+    expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
+  });
+
+  it("takes only what it bought when the quantity was raised while the PayPal window was open", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.quotes).toHaveLength(2));
+    await pass(100);
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(1000);
+    await act(() => approvePayPal());
+    await confirmed();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(CART)!)).toMatchObject([{ variationId: REM.variationId, quantity: 1 }]));
+  });
+});
+
+describe("Checkout, when the totals can't be loaded", () => {
+  const unreachable = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("says so by the Pay button until the shop answers again, which it finds out by itself", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Can't reach the shop server.");
+    expect(payButton().getAttribute("aria-describedby")).toBe(alert.id);
+    await pass(10_000);
+    expect(screen.getByRole("alert")).toBe(alert); // the same message through each try: it is announced once
+    shop.quote = totals;
+    await pass(10_000);
+    await payable();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tries again at once when asked to", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    shop.quote = totals;
+    fireEvent.click(again);
+    await payable();
+  });
+
+  it("leaves a refusal that asking again won't change to the buyer", async () => {
+    const shop = fakeShop();
+    shop.quoteStatus = 400;
+    open();
+    await screen.findByRole("button", { name: "Try again" });
+    const asked = shop.quotes.length;
+    await pass(30_000);
+    expect(shop.quotes).toHaveLength(asked);
   });
 });
