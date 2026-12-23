@@ -55,7 +55,10 @@ const textOf = (element: React.ReactElement) => {
   return text;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("a payment only a person can settle", () => {
   const o = unanswered({ needs_person: true, reason: REASON });
@@ -93,6 +96,14 @@ describe("where the drawer has no Cancel order button", () => {
     const text = textOf(<PaymentNotice o={unanswered(facts)} />);
     expect(text).toContain("What to do:");
     expect(text).not.toMatch(/cancel/i);
+  });
+
+  it("promises what the payment check does only while the check is on", () => {
+    vi.spyOn(features, "isOn").mockReturnValue(false);
+    expect(textOf(<PaymentNotice o={unanswered()} />)).toContain("the payment check lets the order go once Square says so");
+    const off = textOf(<PaymentNotice o={unanswered({ payment_check_on: false })} />);
+    expect(off).toContain("Then switch the payment check back on");
+    expect(off).not.toContain("within minutes");
   });
 });
 
