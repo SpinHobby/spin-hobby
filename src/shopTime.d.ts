@@ -17,6 +17,7 @@ export function shopDateTime(at: Moment, runtime?: ZoneOffset): string;
 export function shopDateTimeToIso(local: string | null | undefined, runtime?: ZoneOffset): string | null;
 export function shopDayStartIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
 export function shopDayEndIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
+export function shopNextDayStartIso(day: string | null | undefined, runtime?: ZoneOffset): string | null;
 export function shopCalendarToday(at?: Moment): Date;
 export function formatShopTime(at: Moment, options: Intl.DateTimeFormatOptions, locale?: string): string;
 export function shopWhen(at: Moment): string;

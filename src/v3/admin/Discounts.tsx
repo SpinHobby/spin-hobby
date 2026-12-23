@@ -15,6 +15,7 @@ import {
   type Column,
 } from "../../components";
 import type { Ctx } from "./Screens";
+import { shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 
 /** A code as GET /admin/discounts returns it. */
 interface DiscountCode {
@@ -35,11 +36,8 @@ interface DiscountCode {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const label = (c: Pick<DiscountCode, "kind" | "value">) => (c.kind === "percent" ? `${c.value}% off` : `${money(c.value)} off`);
-/** A day from the date picker, as the start or end of that day in the browser's time zone. */
-const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : null);
-const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59`).toISOString() : null);
-/** An instant back into a date-input value ("yyyy-mm-dd" in the browser's time zone), or "" for none. */
-const dayInput = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-CA") : "");
+/** A saved start or end as its date field's value: the shop's day (Calgary) it falls on, or "" for none. */
+const dayInput = (iso: string | null) => (iso ? shopDay(new Date(iso)) : "");
 
 function state(c: DiscountCode) {
   const now = Date.now();
@@ -206,8 +204,8 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
           kind,
           value: kind === "percent" ? Math.round(n) : Math.round(n * 100),
           minSubtotalCents: min ? Math.round(Number(min) * 100) : 0,
-          startsAt: dayStart(starts),
-          endsAt: dayEnd(ends),
+          startsAt: shopDayStartIso(starts),
+          endsAt: shopDayEndIso(ends),
           maxUses: maxUses ? Number(maxUses) : null,
           oncePerCustomer,
           note: note.trim() || null,
@@ -336,7 +334,7 @@ function EditDrawer({ code, onClose, onSaved }: { code: DiscountCode; onClose: (
   const underUsed = maxUsesN != null && maxUsesN < code.uses;
 
   const patch: Record<string, unknown> = {};
-  if (ends !== initialEnds) patch.endsAt = dayEnd(ends);
+  if (ends !== initialEnds) patch.endsAt = shopDayEndIso(ends);
   if (maxUses !== initialMaxUses) patch.maxUses = maxUsesN;
   if (oncePerCustomer !== code.once_per_customer) patch.oncePerCustomer = oncePerCustomer;
   if (note !== initialNote) patch.note = note.trim() || null;
