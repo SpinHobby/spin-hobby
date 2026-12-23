@@ -23,8 +23,8 @@ const SOURCE_LABEL: Record<string, string> = {
 
 /**
  * Admin > Dashboard (owner only): the shop's email list. How many have confirmed, are waiting to confirm, or unsubscribed, by where they
- * signed up, and a CSV of the confirmed ones (each row with its consent record and its own unsubscribe link) to use until the shop
- * can send to the list itself. Server: src/modules/mailing-list, docs/EMAIL.md.
+ * signed up, and a CSV of the confirmed ones (each row with its consent record and its own unsubscribe link). Admin > Send news emails
+ * them (Broadcasts.tsx). Server: src/modules/mailing-list, docs/EMAIL.md.
  */
 export function EmailList({ flash }: { flash: (m: string) => void }) {
   const counts = useQuery({ queryKey: ["admin", "mailing-list"], queryFn: () => api<Counts>("/admin/mailing-list") });
