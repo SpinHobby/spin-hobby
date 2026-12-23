@@ -1,12 +1,11 @@
 // An admin order's stage, as the server decides it (spin-hobby-server src/modules/admin/orders/order-stage.ts): the one status the
 // Orders list, the order drawer, the CSV and the packing slip all show, and what staff can still do with the order. The website only
 // draws it; an answer from an older server without these fields falls back to the database's status.
-import type { Order } from "../types";
+import type { Order, OrderStage } from "../types";
 import { ORDER_STATUS } from "./data";
 import { isPickupOrder } from "./orderDelivery";
 
-export type OrderStage =
-  "pending" | "to_ship" | "to_pick_up" | "ready_for_pickup" | "picked_up" | "shipped" | "preorder" | "cancelled" | "refunded";
+export type { OrderStage };
 export type OrderAction = "ship" | "pickup_ready" | "picked_up" | "refund" | "cancel" | "restock";
 
 /** The payment check has no definite answer for the order's charge (the server's payment-facts.ts). */
@@ -36,7 +35,6 @@ export interface PaidAfterCancel {
  * for an ordinary order and missing from an older server (orderPayment.tsx).
  */
 export type StagedOrder = Order & {
-  stage?: OrderStage;
   stage_label?: string;
   partly_refunded?: boolean;
   actions?: OrderAction[];
