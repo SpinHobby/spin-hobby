@@ -79,14 +79,7 @@ html[data-shop-theme="clover"] .sh {
     background: color-mix(in srgb, var(--primary) 14%, transparent);
   }
 
-  // labels that wrote white text for a red or green fill: the text colour of the fill, so they read in the dark too
-  .sh-badge {
-    color: var(--on-primary);
-  }
-  .co-pre {
-    color: var(--on-primary);
-    background: var(--primary);
-  }
+  // labels on a red fill: the text colour of the fill, so they read in the dark too
   .sf-card__chip--closing,
   .sf-pp__off {
     color: var(--on-red-fill);
@@ -1011,10 +1004,6 @@ html[data-shop-theme="clover"] .sh {
       font-variant-numeric: tabular-nums;
       color: var(--text);
     }
-  }
-  .sf-cart-line__pre {
-    color: var(--on-primary);
-    background: var(--primary);
   }
   .sf-stepper {
     border: 0;

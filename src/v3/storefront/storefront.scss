@@ -855,8 +855,6 @@
 .sf-discord {
   position: relative;
   overflow: hidden;
-  background: var(--gold);
-  color: var(--on-gold) !important;
   border-radius: 16px;
   padding: 16px 18px;
   display: flex;
@@ -2033,7 +2031,7 @@ h1.sf-hero__eyebrow {
     align-self: flex-start;
     font-size: 11px;
     font-weight: 700;
-    color: #fff;
+    color: var(--on-primary);
     background: var(--blue);
     padding: 2px 7px;
     border-radius: 6px;
