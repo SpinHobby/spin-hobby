@@ -39,7 +39,10 @@ export function RatingLine({ summary }: { summary: ReviewSummary | undefined }) 
   );
 }
 
-/** The product page's reviews: summary, the reviews themselves, and the form to write one. */
+/**
+ * The product page's reviews: summary, the reviews themselves, and the form to write one. With no reviews (or while they load,
+ * or if they can't be loaded) it is only a short invite to write one, never an empty block.
+ */
 export function Reviews({ itemId, list }: { itemId: string; list: ReviewList | null }) {
   const [writing, setWriting] = useState(false);
   const [sent, setSent] = useState(false);
@@ -48,6 +51,39 @@ export function Reviews({ itemId, list }: { itemId: string; list: ReviewList | n
     setSent(false);
   }, [itemId]);
   const summary = list?.summary;
+
+  // Most products are one of a kind, so most never get a review of their own: without any, the page shows no empty "Reviews"
+  // block, only a one-line invite for a buyer to write one. The id stays because review-request emails link to #reviews.
+  if (!list || !summary || summary.count === 0 || summary.average == null) {
+    return (
+      <section className="sf-reviews sf-reviews--none" id="reviews" aria-label={list ? "Reviews" : undefined}>
+        {list === null ? null : sent ? (
+          <p className="sf-reviews__note" role="status">
+            Thanks! Your review shows here once we've read it, usually within a day.
+          </p>
+        ) : writing ? (
+          <>
+            <h2 className="sh-display sf-reviews__write-title">Write a review</h2>
+            <ReviewForm
+              itemId={itemId}
+              onCancel={() => setWriting(false)}
+              onSent={() => {
+                setWriting(false);
+                setSent(true);
+              }}
+            />
+          </>
+        ) : (
+          <div className="sf-reviews__invite">
+            <p>Bought this one? Tell other collectors what you think.</p>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={() => setWriting(true)}>
+              Write a review
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="sf-reviews" id="reviews" aria-labelledby="reviews-title">
@@ -78,51 +114,45 @@ export function Reviews({ itemId, list }: { itemId: string; list: ReviewList | n
         />
       )}
 
-      {list === null ? (
-        <div className="sh-skeleton" style={{ height: 80 }} />
-      ) : summary && summary.count > 0 && summary.average != null ? (
-        <div className="sf-reviews__body">
-          <div className="sf-reviews__summary">
-            <div className="sf-reviews__avg">{summary.average.toFixed(1)}</div>
-            <Stars value={summary.average} size={18} />
-            <div className="sf-muted">
-              {summary.count} {summary.count === 1 ? "review" : "reviews"} from verified buyers
-            </div>
-            <ul className="sf-reviews__bars" aria-label="Reviews by stars">
-              {summary.stars.map((n, i) => (
-                <li key={i}>
-                  <span>{5 - i}★</span>
-                  <span className="sf-reviews__bar">
-                    <span style={{ width: `${(n / summary.count) * 100}%` }} />
-                  </span>
-                  <span>{n}</span>
-                </li>
-              ))}
-            </ul>
+      <div className="sf-reviews__body">
+        <div className="sf-reviews__summary">
+          <div className="sf-reviews__avg">{summary.average.toFixed(1)}</div>
+          <Stars value={summary.average} size={18} />
+          <div className="sf-muted">
+            {summary.count} {summary.count === 1 ? "review" : "reviews"} from verified buyers
           </div>
-          <ul className="sf-reviews__list">
-            {list.items.map((r) => (
-              <li key={r.id} className="sf-review">
-                <div className="sf-review__head">
-                  <Stars value={r.rating} size={14} />
-                  {r.title && <b>{r.title}</b>}
-                </div>
-                <p>{r.body}</p>
-                <div className="sf-review__by">
-                  {r.authorName} · <span className="sf-review__verified">Verified buyer</span> · {dateLabel(r.createdAt)}
-                </div>
-                {r.reply && (
-                  <div className="sf-review__reply">
-                    <b>Spin Hobby:</b> {r.reply}
-                  </div>
-                )}
+          <ul className="sf-reviews__bars" aria-label="Reviews by stars">
+            {summary.stars.map((n, i) => (
+              <li key={i}>
+                <span>{5 - i}★</span>
+                <span className="sf-reviews__bar">
+                  <span style={{ width: `${(n / summary.count) * 100}%` }} />
+                </span>
+                <span>{n}</span>
               </li>
             ))}
           </ul>
         </div>
-      ) : (
-        !writing && <p className="sf-muted">No reviews yet. Bought this one? Tell other collectors what you think.</p>
-      )}
+        <ul className="sf-reviews__list">
+          {list.items.map((r) => (
+            <li key={r.id} className="sf-review">
+              <div className="sf-review__head">
+                <Stars value={r.rating} size={14} />
+                {r.title && <b>{r.title}</b>}
+              </div>
+              <p>{r.body}</p>
+              <div className="sf-review__by">
+                {r.authorName} · <span className="sf-review__verified">Verified buyer</span> · {dateLabel(r.createdAt)}
+              </div>
+              {r.reply && (
+                <div className="sf-review__reply">
+                  <b>Spin Hobby:</b> {r.reply}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

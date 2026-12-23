@@ -1,0 +1,47 @@
+// Local pickup and the gift note at checkout (PickupAndGift.tsx). Tokens only; the radios and fields are checkout.scss's own.
+.co-delivery {
+  margin-bottom: 14px;
+}
+.co-method.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  &:hover {
+    border-color: var(--border);
+  }
+}
+.co-pickup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  font-size: 14px;
+  text-align: left;
+  p {
+    margin: 0;
+    color: var(--text2);
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}
+.co-gift {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  textarea {
+    resize: vertical;
+    font: inherit;
+  }
+  &__count,
+  .co-note {
+    font-weight: 500;
+  }
+}
+.co-success .co-pickup {
+  max-width: 460px;
+  width: 100%;
+}

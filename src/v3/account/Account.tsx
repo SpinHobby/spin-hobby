@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, PanelLayout, Spinner, useTheme } from "@/components";
+import { Orders } from "./Orders";
 import { Profile } from "./Profile";
 import { Wishlist } from "./Wishlist";
 import { useAuth } from "../hooks";
@@ -42,7 +43,7 @@ export default function Account() {
       {/* A saved session shows the page straight away; with none, wait for the sign-in check before offering to sign in. */}
       {!user ? (
         ready ? (
-          <Card title="Sign in to see your account" padded>
+          <Card title="Sign in to see your orders, wishlist and addresses" padded>
             <SignInPanel returnPath="/account" allowSignup />
           </Card>
         ) : (
@@ -50,6 +51,7 @@ export default function Account() {
         )
       ) : (
         <>
+          {selectedTab === "orders" && <Orders />}
           {import.meta.env.DEV && selectedTab === "wishlist" && <Wishlist />}
           {selectedTab === "profile" && <Profile user={user} onSignOut={() => void signOut()} />}
         </>

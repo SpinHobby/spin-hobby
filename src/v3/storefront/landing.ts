@@ -78,7 +78,7 @@ export function categoryCopy(tree: CategoryTree, id: string): LandingCopy {
     h1: name,
     title: `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
     description: `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShippingLabel()}.`,
-    intro: `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine and new, priced in Canadian dollars and shipped with tracking across Canada and the US.`,
+    intro: `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine, priced in Canadian dollars and shipped with tracking across Canada and the US.`,
     crumbs: ids.map((cid) => ({ name: tree.byId.get(cid)!.name, path: categoryPath(tree, cid) })),
     canonical: sectionTwin(tree, id),
   };

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
+import { formatShopTime } from "../../shopTime.js";
 
 interface Miss {
   query: string;
@@ -50,8 +51,7 @@ export function SearchMisses({ flash, onAdd }: { flash: (message: string) => voi
               {m.query}
             </a>
             <span className="ad-muted ad-sm">
-              {m.times} {m.times === 1 ? "time" : "times"} · last{" "}
-              {new Date(m.lastAt).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}
+              {m.times} {m.times === 1 ? "time" : "times"} · last {formatShopTime(m.lastAt, { month: "short", day: "numeric" })}
             </span>
             {onAdd && (
               <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => onAdd(m.query)}>

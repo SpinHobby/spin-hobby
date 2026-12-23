@@ -105,7 +105,7 @@
     span {
       background: var(--teal);
       border-color: var(--teal);
-      color: #fff;
+      color: var(--on-teal);
     }
   }
 }
@@ -307,6 +307,10 @@
 .co-hint {
   font-weight: 600;
   color: var(--text2);
+}
+// the sign-in form under the message for a buyer signed out while their payment was checked
+.co-signin-again {
+  margin-top: 12px;
 }
 .co-alert {
   border-radius: 12px;
@@ -548,6 +552,10 @@
     color: var(--text2);
     max-width: 460px;
     line-height: 1.55;
+    // a link in the page's sentences (the late confirmation's "back to checkout") looks like the other links on it
+    a {
+      color: var(--blue);
+    }
   }
   .sh-btn {
     margin-top: 8px;
@@ -674,6 +682,10 @@
   margin: 6px 0 0;
   font-size: 13px;
   color: var(--red);
+}
+// under an applied code: that the code is what loses the free shipping (checkoutTruth)
+.co-code__note {
+  margin: -6px 0 12px;
 }
 .co-link {
   background: none;
@@ -816,5 +828,54 @@
     min-width: 0;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+  }
+}
+
+// ==== Client design pass (2026-12) ====
+// The last button of the shop is the same amber as every other buy button (it was navy, so the final step looked like another
+// shop's), and the three reassurances have line icons where emoji were. The icons are drawn here as masks, in the text's colour,
+// because Checkout.tsx is being changed in another pull request; when that is in, they can become <ShopIcon> like the rest.
+.co .co-pay-btn {
+  background: var(--cta);
+  color: var(--on-cta);
+  border-radius: 999px;
+  font-weight: 700;
+  &:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  &:disabled {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--muted);
+  }
+}
+@function co-icon($paths) {
+  @return url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E#{$paths}%3C/svg%3E");
+}
+.co .co-trust {
+  gap: 10px;
+  span {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    font-size: 0;
+    background: var(--primary);
+    mask: co-icon("%3Crect x='5' y='10.5' width='14' height='9.5' rx='2'/%3E%3Cpath d='M8 10.5V8a4 4 0 0 1 8 0v2.5'/%3E") center / contain
+      no-repeat;
+  }
+  li:nth-child(2) span {
+    mask-image: co-icon(
+      "%3Cpath d='M2.5 6.5h11v9.5h-11zM13.5 9.5h4l3 3.2V16h-7'/%3E%3Ccircle cx='7' cy='17.5' r='1.8'/%3E%3Ccircle cx='17' cy='17.5' r='1.8'/%3E"
+    );
+  }
+  li:nth-child(3) span {
+    mask-image: co-icon(
+      "%3Cpath d='M4 11h16v9H4zM3 7.5h18V11H3zM12 7.5V20'/%3E%3Cpath d='M12 7.5C10.5 4 7 4 7 6s2.5 1.5 5 1.5zM12 7.5C13.5 4 17 4 17 6s-2.5 1.5-5 1.5z'/%3E"
+    );
+  }
+  // a pickup order's second line: a map pin instead of the truck
+  li.co-trust__pickup span {
+    mask-image: co-icon(
+      "%3Cpath d='M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E"
+    );
   }
 }
