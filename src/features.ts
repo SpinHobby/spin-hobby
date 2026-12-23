@@ -137,6 +137,10 @@ const FEATURES = {
    *  Cancel order button (OrderMoneyActions). Off on the live site, which keeps the plain full-refund button, until the owner has tried it
    *  on staging and Square's restock adjustment has been checked against the Square sandbox. Staff-facing only. */
   orderRefundTools: { local: true, staging: true, production: false },
+  /** Admin > Orders, the order drawer: "Buy label" (OrderLabel.tsx), which spends the shop's money at EasyPost, for the owner on orders
+   *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
+   *  one with an EasyPost test key on staging and set the shop's return address. */
+  shippingLabels: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
