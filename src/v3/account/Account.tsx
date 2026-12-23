@@ -28,7 +28,7 @@ export default function Account() {
       tabs={TABS}
       active={selectedTab}
       onSelect={setSelectedTab}
-      title={selectedTab.toUpperCase()}
+      title={TABS.find((t) => t.key === selectedTab)?.label ?? selectedTab}
       topActions={
         <>
           <button type="button" className="ui-theme" onClick={toggle} aria-label="Toggle dark mode">
@@ -52,7 +52,7 @@ export default function Account() {
       ) : (
         <>
           {selectedTab === "orders" && <Orders />}
-          {import.meta.env.DEV && selectedTab === "wishlist" && <Wishlist />}
+          {selectedTab === "wishlist" && <Wishlist />}
           {selectedTab === "profile" && <Profile user={user} onSignOut={() => void signOut()} />}
         </>
       )}

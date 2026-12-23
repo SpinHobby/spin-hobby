@@ -411,12 +411,52 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
  */
 export function useWishlist(userId: string | null, onError: (message: string) => void) {
   const [guest, setGuest] = useLocalState<string[]>(GUEST_WISHLIST_KEY, []);
-  const [account, setAccount] = useState<string[]>([]);
+  // signed in: the full saved products (newest first, with `addedAt`), not just ids, so the account page's Wishlist tab
+  // can show a card for each one without a second request
+  const [account, setAccount] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // the account whose list has arrived (so a count that jumps from 0 to the saved number is not mistaken for a press)
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const guestNow = useRef(guest);
   guestNow.current = guest;
   const previousUser = useRef<string | null>(userId);
+
+  const load = useCallback(() => {
+    if (!userId) return () => {};
+    let live = true;
+    setLoading(true);
+    setError(null);
+    (async () => {
+      const saved = (await api<{ items: Product[] }>("/wishlist")).items;
+      // hearts made before signing in that the account doesn't have yet (a product that's gone is skipped)
+      const toMove = guestNow.current.filter((id) => !saved.some((p) => p.id === id));
+      if (!toMove.length) return saved;
+      await Promise.all(
+        toMove.map((id) => api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) }).catch(() => {})),
+      );
+      return (await api<{ items: Product[] }>("/wishlist")).items;
+    })()
+      .then((items) => {
+        if (!live) return;
+        setAccount(items);
+        setGuest([]);
+        setLoadedFor(userId);
+      })
+      .catch((e: Error) => {
+        if (!live) return;
+        setError(errorMessage(e));
+        setLoadedFor(userId);
+        onError("Your wishlist couldn't be loaded. Try again in a moment.");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the account changes; the guest list is read at that moment
+  }, [userId]);
 
   useEffect(() => {
     const before = previousUser.current;
@@ -424,52 +464,30 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
     setLoadedFor(null);
     if (!userId) {
       setAccount([]);
+      setError(null);
       if (before) setGuest([]); // just signed out
       return;
     }
-    let live = true;
-    (async () => {
-      const saved = (await api<{ items: Product[] }>("/wishlist")).items.map((p) => p.id);
-      // hearts made before signing in that the account doesn't have yet (a product that's gone is skipped)
-      const toMove = guestNow.current.filter((id) => !saved.includes(id));
-      const moved = await Promise.all(
-        toMove.map((id) =>
-          api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) })
-            .then(() => id)
-            .catch(() => null),
-        ),
-      );
-      if (!live) return;
-      setAccount([...moved.filter((id): id is string => id !== null), ...saved]);
-      setGuest([]);
-      setLoadedFor(userId);
-    })().catch(() => {
-      if (!live) return;
-      setLoadedFor(userId);
-      onError("Your wishlist couldn't be loaded. Try again in a moment.");
-    });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the account changes; the guest list is read at that moment
-  }, [userId]);
+    return load();
+  }, [userId, load, setGuest]);
 
-  const ids = userId ? account : guest;
+  const ids = useMemo(() => (userId ? account.map((p) => p.id) : guest), [userId, account, guest]);
   const toggle = useCallback(
     (p: Product) => {
       const on = ids.includes(p.id);
-      const change = (list: string[]) => (on ? list.filter((id) => id !== p.id) : [p.id, ...list]);
       if (!userId) {
-        setGuest(change);
+        setGuest((list) => (on ? list.filter((id) => id !== p.id) : [p.id, ...list]));
         return;
       }
-      setAccount(change);
+      setAccount((list) => (on ? list.filter((i) => i.id !== p.id) : [{ ...p, addedAt: new Date().toISOString() }, ...list]));
       const request = on
         ? api(`/wishlist/${encodeURIComponent(p.id)}`, { method: "DELETE" })
         : api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: p.id }) });
       request.catch((e: Error) => {
         // the server said no: show the heart as it really is
-        setAccount((list) => (on ? [p.id, ...list.filter((id) => id !== p.id)] : list.filter((id) => id !== p.id)));
+        setAccount((list) =>
+          on ? [{ ...p, addedAt: new Date().toISOString() }, ...list.filter((i) => i.id !== p.id)] : list.filter((i) => i.id !== p.id),
+        );
         onError(e.message);
       });
     },
@@ -477,5 +495,15 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
   );
 
   const set = useMemo(() => new Set(ids), [ids]);
-  return { ids: set, list: ids, count: ids.length, loaded: !userId || loadedFor === userId, toggle };
+  return {
+    ids: set,
+    list: ids,
+    count: ids.length,
+    items: userId ? account : [],
+    loaded: !userId || loadedFor === userId,
+    loading,
+    error,
+    retry: load,
+    toggle,
+  };
 }
