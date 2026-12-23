@@ -14,6 +14,8 @@
  *    server has nothing to say about (staff cancelled it unanswered, the charge never reached the shop) is kept too, with since when
  *    (`unansweredSince`): it may still go through. Until all are settled, emptying the cart keeps the token, the server's only way to
  *    refuse that guest a second charge, and a checkout of other items in the meantime says nothing about them;
+ *  - the email sent with each of those orders, and with the one placed last, so a confirmation names the address its receipt went to
+ *    even if the form was changed since;
  *  - the discount code applied, so a reload keeps it (the server still decides whether it applies);
  *  - who was signed in when they were kept: when the account changes (signed out, or someone else signed in on a shared computer or
  *    the convention device), all of it is forgotten, so nobody is shown another person's payment or cancels their checkout. One
@@ -21,7 +23,8 @@
  *    so the page can say so and keep Pay off for those items; signing in again as them takes it back, anyone else drops it. The other:
  *    a guest who signs in while a payment made in this tab is checked keeps the wait and its proof, since their account
  *    can't prove that payment to the server.
- * All of it is forgotten once the order is paid, or when the cart is emptied while nothing is waiting.
+ * All of it is forgotten once the order is paid, or when the cart is emptied while nothing is waiting, except the order placed last and
+ * its email: a reload of its confirmation needs them, until the next order or a change of account.
  */
 
 const KEY = "spin.checkoutHold";
@@ -30,8 +33,10 @@ const WAITING_KEY = "spin.checkoutWaiting";
 const CODE_KEY = "spin.checkoutCode";
 const OWNER_KEY = "spin.checkoutFor";
 const PARKED_KEY = "spin.checkoutSetAside";
+const PLACED_KEY = "spin.checkoutPlaced";
 const KEYS = [KEY, ORDER_KEY, WAITING_KEY, CODE_KEY, OWNER_KEY];
 const SHAPE = /^[A-Za-z0-9_-]{43}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** What this page remembers when sessionStorage is blocked or full. */
 const memory = new Map<string, string>();
 
@@ -64,7 +69,7 @@ export function holdProof(): string | null {
  * Keeps the token a new checkout came back with (it replaces the earlier one, whose checkout the server just let go), and that
  * checkout's order with what it held. An API without tokens sends none: the order is still kept.
  */
-export function keepHold(token: unknown, orderId?: unknown, held: Partial<Held> = {}) {
+export function keepHold(token: unknown, orderId?: unknown, held: Partial<Held> & { email?: string } = {}) {
   const latest = entry({ ...held, order: orderId });
   if (latest.order !== null) write(ORDER_KEY, JSON.stringify(latest));
   if (typeof token !== "string" || !SHAPE.test(token)) return;
@@ -101,6 +106,8 @@ export interface Held {
 /** The unsure payment this tab waits on: its order when known, and what that checkout held. */
 export interface WaitingOn extends Held {
   order: number | null;
+  /** The email sent with that order. */
+  email?: string;
   /** The server said a payment is being checked without naming it, and `order` is only the tab's latest checkout of these items. */
   guessed?: true;
   /** Its own proof, when the tab's token is no longer the one that proves it. */
@@ -120,6 +127,7 @@ function entry(on: unknown): WaitingOn {
     variationIds: Array.isArray(o.variationIds) ? o.variationIds.filter((v): v is string => typeof v === "string") : [],
     code: typeof o.code === "string" && o.code ? o.code : null,
     ...(o.buyNow === true ? { buyNow: true } : {}),
+    ...(typeof o.email === "string" && EMAIL.test(o.email) ? { email: o.email } : {}),
     ...(o.guessed === true ? { guessed: true } : {}),
     ...(typeof o.holdToken === "string" && SHAPE.test(o.holdToken) ? { holdToken: o.holdToken } : {}),
     ...(typeof o.unansweredSince === "number" ? { unansweredSince: o.unansweredSince } : {}),
@@ -263,6 +271,31 @@ export function wasBuyNow(orderId: number, variationIds: string[]): boolean {
   return (on ?? (latest?.order === orderId ? latest : null))?.buyNow === true;
 }
 
+/** The email sent with this order, while the tab still waits on it or it is the latest checkout; null when it isn't known. */
+export function sentEmail(orderId: number): string | null {
+  return [...waitingList(), tabCheckout()].find((w) => w?.order === orderId && w.email)?.email ?? null;
+}
+
+/**
+ * Keeps the email of the order just paid (null: not known) for a reload of its confirmation, with whose it is. Called before orderPaid,
+ * which forgets who that was.
+ */
+export function rememberPlacedEmail(orderId: number, email: string | null) {
+  write(PLACED_KEY, email && JSON.stringify({ order: orderId, email, account: read(OWNER_KEY) }));
+}
+function placed(): { order: number; email: string; account: string | null } | null {
+  try {
+    return JSON.parse(read(PLACED_KEY) ?? "null") as ReturnType<typeof placed>;
+  } catch {
+    return null;
+  }
+}
+/** The email sent with this order when it is the one placed last in this tab, else null. */
+export function placedEmail(orderId: number): string | null {
+  const last = placed();
+  return last?.order === orderId ? last.email : null;
+}
+
 /**
  * The cart was emptied: the tab has no unfinished checkout to send back, so everything is forgotten, unless its payment is still
  * being checked (the proof is then what keeps a second checkout from charging again). Returns whether it was forgotten.
@@ -288,6 +321,7 @@ export function rememberCode(code: string) {
 export function holdAccount(account: string) {
   const was = read(OWNER_KEY);
   if (was === account) return;
+  if (placed()?.account !== account) write(PLACED_KEY, null);
   if (was && !account && waiting()) {
     // signed out (or the session was lost) while a payment of theirs is checked: set aside, sent with nothing, until they're back
     const kept: Record<string, string | null> = {};

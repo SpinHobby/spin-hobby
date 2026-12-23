@@ -66,9 +66,12 @@ import {
   onLeftCharge,
   orderPaid,
   orderUnsure,
+  placedEmail,
   rememberCode,
   rememberedCode,
+  rememberPlacedEmail,
   sameWait,
+  sentEmail,
   setAsideItems,
   stopWaiting,
   tabOrder,
@@ -232,9 +235,10 @@ function addressErrors(a: Address) {
 /** How often a cart whose totals could not be loaded (the shop out of reach, a server error) is priced again by itself. */
 const RETRY_TOTALS_MS = 10_000;
 
-/** The checkout one press on Pay made: its order with its own proof, and what it holds. */
+/** The checkout one press on Pay made: its order with its own proof, the email sent with it, and what it holds. */
 interface MadeCheckout {
   order: number;
+  email: string;
   holdToken?: string;
   held: Held;
   items: { variationId: string; quantity: number }[];
@@ -295,6 +299,8 @@ export default function Checkout() {
   const [done, setDone] = useState<{
     orderId: number;
     status: string;
+    /** The email sent with that order, or null when the page no longer knows it (the form's is then used). */
+    email: string | null;
     late?: boolean;
     left?: { checking: number; unpaid: number };
     /** It went through only after it had been cancelled (./paymentSettled.ts checksItemsFirst): no packing is promised. */
@@ -325,6 +331,9 @@ export default function Checkout() {
   const reasonId = useId();
   const payHeadingRef = useRef<HTMLHeadingElement>(null);
   const payErrorRef = useRef<HTMLDivElement>(null);
+  const payControlsRef = useRef<HTMLDivElement>(null);
+  const signInButtonRef = useRef<HTMLButtonElement>(null);
+  const signInFormRef = useRef<HTMLDivElement>(null);
   /** The checkout behind each PayPal window opened here, by PayPal's own order id. */
   const paypalMade = useRef(new Map<string, MadeCheckout>());
   // from the press on Pay until that payment has answered: news of an earlier payment waits, so it never replaces the page of a
@@ -663,6 +672,7 @@ export default function Checkout() {
     if (gone.current) throw new Error("Checkout was left before paying.");
     // a pickup order sends who collects it, never an address
     const contact = { firstName: ship.firstName.trim(), lastName: ship.lastName.trim(), phone: phoneWithCountry(ship.phone) };
+    const sent = email.trim();
     const res = await api<{
       orderId: number;
       provider: "paypal" | "square" | "test";
@@ -674,7 +684,7 @@ export default function Checkout() {
       // the proof lets the server cancel this tab's own earlier unpaid checkout instead of counting it against this one
       body: withHold({
         quote: quoteInput,
-        email: email.trim(),
+        email: sent,
         shipping: pickup ? contact : toServerAddress(ship),
         billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
         ...giftBody(gift),
@@ -688,8 +698,14 @@ export default function Checkout() {
       takeServerQuote(payload.quote);
       throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
     });
-    const made: MadeCheckout = { order: res.orderId, holdToken: res.holdToken, held: heldNow(), items: quoteInput.items };
-    keepHold(res.holdToken, res.orderId, made.held); // this checkout is now the tab's own unfinished one, until it is paid
+    const made: MadeCheckout = {
+      order: res.orderId,
+      email: sent,
+      holdToken: res.holdToken,
+      held: heldNow(),
+      items: quoteInput.items,
+    };
+    keepHold(res.holdToken, res.orderId, { ...made.held, email: sent }); // this checkout is now the tab's own unfinished one, until it is paid
     if (gone.current) throw new Error("Checkout was left before paying.");
     return { made, paypalOrderId: res.paypalOrderId };
     // takeServerQuote and heldNow are made again each render from the values listed here
@@ -732,13 +748,15 @@ export default function Checkout() {
     const boughtNow = buyNow ?? wasBuyNow(orderId, orderIds);
     const now = lists.current;
     const from = boughtNow ? now.single : now.fullCart;
+    const orderEmail = sentEmail(orderId);
+    rememberPlacedEmail(orderId, orderEmail);
     rememberPlacedOrder(orderId, !boughtNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     orderPaid(orderId, orderIds); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
     const after = afterPurchase(from.lines, paid.items);
     for (const l of after) from.setQty(l.variationId, l.quantity);
     const left = boughtNow ? now.fullCart.lines : after; // the confirmation leads back to the cart
     if (!late && pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
-    setDone({ orderId, status, late, left: leftInCart(left, waitingList()), checkingItems: checksItemsFirst(paid) });
+    setDone({ orderId, status, email: orderEmail, late, left: leftInCart(left, waitingList()), checkingItems: checksItemsFirst(paid) });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
     void client.invalidateQueries({ queryKey: ["products"] });
@@ -776,7 +794,7 @@ export default function Checkout() {
   const charge = async (made: MadeCheckout, path: string, body: object, otherwise: string) => {
     // its own proof goes with it when the tab's is no longer the one (another PayPal window, an account change while one was open)
     const ownProof = made.holdToken && made.holdToken !== holdProof() ? { holdToken: made.holdToken } : {};
-    const on = { order: made.order, ...made.held, ...ownProof };
+    const on = { order: made.order, email: made.email, ...made.held, ...ownProof };
     markWaiting(on);
     setCharging(made.order);
     if (gone.current) leftChargeMoved();
@@ -955,13 +973,19 @@ export default function Checkout() {
   // A pay button that turns itself off leaves the keyboard on the page's body: after a payment attempt it goes somewhere sensible
   // instead. The "still checking" message and the "didn't go through" sentence are announced once by their live region, so the
   // keyboard goes to the Payment heading above them rather than onto them (which would read them twice); the heading stays when
-  // the message goes.
+  // the message goes. Signed out, the pay controls are hidden with whatever had the keyboard in them: it goes to the way back in, also
+  // from the heading it was put on.
   useEffect(() => {
-    if (!touched) return;
     const at = document.activeElement as HTMLButtonElement | null;
-    if (at && at !== document.body && !at.disabled) return;
-    (checking || settledNote ? payHeadingRef : payErrorRef).current?.focus();
-  }, [touched, checking, settledNote, payError]);
+    const toSignIn = signedOutHere && [payHeadingRef, payControlsRef].some((r) => r.current?.contains(at));
+    if (!touched && !toSignIn && !signInOpen) return;
+    if (at && at !== document.body && !at.disabled && !toSignIn) return;
+    ((signedOutHere && signInButtonRef.current) || (checking || settledNote ? payHeadingRef : payErrorRef).current)?.focus();
+  }, [touched, checking, signedOutHere, signInOpen, settledNote, payError]);
+  // the button that opened the sign-in form goes away with the press
+  useEffect(() => {
+    if (signInOpen) signInFormRef.current?.focus();
+  }, [signInOpen]);
 
   if (done)
     return (
@@ -978,12 +1002,20 @@ export default function Checkout() {
         }}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
-        email={email}
+        email={done.email ?? email}
         pickupInstructions={!done.late && pickup ? offer : null}
       />
     );
   if (returning)
-    return <Success reloaded orderId={returning} preorder={false} email={email} pickupInstructions={recalledPickup(returning)} />;
+    return (
+      <Success
+        reloaded
+        orderId={returning}
+        preorder={false}
+        email={placedEmail(returning) ?? email}
+        pickupInstructions={recalledPickup(returning)}
+      />
+    );
 
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
@@ -991,8 +1023,10 @@ export default function Checkout() {
     touched || blurred.has(`${prefix}.${k}`) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill))
       ? errs[k]
       : undefined;
+  // a quote that could price nothing (the one item left was refused) has no totals to show: its zeros are nobody's price
+  const totals = quote?.lines.length ? quote : null;
   // free shipping is judged on the goods after any discount (as the server prices it)
-  const goods = (quote?.subtotalCents ?? cart.subtotal) - (quote?.discountCents ?? 0);
+  const goods = (totals?.subtotalCents ?? cart.subtotal) - (totals?.discountCents ?? 0);
   const options = quote?.shippingOptions ?? [];
   const chosen = quote?.shippingOption ?? null;
   const freeLeft = config ? Math.max(config.freeShippingThresholdCents - goods, 0) : 0;
@@ -1000,8 +1034,8 @@ export default function Checkout() {
   const shipOk = Object.keys(shipErrors).length === 0;
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
   const threshold = config?.freeShippingThresholdCents ?? 7500;
-  const subtotal = quote?.subtotalCents ?? cart.subtotal;
-  const totalLabel = quote ? price(quote.totalCents) : "—";
+  const subtotal = totals?.subtotalCents ?? cart.subtotal;
+  const totalLabel = totals ? price(totals.totalCents) : "—";
 
   // Nothing left to buy now (paid already, or opened later): the cart's checkout instead.
   if (buyingNow && cart.lines.length === 0) return <Navigate to="/checkout" replace />;
@@ -1231,56 +1265,59 @@ export default function Checkout() {
                       </button>
                     </div>
                   )}
-                  {config.provider === "paypal" && config.paypalClientId ? (
-                    <PayPalPay
-                      clientId={config.paypalClientId}
-                      disabled={!canPay}
-                      createOrder={onPayPalCreate}
-                      onApprove={onPayPalApprove}
-                      onCancel={() => setPaying(false)}
-                      onError={onPayPalError}
-                    />
-                  ) : config.provider === "test" ? (
-                    <div className="co-testpay">
-                      <p className="co-note">
-                        <b>Test payment.</b> This is a local copy of the shop with no payment keys, so no card is asked for and no money
-                        moves. The order is completed like a paid one.
-                      </p>
-                      <button
-                        type="button"
-                        className="sh-btn co-testpay__btn"
+                  {/* hidden, not taken out, while signed out: Square's card form stays as it was for when the buyer is back */}
+                  <div hidden={signedOutHere} ref={payControlsRef}>
+                    {config.provider === "paypal" && config.paypalClientId ? (
+                      <PayPalPay
+                        clientId={config.paypalClientId}
+                        disabled={!canPay}
+                        createOrder={onPayPalCreate}
+                        onApprove={onPayPalApprove}
+                        onCancel={() => setPaying(false)}
+                        onError={onPayPalError}
+                      />
+                    ) : config.provider === "test" ? (
+                      <div className="co-testpay">
+                        <p className="co-note">
+                          <b>Test payment.</b> This is a local copy of the shop with no payment keys, so no card is asked for and no money
+                          moves. The order is completed like a paid one.
+                        </p>
+                        <button
+                          type="button"
+                          className="sh-btn co-testpay__btn"
+                          disabled={!quoteOk || quoting}
+                          aria-describedby={payReason}
+                          onClick={() => void onTestPay()}
+                        >
+                          Place order: {totalLabel} (test, no money)
+                        </button>
+                      </div>
+                    ) : config.provider === "square" ? (
+                      <SquarePay
+                        config={config}
                         disabled={!quoteOk || quoting}
-                        aria-describedby={payReason}
-                        onClick={() => void onTestPay()}
-                      >
-                        Place order: {totalLabel} (test, no money)
-                      </button>
-                    </div>
-                  ) : config.provider === "square" ? (
-                    <SquarePay
-                      config={config}
-                      disabled={!quoteOk || quoting}
-                      describedBy={payReason}
-                      amountLabel={totalLabel}
-                      amountCents={quote?.totalCents ?? null}
-                      onMethods={setSquareExtras}
-                      pay={onSquarePay}
-                      onError={setPayError}
-                      billing={{
-                        givenName: ship.firstName,
-                        familyName: ship.lastName,
-                        email,
-                        countryCode: ship.country,
-                        city: ship.city,
-                        postalCode: ship.postalCode,
-                        addressLines: [ship.address1, ship.address2].filter(Boolean),
-                      }}
-                    />
-                  ) : (
-                    <div className="co-alert">
-                      Online payment isn't available right now. Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-                    </div>
-                  )}
+                        describedBy={payReason}
+                        amountLabel={totalLabel}
+                        amountCents={quote?.totalCents ?? null}
+                        onMethods={setSquareExtras}
+                        pay={onSquarePay}
+                        onError={setPayError}
+                        billing={{
+                          givenName: ship.firstName,
+                          familyName: ship.lastName,
+                          email,
+                          countryCode: ship.country,
+                          city: ship.city,
+                          postalCode: ship.postalCode,
+                          addressLines: [ship.address1, ship.address2].filter(Boolean),
+                        }}
+                      />
+                    ) : (
+                      <div className="co-alert">
+                        Online payment isn't available right now. Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+                      </div>
+                    )}
+                  </div>
                   {!canPay &&
                     hint &&
                     hint !== payError &&
@@ -1298,7 +1335,7 @@ export default function Checkout() {
                         {checkingText}{" "}
                         {signedOutHere ? (
                           !signInOpen && (
-                            <button type="button" className="co-link" onClick={() => setSignInOpen(true)}>
+                            <button type="button" className="co-link" ref={signInButtonRef} onClick={() => setSignInOpen(true)}>
                               Sign in again
                             </button>
                           )
@@ -1321,7 +1358,7 @@ export default function Checkout() {
                   </div>
                   {/* signed out while the payment was checked: signing in again here is the way to see how it ended */}
                   {signedOutHere && signInOpen && (
-                    <div className="co-signin-again">
+                    <div className="co-signin-again" role="group" aria-label="Sign in again" tabIndex={-1} ref={signInFormRef}>
                       <Suspense fallback={null}>
                         <SignInPanel compact returnPath="/checkout" />
                       </Suspense>
@@ -1352,7 +1389,7 @@ export default function Checkout() {
                   phone={false}
                 />
               )}
-              <p className="co-note">Charged in CAD. Pre-order items are charged now and ship on release.</p>
+              <p className="co-note">Charged in CAD.{hasPreorder && " Pre-order items are charged now and ship on release."}</p>
             </section>
 
             <footer className="co-foot">
@@ -1480,9 +1517,9 @@ export default function Checkout() {
                 )}
                 <Row
                   label={pickup ? "Pickup in Calgary" : `Shipping${chosen ? ` (${optionName(chosen)})` : ""}`}
-                  value={quote ? (quote.shippingCents ? price(quote.shippingCents) : "Free") : "—"}
+                  value={totals ? (totals.shippingCents ? price(totals.shippingCents) : "Free") : "—"}
                 />
-                <Row label="Tax" value={quote ? price(quote.taxCents) : "—"} />
+                <Row label="Tax" value={totals ? price(totals.taxCents) : "—"} />
                 <Row label="Total" value={totalLabel} strong />
                 {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote />}
                 {isOn("rewards") && !!quote?.rewardPoints && (

@@ -9,7 +9,20 @@ globalThis.sessionStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
-const { forgetHold, holdProof, keepHold, withHold } = await import("../src/v3/checkout/ownHold.ts");
+const {
+  forgetHold,
+  holdAccount,
+  holdProof,
+  keepHold,
+  markChecked,
+  markWaiting,
+  orderPaid,
+  placedEmail,
+  rememberPlacedEmail,
+  sentEmail,
+  waitingList,
+  withHold,
+} = await import("../src/v3/checkout/ownHold.ts");
 const TOKEN = "a".repeat(20) + "B-_" + "9".repeat(20);
 const OTHER = "z".repeat(43);
 
@@ -36,6 +49,42 @@ test("it outlives a reload of the tab (sessionStorage) and is forgotten once pai
   assert.equal(store.has("spin.checkoutHold"), false);
   store.set("spin.checkoutHold", TOKEN); // what a reloaded page finds
   assert.equal(holdProof(), TOKEN);
+});
+
+test("the email sent with an order is kept with it, however the wait on it began, and goes with it", () => {
+  const held = { variationIds: ["v1"], code: null };
+  keepHold(TOKEN, 7, { ...held, email: "hana@example.com" });
+  assert.equal(sentEmail(7), "hana@example.com");
+  markChecked(held); // a reloaded tab learns from a quote that its payment is being checked
+  assert.deepEqual(waitingList(), [{ order: 7, ...held, email: "hana@example.com", guessed: true }]);
+  assert.equal(sentEmail(8), null);
+  orderPaid(7, ["v1"]);
+  assert.equal(sentEmail(7), null);
+  assert.equal([...store.values()].join().includes("hana@example.com"), false);
+});
+
+test("an order kept without an email, or with something that isn't one, still waits, and names none", () => {
+  for (const email of [undefined, 42, "hana", "a b@example.com"]) {
+    markWaiting({ order: 7, variationIds: ["v1"], code: null, email });
+    assert.deepEqual(waitingList(), [{ order: 7, variationIds: ["v1"], code: null }]);
+    assert.equal(sentEmail(7), null);
+    forgetHold();
+  }
+});
+
+test("the email of the order placed last outlives the emptied cart, not the next order or a change of account", () => {
+  holdAccount("");
+  rememberPlacedEmail(7, "hana@example.com");
+  forgetHold();
+  holdAccount("");
+  assert.equal(placedEmail(7), "hana@example.com");
+  assert.equal(placedEmail(8), null);
+  rememberPlacedEmail(8, null);
+  assert.equal(placedEmail(7), null);
+  rememberPlacedEmail(7, "hana@example.com");
+  forgetHold();
+  holdAccount("someone@example.com");
+  assert.equal(placedEmail(7), null);
 });
 
 test("anything that isn't a token is never kept or sent", () => {

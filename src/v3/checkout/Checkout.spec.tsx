@@ -6,7 +6,7 @@ import { queryClient } from "../../lib/query";
 import type { CartLine } from "../storefront/data";
 import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
-import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, rememberCode, waitingList } from "./ownHold";
+import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, placedEmail, rememberCode, waitingList } from "./ownHold";
 import {
   CHARGE_ANSWER_LOST,
   CHECK_ENDED,
@@ -191,6 +191,8 @@ const open = (path = "/checkout") =>
   );
 
 const payButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/ });
+/** The same button while it is hidden: out of the tab order and of what a screen reader finds. */
+const hiddenPayButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/, hidden: true });
 const payable = () => waitFor(() => expect(payButton().disabled).toBe(false));
 const confirmed = () => screen.findByRole("heading", { name: `Thank you! Order #${ORDER}` });
 const cantFindOut = new RegExp(UNANSWERED_HERE.slice(0, 80));
@@ -382,7 +384,8 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
     screen.getByRole("button", { name: "Sign in again" });
     await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
-    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(hiddenPayButton().disabled).toBe(true);
     expect(screen.queryByText(new RegExp(CHECK_ENDED.slice(0, 50)))).toBeNull();
   });
 
@@ -397,7 +400,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await screen.findByText(new RegExp(CHECKING));
     expect(payButton().disabled).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(waitingList()).toEqual([{ order: ORDER, variationIds: [REM.variationId], code: null }]);
+    expect(waitingList()).toEqual([{ order: ORDER, email: "hana@example.com", variationIds: [REM.variationId], code: null }]);
 
     shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
     await pass(30_000);
@@ -717,10 +720,27 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     await answer(dropped, SILENT);
     signedInAs(null);
     await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
-    expect(payButton().disabled).toBe(true);
+    expect(hiddenPayButton().disabled).toBe(true);
     await answer(dropped, settled(true));
     signedInAs("hana@example.com");
     await confirmed();
+    signedInAs(null);
+  });
+
+  it("puts the keyboard on the way back in when the sign-in is lost, and brings Pay back once the check has ended", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs(null);
+    const signIn = await screen.findByRole("button", { name: "Sign in again" });
+    await waitFor(() => expect(document.activeElement).toBe(signIn));
+    fireEvent.click(signIn);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Sign in again" }));
+
+    await answer(dropped, settled(false));
+    signedInAs("hana@example.com");
+    await screen.findByText(NOT_PAID);
+    await payable();
     signedInAs(null);
   });
 
@@ -859,6 +879,72 @@ describe("Checkout, with a discount code for one use per customer", () => {
     open();
     await waitFor(() => expect(shop.quotes.some((asked) => asks(asked, MIKU))).toBe(true));
     for (const asked of shop.quotes.filter((q) => asks(q, MIKU))) expect(asked).not.toHaveProperty("email");
+  });
+});
+
+describe("Checkout, telling only what it knows about the money and the order", () => {
+  it("shows no $0.00 and no shipping-only total when the one item left was refused", async () => {
+    const shop = fakeShop();
+    shop.quote = () => ({
+      ...totals({ items: [] }),
+      warnings: [{ variationId: REM.variationId, code: "OUT_OF_STOCK", message: "Rem figure is in another checkout." }],
+    });
+    open();
+    await screen.findByText("Rem figure is in another checkout.");
+    expect(payButton().textContent).toContain("Place order: —");
+    expect(payButton().disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /order summary/ }).textContent).toContain("—");
+    const row = (label: string) => screen.getByText(label, { selector: ".co-row > span" }).nextSibling?.textContent;
+    expect(row("Subtotal")).toBe("$50.00 CAD");
+    for (const label of ["Shipping", "Tax", "Total"]) expect(row(label)).toBe("—");
+    screen.getByText("Add $25.00 CAD more for free shipping.");
+    expect(document.querySelector(".co-meter")?.textContent).toContain("Add $25.00 CAD more");
+    expect(document.body.textContent).not.toMatch(/\$(0\.00|8\.99|75\.00)/);
+  });
+
+  it("speaks of pre-orders only to a cart that holds one", async () => {
+    fakeShop();
+    const page = open();
+    await payable();
+    screen.getByText("Charged in CAD.");
+    page.unmount();
+    const [line] = JSON.parse(localStorage.getItem(CART)!) as CartLine[];
+    localStorage.setItem(CART, JSON.stringify([{ ...line, isPreorder: true }]));
+    open();
+    screen.getByText("Charged in CAD. Pre-order items are charged now and ship on release.");
+  });
+
+  /** An order sent with hana@example.com, whose payment went through after the form came to say something else. */
+  async function confirmedAfterEdit(keep: () => void) {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    keep();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify("typed-since@example.com"));
+    const page = open();
+    await confirmed();
+    return page;
+  }
+  const kept = { order: ORDER, variationIds: [REM.variationId], code: null };
+
+  it("names the email sent with the order on a late confirmation, also after a reload of it, until someone else signs in", async () => {
+    const page = await confirmedAfterEdit(() => {
+      keepHold(TOKEN, ORDER, { ...kept, email: "hana@example.com" });
+      markWaiting({ ...kept, email: "hana@example.com" });
+    });
+    screen.getByText("hana@example.com");
+    expect(waitingList()).toEqual([]);
+    page.unmount();
+    const reloaded = open(`/checkout/success?order=${ORDER}`);
+    await screen.findByText("hana@example.com");
+    expect(screen.queryByText("typed-since@example.com")).toBeNull();
+    reloaded.unmount();
+    holdAccount("someone@example.com");
+    expect(placedEmail(ORDER)).toBeNull();
+  });
+
+  it("falls back to the form's email for a payment kept without one", async () => {
+    await confirmedAfterEdit(() => waitOn(ORDER, REM));
+    screen.getByText("typed-since@example.com");
   });
 });
 
