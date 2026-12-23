@@ -210,6 +210,9 @@ function addressErrors(a: Address) {
   return e;
 }
 
+/** How often a cart whose totals could not be loaded (the shop out of reach, a server error) is priced again by itself. */
+const RETRY_TOTALS_MS = 10_000;
+
 export default function Checkout() {
   useTheme();
   const location = useLocation();
@@ -434,8 +437,10 @@ export default function Checkout() {
     placeholderData: keepPreviousData, // the last totals stay on screen while new ones are worked out
     // coming back from a payment window must not hold up the payment that is under way
     refetchOnWindowFocus: false,
-    // while an earlier payment is being checked, ask again now and then, so paying opens once it is settled
-    refetchInterval: (q) => (q.state.data?.paymentChecking || checkingRef.current ? 30_000 : false),
+    // totals that could not be loaded are asked for again soon; while an earlier payment is being checked they are asked for again now
+    // and then, so paying opens once it is settled
+    refetchInterval: (q) =>
+      noCertainAnswer(q.state.error) ? RETRY_TOTALS_MS : q.state.data?.paymentChecking || checkingRef.current ? 30_000 : false,
   });
   // Every payment of this tab still waited on is asked about with a quote of its own items, every 30 seconds, whatever the cart
   // holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
@@ -458,7 +463,11 @@ export default function Checkout() {
     refetchInterval: 30_000,
   });
   const quote: Quote | null = hasLines ? (priced.data ?? null) : null;
-  const quoteError = hasLines && !quote ? (errorMessage(priced.error) ?? "") : "";
+  // why the last try failed, kept through the next one, so the message and its button don't come and go
+  const quoteFailure = useRef("");
+  if (priced.isError) quoteFailure.current = errorMessage(priced.error) ?? "";
+  else if (priced.isSuccess) quoteFailure.current = "";
+  const quoteError = hasLines && !quote ? quoteFailure.current : "";
   const quoting = hasLines && !done && (askedKey !== quoteKey || priced.isFetching);
   // what a fresh quote says about the choices sent with it
   const answer = priced.isPlaceholderData ? undefined : priced.data;
@@ -501,7 +510,7 @@ export default function Checkout() {
   // while a payment is being checked its own message says why (and the 30-second re-asks don't flash "Updating totals…")
   const hint = checking
     ? ""
-    : quoting
+    : quoting && !quoteError
       ? "Updating totals…"
       : missing.length
         ? `Fill in ${missingText} above to pay.`
@@ -511,8 +520,10 @@ export default function Checkout() {
             ? "Working out your totals…"
             : "";
 
-  // what a pay button that is off is described by: the payment being checked, or what is still missing
-  const payReason = checking ? `${reasonId}-checking` : !canPay && hint ? `${reasonId}-hint` : undefined;
+  // what a pay button that is off is described by: the payment being checked, or what is still missing and why there are no totals
+  const payReason = checking
+    ? `${reasonId}-checking`
+    : [!canPay && hint && `${reasonId}-hint`, quoteError && `${reasonId}-totals`].filter(Boolean).join(" ") || undefined;
 
   /**
    * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
@@ -528,6 +539,12 @@ export default function Checkout() {
     if (!quote) return;
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
+  };
+
+  // the button goes away once it has worked: the keyboard moves to the Payment heading instead of being lost
+  const retryTotals = () => {
+    void priced.refetch();
+    payHeadingRef.current?.focus({ preventScroll: true });
   };
 
   const toServerAddress = (a: Address) => ({
@@ -1101,6 +1118,14 @@ export default function Checkout() {
                 <div className="co-paybox">
                   {!formValid && touched && <div className="co-alert">Check the highlighted fields above.</div>}
                   {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
+                  {quoteError && !checking && (
+                    <div className="co-alert co-alert--error" role="alert" id={`${reasonId}-totals`}>
+                      {quoteError}{" "}
+                      <button type="button" className="co-link" onClick={retryTotals}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
                   {config.provider === "paypal" && config.paypalClientId ? (
                     <PayPalPay
                       clientId={config.paypalClientId}
