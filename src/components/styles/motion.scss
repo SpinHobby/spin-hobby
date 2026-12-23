@@ -14,7 +14,7 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     visibility 0s 0.28s;
   &.is-open {
     grid-template-rows: 1fr;
-    visibility: visible;
+    visibility: inherit; // not visible: an open branch inside something hidden (a closed sheet) stays hidden with it
     transition:
       grid-template-rows 0.28s $ease-out,
       visibility 0s;

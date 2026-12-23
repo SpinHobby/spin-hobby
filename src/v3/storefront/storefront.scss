@@ -2150,10 +2150,16 @@ h1.sf-hero__eyebrow {
     background: var(--bg);
     padding: 12px;
     transform: translateX(-105%);
-    transition: transform 0.2s ease-out;
+    // closed, it waits off screen: out of reach of Tab and screen readers too
+    visibility: hidden;
+    transition:
+      transform 0.2s ease-out,
+      visibility 0s 0.2s;
     box-shadow: 20px 0 40px rgba(0, 0, 0, 0.18);
     &.is-open {
       transform: none;
+      visibility: visible;
+      transition: transform 0.2s ease-out;
     }
     &__mobile-head {
       display: flex;
@@ -2258,6 +2264,7 @@ h1.sf-hero__eyebrow {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
+  // off screen, not gone: it still names the menu for screen readers
   .sf-sort-label {
     position: absolute;
     width: 1px;
@@ -2267,7 +2274,6 @@ h1.sf-hero__eyebrow {
   }
   .sf-row__price {
     min-width: 0;
-  // off screen, not gone: it still names the menu for screen readers
     text-align: left;
   }
 }
@@ -2301,12 +2307,6 @@ h1.sf-hero__eyebrow {
     transform: scale(1.03);
   }
 }
-.sf-row .sf-open:has(.sh-thumb),
-.sf-mini .sf-open:has(.sh-thumb) {
-  flex: none;
-  &:hover {
-    text-decoration: none;
-    opacity: 0.85;
 // these boxes clip what sticks out of them, a link's focus ring too, so the box shows the ring for the link (or photo button) in it
 :is(.sf-card__media, .sf-card__name, .sf-hcard__name) {
   &:has(> .sf-open:focus-visible) {
@@ -2319,6 +2319,12 @@ h1.sf-hero__eyebrow {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+.sf-row .sf-open:has(.sh-thumb),
+.sf-mini .sf-open:has(.sh-thumb) {
+  flex: none;
+  &:hover {
+    text-decoration: none;
+    opacity: 0.85;
   }
 }
 .sf-mini__name.sf-open {
@@ -4285,6 +4291,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
       display: flex;
       align-items: center;
       gap: 8px;
+      min-height: 24px;
       cursor: pointer;
     }
     input {
@@ -4302,7 +4309,6 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   &__small {
     font-size: 12px;
   }
-      min-height: 24px;
   &.is-done {
     border-style: solid;
     border-color: var(--teal);
@@ -5012,17 +5018,17 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   .sf-follow__options input {
     accent-color: var(--gold);
   }
+  // the field's usual focus mark, a border in the main colour, would not show against the dark band
+  .sh-input:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
   .sh-btn {
     background: var(--cta);
     color: var(--on-cta);
   }
   &.is-done {
     border: 0;
-  // the field's usual focus mark, a border in the main colour, would not show against the dark band
-  .sh-input:focus {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
     color: var(--on-block);
   }
 }
@@ -6619,8 +6625,9 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     &[data-ready] .sf-sidebar {
       transition: transform var(--dur-sheet) var(--ease-out);
       &:not(.is-open) {
-        transition-duration: var(--dur-exit);
-        transition-timing-function: var(--ease-in);
+        transition:
+          transform var(--dur-exit) var(--ease-in),
+          visibility 0s var(--dur-exit);
       }
     }
     // "Notify me" dialog: centred by transform, so it grows and rises with the separate scale and translate properties
