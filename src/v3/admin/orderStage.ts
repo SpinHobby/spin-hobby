@@ -63,13 +63,15 @@ const STAGE_COLOURS: Record<OrderStage, keyof typeof ORDER_STATUS> = {
   refunded: "refunded",
 };
 
+/** What an order's badge is drawn from: every admin answer that shows an order's status carries it. */
+export type OrderStatusFields = Pick<StagedOrder, "status" | "stage" | "stage_label">;
+
 /** The badge for an order: the server's stage and label, else (an older server) its status. */
-export function stageBadge(o: Order) {
-  const s = o as StagedOrder;
+export function stageBadge(o: OrderStatusFields) {
   const fallback = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  if (!s.stage || !s.stage_label) return fallback;
-  const colours = ORDER_STATUS[STAGE_COLOURS[s.stage]] ?? fallback;
-  return { ...colours, label: s.stage_label.toUpperCase() };
+  if (!o.stage || !o.stage_label) return fallback;
+  const colours = ORDER_STATUS[STAGE_COLOURS[o.stage]] ?? fallback;
+  return { ...colours, label: o.stage_label.toUpperCase() };
 }
 
 /** What the drawer offered before the server sent `actions` (kept for an older server only). */
