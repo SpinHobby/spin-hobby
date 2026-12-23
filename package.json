@@ -44,6 +44,7 @@
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
+    "qr": "node --experimental-strip-types scripts/make-qr.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:seo": "node --test scripts/seo-condition.test.mjs scripts/seo-rules.test.mjs scripts/shop-time.test.mjs scripts/seo-pages.test.mjs",

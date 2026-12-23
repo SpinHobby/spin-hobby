@@ -92,7 +92,7 @@ const TONES = {
   neutral: { bg: "var(--surface2)", fg: "var(--text2)" },
   good: { bg: "color-mix(in srgb, var(--teal) 16%, var(--surface))", fg: "var(--teal)" },
   warn: { bg: "color-mix(in srgb, var(--gold) 22%, var(--surface))", fg: "color-mix(in srgb, var(--gold) 45%, var(--text))" },
-  bad: { bg: "color-mix(in srgb, var(--red) 14%, var(--surface))", fg: "var(--red)" },
+  bad: { bg: "color-mix(in srgb, var(--red) 12%, var(--surface))", fg: "var(--red)" },
   info: { bg: "color-mix(in srgb, var(--blue) 14%, var(--surface))", fg: "var(--blue)" },
 } as const;
 
