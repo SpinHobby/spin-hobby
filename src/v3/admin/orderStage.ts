@@ -16,10 +16,22 @@ export interface PaymentUnanswered {
   cancel_from: string;
   provider: "square" | "paypal";
   in_progress: boolean;
+  /** The provider holds a payment the shop does not record by itself (`reason` says why); missing from an older server. */
+  needs_person?: boolean;
   reason: string | null;
   last_checked_at: string | null;
   alerted: boolean;
   payment_check_on: boolean;
+}
+/** Staff cancelled the order while its payment was unanswered. Everything but `at` is missing from an older server. */
+export interface CancelledUnanswered {
+  at: string;
+  /** The provider has said since that it took nothing. */
+  nothing_taken_at?: string | null;
+  /** The payment check still asks the provider, for a week at most, and records a payment that arrives. */
+  watching?: boolean;
+  needs_person?: boolean;
+  reason?: string | null;
 }
 /** A payment arrived after the order was cancelled; `open` while it waits for staff to ship or refund it. */
 export interface PaidAfterCancel {
@@ -40,8 +52,10 @@ export type StagedOrder = Order & {
   actions?: OrderAction[];
   refunded_cents?: number;
   payment_unanswered?: PaymentUnanswered | null;
-  cancelled_unanswered?: { at: string } | null;
+  cancelled_unanswered?: CancelledUnanswered | null;
   paid_after_cancel?: PaidAfterCancel | null;
+  /** The stock check flagged it: some of its units may have been gone already when it was paid. */
+  stock_short?: boolean;
 };
 
 /**
