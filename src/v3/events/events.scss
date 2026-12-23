@@ -1,5 +1,6 @@
 // The events page: a short hero with what the list proves (how many events, cities, provinces), then each event as one row:
-// its date in a block, its name and place, and the way to its own page. No outlines: rows sit on a soft fill.
+// its date in a block, its name and place, and the way to its own page; the next ones also have "Add to calendar". No outlines: rows sit
+// on a soft fill.
 .ev-wrap {
   width: 100%;
   max-width: 980px;
@@ -94,11 +95,6 @@
 }
 
 .ev-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  padding: 12px 16px 12px 12px;
   border-radius: 18px;
   background: color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--text);
@@ -117,6 +113,38 @@
   &.is-past .ev-day {
     background: color-mix(in srgb, var(--text) 8%, transparent);
     color: var(--text);
+  }
+}
+
+// the way to the event's own page: the whole row, except the calendar menu under it
+.ev-row__link {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 12px 16px 12px 12px;
+  border-radius: 18px;
+}
+
+// "Add to calendar", in line with the event's name: past the link's padding, the date block and the gap
+.ev-row__cal {
+  padding: 0 16px 12px 92px;
+
+  .ui-menu__trigger {
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+}
+
+// the row with its menu open is drawn over the rows after it
+.ev-list > li:has(.ui-menu__trigger[aria-expanded="true"]) {
+  z-index: 1;
+}
+
+@media (pointer: coarse) {
+  .ev-row__cal .ui-menu__trigger,
+  .ev-row__cal .ui-menu__list button {
+    height: 44px;
   }
 }
 
