@@ -72,6 +72,8 @@ describe("RestockAlerts", () => {
     await waitFor(() => expect(screen.queryByText("Miku Figure")).toBeNull());
     screen.getByText("Rem Figure");
     expect(api).toHaveBeenCalledWith("/alerts/alert-1", { method: "DELETE" });
+    // the pressed button went with its row: focus is on the list, not lost at the top of the page
+    expect(document.activeElement).toBe(screen.getByRole("list").parentElement);
   });
 
   it("keeps the row and shows the error when a cancel fails", async () => {

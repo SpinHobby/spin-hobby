@@ -61,6 +61,8 @@ const sent = () =>
     .map(([path, init]) => [`${init?.method} ${path}`, init?.body ? JSON.parse(init.body as string) : undefined]);
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+/** The button that was pressed is gone, so focus is on the box around "Add an address", not lost at the top of the page. */
+const keyboardAtStart = () => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add an address" }).parentElement);
 
 describe("Addresses", () => {
   it("shows each address and marks the default one, which needs no Make default button", async () => {
@@ -180,6 +182,7 @@ describe("Addresses", () => {
     expect(sent()).toEqual([["DELETE /account/addresses/a1", undefined]]);
     screen.getByText("DEFAULT");
     expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(keyboardAtStart);
   });
 
   it("keeps the list and says why when a delete or a new default is refused", async () => {
@@ -207,5 +210,6 @@ describe("Addresses", () => {
     press("Make default: 9 Pike St");
     await screen.findByRole("button", { name: "Make default: 10 Jasper Ave" });
     expect(sent()).toEqual([["PUT /account/addresses/a2/default", undefined]]);
+    await waitFor(keyboardAtStart);
   });
 });

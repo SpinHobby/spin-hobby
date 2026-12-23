@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import {
   Banner,
   Button,
@@ -15,6 +15,7 @@ import {
   StatusBadge,
   TextField,
 } from "@/components";
+import { useAnnouncer } from "@/components/hooks";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/query";
 import { regionMismatch } from "../checkout/addressCheck";
@@ -55,6 +56,15 @@ export function Addresses({ userId }: { userId: string }) {
   });
   const reload = () => queryClient.invalidateQueries({ queryKey });
 
+  const say = useAnnouncer();
+  const start = useRef<HTMLDivElement>(null);
+  /** For a change that takes the pressed button away: says what happened, and puts the keyboard at the start of the list. */
+  const settle = (message: string) => {
+    say(message);
+    // once the dialog has closed: the page behind it can't take focus before
+    window.setTimeout(() => start.current?.focus({ preventScroll: true }), 0);
+  };
+
   // the address open in the drawer ("new" for an empty form), and the one being asked about in the delete dialog
   const [editing, setEditing] = useState<SavedAddress | "new" | null>(null);
   const [deleting, setDeleting] = useState<SavedAddress | null>(null);
@@ -70,7 +80,11 @@ export function Addresses({ userId }: { userId: string }) {
   }
 
   const addresses = saved.data ?? [];
-  const addButton = <Button onClick={() => setEditing("new")}>Add an address</Button>;
+  const addButton = (
+    <div ref={start} tabIndex={-1} data-focus-start="">
+      <Button onClick={() => setEditing("new")}>Add an address</Button>
+    </div>
+  );
 
   return (
     <>
@@ -81,10 +95,17 @@ export function Addresses({ userId }: { userId: string }) {
       )}
       {addresses.length > 0 ? (
         <>
-          <div>{addButton}</div>
+          {addButton}
           <CardGrid>
             {addresses.map((a) => (
-              <AddressCard key={a.id} address={a} onEdit={() => setEditing(a)} onDelete={() => setDeleting(a)} onChanged={reload} />
+              <AddressCard
+                key={a.id}
+                address={a}
+                onEdit={() => setEditing(a)}
+                onDelete={() => setDeleting(a)}
+                onChanged={reload}
+                onDefault={() => settle(`${a.address1} is now your default address.`)}
+              />
             ))}
           </CardGrid>
         </>
@@ -96,7 +117,14 @@ export function Addresses({ userId }: { userId: string }) {
         )
       )}
       {editing && <AddressDrawer address={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
-      {deleting && <DeleteAddress address={deleting} onClose={() => setDeleting(null)} onDeleted={reload} />}
+      {deleting && (
+        <DeleteAddress
+          address={deleting}
+          onClose={() => setDeleting(null)}
+          onChanged={reload}
+          onDeleted={() => settle("Address deleted.")}
+        />
+      )}
     </>
   );
 }
@@ -106,11 +134,13 @@ function AddressCard({
   onEdit,
   onDelete,
   onChanged,
+  onDefault,
 }: {
   address: SavedAddress;
   onEdit: () => void;
   onDelete: () => void;
   onChanged: () => Promise<void>;
+  onDefault: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +151,7 @@ function AddressCard({
     try {
       await api(`/account/addresses/${a.id}/default`, { method: "PUT" });
       await onChanged();
+      onDefault();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -162,7 +193,17 @@ function AddressCard({
   );
 }
 
-function DeleteAddress({ address: a, onClose, onDeleted }: { address: SavedAddress; onClose: () => void; onDeleted: () => Promise<void> }) {
+function DeleteAddress({
+  address: a,
+  onClose,
+  onChanged,
+  onDeleted,
+}: {
+  address: SavedAddress;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onDeleted: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -171,8 +212,9 @@ function DeleteAddress({ address: a, onClose, onDeleted }: { address: SavedAddre
     setError(null);
     try {
       await api(`/account/addresses/${a.id}`, { method: "DELETE" });
-      await onDeleted();
+      await onChanged();
       onClose();
+      onDeleted();
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
