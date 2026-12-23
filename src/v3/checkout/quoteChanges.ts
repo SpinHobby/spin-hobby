@@ -123,10 +123,28 @@ export function unconfirmedBy(error: unknown): boolean {
   return (error as { payload?: { code?: unknown } } | null)?.payload?.code === "PAYMENT_UNCONFIRMED";
 }
 
+/** The refusals of a charge that say why, and that no money moved. */
+const NOTHING_TAKEN = new Set<unknown>(["PAYMENT_DECLINED", "ORDER_EXPIRED", "DISCOUNT_USED_UP"]);
+
 /**
- * A payment step that ended without a certain answer: no answer at all (the connection dropped, status 0), or a server error (a
- * provider's 5xx reaches the browser as a 502). The totals are asked for again at once, so the server can say the payment is being
- * checked (`paymentChecking`) before the buyer presses again. A declined card, wrong details or a sold item are certain answers.
+ * The charge was refused and no money moved: a refusal that says so, or a request the shop turned away before it asked for the money
+ * (a 4xx). A 402 or 409 without one of those codes settles nothing (the provider hasn't completed the payment yet, or the order is no
+ * longer waiting to be paid), and neither does a dropped connection or a 5xx: that charge may have gone through.
+ */
+export function refusedForCertain(error: unknown): boolean {
+  const { status, payload } = (error ?? {}) as { status?: unknown; payload?: { code?: unknown } };
+  if (NOTHING_TAKEN.has(payload?.code)) return true;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 402 && status !== 409;
+}
+
+/** The provider refused the card or account, so the server says of this order that nothing was taken (`paymentSettled`). */
+export function declinedBy(error: unknown): boolean {
+  return (error as { payload?: { code?: unknown } } | null)?.payload?.code === "PAYMENT_DECLINED";
+}
+
+/**
+ * A request that ended without a certain answer: no answer at all (the connection dropped, status 0), or a server error. Pricing the
+ * cart is then tried again by itself, and after a checkout that could not be made the totals are asked for again.
  */
 export function noCertainAnswer(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status;
