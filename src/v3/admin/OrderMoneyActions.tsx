@@ -4,13 +4,13 @@ import { api } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
 import { can } from "./orderStage";
-import { chargeMayHaveMoved } from "./orderPayment";
+import { chargeMayHaveMoved, needsPerson, providerName, stockWasShort } from "./orderPayment";
 import { UnansweredCancelWords } from "./PaymentWords";
 
 /**
  * The order drawer's Refund and Cancel order buttons (behind the `orderRefundTools` flag), each with its own dialog:
  *  - Refund: everything left or part of it (never more than is left, which it shows), and for the refund that completes the order a
- *    choice to put the items back on sale (ticked when the order has not shipped). Owner only, as on the server.
+ *    choice to put the items back on sale (ticked when the order has not shipped and its stock was there). Owner only, as on the server.
  *  - Cancel order: an unpaid checkout is let go at once (staff); a paid order that has not shipped is refunded in full, restocked and
  *    the buyer emailed (owner). A shipped order has no Cancel: refund it instead.
  *  - Put items back on sale: for a fully refunded order whose items did not go back with the refund (left unticked, or Square
@@ -52,6 +52,9 @@ const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+/** What the restock choice says when the stock check flagged the order: the server never adds a hand-entered unit the order didn't get. */
+const SHORT_RESTOCK =
+  "The stock check says some of its units may have been gone already when it was paid: tick only if you still have them. A unit the shop's own stock never gave this order is not added.";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 /** Where the money goes back: a local copy's test payment (no payment keys) moved no money, so its refund moves none either. */
 const via = (o: RefundableOrder) =>
@@ -158,7 +161,11 @@ export function OrderMoneyActions({
             flash(
               unpaid
                 ? `Order #${order.id} cancelled · its items are free for other shoppers${
-                    chargeMayHaveMoved(order) ? " · a payment that still arrives is recorded on it and the shop is emailed" : ""
+                    needsPerson(order)
+                      ? ` · its payment still has to be settled in ${providerName(order)}`
+                      : chargeMayHaveMoved(order)
+                        ? " · a payment that still arrives is recorded on it and the shop is emailed"
+                        : ""
                   }`
                 : outcome(res, `Order #${order.id} cancelled and refunded`),
             );
@@ -187,7 +194,7 @@ function RefundDialog({
   const [key] = useState(newKey);
   const [how, setHow] = useState<"all" | "part">("all");
   const [amountText, setAmountText] = useState("");
-  const [restock, setRestock] = useState(!shipped(order));
+  const [restock, setRestock] = useState(!shipped(order) && !stockWasShort(order));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -284,7 +291,9 @@ function RefundDialog({
           completes
             ? shipped(order)
               ? "This order has shipped: tick only if the items came back and can be sold again."
-              : "Adds the units back to the shop's stock (and to Square's count for Square items), so they can sell again."
+              : stockWasShort(order)
+                ? SHORT_RESTOCK
+                : "Adds the units back to the shop's stock (and to Square's count for Square items), so they can sell again."
             : "Only with the refund that completes the order."
         }
         checked={completes && restock}
@@ -315,7 +324,7 @@ function CancelDialog({
   onDone: (res: RefundAnswer) => void;
 }) {
   const [key] = useState(newKey);
-  const [restock, setRestock] = useState(true);
+  const [restock, setRestock] = useState(!stockWasShort(order));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const unpaid = order.status === "pending";
@@ -368,7 +377,9 @@ function CancelDialog({
               </p>
               <CheckboxField
                 label="Put the items back on sale"
-                description="Adds the units back to the shop's stock (and to Square's count for Square items)."
+                description={
+                  stockWasShort(order) ? SHORT_RESTOCK : "Adds the units back to the shop's stock (and to Square's count for Square items)."
+                }
                 checked={restock}
                 onChange={(e) => setRestock(e.target.checked)}
               />
@@ -429,6 +440,12 @@ function RestockDialog({ order, onClose, onDone }: { order: RefundableOrder; onC
             to the shop's stock (and to Square's count for Square items), so they can sell again. Only do this if you still have
             {units === 1 ? " it" : " them"}:
           </p>
+          {stockWasShort(order) && (
+            <p>
+              The stock check says some of its units may have been gone already when it was paid. A unit the shop's own stock never gave
+              this order is not added.
+            </p>
+          )}
           <ul>
             {(order.order_items ?? []).map((it) => (
               <li key={it.id}>
