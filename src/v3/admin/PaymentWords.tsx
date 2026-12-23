@@ -96,8 +96,10 @@ export function PaymentNotice({ o }: { o: Order }) {
           {canCancelLater ? ` (from ${shopClockTime(unanswered.cancel_from)}, 15 minutes after the latest attempt)` : ""}. A payment that
           still arrives after a cancel is recorded on this order and the shop is emailed.
         </>
-      ) : (
+      ) : unanswered.payment_check_on ? (
         `If the money arrived, the shop records it on its own within minutes. If nothing arrived, the payment check lets the order go once ${provider} says so, and its items go back on sale.`
+      ) : (
+        "Then switch the payment check back on: it records the payment if the money arrived, or lets the order go and puts its items back on sale if nothing did."
       )}
     </Banner>
   );
