@@ -48,10 +48,13 @@ import {
   cartEmptied,
   holdAccount,
   keepHold,
+  letGo,
+  markAnswered,
   markChecked,
   markUnanswered,
   markWaiting,
   orderPaid,
+  orderUnsure,
   rememberCode,
   rememberedCode,
   sameWait,
@@ -62,6 +65,7 @@ import {
   wasBuyNow,
   withHold,
   type Held,
+  type WaitingOn,
 } from "./ownHold";
 import {
   afterPurchase,
@@ -70,6 +74,7 @@ import {
   checksItemsFirst,
   eitherWay,
   PAID_AFTER_CANCEL,
+  PAY_AGAIN_RISK,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_EMPTY,
   UNANSWERED_HERE,
@@ -80,6 +85,7 @@ import {
 import {
   askable,
   askAbout,
+  askEvery,
   cartNews,
   checkingState,
   emptyCartWords,
@@ -87,6 +93,7 @@ import {
   leftInCart,
   noteWords,
   unansweredHere,
+  waitsHere,
   type NewsAction,
 } from "./unsureNews";
 import { giftBody, NO_GIFT, pickupErrors, pickupOffer, recalledPickup, rememberPickup, type Delivery, type Gift } from "./pickup";
@@ -212,6 +219,13 @@ function addressErrors(a: Address) {
 
 /** How often a cart whose totals could not be loaded (the shop out of reach, a server error) is priced again by itself. */
 const RETRY_TOTALS_MS = 10_000;
+
+/** Paying stopped at the last look at the totals: an earlier payment of this tab for these items had gone through. */
+class AlreadyPaid extends Error {
+  constructor(readonly payment: SettledPayment) {
+    super("Your earlier payment went through.");
+  }
+}
 
 export default function Checkout() {
   useTheme();
@@ -426,8 +440,8 @@ export default function Checkout() {
       if (accountRef.current === by || i >= 2) return answer;
     }
   };
-  // while the page says a payment is being checked, for any reason, it asks again every 30 seconds, also after a request failed
-  const checkingRef = useRef(false);
+  // while the page says a payment is being checked, for any reason, it asks again by itself, also after a request failed
+  const asksAgain = useRef<number | false>(false);
   const priced = useQuery({
     queryKey: ["cart", "quote", askedKey],
     enabled: hasLines && !done && !returning,
@@ -440,9 +454,9 @@ export default function Checkout() {
     // totals that could not be loaded are asked for again soon; while an earlier payment is being checked they are asked for again now
     // and then, so paying opens once it is settled
     refetchInterval: (q) =>
-      noCertainAnswer(q.state.error) ? RETRY_TOTALS_MS : q.state.data?.paymentChecking || checkingRef.current ? 30_000 : false,
+      noCertainAnswer(q.state.error) ? RETRY_TOTALS_MS : asksAgain.current || (q.state.data?.paymentChecking ? 30_000 : false),
   });
-  // Every payment of this tab still waited on is asked about with a quote of its own items, every 30 seconds, whatever the cart
+  // Every payment of this tab still waited on is asked about with a quote of its own items, again and again, whatever the cart
   // holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
   const waitList = waitingList();
   const toAsk = askable(waitList);
@@ -460,7 +474,7 @@ export default function Checkout() {
       ),
     staleTime: 0,
     refetchOnWindowFocus: false,
-    refetchInterval: 30_000,
+    refetchInterval: () => askEvery(waitingList()),
   });
   const quote: Quote | null = hasLines ? (priced.data ?? null) : null;
   // why the last try failed, kept through the next one, so the message and its button don't come and go
@@ -493,7 +507,7 @@ export default function Checkout() {
   const cartIds = cart.lines.map((l) => l.variationId);
   const state = checkingState(quote, unsure, waitList, cartIds, setAsideItems());
   const { checking, signedOut: signedOutHere } = state;
-  checkingRef.current = state.asksAgain !== false;
+  asksAgain.current = state.asksAgain;
   // the server's words once its quote says so: they replace what the payment's own answer said
   const checkingText = signedOutHere
     ? SIGNED_OUT_WHILE_CHECKING
@@ -593,6 +607,9 @@ export default function Checkout() {
       takeServerQuote(fresh);
       throw Object.assign(new Error(fresh.paymentChecking), { payload: { code: "PAYMENT_UNCONFIRMED" } });
     }
+    // or it went through after this page last asked: its confirmation, never a second charge
+    const paid = cartNews(fresh, { list: waitingList(), order: tabOrder(), unsure: "", about: heldNow() })?.paid;
+    if (paid) throw new AlreadyPaid(paid);
     const moved = changedReason(quoteInput, quote, fresh, price);
     if (moved) {
       takeServerQuote(fresh);
@@ -680,6 +697,7 @@ export default function Checkout() {
 
   /** Paying was refused: the server's reason, and when the item or the code behind the totals moved, the summary asks for them again. */
   const refused = (e: unknown, otherwise: string) => {
+    if (e instanceof AlreadyPaid) return finish(e.payment.orderId, e.payment.status, e.payment, cartIds);
     setSettledNote("");
     if (unconfirmedBy(e)) {
       // no certain answer: the money may still move, so paying stops now and the totals are asked for until it is settled
@@ -696,6 +714,14 @@ export default function Checkout() {
     if (totalsMovedBy(e) || noCertainAnswer(e)) void client.invalidateQueries({ queryKey: ["cart", "quote"] });
   };
 
+  /** The buyer pays for the items of this cart again without knowing how their earlier payment ended (PAY_AGAIN_RISK told them). */
+  const payAgain = () => {
+    for (const on of waitsHere(waitList, cartIds)) letGo(on);
+    setUnsure("");
+    void client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    payHeadingRef.current?.focus({ preventScroll: true });
+  };
+
   /**
    * News of the tab's unsure payments (./unsureNews.ts), from a quote about `askedIds`: a confirmation, or the end of a wait and what to
    * say about it.
@@ -705,6 +731,7 @@ export default function Checkout() {
     if (news.endAll) stopWaiting();
     else for (const on of news.ended) stopWaiting(on);
     if (news.unanswered) markUnanswered(news.unanswered);
+    if (news.answered) markAnswered(news.answered);
     if (news.unsure !== null) setUnsure(news.unsure);
     if (news.payError !== null) setPayError(news.payError);
     if (news.note) setSettledNote(news.note);
@@ -928,7 +955,7 @@ export default function Checkout() {
           <div className="co-empty__news" role="status">
             {waitingWords && (
               <div className="co-alert co-alert--warn">
-                {waitingWords} {waitingWords === UNANSWERED_EMPTY ? <WriteToUs /> : UPDATES_ITSELF}
+                {waitingWords} {waitingWords === UNANSWERED_EMPTY ? <WriteToUs about={waitList} /> : UPDATES_ITSELF}
               </div>
             )}
             {settledNote && <SettledNote words={noteWords(settledNote, waitList, true)} />}
@@ -1198,7 +1225,15 @@ export default function Checkout() {
                             </button>
                           )
                         ) : checkingText === UNANSWERED_HERE ? (
-                          <WriteToUs />
+                          <>
+                            <WriteToUs about={waitsHere(waitList, cartIds)} />
+                            <div>
+                              {PAY_AGAIN_RISK}{" "}
+                              <button type="button" className="co-link" onClick={payAgain}>
+                                Let me pay again
+                              </button>
+                            </div>
+                          </>
                         ) : (
                           UPDATES_ITSELF
                         )}
@@ -1417,11 +1452,16 @@ export default function Checkout() {
   );
 }
 
-/** The shop's address, after words that end by asking the buyer to write to us. */
-function WriteToUs() {
+/** The shop's address, after words that end by asking the buyer to write to us, with the orders to name (those known for certain). */
+function WriteToUs({ about = [] }: { about?: WaitingOn[] }) {
+  const orders = about.filter((w) => !orderUnsure(w)).map((w) => `#${w.order}`);
+  const named = `order${orders.length === 1 ? "" : "s"} ${orders.join(", ")}`;
   return (
     <>
-      <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+      <a href={`mailto:${SUPPORT_EMAIL}${orders.length ? `?subject=${encodeURIComponent(`Payment for ${named}`)}` : ""}`}>
+        {SUPPORT_EMAIL}
+      </a>
+      {orders.length > 0 && ` (${named})`}.
     </>
   );
 }

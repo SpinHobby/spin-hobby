@@ -6,8 +6,10 @@
  *    server answers for the latest checkout of the buyer about those items, so each payment's news arrives whatever the cart holds
  *    now, and a payment hidden behind a later one in a cart that holds both is still heard of (entryNews).
  * A quote is GET-like (nothing is saved by asking). Pay stays off for a cart that holds an item of a payment still waited on until
- * its news has come (pendingHere), so a payment that went through is never paid twice because its news was late. When its check ends
- * with nobody knowing how, that news has not come: the payment stays waited on (`unanswered`) and is still asked about.
+ * its news has come (pendingHere), so a payment that went through is never paid twice because its news was late. When the server has
+ * nothing to say about it, that news has not come: the payment stays waited on (`unansweredSince`) and is still asked about. The
+ * server's silence can last for good (settled more than a day ago, refunded, never received), so Pay can't stay off until it ends:
+ * after ASK_FOR_MS the page says it can't find out, and the buyer may choose to pay again knowing the risk (cantTell).
  * Kept free of side effects so `npm run test:checkout` runs it as it is.
  */
 import { covers, orderUnsure, type WaitingOn } from "./ownHold.ts";
@@ -24,14 +26,31 @@ import {
   type SettledPayment,
 } from "./paymentSettled.ts";
 
+/**
+ * How long the page asks about a payment the server has nothing to say about before it says it can't find out. Longer than a charge
+ * the shop received can take to show in its answers: Square's order is made first, and each call to a provider may take 20 seconds.
+ */
+export const ASK_FOR_MS = 120_000;
+/** How often a payment is asked about, and how often once the page has said it can't find out (late news is still taken). */
+const ASK_EVERY_MS = 30_000;
+const ASK_SELDOM_MS = 300_000;
+
+/** The page has asked long enough: whether this payment went through can't be found out here. */
+export const cantTell = (on: WaitingOn, now = Date.now()) => on.unansweredSince !== undefined && now - on.unansweredSince >= ASK_FOR_MS;
+
+/** How often the payments waited on are asked about (askAbout). */
+export const askEvery = (list: WaitingOn[]) => (list.every((w) => cantTell(w)) ? ASK_SELDOM_MS : ASK_EVERY_MS);
+
 /** What checkout does with news of the tab's unsure payments. */
 export interface NewsAction {
   /** It went through: that order's confirmation, as after a normal payment (only what it bought leaves the cart). */
   paid?: SettledPayment;
   /** The payments no longer waited on (their news came). */
   ended: WaitingOn[];
-  /** The payment whose check ended without the server saying how: still waited on, and Pay stays off for its items. */
+  /** The payment the server has nothing to say about: still waited on, and Pay stays off for its items. */
   unanswered?: WaitingOn;
+  /** The payment the server had nothing to say about, and is checking after all. */
+  answered?: WaitingOn;
   /** Nothing is waited on any more: an API that never says how a payment ended (the one before round E). */
   endAll?: boolean;
   /** The page's own "unsure" words from here on ("": none), or null to leave them. */
@@ -60,8 +79,11 @@ export function coverage(list: WaitingOn[], about: { variationIds: string[]; cod
  * `paymentChecking` while it is checked; once it is settled, its own quote (askAbout) says how, within moments.
  */
 export function pendingHere(list: WaitingOn[], variationIds: string[]): boolean {
-  return list.some((w) => covers(w, { variationIds, code: null }) === true);
+  return waitsHere(list, variationIds).length > 0;
 }
+/** The payments waited on that hold one of this cart's items. */
+export const waitsHere = (list: WaitingOn[], variationIds: string[]) =>
+  list.filter((w) => covers(w, { variationIds, code: null }) === true);
 
 /** Payments waited on that can be asked about: the ones whose items are known (a marker from before "1" holds none). */
 export const askable = (list: WaitingOn[]) => list.filter((w) => w.variationIds.length > 0);
@@ -127,6 +149,7 @@ export function cartNews(
 
 /** What one payment's own quote (askAbout) says about it, or null while there is nothing new. */
 export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null {
+  if (fresh.paymentChecking && on.unansweredSince !== undefined) return { ended: [], answered: on, unsure: null, payError: null, note: "" };
   const outcome = outcomeOf(fresh, { waiting: true, order: on.order, orders: ordersOf(on), covers: true });
   if (!outcome) return null;
   switch (outcome.kind) {
@@ -140,8 +163,8 @@ export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null 
       // its order isn't known for certain (it may have been made elsewhere): the latest one for these items took nothing, but whether
       // that is the one waited on can't be told, so the wait ends without claiming it
       if (orderUnsure(on) && fresh.paymentSettled) return { ended: [on], unsure: "", payError: "", note: CHECK_ENDED };
-      // the check ended without the server saying how (or a later checkout of these items answers instead): neither is claimed
-      return on.unanswered ? null : { ended: [], unanswered: on, unsure: "", payError: "", note: "" };
+      // the server doesn't say how it ended (or a later checkout of these items answers instead): neither is claimed
+      return on.unansweredSince !== undefined ? null : { ended: [], unanswered: on, unsure: "", payError: "", note: "" };
   }
 }
 
@@ -149,8 +172,8 @@ export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null 
  * Whether the page is in its checking state, and why: the server's quote says a payment of the buyer's for this cart is checked, a
  * payment just answered 504 PAYMENT_UNCONFIRMED (`unsure`), a payment waited on holds an item of this cart (pendingHere), or the
  * buyer was signed out while one for an item of this cart was checked (`setAside`, ./ownHold.ts). While it is, Pay is off, and
- * the page asks again every 30 seconds by itself (`asksAgain`), also after a request failed; signed out, there is nothing it may ask
- * until they sign in again, so it doesn't say it updates by itself.
+ * the page asks again by itself (`asksAgain`: every 30 seconds, seldom once it can't tell), also after a request failed; signed out,
+ * there is nothing it may ask until they sign in again, so it doesn't say it updates by itself.
  */
 export function checkingState(
   quote: PaymentNews | null | undefined,
@@ -161,19 +184,20 @@ export function checkingState(
 ): { checking: boolean; signedOut: boolean; asksAgain: number | false } {
   const signedOut = !!setAside && cartIds.some((v) => setAside.includes(v));
   const checking = checkingNow(quote, unsure) || pendingHere(list, cartIds) || signedOut;
-  return { checking, signedOut, asksAgain: checking && !signedOut ? 30_000 : false };
+  const every = checkingNow(quote, unsure) ? ASK_EVERY_MS : askEvery(waitsHere(list, cartIds));
+  return { checking, signedOut, asksAgain: checking && !signedOut ? every : false };
 }
 
-/** Of the payments waited on that hold an item of this cart, none is still being checked: nobody knows how any of them ended. */
+/** Of the payments waited on that hold an item of this cart, none is still being checked: how they ended can't be found out here. */
 export function unansweredHere(list: WaitingOn[], variationIds: string[]): boolean {
-  const here = list.filter((w) => pendingHere([w], variationIds));
-  return here.length > 0 && here.every((w) => w.unanswered);
+  const here = waitsHere(list, variationIds);
+  return here.length > 0 && here.every((w) => cantTell(w));
 }
 
 /** What the empty cart says of the payments still waited on ("": there are none). */
 export function emptyCartWords(list: WaitingOn[]): string {
   if (!list.length) return "";
-  return list.every((w) => w.unanswered) ? UNANSWERED_EMPTY : CHECKING_EMPTY;
+  return list.every((w) => cantTell(w)) ? UNANSWERED_EMPTY : CHECKING_EMPTY;
 }
 
 /** The sentence said once (NewsAction.note), in words that hold for the other payments still waited on and for an empty cart. */

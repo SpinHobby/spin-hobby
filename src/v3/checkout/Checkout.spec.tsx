@@ -4,12 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
 import type { CartLine } from "../storefront/data";
+import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
 import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, rememberCode, waitingList } from "./ownHold";
 import {
   CHECK_ENDED,
+  CHECKING_HERE,
   NOT_PAID,
   PAID_AFTER_CANCEL,
+  PAY_AGAIN_RISK,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_HERE,
   type PaymentNews,
@@ -183,6 +186,7 @@ const open = (path = "/checkout") =>
 const payButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/ });
 const payable = () => waitFor(() => expect(payButton().disabled).toBe(false));
 const confirmed = () => screen.findByRole("heading", { name: `Thank you! Order #${ORDER}` });
+const cantFindOut = new RegExp(UNANSWERED_HERE.slice(0, 80));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
@@ -292,21 +296,59 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     expect(screen.queryByText(/packing it up/)).toBeNull();
   });
 
-  it("claims neither way when the check ended without an answer, says where to ask, and keeps Pay off for that item", async () => {
+  it("claims neither way when the shop has nothing to say: it asks for a while, then says so and where to ask, with Pay still off", async () => {
     const shop = fakeShop();
     waitOn(ORDER, REM);
     open();
-    const said = await screen.findByText(new RegExp(UNANSWERED_HERE.slice(0, 80)));
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    await pass(ASK_FOR_MS + 30_000);
+    const said = await screen.findByText(cantFindOut);
+    expect(said.textContent).toContain(`(order #${ORDER})`);
     expect(within(said).getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
     expect(screen.queryByText(NOT_PAID)).toBeNull();
     await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
     expect(payButton().disabled).toBe(true);
-    expect(waitingList()).toMatchObject([{ order: ORDER, unanswered: true }]);
 
-    // it may still go through: the page keeps asking, and late news leads to the confirmation
+    // it may still go through: the page keeps asking, less often, and late news leads to the confirmation
+    const asked = shop.quotes.length;
+    await pass(120_000);
+    expect(shop.quotes).toHaveLength(asked);
     shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
-    await pass(30_000);
+    await pass(180_000);
     await confirmed();
+  });
+
+  it("lets the buyer pay again, told of the risk, once the shop can't tell how the earlier payment ended", async () => {
+    const shop = fakeShop();
+    shop.order = NEXT_ORDER;
+    shop.payment = () => json(200, { orderId: NEXT_ORDER, status: "paid" });
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    expect((await screen.findByText(cantFindOut)).textContent).toContain(PAY_AGAIN_RISK);
+    fireEvent.click(screen.getByRole("button", { name: "Let me pay again" }));
+    await payable();
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    fireEvent.click(payButton());
+    await screen.findByRole("heading", { name: `Thank you! Order #${NEXT_ORDER}` });
+    expect(shop.payments).toBe(1);
+  });
+
+  it("stops at the press on Pay when the earlier payment turns out to have gone through", async () => {
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    fireEvent.click(await screen.findByRole("button", { name: "Let me pay again" }));
+    await payable();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+    await cartHolds();
   });
 
   it("lets a cart of other items be paid while the earlier payment is still checked, and still hears how it ended", async () => {

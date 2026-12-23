@@ -153,9 +153,12 @@ export const UPDATES_ITSELF = "This page updates by itself.";
 /** Shown, with Pay off, while a payment waited on holds an item of this cart and the server's quote hasn't said yet how it ended. */
 export const CHECKING_HERE =
   "We're checking whether your earlier payment for an item in this cart went through. Please don't pay again yet.";
-/** Shown, with Pay off, while the cart holds an item of a payment whose check ended without anyone knowing how. Our address follows. */
+/** Shown, with Pay off, once the server has had nothing to say for a while about a payment for an item of the cart. Our address follows. */
 export const UNANSWERED_HERE =
   "We couldn't find out whether your earlier payment for an item in this cart went through. If it did, your receipt will be in your email. To pay for the rest of the cart now, remove that item. Not sure? Write to us before you pay for it again:";
+/** After UNANSWERED_HERE, before the button that opens Pay again: nobody can promise the first payment didn't go through. */
+export const PAY_AGAIN_RISK =
+  "You can also choose to pay for it again now. If your earlier payment did go through, you will be charged twice.";
 /** The empty cart's words while the tab waits on a payment, and once nobody knows how it ended (our address follows that one). */
 export const CHECKING_EMPTY =
   "We're still checking whether your earlier payment went through. Please don't pay for the same items again yet.";
