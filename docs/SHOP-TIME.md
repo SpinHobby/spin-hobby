@@ -24,10 +24,10 @@ passes them on), so `scripts/shop-time.test.mjs` (`npm run test:seo`) tests each
 
 ## The rule for what staff see
 
-Everything in the admin is shop time: lists, drawers, cards, previews and the names of downloaded files. Two files are
-left as they are, and not by choice: `src/v3/admin/Discounts.tsx` (the discount screen, an open pull request: its date
-fields still read the browser's own day) and `src/v3/admin/ProductFilters.tsx` (another open pull request; it passes a
-local noon to `dateLabel`, which shows it as written, so its labels are right anyway).
+Everything in the admin is shop time: lists, drawers, cards, previews and the names of downloaded files. A day picked in a
+date field is saved with `shopDayStartIso` or `shopDayEndIso` and read back with `shopDay`. One file is left as it is, and
+not by choice: `src/v3/admin/ProductFilters.tsx` (an open pull request; it passes a local noon to `dateLabel`, which shows
+it as written, so its labels are right anyway).
 
 ## The rule for what a buyer sees
 
