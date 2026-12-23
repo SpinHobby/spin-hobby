@@ -1379,7 +1379,6 @@ h1.sf-hero__eyebrow {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 8px 10px;
-  outline: 0;
 }
 .sf-seg {
   display: flex;
@@ -2308,6 +2307,18 @@ h1.sf-hero__eyebrow {
   &:hover {
     text-decoration: none;
     opacity: 0.85;
+// these boxes clip what sticks out of them, a link's focus ring too, so the box shows the ring for the link (or photo button) in it
+:is(.sf-card__media, .sf-card__name, .sf-hcard__name) {
+  &:has(> .sf-open:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+.sf-hcard:has(.sf-card__open:focus-visible),
+.sf-pp__main:has(.sf-pp__slide:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
   }
 }
 .sf-mini__name.sf-open {
@@ -5007,6 +5018,11 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   &.is-done {
     border: 0;
+  // the field's usual focus mark, a border in the main colour, would not show against the dark band
+  .sh-input:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
     color: var(--on-block);
   }
 }
@@ -5677,7 +5693,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   &:focus-visible {
     outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline-offset: -2px; // on the button itself: around it the ring would sit on the photo, whatever its colour
   }
   &.is-on {
     color: var(--red);
