@@ -215,15 +215,15 @@ function DraftDrawer({
   const dirty =
     subject.trim() !== (saved?.subject ?? "") || body.trim() !== (saved?.body ?? "") || ids.join() !== (saved?.productIds ?? []).join();
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (draft: Pick<Broadcast, "subject" | "body" | "productIds">) =>
       api<{ broadcast: Broadcast }>(saved ? `/admin/broadcasts/${saved.id}` : "/admin/broadcasts", {
         method: saved ? "PUT" : "POST",
-        body: JSON.stringify({ subject, body, productIds: ids }),
+        body: JSON.stringify(draft),
       }),
-    onSuccess: ({ broadcast }) => {
-      // shown as the server keeps it, so what is on screen is what is saved
-      setSubject(broadcast.subject);
-      setBody(broadcast.body);
+    onSuccess: ({ broadcast }, draft) => {
+      // shown as the server keeps it, so what is on screen is what is saved; words typed while it was saving stay, still to be saved
+      setSubject((now) => (now === draft.subject ? broadcast.subject : now));
+      setBody((now) => (now === draft.body ? broadcast.body : now));
       // in the list before it is opened by its id, or the drawer would close for a moment and lose what is typed
       const refreshed = apply(broadcast);
       onSaved(broadcast.id);
@@ -255,7 +255,12 @@ function DraftDrawer({
   /** Only the next step is the main button: save, then test, then send. */
   const steps =
     dirty || !saved ? (
-      <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={busy || !ready || !dirty}>
+      <Button
+        variant="primary"
+        onClick={() => save.mutate({ subject, body, productIds: ids })}
+        loading={save.isPending}
+        disabled={busy || !ready || !dirty}
+      >
         Save draft
       </Button>
     ) : (
