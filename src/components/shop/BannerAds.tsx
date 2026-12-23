@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { focusPhoto } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
+import { isOn } from "../../features";
 import { backdropOf, type BannerAd } from "./adRules";
 
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
@@ -47,13 +48,29 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
  * The home page banner: between one and ten ads a shopper can switch between (arrows, dots). Each ad has its own pictures behind it:
  * product photos, one photo, or the mascot. On a switch the old pictures leave, the new ones arrive one after another, then the words.
  * It moves on by itself slowly, waits while pointed at or focused, and does neither when the device asks for less motion.
+ * With the flag "livelyMotion" on it goes through the ads once (every ad is seen), then rests on the first; it also waits while a finger
+ * is on it, while it is off screen and while the tab is hidden. The dots and arrows stay as the manual control.
+ * A Pause button (the first control, WCAG 2.2.2) stops it for good; Play starts it again. A change it makes by itself is not read out
+ * (the words are a live region only once the shopper is choosing ads by hand).
  */
 export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string }) {
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState<BannerAd | null>(null);
   const [autoplay, setAutoplay] = useState(true);
   const [held, setHeld] = useState(false);
+  const lively = isOn("livelyMotion");
+  // lively: what is holding it still (a pointer, a finger, keyboard focus), whether it is on screen, whether the tab is showing
+  const holds = useRef({ pointer: false, touch: false, focus: false });
+  const hold = (kind: "pointer" | "touch" | "focus", on: boolean) => {
+    holds.current[kind] = on;
+    setHeld(holds.current.pointer || holds.current.touch || holds.current.focus);
+  };
+  const [onScreen, setOnScreen] = useState(true);
+  const [tabShown, setTabShown] = useState(() => typeof document === "undefined" || !document.hidden);
+  const root = useRef<HTMLDivElement>(null);
+  const steps = useRef(0); // automatic moves made so far: a full round, then rest
   const count = ads.length;
+  const hasAds = count > 0;
   const at = Math.min(index, count - 1);
   const atRef = useRef(at);
   atRef.current = at;
@@ -69,10 +86,32 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
   goRef.current = go;
 
   useEffect(() => {
+    if (!lively) return;
+    const el = root.current;
+    const io = el && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting)) : null;
+    if (el) io?.observe(el);
+    const seen = () => setTabShown(!document.hidden);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [lively, hasAds]);
+
+  // a different set of ads starts its round again
+  useEffect(() => {
+    steps.current = 0;
+  }, [count]);
+
+  useEffect(() => {
     if (!autoplay || held || count < 2 || lessMotion()) return;
-    const timer = window.setTimeout(() => goRef.current(atRef.current + 1), STAY_MS);
+    if (lively && (!onScreen || !tabShown || steps.current >= count)) return;
+    const timer = window.setTimeout(() => {
+      steps.current += 1;
+      goRef.current(atRef.current + 1);
+    }, STAY_MS);
     return () => window.clearTimeout(timer);
-  }, [autoplay, held, count, at]);
+  }, [autoplay, held, count, at, lively, onScreen, tabShown]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -83,15 +122,23 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
   const ad = ads[at];
   if (!ad) return null;
   const button = ad.button_text?.trim();
+  // the Pause / Play control exists only where it can move by itself
+  const canMove = count > 1 && !lessMotion();
 
   return (
     <div
+      ref={root}
       className="sf-hero__banner sf-ads"
       data-back={backdropOf(ad).kind}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      onMouseEnter={() => (lively ? undefined : setHeld(true))}
+      onMouseLeave={() => (lively ? undefined : setHeld(false))}
+      onFocus={() => (lively ? hold("focus", true) : setHeld(true))}
+      onBlur={() => (lively ? hold("focus", false) : setHeld(false))}
+      onPointerEnter={(e) => lively && e.pointerType !== "touch" && hold("pointer", true)}
+      onPointerLeave={(e) => lively && e.pointerType !== "touch" && hold("pointer", false)}
+      onPointerDown={(e) => lively && e.pointerType === "touch" && hold("touch", true)}
+      onPointerUp={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
+      onPointerCancel={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
       role="group"
       aria-roledescription="carousel"
       aria-label="Announcements"
@@ -100,7 +147,8 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
       <Backdrop key={ad.id} ad={ad} />
       {/* no button: the whole ad is the link, under the pictures and the controls */}
       {ad.link_url && !button && <a className="sf-ads__cover" href={ad.link_url} aria-label={ad.headline} />}
-      <div className="sf-hero__copy" aria-live="polite">
+      {/* silent only while it may move by itself; hover or focus (held) makes it live before any press, so a change by hand is read */}
+      <div className="sf-hero__copy" aria-live={autoplay && canMove && !held ? "off" : "polite"}>
         {/* the page's one h1: what the shop is, for people and search engines; the ad's headline changes */}
         {heading && <h1 className="sf-hero__eyebrow">{heading}</h1>}
         <div key={ad.id} className="sf-hero__text">
@@ -115,16 +163,27 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
         </div>
         {count > 1 && (
           <div className="sf-ads__nav">
+            {canMove && (
+              <button
+                type="button"
+                className="sf-ads__arrow"
+                aria-label={autoplay ? "Pause announcements" : "Play announcements"}
+                onClick={() => setAutoplay((on) => !on)}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                  {autoplay ? <path d="M2 1h3v10H2zM7 1h3v10H7z" /> : <path d="M2.5 1v10l8.5-5z" />}
+                </svg>
+              </button>
+            )}
             <button type="button" className="sf-ads__arrow" aria-label="Previous announcement" onClick={() => go(at - 1, true)}>
               ‹
             </button>
-            <div className="sf-hero__dots" role="tablist" aria-label="Announcements">
+            <div className="sf-hero__dots" role="group" aria-label="Choose an announcement">
               {ads.map((s, i) => (
                 <button
                   key={s.id}
                   type="button"
-                  role="tab"
-                  aria-selected={i === at}
+                  aria-current={i === at || undefined}
                   aria-label={`Announcement ${i + 1} of ${count}: ${s.headline}`}
                   className={i === at ? "is-active" : ""}
                   onClick={() => go(i, true)}

@@ -1,46 +1,38 @@
-import { useQuery } from "@tanstack/react-query";
-import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { SignInPanel } from "../SignIn";
-import { greetingName, paymentLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
+import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
+import { livelyOn, prefersReducedMotion, useModalFocus, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
-import type { CartLine } from "./data";
+import { lineCap, type CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
-import type { ProductPage as ProductList } from "../types";
 import { PriceTag } from "./ProductViews";
-import { useAddOns } from "./suggestionData";
+import { useShippingPicks } from "./shippingPicks";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
+import { ShipCheer } from "./MascotMoments";
 import { ShopIcon } from "../../components/shop/Icons";
+import { RollNumber } from "../../components/RollNumber";
+import { DrawnCheck } from "../../components/shop/ProductCards";
+import { HolidayNotice } from "../HolidayNotice";
 
-const NO_PRODUCTS: Product[] = [];
+// the sign-in form is not in the first page's code: it is fetched once the page is idle for a signed-out shopper, or when a pointer
+// or focus reaches the account button (AccountMenu)
+let signIn: typeof import("../SignIn") | undefined;
+const loadSignIn = () => import("../SignIn").then((m) => (signIn = m));
+const LazySignInPanel = lazy(() => loadSignIn().then((m) => ({ default: m.SignInPanel })));
+const preloadSignIn = () => void loadSignIn().catch(() => undefined);
 
-/**
- * Up to three add-ons for the cart. Short of free shipping: in stock, not in the cart already, and priced to just cover what's
- * missing (the cheapest that does first), topped up with the next best; items bought with what's in the cart come first among
- * equals. Free shipping reached: cheap items other collectors bought with these (useAddOns).
- */
-function useShippingPicks(lines: CartLine[], remaining: number) {
-  const together = useAddOns(lines.map((l) => l.itemId));
-  // the same request as the shop's first list would be a different size, so this has its own saved answer
-  const { data: pool = NO_PRODUCTS } = useQuery({
-    queryKey: ["products", "shipping-picks"],
-    queryFn: async () => (await api<ProductList>(`/products?${new URLSearchParams({ limit: "40", sort: "featured" })}`)).items,
-    staleTime: 60_000,
-  });
-  const inCart = new Set(lines.map((l) => l.variationId));
-  if (remaining <= 0) return together.filter((p) => !inCart.has(p.variationId));
-  const seen = new Set<string>();
-  const ok = [...together, ...pool].filter((p) => {
-    if (seen.has(p.id) || inCart.has(p.variationId) || !["in", "low"].includes(normalizeStatus(p.status)) || !(p.priceCents > 0))
-      return false;
-    seen.add(p.id);
-    return true;
-  });
-  const covers = ok.filter((p) => p.priceCents >= remaining).sort((x, y) => x.priceCents - y.priceCents);
-  const rest = ok.filter((p) => p.priceCents < remaining).sort((x, y) => y.priceCents - x.priceCents);
-  return [...covers, ...rest].slice(0, 3);
+/** The menu's sign-in form: drawn at once when its code has arrived (a lazy component would still wait a beat on its first draw). */
+function SignInArea() {
+  // chosen once per opening, so the form is never swapped (and what was typed lost) when the code arrives while it is open
+  const [loaded] = useState(() => signIn);
+  if (loaded) return <loaded.SignInPanel compact allowSignup />;
+  return (
+    <Suspense fallback={null}>
+      <LazySignInPanel compact allowSignup />
+    </Suspense>
+  );
 }
 
 export function CartDrawer({
@@ -51,6 +43,10 @@ export function CartDrawer({
   onAdd,
   onOpen,
   onClose,
+  closing = false,
+  freshIds = [],
+  unlocked = false,
+  onUnlockedPlayed,
 }: {
   lines: CartLine[];
   subtotal: number;
@@ -59,16 +55,93 @@ export function CartDrawer({
   onAdd: (p: Product) => void;
   onOpen: (p: Product) => void;
   onClose: () => void;
+  /** The drawer was closed a moment ago and is only finishing its exit picture (flag livelyMotion): inert, out of the accessibility tree. */
+  closing?: boolean;
+  /** Flag livelyMotion: the lines that came in since the drawer was last seen (only they rise). */
+  freshIds?: string[];
+  /** Flag livelyMotion: the subtotal crossed the free-shipping line upward and the drawer has not played it yet. */
+  unlocked?: boolean;
+  onUnlockedPlayed?: () => void;
 }) {
-  useEscape(onClose);
+  // a modal while open: focus in, Tab kept inside, the page behind inert, focus back to the opener (or the header's cart button) on close
+  const panel = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, {
+    open: !closing,
+    onClose,
+    keep: [backdrop],
+    fallback: () => document.querySelector<HTMLElement>(".sf-cart-btn"),
+  });
   const threshold = storeFormat.freeShippingThresholdCents;
   const remaining = Math.max(threshold - subtotal, 0);
   const progress = threshold ? Math.min(subtotal / threshold, 1) : 1;
   const picks = useShippingPicks(lines, remaining);
+
+  // actionMotion: the bar fills from 0 when the drawer opens and from its old value when the cart changes (the width transition is in
+  // storefront.scss); the meter gives one soft pulse when free shipping is reached while the drawer is open. Reduced motion: it jumps.
+  const motion = isOn("actionMotion") && !prefersReducedMotion();
+  const [shown, setShown] = useState(motion ? 0 : progress);
+  useEffect(() => {
+    if (!motion) return setShown(progress);
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setShown(progress)));
+    return () => cancelAnimationFrame(id);
+  }, [progress, motion]);
+  const [reached, setReached] = useState(false);
+  const wasBelow = useRef(remaining > 0);
+  useEffect(() => {
+    const below = remaining > 0;
+    let t: number | undefined;
+    if (motion && wasBelow.current && !below && threshold) {
+      setReached(true);
+      t = window.setTimeout(() => setReached(false), 800);
+    } else if (below) setReached(false);
+    wasBelow.current = below;
+    return () => window.clearTimeout(t);
+  }, [remaining, motion, threshold]);
+  // flag livelyMotion: the free-shipping moment plays once per upward crossing (`unlocked` comes from the storefront, which sees the
+  // crossing even while the drawer is shut) and is marked for 1.4 s, then the mark is taken off
+  const [just, setJust] = useState(false);
+  useEffect(() => {
+    if (!unlocked) return;
+    if (livelyOn() && !closing) setJust(true);
+    onUnlockedPlayed?.();
+  }, [unlocked, closing, onUnlockedPlayed]);
+  useEffect(() => {
+    if (!just) return;
+    const t = window.setTimeout(() => setJust(false), 1400);
+    return () => window.clearTimeout(t);
+  }, [just]);
+  // D1: she cheers over the bar's right end for 1.4 s, fades for the exit time, then is taken out of the page; the timers outlive the
+  // `just` mark (which ends at the same moment) and are cleared when the drawer goes
+  const [cheer, setCheer] = useState<null | "in" | "out">(null);
+  const cheerTimers = useRef<number[]>([]);
+  useEffect(() => {
+    if (!just || !livelyOn()) return;
+    cheerTimers.current.forEach((t) => window.clearTimeout(t));
+    setCheer("in");
+    cheerTimers.current = [window.setTimeout(() => setCheer("out"), 1400), window.setTimeout(() => setCheer(null), 1700)];
+  }, [just]);
+  useEffect(() => () => cheerTimers.current.forEach((t) => window.clearTimeout(t)), []);
+  const lively = isOn("livelyMotion");
   return (
     <>
-      <div className="sh-overlay" onClick={onClose} />
-      <aside className="sh-drawer" role="dialog" aria-modal="true" aria-label="Cart">
+      <div
+        ref={backdrop}
+        className="sh-overlay sf-cart-overlay"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onClick={onClose}
+      />
+      <aside
+        ref={panel}
+        className="sh-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Cart"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        aria-hidden={closing || undefined}
+      >
         <div className="sh-drawer__head">
           <span>
             Your cart <span className="sf-muted sf-drawer-count">· {lines.reduce((s, l) => s + l.quantity, 0)}</span>
@@ -89,22 +162,43 @@ export function CartDrawer({
         ) : (
           <>
             <div className="sh-drawer__body">
-              <div className={`sf-ship-meter ${remaining > 0 ? "" : "is-done"}`}>
-                <span>
-                  {remaining > 0 ? (
-                    <>
-                      Add <b>{price(remaining, currency)}</b> for free shipping
-                    </>
-                  ) : (
-                    <b>You've unlocked free shipping</b>
-                  )}
-                </span>
+              <div
+                className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}
+                data-reached={just ? "just" : undefined}
+              >
+                {lively ? (
+                  // both sentences sit in one grid cell, so swapping them (a fade) never moves anything
+                  <span className="sf-ship-meter__text">
+                    <span className="sf-ship-meter__a" aria-hidden={remaining <= 0 || undefined}>
+                      Add{" "}
+                      <b>
+                        <RollNumber value={price(remaining, currency)} />
+                      </b>{" "}
+                      for free shipping
+                    </span>
+                    <span className="sf-ship-meter__b" aria-hidden={remaining > 0 || undefined}>
+                      <DrawnCheck size={15} /> <b>You've unlocked free shipping</b>
+                    </span>
+                  </span>
+                ) : (
+                  <span>
+                    {remaining > 0 ? (
+                      <>
+                        Add <b>{price(remaining, currency)}</b> for free shipping
+                      </>
+                    ) : (
+                      <b>You've unlocked free shipping</b>
+                    )}
+                  </span>
+                )}
                 <div className="sf-ship-meter__bar">
-                  <i style={{ width: `${progress * 100}%` }} />
+                  <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
                 </div>
+                {cheer && <ShipCheer leaving={cheer === "out"} />}
               </div>
+              {isOn("holidayNotice") && lines.every((l) => !l.isPreorder) && <HolidayNotice where="cart" />}
               {lines.map((l) => (
-                <div className="sf-cart-line" key={l.variationId}>
+                <div className="sf-cart-line" key={l.variationId} data-fresh={freshIds.includes(l.variationId) || undefined}>
                   <div className={`sh-thumb ${l.imageUrl ? "" : "sh-ph sh-ph--sm"}`} style={{ width: 56, height: 56 }}>
                     {l.imageUrl && <img {...framedPhoto(l.imageUrl, 112, !!l.imageCutout, l.imageFrame, l.itemId)} alt="" />}
                   </div>
@@ -120,7 +214,7 @@ export function CartDrawer({
                         type="button"
                         onClick={() => onQty(l.variationId, l.quantity + 1)}
                         aria-label="Increase"
-                        disabled={l.maxPerCustomer != null && l.quantity >= l.maxPerCustomer}
+                        disabled={l.quantity >= lineCap(l)}
                       >
                         +
                       </button>
@@ -146,7 +240,12 @@ export function CartDrawer({
                         </span>
                         <span className="sf-pick__name">{p.name}</span>
                       </button>
-                      <button type="button" className="sf-pick__add" onClick={() => onAdd(p)} aria-label={`Add ${p.name} to cart`}>
+                      <button
+                        type="button"
+                        className="sf-pick__add"
+                        onClick={() => onAdd(p)}
+                        aria-label={`+ ${price(p.priceCents, currency)}: add ${p.name} to cart`}
+                      >
                         + {price(p.priceCents, currency)}
                       </button>
                     </div>
@@ -157,7 +256,7 @@ export function CartDrawer({
             <div className="sf-cart-foot">
               <div className="sf-cart-foot__row">
                 <span>Subtotal</span>
-                <PriceTag cents={subtotal} currency={currency} />
+                <PriceTag cents={subtotal} currency={currency} roll />
               </div>
               <span className="sf-muted">
                 {currency === "USD"
@@ -181,18 +280,22 @@ export function NotifyDialog({
   email,
   onClose,
   onDone,
+  closing = false,
 }: {
   product: Product;
   email: string | null;
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Closed a moment ago, only finishing its exit picture (flag livelyMotion): inert and out of the accessibility tree. */
+  closing?: boolean;
 }) {
   const [value, setValue] = useState(email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEscape(onClose);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => inputRef.current?.focus(), []);
+  const panel = useRef<HTMLFormElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  // a modal while open; the email box (data-autofocus) takes the focus
+  useModalFocus(panel, { open: !closing, onClose, keep: [backdrop] });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -209,8 +312,24 @@ export function NotifyDialog({
 
   return (
     <>
-      <div className="sh-overlay" onClick={onClose} />
-      <form className="sf-dialog" role="dialog" aria-modal="true" aria-labelledby="notify-title" onSubmit={submit}>
+      <div
+        ref={backdrop}
+        className="sh-overlay"
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onClick={onClose}
+      />
+      <form
+        ref={panel}
+        className="sf-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notify-title"
+        aria-hidden={closing || undefined}
+        data-state={closing ? "closing" : undefined}
+        inert={closing || undefined}
+        onSubmit={submit}
+      >
         <div className="sf-dialog__head">
           <span className="sh-eyebrow" style={{ color: "var(--blue)" }}>
             Restock alert
@@ -224,7 +343,8 @@ export function NotifyDialog({
         </h2>
         <p className="sf-muted">Sold out right now. Leave your email and we'll let you know the moment it's restocked.</p>
         <input
-          ref={inputRef}
+          data-autofocus
+          aria-label="Your email"
           className="sh-input"
           type="email"
           required
@@ -243,7 +363,19 @@ export function NotifyDialog({
 
 export function AccountMenu({ email, user, onSignOut }: { email: string | null; user: AppUser | null; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
+  const layer = usePresence(open, 200);
   const ref = useRef<HTMLDivElement>(null);
+  // signed out: fetch the sign-in form once the page is idle, so it is there (and takes focus) the moment the menu opens
+  useEffect(() => {
+    if (email) return;
+    const load = preloadSignIn;
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(load, 2000);
+    return () => clearTimeout(t);
+  }, [email]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
@@ -252,11 +384,13 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  useEscape(open ? () => setOpen(false) : null);
+  // a popover panel, not a menu: it holds a sign-in form or a few links. Focus moves into it on open, Escape closes it and focus goes back
+  // to the button; Tab is not trapped (a click or Tab outside simply leaves it open until the next outside press)
+  const menuRef = useRef<HTMLDivElement>(null);
+  useModalFocus(menuRef, { open: open && !layer.closing, modal: false, onClose: () => setOpen(false) });
 
   // Whatever the screen width, keep the popover on screen: if it hangs past an edge, shift it back (the sheet layout
   // for narrow screens is fixed and never needs this).
-  const menuRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -278,7 +412,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
     if (email) setOpen(false);
   }, [email]);
 
-  const isStaff = user?.role === "staff" || user?.role === "owner";
+  const isStaff = !!user && user.role !== "customer"; // the accountant has a page there too
   const name = greetingName(user);
 
   return (
@@ -287,8 +421,11 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
         type="button"
         className={`sf-head-link ${email ? "sf-account__btn" : ""}`}
         onClick={() => setOpen((o) => !o)}
+        // signed out: a pointer on the button or focus on it starts the sign-in form's fetch, if the idle fetch has not yet
+        onPointerEnter={email ? undefined : preloadSignIn}
+        onFocus={email ? undefined : preloadSignIn}
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-label={email ? `Account: signed in as ${email}` : "Sign in"}
       >
         {email ? (
@@ -302,8 +439,16 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
           "Sign in"
         )}
       </button>
-      {open && (
-        <div className="sf-menu" role="menu" ref={menuRef}>
+      {layer.mounted && (
+        <div
+          className="sf-menu"
+          role="dialog"
+          aria-label={email ? "Your account" : "Sign in"}
+          ref={menuRef}
+          data-state={layer.closing ? "closing" : undefined}
+          inert={layer.closing || undefined}
+          aria-hidden={layer.closing || undefined}
+        >
           <button type="button" className="sf-menu__close" onClick={() => setOpen(false)} aria-label="Close">
             ×
           </button>
@@ -318,23 +463,10 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
                   <span>{email}</span>
                 </div>
               </div>
-              {isStaff && (
-                <a role="menuitem" href="/admin">
-                  Store admin ↗
-                </a>
-              )}
-              {isOn("rewards") && (
-                <a role="menuitem" href="/rewards">
-                  Rewards
-                </a>
-              )}
-              {isOn("account") && (
-                <a role="menuitem" href="/account">
-                  Your Account
-                </a>
-              )}
+              {isStaff && <a href="/admin">Store admin ↗</a>}
+              {isOn("rewards") && <a href="/rewards">Rewards</a>}
+              {isOn("account") && <a href="/account">Your Account</a>}
               <button
-                role="menuitem"
                 type="button"
                 onClick={() => {
                   setOpen(false);
@@ -348,7 +480,7 @@ export function AccountMenu({ email, user, onSignOut }: { email: string | null; 
             <>
               <div className="sf-menu__label">Sign in or create an account to sync your wishlist and track orders</div>
               <div className="sf-menu__signin">
-                <SignInPanel compact allowSignup />
+                <SignInArea />
               </div>
             </>
           )}
@@ -366,7 +498,7 @@ export function WelcomeCard({ user, isNew, onClose }: { user: AppUser; isNew: bo
   }, [onClose]);
   useEscape(onClose);
   const name = greetingName(user);
-  const isStaff = user.role === "staff" || user.role === "owner";
+  const isStaff = user.role !== "customer";
   return (
     <div className="sf-welcome" role="status" aria-live="polite">
       <span className="sf-avatar sf-avatar--lg" aria-hidden>
