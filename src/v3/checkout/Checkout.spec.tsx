@@ -710,6 +710,23 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     ]);
   });
 
+  it("is taken out once when two tabs hear that the same payment went through", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fillCart(REM);
+    const extra = renderHook(() => useCart());
+    act(() => extra.result.current.setQty(REM.variationId, 3));
+    // the second round stands for the other tab: it still waits on the order, and shares the cart
+    for (const tab of ["first", "second"]) {
+      waitOn(ORDER, REM);
+      const page = open();
+      await confirmed();
+      expect(quantities(), tab).toEqual([[REM.variationId, 2]]);
+      page.unmount();
+      queryClient.clear();
+    }
+  });
+
   it("is not taken out again by its own answer when the page open now heard of it first", async () => {
     const { shop, page, answer } = await pressPay();
     page.unmount();

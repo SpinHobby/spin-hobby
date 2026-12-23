@@ -7,6 +7,9 @@ import type { CartLine } from "./data";
  */
 
 const NONE: CartLine[] = [];
+/** The orders whose units left the cart lately, for the other tabs. */
+const TAKEN_KEY = "spinhobby-cart-taken";
+const TAKEN_KEPT = 20;
 /** What this page keeps when the browser's storage is blocked or full. */
 const memory = new Map<string, string>();
 /** The lines last read under each key with the text they came from: the same text gives the same list. */
@@ -54,6 +57,26 @@ export function changeLines(key: string, change: (current: CartLine[]) => CartLi
     memory.set(key, raw);
   }
   tell();
+}
+
+/** What this order bought is out of the saved lines already, whichever tab took it: every tab of an account may hear it was paid. */
+export function takenOut(orderId: number): boolean {
+  return takenOrders().includes(orderId);
+}
+export function noteTakenOut(orderId: number) {
+  try {
+    localStorage.setItem(TAKEN_KEY, JSON.stringify([...takenOrders().filter((id) => id !== orderId), orderId].slice(-TAKEN_KEPT)));
+  } catch {
+    /* storage blocked or full: the tabs then share no cart either */
+  }
+}
+function takenOrders(): unknown[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(TAKEN_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
 }
 
 function changedElsewhere(e: StorageEvent) {

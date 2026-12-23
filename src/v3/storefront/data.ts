@@ -9,7 +9,7 @@ import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
 import { afterPurchase } from "../checkout/paymentSettled";
-import { changeLines, onLinesChange, savedLines } from "./savedLines";
+import { changeLines, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -385,9 +385,10 @@ function useLines(key: string) {
     },
     [key],
   );
-  /** Takes out what an order bought, also for a page that has since closed. Returns what is left. */
+  /** Takes out what an order bought, also for a page that has since closed, and notes it for the other tabs. Returns what is left. */
   const take = useCallback(
-    (bought: { variationId: string; quantity: number }[]) => {
+    (orderId: number, bought: { variationId: string; quantity: number }[]) => {
+      noteTakenOut(orderId);
       changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
       return savedLines(key);
     },
