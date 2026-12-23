@@ -1,0 +1,29 @@
+// Back-in-stock alerts (Profile tab): the shop's MiniRow with a Cancel button beside it.
+.acct-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  // the line between two alerts runs under the button too
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+  .sf-mini {
+    flex: 1;
+    min-width: 0;
+    border-top: 0;
+  }
+  // with the button there, a phone has no room for the price and a readable name
+  @media (max-width: 640px) {
+    .sf-mini__price {
+      display: none;
+    }
+    .sf-mini__name {
+      white-space: normal;
+    }
+  }
+}

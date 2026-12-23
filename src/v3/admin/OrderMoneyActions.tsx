@@ -357,7 +357,7 @@ function CancelDialog({
       message={
         <>
           {unpaid && chargeMayHaveMoved(order) ? (
-            // its charge was asked for and never answered: nobody knows whether money moved (orderPayment.tsx)
+            // its charge was asked for and never answered: nobody knows whether money moved (orderPayment.ts)
             <UnansweredCancelWords o={order} />
           ) : unpaid ? (
             <p>

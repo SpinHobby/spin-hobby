@@ -44,7 +44,7 @@ export interface PaidAfterCancel {
 
 /**
  * The admin's order with the fields the server adds to each one (GET /admin/orders and /admin/orders/:id). The payment fields are null
- * for an ordinary order and missing from an older server (orderPayment.tsx).
+ * for an ordinary order and missing from an older server (orderPayment.ts).
  */
 export type StagedOrder = Order & {
   stage_label?: string;

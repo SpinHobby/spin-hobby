@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addressLine, collectorName, orderWords, refundedCents, wasPaid } from "./orderView";
-import type { Order, OrderEvent } from "../types";
+import { addressLine, collectorName, orderWords, partRefundCents } from "./orderView";
+import type { Order } from "../types";
 
 function order(overrides: Partial<Order> = {}): Order {
   return {
@@ -22,37 +22,15 @@ function order(overrides: Partial<Order> = {}): Order {
   };
 }
 
-let nextId = 0;
-function event(event_type: string, data: OrderEvent["data"] = {}): OrderEvent {
-  nextId++;
-  return { id: nextId, event_type, data, created_at: "2026-12-02T18:00:00.000Z" };
-}
-
-describe("wasPaid", () => {
-  it("leaves out checkouts that were never paid", () => {
-    expect(wasPaid(order({ status: "pending", paid_at: null }))).toBe(false);
-    expect(wasPaid(order({ status: "cancelled", paid_at: null }))).toBe(false);
+describe("partRefundCents", () => {
+  it("is what went back on an order that goes on", () => {
+    expect(partRefundCents(order({ refunded_cents: 1500 }))).toBe(1500);
   });
 
-  it("keeps an order cancelled after it was paid", () => {
-    expect(wasPaid(order({ status: "cancelled" }))).toBe(true);
-    expect(wasPaid(order({ status: "refunded" }))).toBe(true);
-  });
-
-  it("keeps a paid order even without a payment time", () => {
-    expect(wasPaid(order({ status: "shipped", paid_at: null }))).toBe(true);
-  });
-});
-
-describe("refundedCents", () => {
-  it("adds up the refunded steps and nothing else", () => {
-    const events = [event("paid"), event("refunded", { amount_cents: 1000 }), event("shipped"), event("refunded", { amount_cents: 500 })];
-    expect(refundedCents(events)).toBe(1500);
-  });
-
-  it("is 0 without refunds, or when a refund doesn't say its amount", () => {
-    expect(refundedCents([])).toBe(0);
-    expect(refundedCents([event("refunded", null)])).toBe(0);
+  it("is 0 without a refund, after a full one, and from an API that doesn't say", () => {
+    expect(partRefundCents(order({ refunded_cents: 0 }))).toBe(0);
+    expect(partRefundCents(order({ refunded_cents: 6194, status: "refunded" }))).toBe(0);
+    expect(partRefundCents(order())).toBe(0);
   });
 });
 
@@ -72,15 +50,15 @@ describe("orderWords", () => {
     expect(orderWords(order({ ...pickup, status: "shipped", stage: "picked_up" })).label).toBe("Picked up");
   });
 
-  it("says Picked up in the list too, where the API sends no stage", () => {
-    expect(orderWords(order({ delivery_method: "pickup", status: "shipped" })).label).toBe("Picked up");
-  });
-
   it("says Cancelled, with the amount, for an order the shop cancelled after it was paid", () => {
-    const cancelled = { ...order({ status: "refunded", stage: "cancelled" }), order_events: [event("refunded", { amount_cents: 6194 })] };
+    const cancelled = order({ status: "refunded", stage: "cancelled", refunded_cents: 6194 });
     expect(orderWords(cancelled)).toMatchObject({ label: "Cancelled", tone: "done" });
     expect(orderWords(cancelled).next).toContain("$61.94 CAD refunded");
     expect(orderWords({ ...cancelled, delivery_method: "pickup" }).label).toBe("Cancelled");
+  });
+
+  it("says the items are being checked for an order paid after it was cancelled", () => {
+    expect(orderWords(order({ stage: "to_ship", after_cancel: true })).next).toContain("we're checking that we still have everything");
   });
 
   it("says Refunded for an order that was refunded, not cancelled", () => {

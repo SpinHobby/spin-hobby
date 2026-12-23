@@ -42,7 +42,8 @@ export function AskToFind({ product, className = "" }: { product: { id: string; 
         type="button"
         className={`sf-ask__open ${className}`}
         onClick={() => setOpen(true)}
-        aria-label={`Ask us to find another ${product.name}`}
+        // begins with the words on the button, so voice control ("click Ask us to find one") finds it
+        aria-label={`Ask us to find one: ${product.name}`}
       >
         Ask us to find one
       </button>
