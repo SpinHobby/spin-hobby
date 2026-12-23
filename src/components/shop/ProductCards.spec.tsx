@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductCard, type CardActions } from "./ProductCards";
+import { MiniRow, PreorderCard, ProductCard, type CardActions } from "./ProductCards";
 import type { Product } from "../../v3/types";
 
 function product(overrides: Partial<Product> = {}): Product {
@@ -65,5 +65,32 @@ describe("ProductCard", () => {
 
     screen.getByRole("button", { name: "Add to cart" });
     expect(screen.queryByText("Buy now")).toBeNull();
+  });
+});
+
+// The name a screen reader says, and voice control listens for, has to hold the words shown on the thing itself (WCAG 2.5.3).
+describe("names hold the words on screen", () => {
+  it("names a pre-order card's photo by the product and its badge", () => {
+    render(<PreorderCard p={product({ status: "pre", images: ["https://example.test/a.jpg"] })} a={actions()} />);
+
+    screen.getByRole("link", { name: "Figure PRE-ORDER" });
+  });
+
+  it("still says the product's name when it has no photo", () => {
+    render(<PreorderCard p={product({ status: "pre" })} a={actions()} />);
+
+    screen.getByRole("link", { name: "Figure PRE-ORDER" });
+  });
+
+  it("starts the small row's add button with its price", () => {
+    render(<MiniRow p={product()} a={actions()} quickAdd />);
+
+    screen.getByRole("button", { name: "$55.00 CAD. Add Figure to cart" });
+  });
+
+  it("says so in the small row when the product is in the cart", () => {
+    render(<MiniRow p={product()} a={actions({ inCart: () => true, onViewCart: vi.fn() })} quickAdd />);
+
+    screen.getByRole("button", { name: "$55.00 CAD. Figure is in your cart. View cart" });
   });
 });

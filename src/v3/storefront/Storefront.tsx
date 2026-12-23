@@ -1299,8 +1299,8 @@ export default function Storefront() {
       // the category bar the homepage looked lopsided (user, 2026-11-14)
       {...layoutAttrs(layout)}
     >
-      <a className="sf-skip" href="#shop">
-        Skip to products
+      <a className="sf-skip" href={productId ? "#product" : "#shop"}>
+        {productId ? "Skip to product" : "Skip to products"}
       </a>
 
       {/* Utility bar (the owner can switch it off in Page layout) */}
@@ -1472,7 +1472,7 @@ export default function Storefront() {
 
       <div ref={pageRef}>
         {productId ? (
-          <div className="sf-wrap">
+          <main id="product" className="sf-wrap">
             <ProductPage
               id={productId}
               initial={initialProduct}
@@ -1491,7 +1491,7 @@ export default function Storefront() {
                 window.scrollTo({ top: 0 });
               }}
             />
-          </div>
+          </main>
         ) : (
           <div className="sf-wrap sf-body">
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
