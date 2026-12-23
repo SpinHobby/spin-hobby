@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { productJsonLd } from "./generate-seo.mjs";
+import { money, productJsonLd } from "./generate-seo.mjs";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 
 const product = {
@@ -21,6 +21,12 @@ test("a prebuilt product page's shipping time is the shop's Standard days (src/s
   assert.equal(transitTime.minValue, SHOP_TRANSIT.standard.min);
   assert.equal(transitTime.maxValue, SHOP_TRANSIT.standard.max);
   assert.equal(transitTime.unitCode, "DAY");
+});
+
+test("a price over $999.99 has a comma where people read it, and none where a search engine does", () => {
+  assert.equal(money(123450), "$1,234.50");
+  assert.equal(money(99999), "$999.99");
+  assert.equal(productJsonLd({ ...product, priceCents: 123450 }).offers.price, "1234.50");
 });
 
 // generate-seo.mjs swaps the page title by replacing from the first "<title>" in index.html to the next "</title>". A second
