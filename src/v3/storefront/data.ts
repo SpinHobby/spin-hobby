@@ -1,5 +1,5 @@
 import { track } from "../../lib/analytics";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { isOn } from "../../features";
@@ -8,6 +8,7 @@ import { normalizeStatus } from "../format";
 import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
+import { changeLines, onLinesChange, savedLines } from "./savedLines";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -344,14 +345,10 @@ export const BUY_NOW_PATH = "/checkout/now";
 export function startBuyNow(p: Product, qty = 1) {
   track("add_to_cart", p.id); // the funnel's "added to cart" step, or checkouts would outnumber it
   clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order (src/v3/checkout/lastOrder.ts)
-  try {
-    localStorage.setItem(BUY_NOW_KEY, JSON.stringify([cartLine(p, qty)]));
-  } catch {
-    /* storage blocked: checkout then shows nothing to buy and sends the shopper to the cart */
-  }
+  changeLines(BUY_NOW_KEY, () => [cartLine(p, qty)]);
 }
 
-/** The cart, kept in this browser. */
+/** The cart, kept in this browser and the same in all its tabs (./savedLines.ts). */
 export function useCart() {
   return useLines(CART_KEY);
 }
@@ -361,12 +358,12 @@ export function useBuyNow() {
 }
 
 function useLines(key: string) {
-  const [lines, setLines] = useLocalState<CartLine[]>(key, []);
+  const lines = useSyncExternalStore(onLinesChange, () => savedLines(key));
   const add = useCallback(
     (p: Product, qty = 1) => {
       track("add_to_cart", p.id);
       clearPlacedOrder(); // a new purchase: the error screen stops talking about the last order
-      setLines((current) => {
+      changeLines(key, (current) => {
         const existing = current.find((l) => l.variationId === p.variationId);
         if (existing) {
           const cap = purchaseCap(p);
@@ -375,17 +372,17 @@ function useLines(key: string) {
         return [...current, cartLine(p, qty)];
       });
     },
-    [setLines],
+    [key],
   );
   const setQty = useCallback(
     (variationId: string, quantity: number) => {
-      setLines((current) =>
+      changeLines(key, (current) =>
         quantity <= 0
           ? current.filter((l) => l.variationId !== variationId)
           : current.map((l) => (l.variationId === variationId ? { ...l, quantity: Math.min(quantity, lineCap(l)) } : l)),
       );
     },
-    [setLines],
+    [key],
   );
   const count = useMemo(() => lines.reduce((s, l) => s + l.quantity, 0), [lines]);
   const subtotal = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.unitPriceCents, 0), [lines]);

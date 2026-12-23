@@ -795,6 +795,94 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
 const typeEmail = (value: string) => fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value } });
 const total = (dollars: string) => screen.findByText(`$${dollars} CAD`, { selector: ".co-row--total span" });
 
+describe("Checkout, left open while another tab changes the cart", () => {
+  /** Another tab leaves these items in the list, and the browser tells this one. */
+  const otherTabLeaves = (key: string, ...items: (typeof REM)[]) =>
+    act(() => {
+      fill(key, items);
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+
+  it("no longer lists, or offers Pay for, an item another tab has paid for", async () => {
+    const shop = fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    otherTabLeaves(CART, MIKU);
+    expect(screen.queryByText(REM.name)).toBeNull();
+    await total("38.99");
+    await payable();
+    otherTabLeaves(CART);
+    screen.getByRole("heading", { name: "Your cart is empty" });
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(shop.payments).toBe(0);
+  });
+
+  it("does the same on Buy now, where the cart's checkout takes over", async () => {
+    fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    open("/checkout/now");
+    await payable();
+    otherTabLeaves(BUY_NOW);
+    await screen.findByText(MIKU.name);
+    expect(screen.queryByText(REM.name)).toBeNull();
+  });
+
+  it("ends on its own confirmation when the list empties during its own charge", async () => {
+    fill(BUY_NOW, [REM]);
+    for (const [key, path] of [
+      [CART, "/checkout"],
+      [BUY_NOW, "/checkout/now"],
+    ]) {
+      const shop = fakeShop();
+      let answer!: () => void;
+      shop.payment = () => new Promise((resolve) => (answer = () => resolve(json(200, { orderId: ORDER, status: "paid" }))));
+      const page = open(path);
+      await payable();
+      fireEvent.click(payButton());
+      await waitFor(() => expect(shop.payments).toBe(1));
+      otherTabLeaves(key!);
+      await pass(1000);
+      expect(screen.queryByText("Your cart is empty")).toBeNull();
+      act(answer);
+      await confirmed();
+      page.unmount();
+      queryClient.clear();
+    }
+  });
+
+  it("keeps an open PayPal window, and its proof, until that payment has answered", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(holdProof()).toBe(TOKEN));
+    await pass(100);
+    otherTabLeaves(CART);
+    await pass(1000);
+    expect(payButton().disabled).toBe(true);
+    expect(holdProof()).toBe(TOKEN);
+    await act(() => approvePayPal());
+    await confirmed();
+    expect(shop.payments).toBe(1);
+  });
+
+  it("makes no order for an item that left the cart after Pay was pressed", async () => {
+    const shop = fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    otherTabLeaves(CART, MIKU);
+    expect((await screen.findByRole("alert")).textContent).toBe("Your cart changed. Check the new total, then pay again.");
+    expect(shop.payments).toBe(0);
+    expect(holdProof()).toBeNull();
+    await payable();
+  });
+});
+
 describe("Checkout, with a discount code for one use per customer", () => {
   const USED = "You've already used this code.";
   const CODE = "FIRST1";
