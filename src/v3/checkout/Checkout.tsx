@@ -416,21 +416,22 @@ export default function Checkout() {
   const [remind, setRemind] = useLocalState("spinhobby-cart-reminder", false);
   // signed in: after a paid order, the name, phone and address become the account's saved address (ticked unless they untick it)
   const [saveForNext, setSaveForNext] = useLocalState("spinhobby-checkout-save", true);
-  const remindEmail = email.trim().toLowerCase();
+  const buyerEmail = email.trim().toLowerCase();
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail);
   const remindLines = useMemo(() => cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })), [cart.lines]);
   const remindSent = useRef<string>("");
   useEffect(() => {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(remindEmail)) return;
+    if (!emailOk) return;
     const lines = remind ? remindLines : [];
-    const key = `${remindEmail}|${JSON.stringify(lines)}`;
+    const key = `${buyerEmail}|${JSON.stringify(lines)}`;
     // nothing to tell the server: unticked and never saved, or the same as last time
     if (remindSent.current === key || (!remind && !remindSent.current)) return;
     const timer = window.setTimeout(() => {
       remindSent.current = key;
-      void api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: remindEmail, lines }) }).catch(() => undefined);
+      void api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: buyerEmail, lines }) }).catch(() => undefined);
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [remind, remindEmail, remindLines]);
+  }, [remind, emailOk, buyerEmail, remindLines]);
 
   // The shop's payment settings, shared with the rest of the site (src/v3/storeConfig.ts): null when they can't be read.
   const settings = useStoreConfigState();
@@ -443,6 +444,8 @@ export default function Checkout() {
 
   // the postal code goes with the quote once it looks complete: couriers price to it
   const postalReady = POSTAL_RE[ship.country].test(ship.postalCode.trim());
+  // a code may be for one use per customer, so whose it is goes with it (never without one: typing an email then prices nothing again)
+  const codeEmail = appliedCode && emailOk ? buyerEmail : "";
   const quoteInput = useMemo(
     () => ({
       items: cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })),
@@ -452,9 +455,10 @@ export default function Checkout() {
       ...(postalReady && !pickup ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
       ...(option && !pickup ? { shippingOption: option } : {}),
       ...(appliedCode ? { discountCode: appliedCode } : {}),
+      ...(codeEmail ? { email: codeEmail } : {}),
       ...(pickup ? { delivery: "pickup" as const } : {}),
     }),
-    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode, pickup],
+    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode, codeEmail, pickup],
   );
 
   // The priced cart (GET-like: nothing is saved by asking). A short pause after each change, so typing a postal code
@@ -526,7 +530,8 @@ export default function Checkout() {
   // what a fresh quote says about the choices sent with it
   const answer = priced.isPlaceholderData ? undefined : priced.data;
   useEffect(() => {
-    if (!answer) return;
+    // (an answer about choices that changed since says nothing of the new ones: a code refused for the email typed before)
+    if (!answer || askedKey !== quoteKey) return;
     // the option picked isn't offered for this address (or none was picked yet): use the one the quote priced
     const pricedOption = answer.shippingOption?.id ?? null;
     if (pricedOption) setOption((cur) => (cur === pricedOption ? cur : pricedOption));
@@ -535,11 +540,10 @@ export default function Checkout() {
       setCodeMessage(answer.discountMessage);
       setAppliedCode("");
     } else if (answer.discount) setCodeMessage("");
-  }, [answer]);
+  }, [answer, askedKey, quoteKey]);
 
   const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
   const billErrors = billingSame || pickup ? {} : addressErrors(bill);
-  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
   // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just ended without a certain
   // answer): paying waits, and one message says why
