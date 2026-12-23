@@ -161,6 +161,8 @@ function fill(key: string, items: (typeof REM)[]) {
 const fillCart = (...items: (typeof REM)[]) => fill(CART, items);
 const listed = (key: string) => (JSON.parse(localStorage.getItem(key)!) as CartLine[]).map((l) => l.variationId);
 const inCart = () => listed(CART);
+/** The cart is saved just after the page shows what changed it, so what it holds is waited for. */
+const cartHolds = (...items: { variationId: string }[]) => waitFor(() => expect(inCart()).toEqual(items.map((i) => i.variationId)));
 
 /** This tab pressed Pay for these items earlier and never heard how it ended. */
 function waitOn(order: number, item: { variationId: string }) {
@@ -234,7 +236,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await payable();
     expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
     expect(waitingList()).toEqual([]);
-    expect(inCart()).toEqual([REM.variationId]);
+    await cartHolds(REM);
   });
 
   it("shows the order once it went through, with nothing more to pay", async () => {
@@ -245,7 +247,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await confirmed();
     screen.getByText("Your earlier payment went through,");
     screen.getByText(/so there's nothing more to pay/);
-    expect(inCart()).toEqual([]);
+    await cartHolds();
     expect(shop.payments).toBe(0);
     expect(holdProof()).toBeNull();
   });
@@ -258,7 +260,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     open();
     await confirmed();
     screen.getByText(/Another item is still in your cart and not paid yet/);
-    expect(inCart()).toEqual([MIKU.variationId]);
+    await cartHolds(MIKU);
 
     fireEvent.click(screen.getByRole("link", { name: "Back to checkout" }));
     await payable();
@@ -319,7 +321,7 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
     await pass(30_000);
     await confirmed();
-    expect(inCart()).toEqual([MIKU.variationId]);
+    await cartHolds(MIKU);
   });
 
   it("tells a buyer who was signed out meanwhile to sign in again, and keeps Pay off for that item", async () => {
@@ -414,7 +416,7 @@ describe("Checkout, on news of an earlier payment beside another payment, Buy no
     await settle(true);
     await confirmed();
     screen.getByText(/Another item is still in your cart and not paid yet/);
-    expect(inCart()).toEqual([ASUKA.variationId]);
+    await cartHolds(ASUKA);
     expect(listed(BUY_NOW)).toEqual([MIKU.variationId]);
   });
 
