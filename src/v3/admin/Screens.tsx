@@ -1715,7 +1715,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
             {refunded > 0
               ? ` · ${money(refunded)} refunded to the buyer`
               : o.status === "cancelled"
-                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.tsx)
+                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.ts)
                 : " · refunded before amounts were recorded here"}
           </span>
         </div>
