@@ -11,6 +11,7 @@ import {
   NOT_PAID,
   PAID_AFTER_CANCEL,
   SIGNED_OUT_WHILE_CHECKING,
+  UNANSWERED_HERE,
   type PaymentNews,
   type SettledPayment,
 } from "./paymentSettled";
@@ -288,14 +289,21 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     expect(screen.queryByText(/packing it up/)).toBeNull();
   });
 
-  it("claims neither way when the check ended without an answer, and says where to ask", async () => {
-    fakeShop();
+  it("claims neither way when the check ended without an answer, says where to ask, and keeps Pay off for that item", async () => {
+    const shop = fakeShop();
     waitOn(ORDER, REM);
     open();
-    const said = await screen.findByText(new RegExp(CHECK_ENDED.slice(0, 50)));
+    const said = await screen.findByText(new RegExp(UNANSWERED_HERE.slice(0, 80)));
     expect(within(said).getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
     expect(screen.queryByText(NOT_PAID)).toBeNull();
-    await payable();
+    await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
+    expect(payButton().disabled).toBe(true);
+    expect(waitingList()).toMatchObject([{ order: ORDER, unanswered: true }]);
+
+    // it may still go through: the page keeps asking, and late news leads to the confirmation
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
   });
 
   it("lets a cart of other items be paid while the earlier payment is still checked, and still hears how it ended", async () => {
