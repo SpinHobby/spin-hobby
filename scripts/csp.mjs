@@ -110,6 +110,7 @@ export const SOURCES = {
     ...PAYPAL.map((s) => [s, "PayPal's buttons"]),
     ["https://www.paypalobjects.com", "PayPal's buttons"],
     ...MODEL_HOSTS.map((s) => [s, "products' 3D model files (.glb), which the 3D viewer downloads with fetch (MODEL_HOSTS)"]),
+    ["blob:", "the pictures inside a 3D model file: the 3D viewer unpacks them in the browser and reads each one back with fetch"],
     ["https://api.polyhaven.com", "the admin's list of background textures"],
     ["https://huggingface.co", "the Gleamshelf editor's on-device models (background removal, upscaling, text reading), admin only"],
     ["https://*.huggingface.co", "where Hugging Face sends those model downloads"],
