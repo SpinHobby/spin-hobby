@@ -10,8 +10,20 @@ globalThis.sessionStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
-const { afterOutcome, afterPurchase, CHECK_ENDED, checkingNow, checksItemsFirst, eitherWay, NOT_PAID, outcomeOf } =
-  await import("../src/v3/checkout/paymentSettled.ts");
+const {
+  afterOutcome,
+  afterPurchase,
+  CHECK_ENDED,
+  CHECKING_EMPTY,
+  checkingNow,
+  checksItemsFirst,
+  eitherWay,
+  NOT_PAID,
+  NOT_PAID_EMPTY,
+  ONE_NOT_PAID,
+  outcomeOf,
+  UNANSWERED_EMPTY,
+} = await import("../src/v3/checkout/paymentSettled.ts");
 const { noCertainAnswer, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
 const hold = await import("../src/v3/checkout/ownHold.ts");
 const news = await import("../src/v3/checkout/unsureNews.ts");
@@ -136,7 +148,7 @@ test("a change of account forgets what the tab kept: signing out, or someone els
     hold.forgetHold();
     hold.holdAccount(before);
     hold.keepHold(TOKEN, 150);
-    hold.markWaiting(ON);
+    if (before) hold.markWaiting(ON); // a guest's own wait stays with the tab (below)
     hold.rememberCode("ONCE1");
     hold.holdAccount(before); // the same person, every render: nothing changes
     assert.equal(hold.holdProof(), TOKEN);
@@ -302,9 +314,14 @@ test("what the tab waits on is kept from the first mark, and a payment of other 
 /** What Checkout.tsx does with news (takeNews): the paid order leaves the list (orderPaid), an ended one stops being waited on. */
 function take(action) {
   if (!action) return action;
-  if (action.paid) hold.orderPaid(action.paid.orderId);
+  if (action.paid)
+    hold.orderPaid(
+      action.paid.orderId,
+      action.paid.items.map((i) => i.variationId),
+    );
   else if (action.endAll) hold.stopWaiting();
-  else for (const order of action.ended) hold.stopWaiting(order);
+  else for (const on of action.ended) hold.stopWaiting(on);
+  if (action.unanswered) hold.markUnanswered(action.unanswered);
   return action;
 }
 const A = { order: 100, variationIds: ["X"], code: null };
@@ -360,14 +377,14 @@ test("two unsure payments: B paid, on a quote of [Y], leads to B's confirmation 
 test("two unsure payments: B not paid gives the one not-paid sentence, and Pay comes on for [Y] only", () => {
   twoUnsure();
   const action = take(news.cartNews(settled(101, false, "Y"), cart("Y")));
-  assert.deepEqual(action, { ended: [101], unsure: "", payError: "", note: NOT_PAID });
+  assert.deepEqual(action, { ended: [B], unsure: "", payError: "", note: NOT_PAID });
   assert.deepEqual(hold.waitingList(), [A]);
   // [Y]'s payment is settled: Pay on; [X]'s is still waited on: Pay off for a cart that holds X
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["Y"], null).checking, false);
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["Y", "X"], null).checking, true);
   // the same from B's own quote
   hold.markWaiting(B);
-  assert.deepEqual(news.entryNews(settled(101, false, "Y"), B), { ended: [101], unsure: "", payError: "", note: NOT_PAID });
+  assert.deepEqual(news.entryNews(settled(101, false, "Y"), B), { ended: [B], unsure: "", payError: "", note: NOT_PAID });
 });
 
 test("two unsure payments: A paid while the cart holds [Y] is A's own news, never a confirmation for B's cart otherwise", () => {
@@ -414,7 +431,7 @@ test("A paid while the cart holds [X, Y, Z]: [Y] is still being checked (B), onl
   // the cart held only A's and B's items: nothing is called unpaid
   assert.deepEqual(news.leftInCart(afterPurchase(lines.slice(0, 2), action.paid.items), hold.waitingList()), { checking: 1, unpaid: 0 });
   // B settled meanwhile (not waited on any more): [Y] is then just an unpaid item
-  hold.stopWaiting(101);
+  hold.stopWaiting(B);
   assert.deepEqual(news.leftInCart(left, hold.waitingList()), { checking: 0, unpaid: 2 });
   // nothing left: nothing to say
   assert.deepEqual(news.leftInCart([{ variationId: "X", quantity: 0 }], [B]), { checking: 0, unpaid: 0 });
@@ -440,7 +457,7 @@ test("two unsure payments settled in either order, with the cart holding A's ite
   // the cart holds both: the server names only the later order (B). B's news is taken; Pay stays off for [X, Y] until A's comes
   twoUnsure();
   const both = take(news.cartNews(settled(101, false, "Y"), cart("X", "Y")));
-  assert.deepEqual(both.ended, [101]);
+  assert.deepEqual(both.ended, [B]);
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["X", "Y"], null).checking, true);
   const a = take(news.entryNews(settled(100, true, "X"), A));
   assert.equal(a.paid.orderId, 100, "A went through: its confirmation, and X leaves the cart");
@@ -466,18 +483,18 @@ test("two unsure payments settled in either order, with the cart holding A's ite
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["Z"], null).checking, false);
   assert.deepEqual(news.askable(hold.waitingList()), [A, B]);
   assert.equal(news.entryNews(STILL, A), null, "still checked: nothing said");
-  // a check that ended without the server saying how: said once per payment, never "went through" or "not charged"
-  assert.deepEqual(take(news.entryNews(SILENT, B)), { ended: [101], unsure: "", payError: "", note: CHECK_ENDED });
-  assert.deepEqual(hold.waitingList(), [A]);
+  // a check that ended without the server saying how: never "went through" or "not charged", and still waited on
+  assert.deepEqual(take(news.entryNews(SILENT, B)), { ended: [], unanswered: B, unsure: "", payError: "", note: "" });
+  assert.deepEqual(hold.waitingList(), [A, { ...B, unanswered: true }]);
   // the cart's own quote's silence is not taken as A's end (a cart of both is told of the later order only): A is asked instead
   assert.deepEqual(news.cartNews(SILENT, cart("X")), { ended: [], unsure: "", payError: null, note: "", askEach: true });
 });
 
 test("each order is forgotten when it is settled, and a marker from before still waits on anything", () => {
   twoUnsure();
-  hold.stopWaiting(101);
+  hold.stopWaiting(B);
   assert.deepEqual(hold.waitingList(), [A]);
-  hold.stopWaiting(999); // not waited on: nothing changes
+  hold.stopWaiting({ ...B, order: 999 }); // not waited on: nothing changes
   assert.deepEqual(hold.waitingList(), [A]);
   hold.orderPaid(100);
   assert.equal(hold.waiting(), false);
@@ -485,7 +502,13 @@ test("each order is forgotten when it is settled, and a marker from before still
   store.set("spin.checkoutWaiting", "1");
   assert.deepEqual(hold.waitingList(), [{ order: null, variationIds: [], code: null }]);
   assert.deepEqual(news.askable(hold.waitingList()), [], "nothing to ask about: the cart's quote says how it ended, as before");
-  assert.deepEqual(news.cartNews(SILENT, cart("X")), { ended: [null], endAll: false, unsure: "", payError: "", note: CHECK_ENDED });
+  assert.deepEqual(news.cartNews(SILENT, cart("X")), {
+    ended: [{ order: null, variationIds: [], code: null }],
+    endAll: false,
+    unsure: "",
+    payError: "",
+    note: CHECK_ENDED,
+  });
 });
 
 test("the checking page asks again every 30 seconds while it is checking for any reason, also after the request failed", () => {
@@ -564,14 +587,15 @@ test("signed out while a payment is checked: told so, Pay stays off for it; the 
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["v1", "v9"], hold.setAsideItems()).checking, true);
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["v9"], hold.setAsideItems()).checking, false);
   assert.equal("dropSetAside" in hold, false);
-  // a guest who signs in is not someone who was signed out: their tab's wait is forgotten as before (round F's decision)
+  // a guest who signs in keeps their tab's wait: their account can't prove that payment
   hold.holdAccount("kenji@spinhobby.test"); // someone else: what was set aside for hana goes
   hold.forgetHold();
   hold.holdAccount("");
   hold.keepHold(TOKEN, 152);
   hold.markWaiting(ON);
   hold.holdAccount("hana@spinhobby.test");
-  assert.equal(hold.waiting(), false);
+  assert.deepEqual(hold.waitingOn(), ON);
+  assert.equal(hold.holdProof(), TOKEN);
   assert.equal(hold.setAsideItems(), null);
 });
 
@@ -597,6 +621,198 @@ test("paid after staff cancelled it: the API's afterCancel reaches the confirmat
   assert.equal(checksItemsFirst(paid), false);
   assert.equal(checksItemsFirst(news.entryNews({ paymentChecking: null, paymentSettled: paid }, ON).paid), false);
   assert.equal(checksItemsFirst(undefined), false);
+});
+
+// ---- Every state in which a payment of this tab is unanswered or already paid keeps Pay off for its items, and no page claims more
+// than is known.
+
+const TOKEN_2 = "u".repeat(43);
+const PHONE = 300; // an order of the same account made on another device
+const hasPayOff = (...ids) => news.checkingState(SILENT, "", hold.waitingList(), ids, hold.setAsideItems()).checking;
+
+test("A paid while the tab's later checkout may be being charged: that checkout keeps its order and its proof", () => {
+  hold.holdAccount("");
+  hold.keepHold(TOKEN, 100, { variationIds: ["X"], code: null });
+  hold.markWaiting(A);
+  hold.keepHold(TOKEN, 101, { variationIds: ["Y"], code: null }); // Pay pressed for Y: no answer yet, so it is not waited on
+  take(news.entryNews(settled(100, true, "X"), A));
+  assert.equal(hold.waiting(), false);
+  assert.equal(hold.holdProof(), TOKEN);
+  assert.equal(hold.tabOrder(), 101);
+  // Y itself paid: everything goes
+  hold.orderPaid(101, ["Y"]);
+  assert.equal(hold.holdProof(), null);
+  assert.equal(hold.tabOrder(), null);
+});
+
+test("what a late order bought leaves the list it was bought from: the cart, or the Buy now item", () => {
+  hold.holdAccount("");
+  hold.keepHold(TOKEN, 100, { variationIds: ["X"], code: null });
+  hold.markWaiting(A);
+  hold.markWaiting({ ...B, buyNow: true });
+  assert.equal(hold.wasBuyNow(100, ["X"]), false);
+  assert.equal(hold.wasBuyNow(101, ["Y"]), true);
+  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting"))[1], { ...B, buyNow: true }, "a reload keeps it");
+  // not waited on: the tab's latest checkout says
+  hold.keepHold(TOKEN, 102, { variationIds: ["Z"], code: null, buyNow: true });
+  assert.equal(hold.wasBuyNow(102, ["Z"]), true);
+  // no order known (made on another device): the list whose quote said it was being checked
+  hold.markWaiting({ order: null, variationIds: ["W"], code: null, buyNow: true });
+  assert.equal(hold.wasBuyNow(PHONE, ["W"]), true);
+  assert.equal(hold.wasBuyNow(PHONE, ["V"]), false);
+});
+
+test("a check that ended with nobody knowing how: Pay stays off for its items whatever other payments' news says", () => {
+  twoUnsure();
+  take(news.entryNews(SILENT, A)); // staff cancelled A while it was unanswered
+  assert.equal(hasPayOff("X"), true);
+  assert.equal(news.unansweredHere(hold.waitingList(), ["X"]), true);
+  assert.equal(news.unansweredHere(hold.waitingList(), ["X", "Y"]), false, "B is still being checked");
+  assert.equal(news.unansweredHere(hold.waitingList(), ["Z"]), false);
+  // B not paid: only B is called not charged, and only Y can be paid
+  const b = take(news.entryNews(settled(101, false, "Y"), B));
+  assert.equal(news.noteWords(b.note, hold.waitingList(), false), ONE_NOT_PAID);
+  assert.equal(hasPayOff("X", "Y"), true);
+  assert.equal(hasPayOff("Y"), false);
+  assert.equal(news.unansweredHere(hold.waitingList(), ["X", "Y"]), true);
+  // X is never counted as not paid, and emptying the cart keeps the proof
+  assert.deepEqual(news.leftInCart([{ variationId: "X", quantity: 1 }], hold.waitingList()), { checking: 1, unpaid: 0 });
+  assert.equal(hold.cartEmptied(), false);
+  // still asked about: no news changes nothing, a definite answer is taken whichever way it goes
+  const [on] = hold.waitingList();
+  assert.equal(news.entryNews(SILENT, on), null);
+  assert.equal(news.entryNews(settled(100, false, "X"), on).note, NOT_PAID);
+  assert.equal(take(news.entryNews(settled(100, true, "X"), on)).paid.orderId, 100);
+  assert.equal(hold.waiting(), false);
+});
+
+test("a guest who signs in while their payment is checked keeps the wait and its proof", () => {
+  twoUnsure();
+  hold.holdAccount("hana@spinhobby.test");
+  assert.deepEqual(hold.waitingList(), [A, B]);
+  assert.equal(hold.holdProof(), TOKEN);
+  assert.equal(hasPayOff("X"), true);
+  // the account then changes to someone else's: nothing of it is shown to them
+  hold.holdAccount("kenji@spinhobby.test");
+  assert.equal(hold.waiting(), false);
+  assert.equal(hold.holdProof(), null);
+});
+
+test("signing in again keeps what was paid for as a guest meanwhile, each payment with the proof that is its own", () => {
+  hold.holdAccount("hana@spinhobby.test");
+  hold.keepHold(TOKEN, 100);
+  hold.markWaiting(A);
+  hold.holdAccount("");
+  hold.keepHold(TOKEN_2, 101); // Y paid for as a guest, and unsure too
+  hold.markWaiting(B);
+  assert.equal(hasPayOff("X"), true);
+  assert.equal(hasPayOff("Y"), true);
+  hold.holdAccount("hana@spinhobby.test");
+  assert.equal(hold.setAsideItems(), null);
+  assert.deepEqual(hold.waitingList(), [{ ...A, holdToken: TOKEN }, B]);
+  assert.equal(hold.holdProof(), TOKEN_2);
+  assert.equal(hasPayOff("X"), true);
+  assert.equal(hasPayOff("Y"), true);
+  const [a, b] = hold.waitingList();
+  const sent = (on) => JSON.parse(hold.withHold(news.askAbout(on, { country: "CA", province: "AB" }), on.holdToken)).holdToken;
+  assert.equal(sent(a), TOKEN);
+  assert.equal(sent(b), TOKEN_2);
+  // someone else signing in instead takes over neither what was set aside nor its proof
+  hold.holdAccount("");
+  hold.holdAccount("kenji@spinhobby.test");
+  assert.equal(hold.waiting(), false);
+});
+
+test("a new token of the tab leaves the payments waited on their own", () => {
+  hold.holdAccount("");
+  hold.keepHold(TOKEN, 100);
+  hold.markWaiting(A);
+  hold.keepHold(TOKEN, 101);
+  assert.deepEqual(hold.waitingOn(), A, "the same token: nothing to keep apart");
+  hold.keepHold(TOKEN_2, 102);
+  assert.deepEqual(hold.waitingOn(), { ...A, holdToken: TOKEN });
+  hold.keepHold(TOKEN, 103);
+  assert.deepEqual(hold.waitingOn(), { ...A, holdToken: TOKEN }, "and it is never overwritten");
+});
+
+test("a payment being checked is taken for the tab's latest checkout only when that held one of its items", () => {
+  hold.holdAccount("hana@spinhobby.test");
+  hold.keepHold(TOKEN, 299, { variationIds: ["C"], code: "PUB" }); // declined, or never finished
+  hold.markChecked({ variationIds: ["A"], code: "PUB" }); // the server is checking the phone's payment for A
+  assert.deepEqual(hold.waitingList(), [{ order: null, variationIds: ["A"], code: "PUB" }]);
+  hold.markChecked({ variationIds: ["A"], code: null }); // said again: nothing is added
+  assert.equal(hold.waitingList().length, 1);
+  // it went through: the confirmation, and nothing is waited on any more
+  const on = hold.waitingOn();
+  assert.equal(news.askAbout(on, { country: "CA", province: "AB" }).discountCode, "PUB");
+  assert.equal(take(news.entryNews(settled(PHONE, true, "A"), on)).paid.orderId, PHONE);
+  assert.equal(hold.waiting(), false);
+  // the tab's own latest checkout: with everything it held, whatever is left of the cart now
+  hold.keepHold(TOKEN, 301, { variationIds: ["A", "D"], code: null });
+  hold.markChecked({ variationIds: ["A"], code: null });
+  assert.deepEqual(hold.waitingList(), [{ order: 301, variationIds: ["A", "D"], code: null, guessed: true }]);
+  // an order kept by an earlier version came alone
+  hold.forgetHold();
+  store.set("spin.checkoutOrder", "302");
+  hold.markChecked({ variationIds: ["A"], code: null });
+  assert.deepEqual(hold.waitingList(), [{ order: 302, variationIds: ["A"], code: null, guessed: true }]);
+});
+
+test("the tab's own unfinished checkout of an item, then the same item paid for on another device: the news is that payment's", () => {
+  const checkedElsewhere = () => {
+    hold.forgetHold();
+    hold.holdAccount("hana@spinhobby.test");
+    hold.keepHold(TOKEN, 299, { variationIds: ["A"], code: null, buyNow: true }); // declined, or its PayPal window closed
+    hold.markChecked({ variationIds: ["A"], code: null });
+    return hold.waitingOn();
+  };
+  // it went through: its confirmation, from the cart's own quote or the payment's
+  let on = checkedElsewhere();
+  assert.equal(hold.wasBuyNow(PHONE, ["A"]), true);
+  assert.equal(news.cartNews(settled(PHONE, true, "A"), cart("A")).paid.orderId, PHONE);
+  assert.equal(take(news.entryNews(settled(PHONE, true, "A"), on)).paid.orderId, PHONE);
+  assert.equal(hold.waiting(), false);
+  // it didn't: the wait ends without a claim, and Pay comes on
+  on = checkedElsewhere();
+  assert.equal(take(news.entryNews(settled(PHONE, false, "A"), on)).note, CHECK_ENDED);
+  assert.equal(hasPayOff("A"), false);
+  // the guess was right (the page was reloaded before its answer came): said as for any payment of the tab
+  on = checkedElsewhere();
+  assert.equal(take(news.entryNews(settled(299, false, "A"), on)).note, NOT_PAID);
+  assert.equal(hold.waiting(), false);
+  // an order the tab knows for certain is never settled by another one's news
+  hold.keepHold(TOKEN, 299, { variationIds: ["A"], code: null });
+  hold.markWaiting({ order: 299, variationIds: ["A"], code: null });
+  assert.equal(take(news.entryNews(settled(PHONE, false, "A"), hold.waitingOn())).note, "");
+  assert.equal(hasPayOff("A"), true);
+});
+
+test("a payment made on another device ends without a claim, and never ends the wait for another one", () => {
+  hold.holdAccount("hana@spinhobby.test");
+  hold.markChecked({ variationIds: ["A"], code: null });
+  hold.markChecked({ variationIds: ["D"], code: null });
+  const [a, d] = hold.waitingList();
+  hold.orderPaid(400, ["Z"]); // an ordinary payment of this tab for something else
+  assert.deepEqual(hold.waitingList(), [a, d]);
+  assert.equal(take(news.entryNews(settled(PHONE, false, "A"), a)).note, CHECK_ENDED);
+  assert.deepEqual(hold.waitingList(), [d]);
+  assert.equal(hasPayOff("A"), false);
+  assert.equal(hasPayOff("D"), true);
+});
+
+test("the empty cart says a payment is being checked, and how it ended", () => {
+  twoUnsure();
+  assert.equal(news.emptyCartWords(hold.waitingList()), CHECKING_EMPTY);
+  take(news.entryNews(SILENT, A));
+  assert.equal(news.emptyCartWords(hold.waitingList()), CHECKING_EMPTY, "B is still being checked");
+  const b = take(news.entryNews(settled(101, false, "Y"), B));
+  assert.equal(news.emptyCartWords(hold.waitingList()), UNANSWERED_EMPTY);
+  assert.equal(news.noteWords(b.note, hold.waitingList(), true), ONE_NOT_PAID);
+  const a = take(news.entryNews(settled(100, false, "X"), A));
+  assert.equal(news.emptyCartWords(hold.waitingList()), "");
+  assert.equal(news.noteWords(a.note, hold.waitingList(), true), NOT_PAID_EMPTY);
+  assert.equal(news.noteWords(a.note, hold.waitingList(), false), NOT_PAID);
+  assert.equal(news.noteWords(CHECK_ENDED, [B], true), CHECK_ENDED);
 });
 
 test("paid after a cancel: the confirmation ends with tracking or with collecting, never both, and with neither while it can't tell", () => {
