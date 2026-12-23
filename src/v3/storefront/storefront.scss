@@ -1398,6 +1398,11 @@ h1.sf-hero__eyebrow {
     background: var(--primary);
     color: var(--on-primary);
   }
+  // inside the button, which this box clips, and in the colour of its words: the chosen one is filled
+  button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
 }
 .sf-filter-btn {
   display: none;
@@ -2316,6 +2321,7 @@ h1.sf-hero__eyebrow {
   }
 }
 .sf-hcard:has(.sf-card__open:focus-visible),
+.sf-pre:has(> .sf-pre__media:focus-visible),
 .sf-pp__main:has(.sf-pp__slide:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -2888,6 +2894,11 @@ h1.sf-hero__eyebrow {
     }
     &:not(:disabled):hover {
       background: var(--surface2);
+    }
+    // inside the button: this box clips what sticks out
+    &:focus-visible {
+      outline-offset: -4px;
+      border-radius: 14px;
     }
   }
   span {
