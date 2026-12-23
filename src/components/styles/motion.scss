@@ -154,8 +154,12 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   padding-top: 4px;
   margin-top: -4px;
   mask-image: linear-gradient(to right, transparent 0, #000 var(--ui-fade-start), #000 calc(100% - var(--ui-fade-end)), transparent 100%);
+  // the fade would hide the focus ring too, so the box round the track shows it
   &:focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 0;
+  }
+  .ui-scrollrow:has(> &:focus-visible) {
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }

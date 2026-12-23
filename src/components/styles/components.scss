@@ -522,7 +522,11 @@ html[data-theme="dark"] .ad {
     &:hover,
     &:focus-visible {
       background: var(--surface2);
-      outline: 0;
+    }
+    // inside the row: the table round it clips what sticks out
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
     }
   }
   &.is-selected {

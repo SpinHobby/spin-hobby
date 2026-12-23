@@ -46,6 +46,10 @@
   justify-content: space-between;
   gap: 16px;
 }
+.co-logo {
+  display: block; // as wide and high as the logo, so the focus ring goes round it
+  width: fit-content;
+}
 .co-logo img {
   height: 46px;
   width: auto;
