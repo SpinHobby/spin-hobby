@@ -6,6 +6,7 @@ import { Banner, Button, Card, CheckboxField, DataTable, type Column } from "../
 import { adminPhoto } from "../photo";
 import type { Ctx } from "./Screens";
 import { SkippedProducts, type SkippedProduct } from "./SkippedProducts";
+import { MISSING_KEY } from "./transparentCandidates";
 
 interface Item {
   itemId: string;
@@ -28,7 +29,6 @@ export interface Missing {
   notInSquare: Group;
 }
 
-const MISSING_KEY = ["admin", "transparent-candidates"];
 /** The most products the server takes in one batch. */
 const GROUP_SIZE = 100;
 /** Twice the width of the photo in a row. */
@@ -40,7 +40,7 @@ const TICKABLE = [
   {
     kind: "turnedDown",
     title: "Turned down before",
-    note: "Someone chose not to use the last new photo of these. Tick the ones worth another try.",
+    note: "Someone chose not to use a new photo of these, or brought the old photo back. Tick the ones worth another try.",
   },
   {
     kind: "drawn",
