@@ -148,7 +148,7 @@ function onModalKey(e: KeyboardEvent) {
 /**
  * Makes `ref` a proper modal while `open` (WCAG 2.1.2, 2.4.3): focus moves into it (to an element marked `data-autofocus`, else the
  * panel itself, which then needs no tabIndex of its own), Tab and Shift+Tab cycle inside it, Escape calls `onClose`, the rest of the page
- * is inert and hidden from screen readers, and when it closes focus goes back to whatever opened it (or to `fallback()` if that is gone).
+ * is inert and hidden from screen readers, and when it closes focus goes back to whatever opened it (or to `fallback()` if that is gone or hidden).
  * `keep` lists the layer's own pieces that sit beside the panel and must stay live (its backdrop, so a click on it still closes).
  *
  * `modal: false` is for a popover that is not a modal (the account panel): focus in, Escape and focus back, but no trap and no inert page.
@@ -221,11 +221,30 @@ export function useModalFocus(
         const now = document.activeElement;
         const lost = !now || now === document.body || panel.contains(now) || !!now.closest('[inert], [data-state="closing"]');
         if (!lost) return;
-        const back = opener?.isConnected && !opener.closest("[inert]") ? opener : latest.current.fallback?.();
-        back?.focus({ preventScroll: true });
+        if (opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
+        // the opener is gone, or it is no longer shown and so did not take focus
+        if (document.activeElement !== opener) latest.current.fallback?.()?.focus({ preventScroll: true });
       });
     };
   }, [open, modal, ref]);
+}
+
+/**
+ * For a sheet that is a plain column of the page on wider screens (the shop's filters, a panel's menu): closes it when the window grows
+ * past the size where it is a sheet, or the page would stay inert behind a sheet that is no longer there. The stylesheet decides what a
+ * sheet is (`position: fixed`), so it is asked rather than a second copy of its breakpoint.
+ */
+export function useCloseWhenDocked(ref: { current: HTMLElement | null }, open: boolean, onClose: () => void) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const check = () => {
+      if (ref.current && getComputedStyle(ref.current).position !== "fixed") latest.current();
+    };
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [open, ref]);
 }
 
 // ---- one polite live region for the whole site

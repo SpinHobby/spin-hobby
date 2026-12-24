@@ -4,17 +4,20 @@ import { Banner, Button, Card, Field, Form, FormRow, TextField } from "@/compone
 import { updatePassword, updateProfileName } from "@/lib/api";
 import PasswordInput from "../PasswordInput";
 import type { AppUser } from "../types";
+import { RestockAlerts } from "./RestockAlerts";
 
 // The server's rule too (MIN_PASSWORD_LENGTH in the server's new-password.ts); checked here so the message shows before sending.
 const MIN_PASSWORD_LENGTH = 8;
 
-/** The Profile tab: who you are, a new password, and signing out. */
+/** The Profile tab: who you are, the back-in-stock alerts you set, a new password, and signing out. */
 export function Profile({ user, onSignOut }: { user: AppUser; onSignOut: () => void }) {
   const navigate = useNavigate();
 
   return (
     <>
       <EditName user={user} />
+
+      <RestockAlerts userId={user.id} />
 
       <ChangePassword email={user.email} />
 

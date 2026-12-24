@@ -22,12 +22,15 @@ export function PayPalPay({
   disabled,
   createOrder,
   onApprove,
+  onCancel,
   onError,
 }: {
   clientId: string;
   disabled: boolean;
   createOrder: () => Promise<string>;
   onApprove: (paypalOrderId: string) => Promise<void>;
+  /** The shopper closed the PayPal window without paying. */
+  onCancel: () => void;
   onError: (message: string) => void;
 }) {
   return (
@@ -38,6 +41,7 @@ export function PayPalPay({
         forceReRender={[disabled]}
         createOrder={() => createOrder()}
         onApprove={(data) => onApprove(data.orderID)}
+        onCancel={() => onCancel()}
         onError={(err) => onError(err instanceof Error ? err.message : "PayPal couldn't complete the payment.")}
       />
     </PayPalScriptProvider>

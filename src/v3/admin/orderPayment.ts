@@ -16,6 +16,12 @@ export const unansweredOf = (o: Order) => (o as StagedOrder).payment_unanswered 
 export const ANSWERING_MS = 2 * 60_000;
 export const answeringNow = (u: { latest_attempt_at: string; in_progress: boolean }, now = Date.now()) =>
   !u.in_progress && now - Date.parse(u.latest_attempt_at) < ANSWERING_MS;
+/** Staff cancelled it while its payment was unanswered, and it was not paid since. */
+export const cancelledUnansweredOf = (o: Order) => (o.status === "cancelled" ? ((o as StagedOrder).cancelled_unanswered ?? null) : null);
+/** The provider holds a payment for this unpaid order that the shop never records by itself: a person settles it there. */
+export const needsPerson = (o: Order) => !!(unansweredOf(o) ?? cancelledUnansweredOf(o))?.needs_person;
+/** Some of its units may have been gone already when it was paid, so a refund should not put them on sale unless staff have them. */
+export const stockWasShort = (o: Order) => !!(o as StagedOrder).stock_short;
 /** A payment arrived after the order was cancelled. */
 export const paidAfterCancelOf = (o: Order) => (o as StagedOrder).paid_after_cancel ?? null;
 
@@ -32,8 +38,16 @@ export function chargeMayHaveMoved(o: Order) {
 
 /** The drawer's line under a cancelled order that was let go before any payment was recorded. */
 export function cancelledUnpaidWords(o: Order) {
-  return (o as StagedOrder).cancelled_unanswered
-    ? " while its payment was unanswered · whether money moved was not known. A payment that still arrives is recorded here and the shop is emailed"
-    : // a checkout let go before it was paid: no money was taken, so none went back
-      " before payment · nothing was charged";
+  const unanswered = cancelledUnansweredOf(o);
+  // a checkout let go before it was paid: no money was taken, so none went back
+  if (!unanswered) return " before payment · nothing was charged";
+  const provider = providerName(o);
+  const was = " while its payment was unanswered · ";
+  if (unanswered.nothing_taken_at) return `${was}${provider} has said since that nothing was charged`;
+  if (unanswered.needs_person)
+    return `${was}${provider} has a payment for it that the shop does not record by itself (${unanswered.reason}). Settle it in ${provider}`;
+  // an older server does not say whether it is still watched
+  if (unanswered.watching === false)
+    return `${was}${provider} never said whether money moved, and the shop no longer asks. Look the order up in ${provider}`;
+  return `${was}whether money moved was not known. A payment that still arrives is recorded here and the shop is emailed`;
 }
