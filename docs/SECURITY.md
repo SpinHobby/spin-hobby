@@ -74,8 +74,16 @@ Supabase Storage (`https://*.supabase.co`, `MODEL_HOSTS` in `scripts/csp.mjs`). 
 - keep the models in the shop's Supabase Storage, or add the host they are kept on to `MODEL_HOSTS` (with its reason), and
 - open a product's 3D view on staging with the policy enforced (or report-only, and check the reports) and see the model turn.
 
-A model at any other address shows as a `connect-src` report while report-only, and fails to load once enforced. Enforcing has not
-been proven for the 3D view: the sample shop has no model.
+A model at any other address shows as a `connect-src` report while report-only, and fails to load once enforced.
+
+**Tried on 2026-12-23**, with a staging-style build served on a local computer with the policy enforced, in headless Chrome at desktop
+and phone size: a product's 3D view opened, showed the model with its pictures and turned when dragged, and nothing was blocked. The
+model was a made-up box (a plain `.glb` with one JPEG picture inside), answered in the browser as if from a `supabase.co` address. The
+first try showed the box without its picture: the viewer unpacks the pictures inside a model and reads them back with `fetch` from
+`blob:` addresses, so `connect-src` now allows `blob:`.
+
+**Not tried:** a real phone, Safari or Firefox, "See it on your shelf" (AR), one of the shop's own models, a model in the shop's real
+storage, and compressed models (Draco, KTX2), whose decoders the shop does not host.
 
 ## The policy
 
@@ -93,7 +101,7 @@ img-src 'self' data: blob: https://api.spinhobby.com https://items-images-produc
 connect-src 'self' https://api.spinhobby.com https://pci-connect.squareup.com https://*.squarecdn.com
   https://pci-connect.squareupsandbox.com https://*.squareup.com https://*.squareupsandbox.com https://*.cardinalcommerce.com
   https://o160250.ingest.sentry.io https://pay.google.com https://www.youtube.com https://www.paypal.com https://www.sandbox.paypal.com
-  https://www.paypalobjects.com https://*.supabase.co https://api.polyhaven.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com;
+  https://www.paypalobjects.com https://*.supabase.co blob: https://api.polyhaven.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com;
 frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com https://*.squarecdn.com https://*.squareup.com
   https://*.squareupsandbox.com https://*.cardinalcommerce.com https://pay.google.com https://www.paypal.com https://www.sandbox.paypal.com;
 worker-src 'self' blob:;
@@ -124,8 +132,8 @@ reason. In short:
 - **Google Fonts**: the stylesheet and the font files.
 - **YouTube**: the playlist player's code, its frame (`youtube-nocookie.com`), thumbnails, and the track titles the playlist
   reads from YouTube's oEmbed (`connect-src https://www.youtube.com`).
-- **Pictures and models**: Square's product photos, photos uploaded through the admin and 3D model files (Supabase Storage), Poly
-  Haven textures in the admin.
+- **Pictures and models**: Square's product photos, photos uploaded through the admin and 3D model files (Supabase Storage), the
+  pictures inside a model (`connect-src blob:`), Poly Haven textures in the admin.
 - **The admin's photo tools** (Gleamshelf editor): on-device models from Hugging Face and Google's MediaPipe storage, fetched as
   data, never run as scripts; WebAssembly (`'wasm-unsafe-eval'`, which allows WebAssembly and not `eval`).
 
@@ -139,8 +147,8 @@ pointing elsewhere, and loading code from any other site.
 - The Gleamshelf editor's Model mode loads Python (Pyodide) from `cdn.jsdelivr.net`. That host serves any npm package, so allowing
   it would let an attacker's script in; it is left out. Model mode's Python step will show up in the reports and would be blocked
   when enforced, until Pyodide is served from the shop's own address.
-- The 3D viewer was not checked in the browser with a real model (the sample shop has none), and the live site cannot report it
-  while `product3d` is off there. Its code comes from the site itself and its decoders are pointed at the site's own
+- The 3D viewer was checked with a sample model on a local computer only (see "3D models" for what was not tried), and the live site
+  cannot report it while `product3d` is off there. Its code comes from the site itself and its decoders are pointed at the site's own
   `/model-decoders/` (`src/v3/storefront/modelViewerChunk.ts`); its model files must be on a host in `MODEL_HOSTS` (see "3D models").
 - Square's hosts are the ones Square's Web Payments SDK CSP guidance lists; the card form cannot load in the local test shop, so
   they are proven only by a sandbox checkout on staging and the live reports. Do one staging sandbox checkout before enforcing.

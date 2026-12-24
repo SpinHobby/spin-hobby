@@ -76,6 +76,11 @@ test("3D model files can be downloaded once the policy is enforced: the model ho
   assert.ok(connect.includes("https://*.supabase.co"), "the shop's Supabase Storage holds its models");
 });
 
+test("a 3D model keeps its surface pictures once the policy is enforced: the viewer fetches them from blob: addresses", () => {
+  assert.ok(directive(policy(), "connect-src").includes("blob:"));
+  for (const name of ["default-src", "script-src"]) assert.ok(!directive(policy(), name).includes("blob:"), `${name} must not allow blob:`);
+});
+
 test("the home page playlist can fetch its track titles from YouTube's oEmbed", () => {
   assert.ok(directive(policy(), "connect-src").includes("https://www.youtube.com"));
 });
