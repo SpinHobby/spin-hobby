@@ -50,7 +50,8 @@ export function PackedSizeCounts() {
       {listing && (
         <Dialog title={`Products without a packed size · ${counts.shop}`} onClose={() => setListing(false)}>
           <p>
-            Couriers price these by the shop's default size. Give their category a size in Categories, or one product its own in Products.
+            Couriers price these by the shop's default size. Give their category a size in Categories, or one product its own in Products. A
+            category that is not in Categories is only Square's: move its products into one of yours first.
           </p>
           <ul className="ad-shipping__places">
             {usingDefault.map((p) => (
