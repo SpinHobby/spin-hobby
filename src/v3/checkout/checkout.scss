@@ -336,6 +336,10 @@
       margin-bottom: 0;
     }
   }
+  // the way forward while Pay is off: the usual hairline can't be made out on the box's tint, in either mode
+  .sh-btn--ghost {
+    border-color: color-mix(in srgb, var(--text) 60%, transparent);
+  }
   &--error {
     background: color-mix(in srgb, var(--red) 12%, var(--surface));
     color: var(--red);
