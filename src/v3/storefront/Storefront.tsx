@@ -89,6 +89,8 @@ import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { PriceEntries } from "./PriceEntries";
 import { heldFrom, useHomeRows } from "./homeRows";
+import { HeroWait, ShopBody } from "./HomeTop";
+import { ShopColumn, useBannerOnTop, useCloverShown } from "./bannerPlace";
 import { priceEntryNamed, priceOfAddress } from "./priceRanges";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
@@ -867,28 +869,42 @@ export default function Storefront() {
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
   const firstHeld = rows.waiting ? heldFrom(layout.sections) : -1;
+  // flag "denseHome": the banner above the category panel, as wide as the page; not while the page has a message to show first
+  const canTop = useBannerOnTop(layout.sections, home?.slides);
+  const onTop = canTop && isHome && !notFound && !store.error;
+  const cloverShown = useCloverShown();
+  const banner = homeReady && home && (
+    <HeroRow
+      heading={intro.h1}
+      slides={home.slides}
+      closingSoon={closingSoon}
+      maxOff={maxOff}
+      onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
+      onSale={() => setNav("Sale")}
+    />
+  );
+  // `ready`: the page's data is here, so the photos may show; before that the wall only holds its place
+  const wall = (ready: boolean) =>
+    wallOn &&
+    !results.error && (
+      <VarietyWall
+        items={ready ? results.items : []}
+        count={isOn("homeCounts") && typeof home?.buyableCount === "number" ? home.buyableCount : 0}
+        currency={currency}
+        a={actions}
+        waiting={!ready || (results.loading && results.items.length === 0)}
+      />
+    );
   const blocks: Record<LayoutSection, React.ReactNode> = {
-    hero: homeReady && home && (
-      <Opening on={isOn("cloverTheme")}>
-        <HeroRow
-          heading={intro.h1}
-          slides={home.slides}
-          closingSoon={closingSoon}
-          maxOff={maxOff}
-          onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
-          onSale={() => setNav("Sale")}
-        />
-        {wallOn && !results.error && (
-          <VarietyWall
-            items={results.items}
-            count={isOn("homeCounts") && typeof home.buyableCount === "number" ? home.buyableCount : 0}
-            currency={currency}
-            a={actions}
-            waiting={results.loading && results.items.length === 0}
-          />
-        )}
-      </Opening>
-    ),
+    // with the banner on top, the wall stays beside the panel, except in Clover, whose banner and wall share one field
+    hero: onTop
+      ? homeReady && !cloverShown && wall(true)
+      : homeReady && (
+          <Opening on={isOn("cloverTheme")}>
+            {banner}
+            {wall(true)}
+          </Opening>
+        ),
     trust: homeReady && <TrustStrip events={pastEvents.length} when={pastWhen} />,
     preorders: homeReady && preorders.length > 0 && (
       // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
@@ -1512,7 +1528,16 @@ export default function Storefront() {
             />
           </main>
         ) : (
-          <div className="sf-wrap sf-body">
+          <ShopBody
+            top={
+              onTop && (
+                <Opening on={isOn("cloverTheme")}>
+                  {banner || <HeroWait />}
+                  {cloverShown && wall(homeReady)}
+                </Opening>
+              )
+            }
+          >
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
             {filtersLayer.mounted && (
               <div
@@ -1600,7 +1625,7 @@ export default function Storefront() {
               )}
             </aside>
 
-            <main ref={mainRef} className="sf-main">
+            <ShopColumn ref={mainRef} className="sf-main">
               {store.error && (
                 <div className="sf-demo-note" role="alert">
                   <b>Can't reach the shop right now.</b> {store.error}{" "}
@@ -1662,7 +1687,7 @@ export default function Storefront() {
               {homeWaiting && (
                 <div className="sf-home-wait" role="status" aria-busy="true">
                   <span className="sh-visually-hidden">Loading the shop</span>
-                  <div className="sh-skeleton sf-home-wait__banner" aria-hidden />
+                  {!onTop && <div className="sh-skeleton sf-home-wait__banner" aria-hidden />}
                   <div className="sf-grid" aria-hidden>
                     {Array.from({ length: 4 }, (_, i) => (
                       <SkeletonCard key={i} n={lively ? i : undefined} />
@@ -1686,8 +1711,8 @@ export default function Storefront() {
                   <Fragment key={s.id}>{blocks[s.id]}</Fragment>
                 ),
               )}
-            </main>
-          </div>
+            </ShopColumn>
+          </ShopBody>
         )}
       </div>
 

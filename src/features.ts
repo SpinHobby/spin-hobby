@@ -153,6 +153,10 @@ const FEATURES = {
    *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
    *  not on the live site until the owner says. */
   priceEntries: { local: true, staging: true, production: false },
+  /** The denser home page: the banner spans the page above the category panel while it is the first block in Page layout (HomeTop.tsx).
+   *  On staging for testing, not on the live site until the owner has looked at six cards
+   *  a row (Admin > Homepage > Page layout) and says so. */
+  denseHome: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
