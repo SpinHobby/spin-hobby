@@ -2,14 +2,14 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { RadioGroup } from "../../components";
 import type { StoreSettings } from "../types";
-import { PHOTO_SIZES, WEBSITE_ONLY_SIDE } from "./photoSize";
+import { PHOTO_SIZES, UNCHOSEN_SQUARE_SIDE, WEBSITE_ONLY_SIDE } from "./photoSize";
 import type { Ctx } from "./Screens";
 
 /** Admin > Settings: the size product photos are kept at. Not shown with a server that has no such setting. Owner only, saved at once. */
 export function PhotoSizeCard({ ctx }: { ctx: Ctx }) {
   const [saving, setSaving] = useState(false);
   const saved = ctx.data.settings.photo_max_side;
-  if (!saved) return null;
+  if (saved === undefined) return null;
 
   const choose = async (side: string) => {
     setSaving(true);
@@ -30,9 +30,15 @@ export function PhotoSizeCard({ ctx }: { ctx: Ctx }) {
   return (
     <section className="ad-card ad-pad">
       <div className="ad-h3">Photo size</div>
+      {!saved && (
+        <p className="ad-muted ad-sm" style={{ margin: 0 }}>
+          Not chosen yet: new photos are {WEBSITE_ONLY_SIDE} px, or {UNCHOSEN_SQUARE_SIDE} px when added to a product already in Square.
+          Bigger photos need more of the server&apos;s memory, so check how much it has free before choosing.
+        </p>
+      )}
       <RadioGroup
         label="How big new product photos are kept, on the long side"
-        value={String(saved)}
+        value={saved ? String(saved) : ""}
         onChange={(side) => void choose(side)}
         options={PHOTO_SIZES.map((s) => ({
           value: String(s.side),

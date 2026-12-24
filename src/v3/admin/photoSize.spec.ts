@@ -16,9 +16,10 @@ const image = (extra: Partial<PreparedImage> = {}): PreparedImage => ({
 });
 
 describe("the shop's photo size", () => {
-  it("is the one chosen, and 3072 with a server that has no such setting", () => {
+  it("is the one chosen, and none until then or with a server that has no such setting", () => {
     expect(shopPhotoSide({ ...DEFAULT_SETTINGS, photo_max_side: 2048 })).toBe(2048);
-    expect(shopPhotoSide(DEFAULT_SETTINGS)).toBe(3072);
+    expect(shopPhotoSide({ ...DEFAULT_SETTINGS, photo_max_side: null })).toBeNull();
+    expect(shopPhotoSide(DEFAULT_SETTINGS)).toBeNull();
   });
 
   it("is a width the product page can ask for, whichever is chosen", () => {

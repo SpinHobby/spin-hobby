@@ -642,7 +642,8 @@ function DraftCard({
         {offered.length ? (
           <DraftPhotos
             draftId={draft.id}
-            shopSide={shopPhotoSide(ctx.data.settings)}
+            // without Square the draft becomes a product of our database only
+            shopSide={ctx.data.readiness?.appAndLocationConnected ? shopPhotoSide(ctx.data.settings) : null}
             onEdited={(d) => onEdited(d as Draft)}
             offered={offered}
             picks={currentPicks}

@@ -359,8 +359,8 @@ export interface StoreSettings {
   storefront_layout?: StorefrontLayout;
   /** The storefront's look (Admin > Homepage > Theme). */
   storefront_theme?: string;
-  /** The longest side product photos are kept at (Admin > Settings > Photo size); missing from a server older than the setting. */
-  photo_max_side?: PhotoSide;
+  /** The longest side product photos are kept at (Admin > Settings > Photo size): null until chosen, missing from a server older than the setting. */
+  photo_max_side?: PhotoSide | null;
 }
 
 export interface Readiness {
