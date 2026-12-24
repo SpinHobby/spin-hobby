@@ -11,7 +11,8 @@ export interface MenuItem {
 
 /**
  * A button that opens a short list of actions ("⋯" on a row: Edit, Duplicate, Delete). Closes on a choice, on Escape and on a click
- * elsewhere. `align="right"` opens it leftwards, for a button near the right edge.
+ * elsewhere; after a choice or Escape the keyboard is back on the button. `align="right"` opens it leftwards, for a
+ * button near the right edge.
  */
 export function Menu({
   label,
@@ -28,13 +29,17 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      // the focused choice is about to go away, and the keyboard's place on the page with it
+      if (root.current?.contains(document.activeElement)) button.current?.focus();
+      setOpen(false);
     };
     document.addEventListener("mousedown", away);
     window.addEventListener("keydown", esc);
@@ -46,6 +51,7 @@ export function Menu({
   return (
     <div className="ui-menu" ref={root}>
       <button
+        ref={button}
         type="button"
         className="ui-menu__trigger"
         aria-haspopup="menu"
@@ -65,6 +71,7 @@ export function Menu({
               disabled={it.disabled}
               className={it.danger ? "is-danger" : ""}
               onClick={() => {
+                button.current?.focus();
                 setOpen(false);
                 it.onSelect();
               }}
