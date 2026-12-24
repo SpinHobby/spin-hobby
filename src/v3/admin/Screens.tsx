@@ -18,6 +18,7 @@ import {
   type BannerAd,
 } from "../../components/shop/adRules";
 import { resized, type PhotoFrame } from "../photo";
+import { BannerPhotoFocus } from "./BannerPhotoFocus";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
 import { useEscape } from "../hooks";
@@ -1773,6 +1774,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   headline: "headline",
   subheading: "subheading",
   image_url: "imageUrl",
+  photo_focus: "photoFocus",
   link_url: "linkUrl",
   is_visible: "isVisible",
   sort_order: "sortOrder",
@@ -2063,6 +2065,8 @@ function SlideRow({
   );
   // the picked product whose face is being marked; the points already saved for the picked ones are loaded for the preview
   const [facing, setFacing] = useState<string | null>(null);
+  // the ad's own photo while the point to keep in view is being marked on it
+  const [framing, setFraming] = useState<string | null>(null);
   const pickedKey = picked.join("|");
   useEffect(() => {
     if (backdrop !== "chosen") return;
@@ -2186,10 +2190,25 @@ function SlideRow({
                 single
                 folder="slides"
                 urls={s.image_url ? [s.image_url] : []}
-                onChange={(urls) => onSave({ image_url: urls[0] ?? null })}
+                onChange={(urls) => onSave({ image_url: urls[0] ?? null, photo_focus: null })}
               />
-              {!s.image_url && <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>}
+              {s.image_url ? (
+                <button
+                  type="button"
+                  className="ad-ads__face"
+                  aria-pressed={framing === s.image_url}
+                  title="Mark the point the banner keeps in view, for example a character's face"
+                  onClick={() => setFraming(framing === s.image_url ? null : s.image_url)}
+                >
+                  ◎ Keep in view
+                </button>
+              ) : (
+                <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>
+              )}
             </div>
+          )}
+          {backdrop === "photo" && s.image_url && framing === s.image_url && (
+            <BannerPhotoFocus url={s.image_url} saved={s.photo_focus} onSave={onSave} onClose={() => setFraming(null)} />
           )}
           {backdrop === "chosen" && (
             <div className="ad-ads__pick">

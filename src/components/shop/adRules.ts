@@ -1,4 +1,5 @@
 import { isOn } from "../../features";
+import type { PhotoFrame } from "../../v3/photo";
 import type { Product } from "../../v3/types";
 import { noPrice } from "./priceOnRequest";
 
@@ -20,6 +21,8 @@ export interface BannerAd {
   headline: string;
   subheading: string | null;
   image_url: string | null;
+  /** The point of the photo in `image_url` to keep in view, and how far in; absent or null: its middle. */
+  photo_focus?: PhotoFrame | null;
   link_url: string | null;
   /** The small tag above the headline ("Pre-orders"). */
   label?: string | null;
@@ -35,9 +38,11 @@ export interface BannerAd {
 }
 
 /** What shows behind an ad: its own photo, product photos, or the mascot when the shop has nothing to show. */
-export function backdropOf(ad: BannerAd): { kind: "photo"; url: string } | { kind: "products"; products: Product[] } | { kind: "mascot" } {
+export function backdropOf(
+  ad: BannerAd,
+): { kind: "photo"; url: string; focus?: PhotoFrame | null } | { kind: "products"; products: Product[] } | { kind: "mascot" } {
   // a shop older than the `backdrop` field: a slide with a photo shows it
-  if (ad.image_url && (ad.backdrop ?? "photo") === "photo") return { kind: "photo", url: ad.image_url };
+  if (ad.image_url && (ad.backdrop ?? "photo") === "photo") return { kind: "photo", url: ad.image_url, focus: ad.photo_focus };
   const products = (ad.products ?? []).filter((p) => p.images.length > 0).slice(0, BACKDROP_PHOTOS);
   return products.length ? { kind: "products", products } : { kind: "mascot" };
 }

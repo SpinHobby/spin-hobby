@@ -217,3 +217,19 @@ describe("swiping the banner on a touch screen", () => {
     expect(container.querySelector(".is-leaving")).toBeNull();
   });
 });
+
+describe("an ad's own photo", () => {
+  const photo = () => document.querySelector<HTMLElement>(".sf-hero__photo img")!.style;
+  const show = (over: Partial<BannerAd>) =>
+    render(<BannerAds ads={[ad("booth", { backdrop: "photo", image_url: "/booth.webp", ...over })]} currency="CAD" />);
+
+  it("is framed on the point the owner marked", () => {
+    show({ photo_focus: { x: 80, y: 25, zoom: 2 } });
+    expect(["--fx", "--fy", "--fz"].map((v) => photo().getPropertyValue(v))).toEqual(["80%", "25%", "2"]);
+  });
+
+  it.each([null, undefined])("keeps its middle without one, also from a shop that does not send it (%s)", (photo_focus) => {
+    show({ photo_focus });
+    expect(photo().length).toBe(0);
+  });
+});
