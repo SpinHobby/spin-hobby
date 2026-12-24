@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_UPLOAD_BYTES, prepareImage, preparedFromBlob } from "./image";
+import { api } from "../../lib/api";
+import { MAX_UPLOAD_BYTES, prepareImage, preparedFromBlob, uploadedWithin } from "./image";
+
+vi.mock("../../lib/api", () => ({ api: vi.fn(async () => ({ url: "https://shop.test/smaller.webp" })) }));
 
 /** The photo the page is given, and what each of its pixels weighs once saved at full quality. */
 let photo = { width: 4000, height: 3000 };
@@ -65,6 +68,24 @@ describe("prepareImage", () => {
   it("saves a JPEG where the browser cannot make a WebP", async () => {
     webp = false;
     expect((await prepareImage(file(), 2048)).type).toBe("image/jpeg");
+  });
+});
+
+describe("uploadedWithin", () => {
+  beforeEach(() => {
+    vi.mocked(api).mockClear();
+    vi.stubGlobal("fetch", async () => ({ blob: async () => sized(1000, "image/webp") }));
+  });
+
+  it("keeps a photo that is small enough", async () => {
+    photo = { width: 900, height: 1200 };
+    expect(await uploadedWithin("https://shop.test/a.webp", 1200)).toBe("https://shop.test/a.webp");
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("uploads a smaller copy of a bigger one", async () => {
+    expect(await uploadedWithin("https://shop.test/a.webp", 1200)).toBe("https://shop.test/smaller.webp");
+    expect(api).toHaveBeenCalledOnce();
   });
 });
 

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { GleamEditorModal, type GleamResult } from "@gleamshelf/react";
 import "@gleamshelf/react/style.css";
 import type { PhotoSide } from "../types";
-import { PHOTO_SIZES } from "./photoSize";
+import { PHOTO_SIZES, WEBSITE_ONLY_SIDE } from "./photoSize";
 
 /**
  * The Gleamshelf photo editor, full screen. Loaded on demand from PhotoUploader so shoppers never download it.
@@ -20,11 +20,11 @@ export default function PhotoEditor({
 }: {
   url: string;
   folder: "products" | "slides";
-  /** The size the shop keeps product photos at: what the choice starts from. */
-  shopSide: PhotoSide;
+  /** The size the shop keeps product photos at: what the choice starts from. Null for a photo that only the website uses: it has one size. */
+  shopSide: PhotoSide | null;
   /** The photo is saved straight in Square, at the size picked. Any other goes there later, when the product does, at the shop's size. */
   inSquare?: boolean;
-  onDone: (result: GleamResult, maxSide: PhotoSide) => void;
+  onDone: (result: GleamResult, maxSide: PhotoSide | null) => void;
   onCancel: () => void;
 }) {
   const [side, setSide] = useState(shopSide);
@@ -33,12 +33,14 @@ export default function PhotoEditor({
       <GleamEditorModal
         open
         source={url}
-        exportOptions={{ maxSize: folder === "slides" ? 1600 : side, type: "image/webp", quality: 0.82 }}
+        exportOptions={{ maxSize: folder === "slides" ? 1600 : (side ?? WEBSITE_ONLY_SIDE), type: "image/webp", quality: 0.82 }}
         doneLabel="Save photo"
         onDone={(result) => onDone(result, side)}
         onCancel={onCancel}
       />
       {folder === "products" &&
+        shopSide !== null &&
+        side !== null &&
         createPortal(
           <label className="sh ad-editor-size">
             Save at

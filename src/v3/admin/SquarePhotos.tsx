@@ -125,7 +125,7 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
   };
 
   /** Saves one photo in Square at `maxSide` (in the place of `replaces`, which is then hidden), and says so when it had to be smaller. */
-  const savePhoto = async (photo: PreparedImage, maxSide: PhotoSide, replaces?: string) => {
+  const savePhoto = async (photo: PreparedImage, maxSide: PhotoSide | null, replaces?: string) => {
     const saved = await api<PhotoLists & { saved?: { width: number; height: number } }>(base, {
       method: "POST",
       body: JSON.stringify({ data: photo.dataUrl, contentType: photo.type, maxSide, replaces }),
@@ -156,7 +156,7 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
       setBusy("");
     }
   };
-  const saveEdit = async (result: GleamResult, maxSide: PhotoSide) => {
+  const saveEdit = async (result: GleamResult, maxSide: PhotoSide | null) => {
     const target = editing;
     setEditing(null);
     if (!target) return;

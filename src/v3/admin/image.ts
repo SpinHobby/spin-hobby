@@ -105,6 +105,16 @@ export async function prepareImage(file: File, maxSize = 1200, quality = 0.82): 
   return { ...image, dataUrl: await toDataUrl(image.blob), originalBytes: file.size };
 }
 
+/** An uploaded product photo at most `maxSize` on its long side: the photo itself when it already is, otherwise a smaller copy, uploaded. */
+export async function uploadedWithin(url: string, maxSize: number): Promise<string> {
+  const blob = await (await fetch(url)).blob();
+  const picture = await createImageBitmap(blob);
+  const side = Math.max(picture.width, picture.height);
+  picture.close();
+  if (side <= maxSize) return url;
+  return uploadPrepared(await prepareImage(new File([blob], "photo", { type: blob.type }), maxSize), "products");
+}
+
 /** Wraps an image the photo editor already sized and encoded, so it uploads like any prepared image. Only one over the limit is made again. */
 export async function preparedFromBlob(blob: Blob, width: number, height: number): Promise<PreparedImage> {
   if (blob.size > MAX_UPLOAD_BYTES) {
