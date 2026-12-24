@@ -1,10 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { statusWords } from "../support/orderWords";
 
 /** What GET /orders/confirmation returns: Order status's summary plus where it goes and how (a pickup order: who collects it, no address). */
 export interface ConfirmedOrder {
   id: number;
   status: string;
+  /** The order's stage by the shop's own rule, as Order status gets it. */
+  stage?: string;
+  /** Paid after it had been cancelled, and the shop is still checking its items. Absent from an older server. */
+  afterCancel?: boolean;
   subtotalCents: number;
   discountCode: string | null;
   discountCents: number;
@@ -27,6 +32,9 @@ export interface ConfirmedOrder {
   /** Set for a pickup order (shipTo is then null): the collector and the owner's instructions. Absent from an older server. */
   pickup?: { firstName: string | null; lastName: string | null; instructions: string | null } | null;
 }
+
+/** Where the order stands and what happens next, in Order status's words. */
+export const confirmedWords = (o: ConfirmedOrder) => statusWords({ ...o, delivery: o.pickup ? "pickup" : "ship" });
 
 /** The confirmation's server answer, shared by the thank-you line above it (pickup or not) and the details card. */
 export function useOrderConfirmation(orderId: number, email: string, enabled = true) {

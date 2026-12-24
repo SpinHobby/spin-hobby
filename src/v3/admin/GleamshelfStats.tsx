@@ -1,9 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { errorMessage } from "../../lib/query";
 import { Button, Card, CardGrid } from "../../components";
 import { useAuth } from "../hooks";
 import { SalesLines, SignupsCard, UsageCard } from "./GleamshelfTraction";
-import { USAGE_WEEKS, applicationText, recentWeeks, type Sales, type Signup, type UsageWeek } from "./tractionText";
+import { SIGNUPS_KEY, USAGE_WEEKS, applicationText, recentWeeks, type Sales, type Signup, type UsageWeek } from "./tractionText";
 
 type Field = "title" | "description" | "series" | "category" | "photos";
 
@@ -51,7 +53,8 @@ export function GleamshelfStats() {
   const [error, setError] = useState(false);
   const isOwner = useAuth().user?.role === "owner";
   const [usage, setUsage] = useState<UsageWeek[] | null>(null);
-  const [signups, setSignups] = useState<Signup[] | null>(null);
+  const signupsQuery = useQuery({ queryKey: SIGNUPS_KEY, queryFn: () => api<Signup[]>("/gleamshelf/signups"), enabled: isOwner });
+  const signups = signupsQuery.data ?? null;
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
   useEffect(() => {
     api<Stats>(`/admin/imports/stats?days=${DAYS}`)
@@ -64,15 +67,14 @@ export function GleamshelfStats() {
     api<UsageWeek[]>(`/gleamshelf/updates/usage?weeks=${USAGE_WEEKS}`)
       .then((weeks) => setUsage(recentWeeks(weeks)))
       .catch(() => setUsage([]));
-    api<Signup[]>("/gleamshelf/signups")
-      .then(setSignups)
-      .catch(() => setSignups([]));
   }, [isOwner]);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(""), 2500);
     return () => clearTimeout(t);
   }, [copied]);
+  // a failed read of the sign-ups leaves their line out of the copied text rather than holding the rest back
+  const ownerNumbersRead = usage !== null && !signupsQuery.isPending;
   const copy = () =>
     navigator.clipboard
       .writeText(applicationText({ windowDays: DAYS, sales: s?.sales ?? null, usage, signups }))
@@ -86,8 +88,8 @@ export function GleamshelfStats() {
   const ownerCards = (withCopy: boolean) =>
     isOwner && (
       <CardGrid>
-        <UsageCard weeks={usage} action={withCopy && copyButton(usage !== null && signups !== null)} />
-        <SignupsCard signups={signups} />
+        <UsageCard weeks={usage} action={withCopy && copyButton(ownerNumbersRead)} />
+        <SignupsCard signups={signups} error={errorMessage(signupsQuery.error)} />
       </CardGrid>
     );
   // an API without the numbers yet: nothing rather than an error on the dashboard; the owner keeps usage, sign-ups and the copy button
@@ -104,7 +106,7 @@ export function GleamshelfStats() {
 
   return (
     <>
-      <Card title={`Gleamshelf, last ${DAYS} days`} padded action={isOwner && copyButton(!!s && usage !== null && signups !== null)}>
+      <Card title={`Gleamshelf, last ${DAYS} days`} padded action={isOwner && copyButton(!!s && ownerNumbersRead)}>
         <p className="ad-muted ad-sm" style={{ margin: "0 0 12px" }}>
           How much listing work the photo app saves. &ldquo;Added unedited&rdquo; means staff added the draft exactly as Gleamshelf wrote it
           (price and stock aside). Only counts are kept, never who did what.

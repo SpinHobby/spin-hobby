@@ -4,7 +4,10 @@ import { useLocalState } from "../hooks";
 import { useSlidingIndicator } from "../../components/hooks";
 import { Collapse } from "../../components/layout/Collapse";
 
-/** Expand/collapse category tree for the storefront sidebar. Counts include subcategories. */
+/**
+ * Expand/collapse category tree for the storefront sidebar. Counts include subcategories. To the keyboard and to screen readers it is
+ * plain nested lists of links with buttons that open a branch, not an ARIA tree: a tree promises arrow keys and holds no links.
+ */
 export function CategoryNav({
   tree,
   totals,
@@ -60,15 +63,15 @@ export function CategoryNav({
   const anyOpen = open.length > 0;
   // The highlight glides to the chosen category, and follows it while branches above open or close. It fades out while the chosen
   // category is folded away inside a closed branch.
-  const ind = useSlidingIndicator<HTMLDivElement>(`${selectedId}|${open.join()}`, "y");
+  const ind = useSlidingIndicator<HTMLElement>(`${selectedId}|${open.join()}`, "y");
 
   const render = (nodes: CategoryNode[], folded = false) => (
-    <ul className="sf-tree" role="group">
+    <ul className="sf-tree">
       {nodes.filter(shown).map((n) => {
         const kids = n.children.filter(shown);
         const isOpen = openSet.has(n.id);
         return (
-          <li key={n.id} role="treeitem" aria-expanded={kids.length ? isOpen : undefined} aria-selected={selectedId === n.id}>
+          <li key={n.id}>
             <div
               className={`sf-tree__row ${selectedId === n.id ? "is-active" : ""}`}
               data-on={selectedId === n.id && !folded}
@@ -79,7 +82,8 @@ export function CategoryNav({
                   type="button"
                   className={`sf-tree__chev ${isOpen ? "is-open" : ""}`}
                   onClick={() => toggle(n.id)}
-                  aria-label={`${isOpen ? "Collapse" : "Expand"} ${n.name}`}
+                  aria-expanded={isOpen}
+                  aria-label={`${n.name} subcategories`}
                 >
                   ›
                 </button>
@@ -88,6 +92,7 @@ export function CategoryNav({
               )}
               <a
                 className="sf-tree__name"
+                aria-current={selectedId === n.id || undefined}
                 {...link(n.id, () => {
                   if (kids.length && !isOpen) toggle(n.id);
                 })}
@@ -113,17 +118,17 @@ export function CategoryNav({
           </button>
         )}
       </div>
-      <div ref={ind.ref} className="sf-tree__list" role="tree" aria-label="Categories">
+      <nav ref={ind.ref} className="sf-tree__list" aria-label="Categories">
         <span className={`sf-tree__ind ${ind.ready ? "is-ready" : ""}`} style={ind.style} aria-hidden />
         <div className={`sf-tree__row ${!selectedId ? "is-active" : ""}`} data-on={!selectedId}>
           <span className="sf-tree__chev sf-tree__chev--leaf" aria-hidden />
-          <a className="sf-tree__name" {...link(null)}>
+          <a className="sf-tree__name" aria-current={!selectedId || undefined} {...link(null)}>
             <span>All categories</span>
             <span className="sf-cats__count">{allCount}</span>
           </a>
         </div>
         {render(tree.roots)}
-      </div>
+      </nav>
     </div>
   );
 }
