@@ -11,7 +11,17 @@ import { productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
 import { productPath } from "../storefront/data";
 import { sectionPath } from "../storefront/landing";
-import { useBoothPhotos, useHomeFacts, useRange, useSoldPieces, yearEvents, type BoothPhoto, type OrgEvent, type RangeTile } from "./data";
+import {
+  boothPhotoAlt,
+  useBoothPhotos,
+  useHomeFacts,
+  useRange,
+  useSoldPieces,
+  yearEvents,
+  type BoothPhoto,
+  type OrgEvent,
+  type RangeTile,
+} from "./data";
 
 const MONTH_NAMES = [
   "January",
@@ -92,7 +102,7 @@ function Booth({ photos }: { photos: BoothPhoto[] }) {
                 }}
                 aria-label={`View larger photo: ${p.caption ?? p.eventName ?? "our booth"}`}
               >
-                <img src={p.imageUrl} alt={p.caption ?? (p.eventName ? `Our booth at ${p.eventName}` : "Our booth")} loading="lazy" />
+                <img src={p.imageUrl} alt={boothPhotoAlt(p)} loading="lazy" />
               </button>
               {(p.caption || p.eventName) && (
                 <p className="org-booth__cap">
@@ -106,11 +116,7 @@ function Booth({ photos }: { photos: BoothPhoto[] }) {
       </div>
       {open && (
         <Dialog title={open.eventName ?? "Our booth"} size="lg" onClose={close}>
-          <img
-            className="org-booth__big"
-            src={open.imageUrl}
-            alt={open.caption ?? (open.eventName ? `Our booth at ${open.eventName}` : "Our booth")}
-          />
+          <img className="org-booth__big" src={open.imageUrl} alt={boothPhotoAlt(open)} />
           {open.caption && <p className="org-booth__cap">{open.caption}</p>}
         </Dialog>
       )}
