@@ -18,10 +18,18 @@ export interface SettledPayment {
   afterCancel?: boolean;
 }
 
-/** The parts of a quote this reads. An API older than these fields sends neither (undefined, never null). */
+/** The parts of a quote this reads. An API older than these fields sends none of them (undefined, never null). */
 export interface PaymentNews {
   paymentChecking?: string | null;
   paymentSettled?: SettledPayment | null;
+  /** How the payment of the order the quote named stands (./unsureNews.ts askAbout). Null: not proven ours, or the shop can't tell. */
+  aboutOrder?: OwnPayment | null;
+}
+
+/** How the payment of one order named by the tab that waits on it stands (the API's QuoteService.ownPayment). */
+export interface OwnPayment extends Omit<SettledPayment, "paid"> {
+  /** `unpaid`: nothing was taken for it, and nothing can be any more. `checking`: a charge of it may still go through. */
+  state: "paid" | "refunded" | "unpaid" | "checking";
 }
 
 /**
@@ -104,13 +112,13 @@ export function checkingNow(quote: PaymentNews | null | undefined, unsure: strin
 }
 
 /** The cart's quantities once a paid order took its items: what it bought comes off, whatever else is in the cart stays. */
-export function afterPurchase(
-  lines: { variationId: string; quantity: number }[],
+export function afterPurchase<Line extends { variationId: string; quantity: number }>(
+  lines: Line[],
   bought: { variationId: string; quantity: number }[],
-): { variationId: string; quantity: number }[] {
+): Line[] {
   const took = new Map<string, number>();
   for (const b of bought) took.set(b.variationId, (took.get(b.variationId) ?? 0) + b.quantity);
-  return lines.map((l) => ({ variationId: l.variationId, quantity: Math.max(0, l.quantity - (took.get(l.variationId) ?? 0)) }));
+  return lines.map((l) => ({ ...l, quantity: Math.max(0, l.quantity - (took.get(l.variationId) ?? 0)) }));
 }
 
 /**
@@ -145,6 +153,8 @@ export const NOT_PAID = "Your earlier payment didn't go through, so you haven't 
 export const NOT_PAID_EMPTY = "Your earlier payment didn't go through, so you haven't been charged.";
 /** NOT_PAID while the tab still waits on another payment, which may have gone through: only this one is called not charged. */
 export const ONE_NOT_PAID = "One of your earlier payments didn't go through, so you haven't been charged for that one.";
+/** Said once, when the earlier payment went through and was given back in full: neither its confirmation nor "you haven't been charged". */
+export const REFUNDED = "Your earlier payment went through and has since been refunded in full.";
 /** Said once, when a check the tab can't follow by order or items ended and the server didn't say how (see Outcome "ended"). */
 export const CHECK_ENDED =
   "We're no longer checking your earlier payment on this page. If it went through, your receipt will be in your email. Not sure? Write to us before you pay again:";

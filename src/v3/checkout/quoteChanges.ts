@@ -125,16 +125,19 @@ export function unconfirmedBy(error: unknown): boolean {
 
 /** The refusals of a charge that say why, and that no money moved. */
 const NOTHING_TAKEN = new Set<unknown>(["PAYMENT_DECLINED", "ORDER_EXPIRED", "DISCOUNT_USED_UP"]);
+/** The 4xx that settle nothing without one of those codes. */
+const UNDECIDED = new Set([402, 408, 409]);
 
 /**
  * The charge was refused and no money moved: a refusal that says so, or a request the shop turned away before it asked for the money
  * (a 4xx). A 402 or 409 without one of those codes settles nothing (the provider hasn't completed the payment yet, or the order is no
- * longer waiting to be paid), and neither does a dropped connection or a 5xx: that charge may have gone through.
+ * longer waiting to be paid), and neither does a dropped connection, a 408 (something in between gave up waiting) or a 5xx: that
+ * charge may have gone through.
  */
 export function refusedForCertain(error: unknown): boolean {
   const { status, payload } = (error ?? {}) as { status?: unknown; payload?: { code?: unknown } };
   if (NOTHING_TAKEN.has(payload?.code)) return true;
-  return typeof status === "number" && status >= 400 && status < 500 && status !== 402 && status !== 409;
+  return typeof status === "number" && status >= 400 && status < 500 && !UNDECIDED.has(status);
 }
 
 /** The provider refused the card or account, so the server says of this order that nothing was taken (`paymentSettled`). */
