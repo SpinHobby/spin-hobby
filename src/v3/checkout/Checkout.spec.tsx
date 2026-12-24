@@ -722,6 +722,17 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     await cartHolds();
   });
 
+  it("turns PayPal's buttons off, and says so, while the approved payment is being taken", async () => {
+    const { answer } = await pressPay("paypal");
+    await screen.findByText("Processing your payment…");
+    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByText(/earlier payment/)).toBeNull();
+    await answer(declined, SILENT);
+    await screen.findByText("Your card was declined.");
+    await payable();
+    expect(screen.queryByText("Processing your payment…")).toBeNull();
+  });
+
   it("after Back and Forward, offers no Pay for it and leads to its confirmation as soon as it is paid", async () => {
     fill(BUY_NOW, [REM]);
     fillCart(MIKU);
