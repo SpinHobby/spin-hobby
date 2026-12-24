@@ -33,6 +33,13 @@ describe("price", () => {
     expect(price(undefined)).toBe("$0.00 CAD");
   });
 
+  it("puts a comma between thousands, in both currencies", () => {
+    expect(price(99999)).toBe("$999.99 CAD");
+    expect(price(123450)).toBe("$1,234.50 CAD");
+    expect(price(1234567890)).toBe("$12,345,678.90 CAD");
+    expect(price(200000, "USD")).toBe("≈ $1,460.00 USD");
+  });
+
   it("{ code: false } drops the code and the ≈ (a struck-out old price beside the real one)", () => {
     expect(price(5500, "CAD", { code: false })).toBe("$55.00");
     expect(price(5500, "USD", { code: false })).toBe("$40.15");

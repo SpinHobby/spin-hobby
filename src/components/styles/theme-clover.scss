@@ -17,7 +17,7 @@ html[data-shop-theme="clover"] .sh {
   }
   .sf-hero__sun,
   .sf-hero__dots button.is-active {
-    background: var(--glow);
+    background-color: var(--glow);
   }
 
   // buttons and chips on the frame: mint fill, deep green text (not gold: they do not ask for the sale)
@@ -79,14 +79,7 @@ html[data-shop-theme="clover"] .sh {
     background: color-mix(in srgb, var(--primary) 14%, transparent);
   }
 
-  // labels that wrote white text for a red or green fill: the text colour of the fill, so they read in the dark too
-  .sh-badge {
-    color: var(--on-primary);
-  }
-  .co-pre {
-    color: var(--on-primary);
-    background: var(--primary);
-  }
+  // labels on a red fill: the text colour of the fill, so they read in the dark too
   .sf-card__chip--closing,
   .sf-pp__off {
     color: var(--on-red-fill);
@@ -281,7 +274,7 @@ html[data-shop-theme="clover"] .sh {
     background: transparent;
   }
   .sf-hero__dots button:not(.is-active) {
-    background: color-mix(in srgb, var(--on-block) 35%, transparent);
+    background-color: color-mix(in srgb, var(--on-block) 35%, transparent);
   }
   .sf-ads__label {
     background: color-mix(in srgb, var(--frame-deep) 70%, transparent);
@@ -1012,10 +1005,6 @@ html[data-shop-theme="clover"] .sh {
       color: var(--text);
     }
   }
-  .sf-cart-line__pre {
-    color: var(--on-primary);
-    background: var(--primary);
-  }
   .sf-stepper {
     border: 0;
     border-radius: 999px;
@@ -1537,17 +1526,17 @@ html[data-shop-theme="clover"] .sh {
     border-color: color-mix(in srgb, var(--on-block) 70%, transparent);
   }
   .sf-opening .sf-hero__dots {
-    gap: 28px; // the dots stay small, their targets are 34px by 44px and do not overlap
+    gap: 10px; // the dots stay small, their targets are 34px by 44px and do not overlap
   }
   .sf-opening .sf-hero__dots button {
     position: relative;
     &:not(.is-active) {
-      background: color-mix(in srgb, var(--on-block) 60%, transparent);
+      background-color: color-mix(in srgb, var(--on-block) 60%, transparent);
     }
     &::before {
       content: "";
       position: absolute;
-      inset: -19px -14px;
+      inset: -10px -5px;
     }
   }
   .sf-opening .sf-ads__nav {

@@ -20,7 +20,8 @@ import { customerName, type AdminData } from "./data";
 import { inUse } from "./inUse";
 import { announceToShip, markOrdersSeen, ORDERS_REFRESH_MS, showOrderInAddress, takeLinkedOrder } from "./orderWatch";
 import { shopDate, shopDay } from "./shopTime";
-import { refundedOf, shippedTabLabel, stageBadge } from "./orderStage";
+import { OrderStageBadge } from "./OrderStageBadge";
+import { refundedOf, shippedTabLabel } from "./orderStage";
 import { OrderDrawer, type Ctx } from "./Screens";
 import { PaymentMark } from "./PaymentWords";
 import "./ordersScreen.scss";
@@ -251,18 +252,13 @@ export function OrdersScreen({ ctx }: { ctx: Ctx }) {
       key: "status",
       header: "Status",
       width: "150px",
-      render: (o) => {
-        const st = stageBadge(o); // the server's one status for the order (orderStage.ts)
-        return (
-          // the stage, and under it a payment that is unanswered or that arrived after a cancel (PaymentWords.tsx)
-          <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
-            <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-              {st.label}
-            </span>
-            <PaymentMark o={o} />
-          </span>
-        );
-      },
+      // the stage, and under it a payment that is unanswered or that arrived after a cancel (PaymentWords.tsx)
+      render: (o) => (
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+          <OrderStageBadge order={o} />
+          <PaymentMark o={o} />
+        </span>
+      ),
     },
     {
       key: "total",
