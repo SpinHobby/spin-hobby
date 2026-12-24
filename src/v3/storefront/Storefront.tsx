@@ -87,6 +87,8 @@ import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from
 import { RecentlyViewed } from "./RecentlyViewed";
 import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
+import { PriceEntries } from "./PriceEntries";
+import { priceEntryNamed, priceOfAddress } from "./priceRanges";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
@@ -109,6 +111,7 @@ import {
   categoryPath,
   homeCopy,
   landingFromPath,
+  priceCopy,
   sectionCopy,
   sectionPath,
   seriesCopy,
@@ -444,9 +447,12 @@ export default function Storefront() {
   // A search lives in the address (/?q=miku), so it can be shared, bookmarked and undone with Back.
   const urlQuery = productId || landing ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
   const urlSeries = productId || landing ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
+  const urlPrice = productId || landing ? null : priceOfAddress(new URLSearchParams(location.search));
   useEffect(() => {
     if (productId) return;
     setWishOnly(false);
+    // a home page price entry is only on at its own address; a range picked in the sidebar stays, as before
+    setFilters((f) => ({ ...f, price: urlPrice?.name ?? (priceEntryNamed(f.price) ? "Any" : f.price) }));
     if (landing?.kind === "section")
       setFilters((f) => ({ ...f, nav: landing.nav, category: ALL, categoryId: null, query: "", series: null }));
     else if (landing?.kind === "series")
@@ -465,7 +471,7 @@ export default function Storefront() {
         series: urlSeries,
       }));
     }
-  }, [productId, landing, landingCategory, urlQuery, urlSeries]);
+  }, [productId, landing, landingCategory, urlQuery, urlSeries, urlPrice]);
 
   const facets = store.facets;
   const results = useProducts(filters, wishOnly ? wishlist.list : null);
@@ -483,7 +489,9 @@ export default function Storefront() {
           : null
         : landing?.kind === "series"
           ? seriesCopy(seriesName!, landing.slug)
-          : null;
+          : urlPrice
+            ? priceCopy(urlPrice)
+            : null;
   const intro = homeCopy();
   // An address the shop has no page for (a mistyped link, an old category): the shop is shown with a note, and search engines are told
   // not to index it, so it can't sit in Google as a copy of the home page. Netlify answers every address with the app, so this is the 404.
@@ -497,7 +505,7 @@ export default function Storefront() {
     description: page?.description ?? intro.description,
     path: notFound ? bare : page ? (page.canonical ?? page.crumbs[page.crumbs.length - 1].path) : "/",
     jsonLd: page && !notFound ? breadcrumbJsonLd(page.crumbs) : null,
-    noindex: notFound || !!urlQuery, // search results are for shoppers, not search engines
+    noindex: notFound || !!urlQuery || !!urlPrice, // search results and price ranges are for shoppers, not search engines
   });
 
   // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
@@ -573,6 +581,14 @@ export default function Storefront() {
     if (location.pathname !== "/" || location.search) go("/");
   };
 
+  const priceEntry = priceEntryNamed(filters.price);
+  /** A range picked in the sidebar. On a price entry's page it takes the place of the entry, so it leaves that address too. */
+  const pickPrice = (price: Filters["price"]) => {
+    setFilters((f) => ({ ...f, price }));
+    if (!priceEntry || price === priceEntry.name) return;
+    go(price === "Any" ? "/" : "/#shop"); // the results are below the home page's rows
+  };
+
   const hasTree = tree.flat.length > 0;
   const categoryTotals = useMemo(() => new Map((facets?.shopCategories ?? []).map((c) => [c.id, c.total])), [facets]);
   const categories = useMemo(() => (facets?.categories ?? []).map((c) => [c.name, c.count] as [string, number]), [facets]);
@@ -583,7 +599,13 @@ export default function Storefront() {
   };
 
   const isHome =
-    filters.nav === "Home" && filters.category === ALL && !filters.categoryId && !filters.query.trim() && !filters.series && !wishOnly;
+    filters.nav === "Home" &&
+    filters.category === ALL &&
+    !filters.categoryId &&
+    !filters.query.trim() &&
+    !filters.series &&
+    !priceEntry &&
+    !wishOnly;
   const hasFilters =
     filters.price !== "Any" ||
     AVAIL.some((a) => filters.avail[a.name] !== DEFAULT_AVAIL[a.name]) ||
@@ -722,7 +744,7 @@ export default function Storefront() {
 
   // Motion: the section underline glides to the chosen tab; a new page fades up (a whole product page, or only the shop column
   // when the address changes inside the shop, so the sidebar stays put).
-  const activeNav = !wishOnly && !productId && !filters.query && !filters.series ? filters.nav : null;
+  const activeNav = !wishOnly && !productId && !filters.query && !filters.series && !priceEntry ? filters.nav : null;
   const navInd = useSlidingIndicator<HTMLElement>(activeNav);
   // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
   const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true, isOn("livelyMotion"));
@@ -732,7 +754,7 @@ export default function Storefront() {
   // Changing tab, category, search or wishlist: the old products fade out, then the new ones rise in one after another.
   // A product page is not another list: the list's name stays as it was, so Back from a product finds the list as it was left.
   const listKey = useRef("");
-  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}|${filters.series}`;
+  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}|${filters.series}|${priceEntry?.slug}`;
   const swap = useContentSwap(listKey.current, results.items);
   // The old list is only hidden while its replacement is really on the way. A list kept from before (Back, Forward) is
   // there at once, and hiding it then would leave an empty space until the swap gave up waiting.
@@ -935,8 +957,11 @@ export default function Storefront() {
     recent: homeReady && <RecentlyViewed a={actions} />,
     under35: homeReady && isOn("under35") && <Under35 a={actions} />,
     fresh: homeReady && isOn("freshRow") && <Fresh a={actions} />,
-    series: homeReady && !!home?.topSeries?.length && (
-      <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
+    series: homeReady && (!!home?.topSeries?.length || isOn("priceEntries")) && (
+      <>
+        <SeriesTiles series={home?.topSeries ?? []} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
+        {isOn("priceEntries") && <PriceEntries onOpen={go} />}
+      </>
     ),
     sold: homeReady && !!home?.recentlySold?.length && <RecentlySold items={home.recentlySold} onOpen={openProduct} />,
     shop: (
@@ -1547,13 +1572,13 @@ export default function Storefront() {
                 ))}
                 <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
                 <div className="sf-pills">
-                  {PRICES.map((pr) => (
+                  {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
                     <button
                       key={pr.name}
                       type="button"
                       className={filters.price === pr.name ? "is-active" : ""}
                       aria-pressed={filters.price === pr.name}
-                      onClick={() => setFilters((f) => ({ ...f, price: pr.name }))}
+                      onClick={() => pickPrice(pr.name)}
                     >
                       {pr.name}
                     </button>

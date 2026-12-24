@@ -149,6 +149,10 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** "Shop by price" under the home page's series tiles (Under $30, $30 to $50, ...), each entry's address (/?price=30-50), and no product
+   *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
+   *  not on the live site until the owner says. */
+  priceEntries: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

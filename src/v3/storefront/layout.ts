@@ -67,7 +67,10 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   trust: { name: "Why shop with us", hint: "Short reasons to trust the shop" },
   preorders: { name: "New pre-orders", hint: "A scrolling row of the newest pre-orders" },
   lists: { name: "Weekly ranking + Just arrived", hint: "Two side-by-side lists" },
-  series: { name: "Shop by series", hint: "Photo tiles of the series with the most to buy (shows with three series or more)" },
+  series: {
+    name: "Shop by series",
+    hint: "Photo tiles of the series with the most to buy (shows with three series or more), and Shop by price under them (only while the price entries feature is on)",
+  },
   recent: { name: "Recently viewed", hint: "What this shopper looked at lately (only shows once they have)" },
   under35: {
     name: "Under $35",
