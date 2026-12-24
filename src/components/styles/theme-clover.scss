@@ -761,6 +761,10 @@ html[data-shop-theme="clover"] .sh {
     background: color-mix(in srgb, var(--on-block) 16%, transparent);
     color: var(--on-block);
   }
+  .sf-lightbox--full :is(.sf-lightbox__close, .sf-lightbox__arrow) {
+    background: var(--surface);
+    color: var(--text);
+  }
 
   // ---- title, price and stock
   .sf-pp__eyebrow,
