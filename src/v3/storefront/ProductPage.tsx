@@ -35,6 +35,7 @@ import {
   type ToastInput,
 } from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
+import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
 import { SHOP_TRANSIT } from "../shopTransit";
@@ -65,6 +66,7 @@ import { relatedPicks, relatedSearches } from "./relatedPicks";
 import { SoldSimilar } from "./SoldSimilar";
 import { ReachRow } from "./ReachRow";
 import { TrustLine } from "./TrustLine";
+import { ProductHeading } from "./ProductHeading";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -947,22 +949,28 @@ function BuyBox({
 
   return (
     <div className="sf-pp__buy">
-      <div className="sf-pp__eyebrow">
-        {p.series && (
-          <Link className="sf-link" to={seriesPath(p.series)}>
-            {p.series}
-          </Link>
-        )}
-        {p.category &&
-          (onCategory ? (
-            <button type="button" className="sf-link" onClick={onCategory}>
-              {p.category}
-            </button>
-          ) : (
-            <span>{p.category}</span>
-          ))}
-      </div>
-      <h1 className="sh-display sf-pp__name">{p.name}</h1>
+      {isOn("productHeading") ? (
+        <ProductHeading p={p} />
+      ) : (
+        <>
+          <div className="sf-pp__eyebrow">
+            {p.series && (
+              <Link className="sf-link" to={seriesPath(p.series)}>
+                {p.series}
+              </Link>
+            )}
+            {p.category &&
+              (onCategory ? (
+                <button type="button" className="sf-link" onClick={onCategory}>
+                  {p.category}
+                </button>
+              ) : (
+                <span>{p.category}</span>
+              ))}
+          </div>
+          <h1 className="sh-display sf-pp__name">{p.name}</h1>
+        </>
+      )}
       <RatingLine summary={reviews} />
       {p.janCode && <div className="sf-pp__sku">JAN {p.janCode}</div>}
 
@@ -1194,6 +1202,8 @@ function savedCheckoutEmail(): string | null {
 // ---------------------------------------------------------------- details
 function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
+    // the breadcrumb cuts a long name short, so a shortened heading leaves the whole of it here
+    ["Full name", isOn("productHeading") && pageHeading(p) !== p.name ? p.name : ""],
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
     ["Version", p.version ?? ""],
