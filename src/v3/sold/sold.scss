@@ -2,6 +2,10 @@
 .sold-wrap {
   max-width: 1180px;
 
+  // .ev-lead is coloured for the events page's dark block; this page's intro sits on the page itself
+  .sold-lead {
+    color: var(--text2);
+  }
   .ev-lead a {
     color: var(--blue);
     font-weight: 600;
@@ -84,6 +88,49 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+// "Ask us to find one" (shop.scss .sf-ask). Its Ask and Cancel buttons look as they do in the shop, whose own rules for them
+// (storefront.scss) are not this page's to count on: .sf-link only applies inside the shop's root.
+.sold-ask {
+  margin-top: 6px;
+  overflow-wrap: anywhere; // a long email in "Got it" stays inside its narrow card
+
+  &.sf-ask__open {
+    align-self: flex-start;
+  }
+
+  .sh-input {
+    text-overflow: ellipsis;
+  }
+
+  // in the narrowest cards "Sending…" and Cancel barely fit side by side: Cancel goes below rather than breaking inside a word
+  .sf-ask__actions {
+    flex-wrap: wrap;
+  }
+
+  .sf-buy {
+    padding: 9px 16px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--cta);
+    color: var(--on-cta);
+    font-size: 14px;
+    font-weight: 700;
+
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
+
+  .sf-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--blue);
+    font-size: 14px;
+    font-weight: 700;
+  }
 }
 
 .sold-more {
