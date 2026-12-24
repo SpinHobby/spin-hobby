@@ -10,6 +10,7 @@ import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
 import { afterPurchase } from "../checkout/paymentSettled";
 import { changeLines, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
+import { priceEntryNamed, type PriceEntry } from "./priceRanges";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -72,7 +73,7 @@ export interface Filters {
   category: string; // "All categories" or a Square category name (only when the shop has no category tree)
   categoryId: string | null; // shop category; the server includes all of its subcategories
   avail: Record<AvailName, boolean>;
-  price: PriceName;
+  price: PriceName | PriceEntry["name"];
   sort: ShopSort;
   query: string;
   /** A series by its address form ("re-zero"), from a /series/<slug> page. */
@@ -109,13 +110,23 @@ function toQuery(f: Filters, wishlistIds: string[] | null) {
   else if (f.category !== ALL) q.set("category", f.category);
   const statuses = AVAIL.filter((a) => f.avail[a.name]).flatMap((a) => a.statuses);
   if (statuses.length < AVAIL.flatMap((a) => a.statuses).length) q.set("status", statuses.length ? statuses.join(",") : "none");
-  const price = PRICES.find((p) => p.name === f.price)!;
+  const price = priceEntryNamed(f.price) ?? PRICES.find((p) => p.name === f.price)!;
   if (price.min !== null) q.set("min", String(price.min));
   if (price.max !== null) q.set("max", String(price.max));
   if (f.query.trim()) q.set("q", f.query.trim());
   if (f.series) q.set("series", f.series);
   if (wishlistIds) q.set("ids", wishlistIds.join(","));
   return q;
+}
+
+/** How many items the shop lists at a home page price entry's address: the same question its page asks, for one item. */
+export async function countAtPrice(price: PriceEntry["name"]) {
+  const q = toQuery(
+    { nav: "Home", category: ALL, categoryId: null, avail: DEFAULT_AVAIL, price, sort: "featured", query: "", series: null },
+    null,
+  );
+  q.set("limit", "1");
+  return (await api<ProductPage>(`/products?${q}`)).total;
 }
 
 export interface Facets {
