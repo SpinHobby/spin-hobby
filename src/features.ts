@@ -153,6 +153,10 @@ const FEATURES = {
    *  the full name in the details below; a product without them keeps its full name (pageHeading in productName.ts). On staging for
    *  testing, not on the live site until the owner says. */
   productHeading: { local: true, staging: true, production: false },
+  /** "Full photo" on a product page's picture, and the enlarged view it opens: the whole photo at its own shape without bars, swiped,
+   *  pinched or double-tapped, and closed with a swipe down (Lightbox.tsx, FullPhoto.tsx). On staging for testing, not on the live site
+   *  until the owner has tried pinch and swipe on a real phone. */
+  fullPhoto: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

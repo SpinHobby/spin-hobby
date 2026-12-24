@@ -6,7 +6,6 @@ import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -25,15 +24,7 @@ import {
 } from "../format";
 import { useAuth } from "../hooks";
 import { HEART_ART } from "../mascots";
-import {
-  markJustOn,
-  useFlash,
-  useImageWait,
-  useModalFocus,
-  usePresence,
-  useSlidingIndicator,
-  type ToastInput,
-} from "../../components/hooks";
+import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
 import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
@@ -46,7 +37,6 @@ import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
-  photo,
   isCutout,
   productPhoto,
   frameOf,
@@ -67,6 +57,7 @@ import { SoldSimilar } from "./SoldSimilar";
 import { ReachRow } from "./ReachRow";
 import { TrustLine } from "./TrustLine";
 import { ProductHeading } from "./ProductHeading";
+import { Lightbox } from "./Lightbox";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -521,6 +512,13 @@ function Gallery({ p }: { p: Product }) {
     if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
   };
 
+  const closeZoom = () => {
+    setZoom(false);
+    // the phone's strip of photos comes back at the one last looked at
+    const el = stripRef.current;
+    if (isOn("fullPhoto") && el) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
+  };
+
   const s = normalizeStatus(p.status);
   const meta = STATUS_META[s];
   const off = discountPct(p);
@@ -621,104 +619,27 @@ function Gallery({ p }: { p: Product }) {
             </div>
           </>
         )}
-        <span className="sf-pp__zoomhint" aria-hidden>
-          {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
-        </span>
+        {isOn("fullPhoto") ? (
+          <>
+            {canPanAny && (
+              <span className="sf-pp__zoomhint sf-pp__zoomhint--drag" aria-hidden>
+                Drag to see more
+              </span>
+            )}
+            <button type="button" className="sf-pp__full" aria-haspopup="dialog" onClick={() => setZoom(true)}>
+              <ShopIcon name="expand" />
+              Full photo
+            </button>
+          </>
+        ) : (
+          <span className="sf-pp__zoomhint" aria-hidden>
+            {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
+          </span>
+        )}
         {turn}
       </div>
-      {zoom && (
-        <Lightbox
-          images={images}
-          cutouts={p.cutouts}
-          productId={p.id}
-          index={i}
-          name={p.name}
-          onIndex={go}
-          onClose={() => setZoom(false)}
-        />
-      )}
+      {zoom && <Lightbox images={images} cutouts={p.cutouts} productId={p.id} index={i} name={p.name} onIndex={go} onClose={closeZoom} />}
     </div>
-  );
-}
-
-function Lightbox({
-  images,
-  cutouts,
-  productId,
-  index,
-  name,
-  onIndex,
-  onClose,
-}: {
-  images: string[];
-  cutouts?: string[];
-  /** The product, for the background its transparent photos show on. */
-  productId?: string;
-  index: number;
-  name: string;
-  onIndex: (n: number) => void;
-  onClose: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  // opened from one photo and closed on another: the first is hidden by then, so focus goes to the one now showing
-  useModalFocus(box, { onClose, fallback: () => document.querySelector<HTMLElement>(".sf-pp__slide.is-active") });
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") onIndex(index - 1);
-      if (e.key === "ArrowRight") onIndex(index + 1);
-    };
-    window.addEventListener("keydown", keys);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", keys);
-    };
-  }, [index, onIndex]);
-  // drawn at the top of the site's own root, as the 3D view is: inside the sticky photo column the page header covered its Close button
-  return createPortal(
-    <div ref={box} className="sf-lightbox" role="dialog" aria-modal="true" aria-label={`${name} photos`} onClick={onClose}>
-      <img
-        {...photo(images[index], 1600, isCutout({ cutouts }, images[index]), productId)}
-        // the enlarged photo fills up to the whole window: the copy that is sharp at that size on this screen
-        {...photoSources(images[index], "min(100vw, 100vh)")}
-        alt={`${name}, photo ${index + 1} of ${images.length}`}
-        onClick={(e) => e.stopPropagation()}
-      />
-      <button data-autofocus type="button" className="sf-lightbox__close" onClick={onClose} aria-label="Close">
-        ×
-      </button>
-      {images.length > 1 && (
-        <>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--prev"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index - 1);
-            }}
-            aria-label="Previous photo"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--next"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index + 1);
-            }}
-            aria-label="Next photo"
-          >
-            ›
-          </button>
-          <span className="sf-lightbox__count">
-            {index + 1} / {images.length}
-          </span>
-        </>
-      )}
-    </div>,
-    document.querySelector(".sh") ?? document.body,
   );
 }
 
