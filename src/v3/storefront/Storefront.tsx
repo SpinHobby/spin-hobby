@@ -1760,9 +1760,10 @@ export default function Storefront() {
  * Who the shop is, right under the banner: what a first-time visitor wants to know before trusting a shop they have not heard of.
  * A real place and real events come first (any shop can write "authentic"), then the two promises. The first two lead to the
  * pages that back them up. `events` is how many events the shop has been at lately and `when` says when ("in 2026"; recentPastEvents in events/dates.ts).
+ * Behind the noDutiesLine flag a fifth fact gets a row of its own under the four, so the two and four column rows stay full.
  */
-function TrustStrip({ events, when }: { events: number; when: string }) {
-  const items: { icon: ShopIconName; title: string; text: string; to?: string }[] = [
+export function TrustStrip({ events, when }: { events: number; when: string }) {
+  const items: { icon: ShopIconName; title: string; text: string; to?: string; ownRow?: boolean }[] = [
     { icon: "pin", title: "Based in Calgary, Alberta", text: "From fans, for fans, since 2022", to: "/about" },
     events > 0
       ? {
@@ -1774,6 +1775,9 @@ function TrustStrip({ events, when }: { events: number; when: string }) {
       : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
     { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
     { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
+    ...(isOn("noDutiesLine")
+      ? [{ icon: "box" as const, title: "No duties or brokerage within Canada", text: "Orders ship from Calgary", ownRow: true }]
+      : []),
   ];
   return (
     <ul className="sf-trust" aria-label="About the shop">
@@ -1790,7 +1794,7 @@ function TrustStrip({ events, when }: { events: number; when: string }) {
           </>
         );
         return (
-          <li key={t.title}>
+          <li key={t.title} className={t.ownRow ? "sf-trust__row" : undefined}>
             {t.to ? (
               <Link to={t.to} className="sf-trust__link">
                 {inner}

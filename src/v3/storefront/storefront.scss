@@ -5853,6 +5853,13 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
     color: var(--primary);
     background: color-mix(in srgb, var(--primary) 9%, transparent);
   }
+  // a fact with a row to itself, centred under the others (the "no duties" line)
+  li.sf-trust__row {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: 12px;
+    border-left: 0;
+  }
   b {
     font-size: 14px;
     transition: color 0.2s;
@@ -5870,6 +5877,9 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
     li:nth-child(odd) {
       border-left: 0;
       padding-left: 2px;
+    }
+    li.sf-trust__row {
+      margin-top: 0;
     }
   }
 }
