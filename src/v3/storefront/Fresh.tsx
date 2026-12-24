@@ -1,35 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { ScrollRow } from "../../components/layout/ScrollRow";
-import { api } from "../../lib/api";
 import { track } from "../../lib/analytics";
-import type { ProductPage as ProductList } from "../types";
+import type { Product } from "../types";
 import { ProductCard, type CardActions } from "./ProductViews";
 
-const SHOWN = 12;
-const LEAST = 4;
-
-const ask = (days: number) =>
-  api<ProductList>(`/products?${new URLSearchParams({ limit: String(SHOWN), buyable: "true", since: String(days), sort: "new" })}`).then(
-    (r) => (r.items ?? []).slice(0, SHOWN),
-  );
-
 /**
- * Home block "Added this week": items that can be bought now and were first added to the shop in the last 7 days, newest first. With
- * fewer than four, the last 14 days ("Added in the last two weeks"); with fewer than four again, nothing at all. Each card says "New",
- * never a date (the list does not carry one). Nothing while it loads or if it fails.
+ * Home block "Added this week": items that can be bought now and were first added to the shop in the last 7 days, newest first; `wide`:
+ * the last 14 days, when the week had fewer than four ("Added in the last two weeks"). homeRows.ts reads them and says which show. Each
+ * card says "New", never a date (the list does not carry one). Nothing at all without items.
  */
-export function Fresh({ a }: { a: CardActions }) {
-  const { data } = useQuery({
-    queryKey: ["products", "fresh"],
-    staleTime: 60_000,
-    queryFn: async () => {
-      const week = await ask(7);
-      if (week.length >= LEAST) return { items: week, wide: false };
-      return { items: await ask(14), wide: true };
-    },
-  });
-  if (!data || data.items.length < LEAST) return null;
-  const title = data.wide ? "Added in the last two weeks" : "Added this week";
+export function Fresh({ a, items, wide }: { a: CardActions; items: Product[]; wide: boolean }) {
+  if (!items.length) return null;
+  const title = wide ? "Added in the last two weeks" : "Added this week";
   return (
     <section className="sf-fresh" aria-labelledby="fresh-title">
       <div className="sf-section-head">
@@ -38,7 +19,7 @@ export function Fresh({ a }: { a: CardActions }) {
         </h2>
       </div>
       <ScrollRow className="sf-pre-row" label={title}>
-        {data.items.map((x) => (
+        {items.map((x) => (
           // the wrapper only listens for the click
           <div
             key={x.id}

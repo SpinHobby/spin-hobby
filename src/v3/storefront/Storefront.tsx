@@ -88,6 +88,7 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { PriceEntries } from "./PriceEntries";
+import { heldFrom, useHomeRows } from "./homeRows";
 import { priceEntryNamed, priceOfAddress } from "./priceRanges";
 import { VarietyWall } from "./VarietyWall";
 import { LazyBlock } from "./LazyBlock";
@@ -612,9 +613,8 @@ export default function Storefront() {
     filters.category !== ALL ||
     !!filters.categoryId;
 
-  const preorders = home?.preorders ?? [];
-  const ranking = home?.ranking ?? [];
-  const arrived = home?.newInStock ?? [];
+  const rows = useHomeRows(isHome && !productId, home, layout.sections);
+  const { preorders, ranking, arrived } = rows;
   const closingSoon = home?.promos?.closingSoon ?? 0;
   const maxOff = home?.promos?.maxDiscountPct ?? 0;
   const storeEmpty = facets !== null && facets.total === 0;
@@ -866,6 +866,7 @@ export default function Storefront() {
   useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const firstBlock = layout.sections.find((s) => s.visible)?.id;
+  const firstHeld = rows.waiting ? heldFrom(layout.sections) : -1;
   const blocks: Record<LayoutSection, React.ReactNode> = {
     hero: homeReady && home && (
       <Opening on={isOn("cloverTheme")}>
@@ -955,8 +956,8 @@ export default function Storefront() {
       </section>
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
-    under35: homeReady && isOn("under35") && <Under35 a={actions} />,
-    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} />,
+    under35: homeReady && isOn("under35") && <Under35 a={actions} items={rows.under35} />,
+    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} items={rows.fresh} wide={rows.freshWide} />,
     series: homeReady && (!!home?.topSeries?.length || isOn("priceEntries")) && (
       <>
         <SeriesTiles series={home?.topSeries ?? []} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
@@ -1669,14 +1670,14 @@ export default function Storefront() {
                   </div>
                 </div>
               )}
-              {layout.sections.map((s) =>
+              {layout.sections.map((s, i) =>
                 !s.visible || !blocks[s.id] ? null : lazyRows ? (
                   // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx); the first block never waits
                   <LazyBlock
                     key={s.id}
                     id={s.id}
                     wait={lazyWait && s.id !== firstBlock}
-                    hold={homeWaiting}
+                    hold={homeWaiting || (firstHeld >= 0 && i >= firstHeld)}
                     size={s.id === "shop" && view !== "list" ? (w) => gridGuess(w, results.items.length, view === "compact") : undefined}
                   >
                     {blocks[s.id]}
