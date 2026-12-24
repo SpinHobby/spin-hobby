@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { useEscape } from "../hooks";
 import { adminPhoto } from "../photo";
@@ -12,6 +13,7 @@ import { MissingTransparent } from "./MissingTransparent";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Ctx } from "./Screens";
 import { SkippedProducts, type SkippedProduct } from "./SkippedProducts";
+import { MISSING_KEY } from "./transparentCandidates";
 import { useJobNews } from "./useJobNews";
 import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 
@@ -250,6 +252,7 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
   const [help, setHelp] = useState(false);
   const [library, setLibrary] = useState(false);
   const backgrounds = useBackgrounds();
+  const queryClient = useQueryClient();
 
   const load = useCallback(async () => {
     try {
@@ -300,7 +303,14 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
           {help ? "Hide set-up" : "Set-up help"}
         </button>
       </div>
-      {library && <BackgroundsLibrary ctx={ctx} backgrounds={backgrounds} />}
+      {library && (
+        <BackgroundsLibrary
+          ctx={ctx}
+          backgrounds={backgrounds}
+          // making the older cut-outs transparent takes them off the list of older photos
+          onChanged={() => void queryClient.invalidateQueries({ queryKey: MISSING_KEY })}
+        />
+      )}
       {library && <ProductBackgroundsPanel ctx={ctx} backgrounds={backgrounds} />}
 
       <section className={`ad-card ad-photoq__status ${online.length ? "is-on" : "is-off"}`}>
