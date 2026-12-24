@@ -47,6 +47,7 @@ import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact, PickupIn
 import {
   changedReason,
   codeLosesFreeShipping,
+  codeTakenOff,
   declinedBy,
   noCertainAnswer,
   refusedForCertain,
@@ -365,6 +366,10 @@ export default function Checkout() {
   const [appliedCode, setAppliedCode] = useState(rememberedCode);
   useEffect(() => rememberCode(appliedCode), [appliedCode]);
   const [codeMessage, setCodeMessage] = useState("");
+  // a code that applied and was then taken off raises the total: said by the Pay button too, since phones fold the summary away (one
+  // refused as it is typed in the summary is answered there)
+  const codeApplied = useRef(!!appliedCode);
+  const [codeOff, setCodeOff] = useState<{ code: string; why: string } | null>(null);
   // ship or pick up in Calgary, and the gift note (PickupAndGift.tsx; behind the localPickup flag)
   const [delivery, setDelivery] = useState<Delivery>("ship");
   const [gift, setGift] = useState<Gift>(NO_GIFT);
@@ -414,6 +419,7 @@ export default function Checkout() {
       // unrelated cart must not be tied to that payment by it
       cartEmptied();
       setAppliedCode("");
+      setCodeOff(null);
     }
   }, [hasItems, restoring, paying]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
@@ -570,8 +576,13 @@ export default function Checkout() {
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
       setAppliedCode("");
-    } else if (answer.discount) setCodeMessage("");
-  }, [answer, askedKey, quoteKey]);
+      if (codeApplied.current) setCodeOff({ code: appliedCode, why: answer.discountMessage });
+      codeApplied.current = false;
+    } else if (answer.discount) {
+      setCodeMessage("");
+      codeApplied.current = true;
+    }
+  }, [answer, askedKey, quoteKey, appliedCode]);
 
   const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
   const billErrors = billingSame || pickup ? {} : addressErrors(bill);
@@ -609,14 +620,14 @@ export default function Checkout() {
           ? "Working out your totals…"
           : "";
 
-  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
+  // the cart changed or couldn't be priced, or its code was taken off: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
   // Not while a payment is being checked (its own message is the one thing said there), nor while this page's own charge is
   // running (totals asked for meanwhile already count the item as bought).
   // What the buyer's own unsure payment holds may count as sold only because of that payment: it is never called so, nor taken out by
   // "Update my cart" (removing it stays their choice).
   const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
   const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
-  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError);
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
@@ -1084,6 +1095,7 @@ export default function Checkout() {
           setPaidBeside(null);
           setEndedElsewhere([]);
           setPayError("");
+          setCodeOff(null);
         }}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
@@ -1377,6 +1389,7 @@ export default function Checkout() {
                   {quoteProblem && (
                     <QuoteProblem
                       id={`${reasonId}-quote`}
+                      codeOff={codeOff ? codeTakenOff(codeOff.code, codeOff.why, totals ? totalLabel : "") : ""}
                       warnings={warnings}
                       error={quoteError}
                       onUpdate={updateByPay}
@@ -1609,6 +1622,8 @@ export default function Checkout() {
                   const code = codeInput.trim();
                   if (!code) return;
                   setCodeMessage("");
+                  setCodeOff(null);
+                  codeApplied.current = false;
                   setAppliedCode(code);
                 }}
                 onRemove={() => {

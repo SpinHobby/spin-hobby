@@ -1387,6 +1387,10 @@ describe("Checkout, with a discount code for one use per customer", () => {
     typeEmail(" Hana@Example.com");
     await screen.findByText(USED);
     await total("58.99");
+    // said by the Pay button with the new total, and marked on the folded summary; paying stays possible
+    await screen.findByText(`The code ${CODE} has been taken off. ${USED} Your total is now $58.99 CAD.`);
+    within(screen.getByRole("button", { name: /order summary/ })).getByRole("img", { name: "Needs your attention" });
+    await payable();
     expect(shop.quotes.find((asked) => asked.email)).toMatchObject({ email: "hana@example.com", discountCode: CODE });
     await waitFor(() => expect(shop.quotes.at(-1)).not.toHaveProperty("email"));
     expect(shop.payments).toBe(0);
@@ -1400,8 +1404,19 @@ describe("Checkout, with a discount code for one use per customer", () => {
     typeEmail("hanako@example.com");
     apply();
     await total("48.99");
-    expect(screen.queryByText(USED)).toBeNull();
+    expect(screen.queryByText(new RegExp(USED))).toBeNull();
     await payable();
+  });
+
+  it("answers a code refused as it is typed beside its box only", async () => {
+    shopWithCode();
+    open();
+    await payable();
+    apply();
+    await screen.findByText(USED);
+    await payable();
+    expect(screen.queryByText(/has been taken off/)).toBeNull();
+    expect(screen.queryByRole("img", { name: "Needs your attention" })).toBeNull();
   });
 
   it("asks once for an email typed at a stretch, and not at all for an unfinished one", async () => {
