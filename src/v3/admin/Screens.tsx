@@ -64,6 +64,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { OrderLabel } from "./OrderLabel";
+import { unusedLabel, useShippingLabel, voidLabelWords } from "./shippingLabel";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { OrderStageBadge } from "./OrderStageBadge";
 import { can, refundedOf, type StagedOrder } from "./orderStage";
@@ -1536,6 +1537,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
   const canRefund = can(o, "refund");
   const refunded = refundedOf(o);
   const provider = o.provider === "square" ? "Square" : "PayPal";
+  const label = unusedLabel(o, useShippingLabel(o).data?.label);
   const patchOrder = (patch: Partial<StagedOrder>) =>
     ctx.setData((d) => ({ ...d, orders: d.orders.map((x) => (x.id === o.id ? { ...x, ...patch } : x)) }));
   /** Shows a change at once, then reads the order again, so its stage and actions are the server's after every step. */
@@ -1582,9 +1584,9 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       });
       update({ status: res.status });
       ctx.flash(
-        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}${label ? ` · ${voidLabelWords(label)}` : ""}`,
       );
-      onClose();
+      if (!label) onClose();
     } catch (e) {
       ctx.flash(errMsg(e));
       setConfirmRefund(false);
@@ -1622,7 +1624,15 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       footer={
         <>
           {isOn("orderRefundTools") ? (
-            <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
+            <OrderMoneyActions
+              order={o}
+              label={label}
+              isOwner={ctx.isOwner}
+              disabled={busy !== ""}
+              flash={ctx.flash}
+              update={update}
+              onClose={onClose}
+            />
           ) : (
             canRefund && (
               <button

@@ -214,3 +214,36 @@ describe("Buy label in the order drawer", () => {
     expect(api).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the label of an order that is not going out", () => {
+  const VOID = "A shipping label costing $24.10 was bought: void it at EasyPost to get that money back.";
+  beforeEach(() => {
+    answer = { canBuy: false, label: LABEL };
+  });
+
+  it.each([
+    ["cancelled", { status: "refunded", stage: "cancelled" }],
+    ["refunded", { status: "refunded", stage: "refunded" }],
+  ] as const)("is marked not to be used once the order is %s, for staff too", async (what, order) => {
+    const { container } = show({ ...order, actions: [] }, false);
+    await screen.findByText("Do not use this label");
+    expect(container.textContent).toContain(`Do not use this label: the order was ${what}. ${VOID}`);
+  });
+
+  it("is not marked while the order still ships, nor when it was refunded after shipping", async () => {
+    show({ partly_refunded: true, refunded_cents: 500 });
+    await screen.findByRole("link", { name: "Open label" });
+    expect(screen.queryByText("Do not use this label")).toBeNull();
+    cleanup();
+    show({ status: "refunded", stage: "refunded", shipped_at: "2026-12-20T18:00:00.000Z", actions: [] });
+    await screen.findByRole("link", { name: "Open label" });
+    expect(screen.queryByText("Do not use this label")).toBeNull();
+  });
+
+  it("says a purchase EasyPost never confirmed may still have to be voided", async () => {
+    answer = { canBuy: false, label: { ...LABEL, status: "buying", trackingNumber: null, labelUrl: null } };
+    const { container } = show({ status: "refunded", stage: "cancelled", actions: [] });
+    await screen.findByText("Do not use this label");
+    expect(container.textContent).toContain("may have been bought (EasyPost has not confirmed it): if it was, void it at EasyPost");
+  });
+});
