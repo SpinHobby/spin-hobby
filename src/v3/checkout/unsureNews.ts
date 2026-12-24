@@ -2,13 +2,14 @@
  * How checkout follows EVERY unsure payment of this tab, not only the first (the list in ./ownHold.ts). Two sources of news:
  *  - the cart's own quote (POST /cart/quote for what is in the cart): its `paymentChecking` keeps Pay off for this cart, and its
  *    `paymentSettled` is taken when it names an order the tab waits on (cartNews);
- *  - one quote per payment waited on, of that payment's own items (askAbout), asked every 30 seconds while it is waited on: the
- *    server answers for the latest checkout of the buyer about those items, so each payment's news arrives whatever the cart holds
- *    now, and a payment hidden behind a later one in a cart that holds both is still heard of (entryNews).
+ *  - one quote per payment waited on, of that payment's own items (askAbout), asked every 30 seconds while it is waited on: it names
+ *    the order when that is known, and the server says how that very payment stands (`aboutOrder`), whatever the cart holds now,
+ *    however long ago it was settled and whatever was ordered since (entryNews). An API that doesn't know the question answers for the
+ *    buyer's latest checkout about those items, for a day.
  * A quote is GET-like (nothing is saved by asking). Pay stays off for a cart that holds an item of a payment still waited on until
  * its news has come (pendingHere), so a payment that went through is never paid twice because its news was late. When the server has
  * nothing to say about it, that news has not come: the payment stays waited on (`unansweredSince`) and is still asked about. The
- * server's silence can last for good (settled more than a day ago, refunded, never received), so Pay can't stay off until it ends:
+ * server's silence can last for good (staff cancelled it unanswered, the charge was never received), so Pay can't stay off until it ends:
  * after ASK_FOR_MS the page says it can't find out, and the buyer may choose to pay again knowing the risk (cantTell).
  * Kept free of side effects so `npm run test:checkout` runs it as it is.
  */
@@ -16,11 +17,13 @@ import { covers, orderUnsure, type WaitingOn } from "./ownHold.ts";
 import {
   CHECK_ENDED,
   CHECKING_EMPTY,
+  CHECKING_HERE,
   checkingNow,
   NOT_PAID,
   NOT_PAID_EMPTY,
   ONE_NOT_PAID,
   outcomeOf,
+  REFUNDED,
   UNANSWERED_EMPTY,
   type PaymentNews,
   type SettledPayment,
@@ -35,8 +38,9 @@ export const ASK_FOR_MS = 120_000;
 const ASK_EVERY_MS = 30_000;
 const ASK_SELDOM_MS = 300_000;
 
-/** The page has asked long enough: whether this payment went through can't be found out here. */
-export const cantTell = (on: WaitingOn, now = Date.now()) => on.unansweredSince !== undefined && now - on.unansweredSince >= ASK_FOR_MS;
+/** The page has asked long enough: whether this payment went through can't be found out here (one the shop said was paid is known). */
+export const cantTell = (on: WaitingOn, now = Date.now()) =>
+  !on.taken && on.unansweredSince !== undefined && now - on.unansweredSince >= ASK_FOR_MS;
 
 /** How often the payments waited on are asked about (askAbout). */
 export const askEvery = (list: WaitingOn[]) => (list.every((w) => cantTell(w)) ? ASK_SELDOM_MS : ASK_EVERY_MS);
@@ -91,7 +95,7 @@ export const askable = (list: WaitingOn[]) => list.filter((w) => w.variationIds.
 /**
  * The quote that asks about one payment waited on: its own items and nothing else (no code: a code limited in uses would tie the
  * answer to a later checkout of other items with that code). With no order known, the code goes too: it may be all that ties the
- * payment to these items. Where it ships doesn't change the answer; the cart's own is sent.
+ * payment to these items. Where it ships doesn't change the answer; the cart's own is sent. The order itself is named when known.
  */
 export function askAbout(on: WaitingOn, where: { country: string; province: string }) {
   return {
@@ -100,6 +104,7 @@ export function askAbout(on: WaitingOn, where: { country: string; province: stri
     country: where.country,
     province: where.province,
     ...(on.order === null && on.code ? { discountCode: on.code } : {}),
+    ...(on.order !== null ? { aboutOrder: on.order } : {}),
   };
 }
 
@@ -147,8 +152,21 @@ export function cartNews(
   }
 }
 
+/**
+ * The server's word on the very order waited on, put as the news a quote gives by itself. When the order is only a guess (the payment
+ * being checked may be another device's), it is taken only for "it went through", which is true of that order whichever was meant.
+ */
+function newsOf(fresh: PaymentNews, on: WaitingOn): PaymentNews {
+  const named = fresh.aboutOrder;
+  if (!named || named.orderId !== on.order || (on.guessed && named.state !== "paid")) return fresh;
+  if (named.state === "checking") return { paymentChecking: fresh.paymentChecking ?? CHECKING_HERE, paymentSettled: null };
+  const { state, ...order } = named;
+  return { paymentChecking: null, paymentSettled: { ...order, paid: state === "paid" } };
+}
+
 /** What one payment's own quote (askAbout) says about it, or null while there is nothing new. */
-export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null {
+export function entryNews(answer: PaymentNews, on: WaitingOn): NewsAction | null {
+  const fresh = newsOf(answer, on);
   if (fresh.paymentChecking && on.unansweredSince !== undefined) return { ended: [], answered: on, unsure: null, payError: null, note: "" };
   const outcome = outcomeOf(fresh, { waiting: true, order: on.order, orders: ordersOf(on), covers: true });
   if (!outcome) return null;
@@ -156,7 +174,7 @@ export function entryNews(fresh: PaymentNews, on: WaitingOn): NewsAction | null 
     case "paid":
       return { paid: outcome.payment, ended: [], unsure: null, payError: null, note: "" };
     case "unpaid":
-      return { ended: [on], unsure: "", payError: "", note: NOT_PAID };
+      return { ended: [on], unsure: "", payError: "", note: fresh.paymentSettled?.status === "refunded" ? REFUNDED : NOT_PAID };
     case "unknown":
       return { ended: [], endAll: true, unsure: "", payError: null, note: "" };
     default:

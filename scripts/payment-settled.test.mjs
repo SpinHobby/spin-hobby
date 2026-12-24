@@ -22,6 +22,7 @@ const {
   NOT_PAID_EMPTY,
   ONE_NOT_PAID,
   outcomeOf,
+  REFUNDED,
   UNANSWERED_EMPTY,
 } = await import("../src/v3/checkout/paymentSettled.ts");
 const { declinedBy, noCertainAnswer, refusedForCertain, totalsMovedBy, unconfirmedBy } = await import("../src/v3/checkout/quoteChanges.ts");
@@ -128,6 +129,7 @@ test("a charge is over only when its refusal says that no money moved: anything 
     refusal(0), // the connection dropped
     refusal(500),
     refusal(502),
+    refusal(408), // something between the browser and the shop gave up waiting
     refusal(504, "PAYMENT_UNCONFIRMED"),
     refusal(402, undefined, "Square did not complete this payment."), // it may still complete
     refusal(409, undefined, "This order can no longer be captured."), // it may be paid already
@@ -424,6 +426,7 @@ test("two unsure payments: A paid while the cart holds [Y] is A's own news, neve
     shippingMethod: "standard",
     country: "CA",
     province: "AB",
+    aboutOrder: 100,
   });
   const action = take(news.entryNews(settled(100, true, "X"), A));
   assert.equal(action.paid.orderId, 100);
@@ -885,6 +888,62 @@ test("a payment let go of opens Pay for its items, and is still the tab's own if
   assert.equal(hold.holdProof(), TOKEN);
   assert.equal(news.cartNews(settled(100, true, "X"), cart("X")).paid.orderId, 100);
   assert.equal(news.cartNews(settled(100, false, "X"), cart("X")), null, "refused: the buyer was told so already");
+});
+
+/** The API's answer about the very order a quote named, beside whatever the quote says by itself. */
+const named = (state, order = A, quote = SILENT) => ({
+  ...quote,
+  aboutOrder: {
+    orderId: order.order,
+    state,
+    status: { paid: "shipped", refunded: "refunded", unpaid: "cancelled", checking: "pending" }[state],
+    items: order.variationIds.map((variationId) => ({ variationId, quantity: 1 })),
+  },
+});
+
+test("the order named is answered for, whatever a quote says by itself of a later one", () => {
+  for (const quote of [SILENT, STILL, settled(120, false, "X"), settled(120, true, "X")]) {
+    assert.deepEqual(news.entryNews(named("paid", A, quote), A).paid, {
+      orderId: 100,
+      paid: true,
+      status: "shipped",
+      items: [{ variationId: "X", quantity: 1 }],
+    });
+    assert.deepEqual(news.entryNews(named("unpaid", A, quote), A), { ended: [A], unsure: "", payError: "", note: NOT_PAID });
+    assert.deepEqual(news.entryNews(named("refunded", A, quote), A), { ended: [A], unsure: "", payError: "", note: REFUNDED });
+    assert.equal(news.entryNews(named("checking", A, quote), A), null);
+  }
+  const late = named("paid");
+  late.aboutOrder.afterCancel = true;
+  assert.equal(checksItemsFirst(news.entryNews(late, A).paid), true);
+});
+
+test("a payment the shop is checking after all never counts as one nobody can tell about", () => {
+  twoUnsure();
+  take(news.entryNews({ ...SILENT, aboutOrder: null }, A), askedLongEnough()); // no proof, or the shop can't tell: as before
+  const silent = hold.waitingOn();
+  assert.equal(news.cantTell(silent), true);
+  assert.deepEqual(take(news.entryNews(named("checking"), silent)).answered, silent);
+  assert.equal(news.cantTell(hold.waitingOn()), false);
+  assert.equal(hasPayOff("X"), true);
+});
+
+test("an order that is only a guess is answered for when it was paid; otherwise the payment meant may be another one", () => {
+  const guess = { ...A, guessed: true };
+  assert.equal(news.entryNews(named("paid", A, STILL), guess).paid.orderId, 100);
+  assert.equal(news.entryNews(named("unpaid", A, STILL), guess), null);
+  assert.deepEqual(news.entryNews(named("unpaid"), guess).unanswered, guess);
+  assert.deepEqual(news.entryNews(named("unpaid", B), A).unanswered, A, "an answer about another order is not this one's");
+  // with no order known there is nothing to name
+  assert.equal("aboutOrder" in news.askAbout({ ...A, order: null }, { country: "CA", province: "AB" }), false);
+});
+
+test("a payment the shop said was paid is never called one nobody can tell about, however long its confirmation takes", () => {
+  twoUnsure();
+  take(news.entryNews(SILENT, A), askedLongEnough());
+  hold.markTaken(100);
+  assert.equal(news.unansweredHere(hold.waitingList(), ["X"]), false);
+  assert.equal(hasPayOff("X"), true);
 });
 
 test("a charge under way when the buyer is signed out: its answer is taken, and nothing is left set aside for it", () => {
