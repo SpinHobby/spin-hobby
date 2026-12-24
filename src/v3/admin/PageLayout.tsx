@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
 import type { StoreSettings } from "../types";
-import { DEFAULT_LAYOUT, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
+import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
 import type { Ctx } from "./Screens";
 import { isOn } from "../../features";
 import { AnnouncementFields } from "./AnnouncementFields";
@@ -227,7 +227,7 @@ function LayoutSketch({ layout }: { layout: StorefrontLayout }) {
       <div className={`ad-sketch__body ${layout.sidebar === "right" ? "is-right" : ""}`}>
         {sidebar}
         <div className="ad-sketch__main">
-          {layout.sections
+          {homeSections(layout.sections)
             .filter((s) => s.visible)
             .map((s) =>
               s.id === "shop" ? (

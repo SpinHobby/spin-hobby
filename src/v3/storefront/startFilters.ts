@@ -1,9 +1,10 @@
 import { isOn } from "../../features";
 import { ALL, DEFAULT_AVAIL, productIdFromPath, type Filters } from "./data";
 import { landingFromPath } from "./landing";
+import { priceOfAddress } from "./priceRanges";
 
 /**
- * The filters a storefront page starts with. With mixedGrid on, they already follow the address (section, series, search), so the
+ * The filters a storefront page starts with. With mixedGrid on, they already follow the address (section, series, search, price), so the
  * first list asked for is the right one and not the whole shop's mixed order. Off: the plain home filters. Also used to ask for that
  * first list while the store settings load (prefetch.ts), so it must give exactly what the page will ask for.
  */
@@ -25,7 +26,7 @@ export function startFilters(): Filters {
   if (landing) return base;
   const params = new URLSearchParams(window.location.search);
   const query = (params.get("q") ?? "").trim().slice(0, 100);
-  return { ...base, query, series: seriesOfSearch(query, params) };
+  return { ...base, query, series: seriesOfSearch(query, params), price: priceOfAddress(params)?.name ?? "Any" };
 }
 
 /** flag searchSeries: a search narrowed to one series ("Which series?") carries it as ?series=<slug> next to ?q=. */
