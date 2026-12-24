@@ -1,0 +1,130 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { productPhoto, type PhotoFrame } from "../photo";
+import type { Product } from "../types";
+import { Slide } from "./ProductPage";
+
+const SIDE = 400;
+/** Each test has a photo of its own: what is known about a photo's shape is kept by its address. */
+let made = 0;
+
+function figure(frame?: PhotoFrame): Product {
+  const url = `/photos/figure-${++made}.jpg`;
+  return {
+    id: "item-1",
+    variationId: "var-1",
+    name: "Rem Figure",
+    series: "Re:ZERO",
+    character: "Rem",
+    category: "Figures",
+    images: [url],
+    frames: frame ? { [url]: frame } : {},
+    priceCents: 5500,
+    compareAtCents: null,
+    currency: "CAD",
+    status: "in",
+    stockCount: null,
+    releaseMonth: null,
+    orderByDate: null,
+    rank: null,
+    maxPerCustomer: null,
+  };
+}
+
+/** The browser finishing a copy of the photo `width` pixels wide, twice as tall as wide. */
+function arrive(img: HTMLElement, width: number) {
+  Object.defineProperties(img, {
+    naturalWidth: { value: width, configurable: true },
+    naturalHeight: { value: width * 2, configurable: true },
+  });
+  fireEvent.load(img);
+}
+
+function show(p: Product) {
+  const onOpen = vi.fn();
+  render(<Slide p={p} src={p.images[0]} n={0} active onOpen={onOpen} />);
+  return { slide: screen.getByRole("button", { name: "Enlarge photo 1" }), img: screen.getByAltText(p.name), onOpen };
+}
+
+const down = (el: HTMLElement) => fireEvent.pointerDown(el, { clientX: 200, clientY: 300, pointerType: "mouse", button: 0 });
+const move = (el: HTMLElement, by: number) => fireEvent.pointerMove(el, { clientX: 200, clientY: 300 + by });
+function release(el: HTMLElement) {
+  fireEvent.pointerUp(el);
+  fireEvent.click(el);
+}
+const place = (img: HTMLElement) => img.style.getPropertyValue("--fy");
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(SIDE);
+  // jsdom draws nothing: with no canvas a photo is taken to have no bars
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
+});
+
+describe("dragging the product page's photo", () => {
+  it("moves with the pointer and stays where it was let go, without enlarging", () => {
+    const { slide, img, onOpen } = show(figure());
+    arrive(img, 480);
+    expect(place(img)).toBe("5%");
+
+    down(slide);
+    move(slide, -100);
+    expect(place(img)).toBe("30%");
+    release(slide);
+
+    expect(place(img)).toBe("30%");
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps its place when a larger copy arrives, during the drag or after it", () => {
+    const { slide, img } = show(figure({ x: 50, y: 10, zoom: 1 }));
+    arrive(img, 480);
+    expect(place(img)).toBe("10%");
+
+    down(slide);
+    move(slide, -100);
+    arrive(img, 800);
+    expect(place(img)).toBe("35%");
+    move(slide, -200);
+    release(slide);
+    arrive(img, 1600);
+
+    expect(place(img)).toBe("60%");
+  });
+
+  it("keeps its place when a larger copy arrives elsewhere on the page", () => {
+    const p = figure();
+    const { slide, img } = show(p);
+    Object.defineProperty(img, "complete", { value: true });
+    arrive(img, 480);
+    down(slide);
+    move(slide, -100);
+    release(slide);
+
+    render(<img {...productPhoto(p, p.images[0], 1600)} alt="elsewhere" />);
+    arrive(screen.getByAltText("elsewhere"), 1600);
+
+    expect(place(img)).toBe("30%");
+    expect(place(screen.getByAltText("elsewhere"))).toBe("5%");
+  });
+
+  it("enlarges on a plain click", () => {
+    const { slide, img, onOpen } = show(figure());
+    arrive(img, 480);
+    down(slide);
+    release(slide);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+});
