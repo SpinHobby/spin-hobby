@@ -121,7 +121,7 @@ const madeIn = (seconds: number) => {
  * Developers: the shop server's model-job routes (POST/GET /admin/products/:id/model-job, POST /admin/model-jobs/:jobId/generate | cancel
  * | retry | use), shapes in modelJobs.ts. While a job is working the section asks GET .../model-job every 15 s, only from the window being used
  * (inUse), and once more when the window is used again; nothing is asked while a job is found, made or stopped. The admin has no waiting
- * route for model jobs (Imports has one for drafts), so this is the same slow look the photo queue uses. "Show on the website" (and "Show
+ * route for model jobs (drafts, photos and descriptions have one), so this is a slow look on a timer. "Show on the website" (and "Show
  * this one instead") for a made model that is NOT the product's goes through POST /admin/model-jobs/:jobId/use, which writes THIS
  * job's model as the product's, replacing whatever is there; then the product's model is read again (`onMade`). When the job's model is
  * already the product's model (same url, hidden), Show, Hide and Remove go through the product-model route (`onShow`, `onRemove` from

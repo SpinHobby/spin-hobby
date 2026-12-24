@@ -1,7 +1,6 @@
 import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { inUse } from "./inUse";
 import {
   Banner,
   Button,
@@ -26,6 +25,7 @@ import { api } from "../../lib/api";
 import { buildTree, indentLabel, type CategoryTree } from "../categoryTree";
 import { JobProgress } from "./JobProgress";
 import type { Ctx } from "./Screens";
+import { useJobNews } from "./useJobNews";
 
 /**
  * Descriptions for products the shop already sells. The photo computer (Gleamshelf, `npm run worker`) reads each product's photo, looks the product up and
@@ -185,13 +185,8 @@ export function DescriptionsScreen({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     void load();
   }, [load]);
-  // while the photo computer has work, look again every ten seconds
   const active = (data?.counts.queued ?? 0) + (data?.counts.running ?? 0) > 0;
-  useEffect(() => {
-    if (!active) return;
-    const t = window.setInterval(() => inUse() && void load(), 30_000);
-    return () => window.clearInterval(t);
-  }, [active, load]);
+  useJobNews("descriptions", load, { active, every: 30_000 });
   useEffect(() => {
     if (view !== "finished") return;
     api<Listing>("/admin/describe-jobs?status=finished")
