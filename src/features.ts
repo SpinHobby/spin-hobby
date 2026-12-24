@@ -49,14 +49,19 @@ const FEATURES = {
   /** Admin > Sales (scheduled sales: a percent off chosen products between two times): on staging for testing, off on the live
    *  site until the owner has tried it there. Prices only change while the server's SALE_EVENTS switch is on too. */
   saleEvents: { local: true, staging: true, production: false },
+  /** Admin > Send news (owner only): writing an email to the confirmed email list, a test to the owner, then sending it. On staging for
+   *  testing, off on the live site until the owner has tried it there. The server sends nothing unless its own EMAIL_BROADCASTS
+   *  switch is on and SHOP_MAILING_ADDRESS is set. */
+  emailBroadcasts: { local: true, staging: true, production: false },
   /** Afterpay (pay in 4 instalments) at checkout, through Square. Off everywhere (owner, 2026-11-14): checkout offers card, Apple Pay and
    *  Google Pay for now. Square also has to approve the shop for Afterpay before the button can appear. */
   afterpay: { local: false, staging: false, production: false },
   /** The owner's own message in the shop's top bar (text, link, start and end, optional countdown) in place of the free-shipping
    *  line, and its fields in Admin > Homepage > Page layout. Waits for the owner to try it on staging before the holiday sales. */
   announcement: { local: true, staging: true, production: false },
-  /** "Get new pre-orders first" on a product page (email when a new pre-order opens for the product's series or character): on staging for
-   *  testing, off on the live site for the first stable version (owner, 2026-11-19). The server keeps taking follows either way. */
+  /** The follow box on a product page: an email when a new pre-order opens for the product's series or maker, and, only while the server's
+   *  FOLLOW_ARRIVALS switch is on too, when something new is in stock from its maker or with its character. On staging for testing, off
+   *  on the live site for the first stable version (owner, 2026-11-19). The server keeps taking pre-order follows either way. */
   preorderFollow: { local: true, staging: true, production: false },
   /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
    *  model in its admin page: on staging for testing, not on the live site until the owner says. */
@@ -137,6 +142,13 @@ const FEATURES = {
    *  Cancel order button (OrderMoneyActions). Off on the live site, which keeps the plain full-refund button, until the owner has tried it
    *  on staging and Square's restock adjustment has been checked against the Square sandbox. Staff-facing only. */
   orderRefundTools: { local: true, staging: true, production: false },
+  /** "No duties or brokerage within Canada" under the four facts below the home page banner (TrustStrip). On staging for testing; waiting
+   *  for the owner to approve the words for the live site. */
+  noDutiesLine: { local: true, staging: true, production: false },
+  /** Admin > Orders, the order drawer: "Buy label" (OrderLabel.tsx), which spends the shop's money at EasyPost, for the owner on orders
+   *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
+   *  one with an EasyPost test key on staging and set the shop's return address. */
+  shippingLabels: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

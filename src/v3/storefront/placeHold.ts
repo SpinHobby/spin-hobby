@@ -27,6 +27,8 @@ export interface Place {
 const QUIET = 1200;
 const LONGEST = 8000;
 const FIND = 20000;
+/** How far, in px, a held place may be from where the page's own changes would have it: cards rise a few px as they arrive. */
+const SLACK = 16;
 /**
  * What ends the hold: the visitor acts (the page is theirs again), or the address changes (a jump to another #place on this page lands
  * at once, before React hears of it and starts that place's own hold, so this one must not pull the window back meanwhile).
@@ -39,6 +41,8 @@ function sectionKey(el: Element) {
   return s ? s.getAttribute("aria-labelledby") || s.id || s.classList[0] || "" : "";
 }
 const drawn = (el: Element) => el.getBoundingClientRect().height > 0;
+/** How far down the page it is, wherever the window is scrolled to. */
+const topOf = (el: Element) => el.getBoundingClientRect().top + window.scrollY;
 const onScreen = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
@@ -108,8 +112,11 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
   let found = 0;
   let changedAt = born;
   let height = -1;
-  /** Where the hold last left the window: a scroll that ends elsewhere while the page kept its height was not the hold's doing. */
+  /** Where the hold last left the window: a scroll that ends elsewhere was not the hold's doing. */
   let heldY = window.scrollY;
+  /** What it held then, and how far down the page that was. */
+  let held: Element | null = null;
+  let heldTop = 0;
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -119,9 +126,20 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
     window.removeEventListener("scroll", onScroll);
   };
   // the visitor moved the page without a wheel, a touch, a click or a key (the scrollbar dragged in Firefox, assistive technology) or
-  // the page's own code scrolled it: let go. A scroll the page itself causes as it fills in (its height changed) is not one.
+  // the page's own code scrolled it: let go. A scroll the page itself causes as it fills in is not one.
   const onScroll = () => {
-    if (Math.abs(window.scrollY - heldY) > 1 && document.documentElement.scrollHeight === height) stop();
+    if (Math.abs(window.scrollY - heldY) > 1 && !movedByPage()) stop();
+  };
+  // Rows arriving above the held place push it down, and the browser (scroll anchoring) or lazyBlocks.ts may scroll by as much, or by
+  // less when some arrived below what they keep in place. A page that gets shorter leaves the window at its new end.
+  const movedByPage = () => {
+    const page = document.documentElement.scrollHeight;
+    if (page === height) return false;
+    if (!held || !drawn(held)) return true; // nothing to measure by: the next scroll while the page keeps its height tells
+    if (page < height && window.scrollY >= page - window.innerHeight - 1) return true;
+    const scrolled = window.scrollY - heldY;
+    const pushed = topOf(held) - heldTop;
+    return scrolled >= Math.min(0, pushed) - SLACK && scrolled <= Math.max(0, pushed) + SLACK;
   };
   for (const type of INPUTS) window.addEventListener(type, stop, { capture: true, passive: true });
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -135,7 +153,9 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
       height = page;
       changedAt = now;
     }
-    const target = el ? el.getBoundingClientRect().top + window.scrollY - offsetOf(el) : fallbackY;
+    held = el;
+    if (el) heldTop = topOf(el);
+    const target = el ? heldTop - offsetOf(el) : fallbackY;
     if (target === null)
       changedAt = now; // not on the page yet: keep waiting for it
     else {
