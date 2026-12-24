@@ -8,8 +8,10 @@ import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { CleanPolishOptions } from "./CleanPolishOptions";
 import { useCleanPolish } from "./cleanPolish";
 import { JobProgress } from "./JobProgress";
+import { MissingTransparent } from "./MissingTransparent";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Ctx } from "./Screens";
+import { SkippedProducts, type SkippedProduct } from "./SkippedProducts";
 import { useJobNews } from "./useJobNews";
 import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 
@@ -55,17 +57,6 @@ interface Job {
   startedAt: string | null;
 }
 
-/** The products that were left out, one line per reason, in words an admin can act on. */
-function groupSkipped(skipped: { name: string; reason: string }[]) {
-  const words = (reason: string) =>
-    /kept in our database/i.test(reason)
-      ? "their photos are kept in our own database, not in Square, so change them in each product's own photo area"
-      : reason.replace(/\.$/, "");
-  const groups = new Map<string, string[]>();
-  for (const s of skipped) groups.set(words(s.reason), [...(groups.get(words(s.reason)) ?? []), s.name]);
-  return [...groups].map(([reason, names]) => ({ reason, names }));
-}
-
 const sum = (c: Record<JobStatus, number>) => Object.values(c).reduce((a, b) => a + b, 0);
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -95,7 +86,7 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
   const [scope, setScope] = useState<"main" | "all">("main");
   const [mode, setMode] = useState<"product" | "character">("product");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ queued: number; alreadyQueued: number; skipped: { name: string; reason: string }[] } | null>(null);
+  const [done, setDone] = useState<{ queued: number; alreadyQueued: number; skipped: SkippedProduct[] } | null>(null);
   useEscape(onClose);
 
   const send = async () => {
@@ -138,18 +129,7 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
                 {done.alreadyQueued > 0 &&
                   ` ${done.alreadyQueued} photo${done.alreadyQueued === 1 ? " was" : "s were"} already waiting, so ${done.alreadyQueued === 1 ? "it was" : "they were"} left as it is.`}
               </p>
-              {groupSkipped(done.skipped).map((g) => (
-                <details key={g.reason} className="ad-photoq__skipped">
-                  <summary>
-                    {g.names.length} product{g.names.length === 1 ? "" : "s"} left out: {g.reason}
-                  </summary>
-                  <ul>
-                    {g.names.map((n) => (
-                      <li key={n}>{n}</li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
+              <SkippedProducts skipped={done.skipped} />
               <div className="ad-imports__actions">
                 <button
                   type="button"
@@ -360,6 +340,8 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
           </ol>
         </section>
       )}
+
+      <MissingTransparent ctx={ctx} onSent={() => void load()} />
 
       {!loaded && (
         <div className="ad-card">
