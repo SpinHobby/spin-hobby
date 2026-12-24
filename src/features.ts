@@ -154,7 +154,8 @@ const FEATURES = {
    *  not on the live site until the owner says. */
   priceEntries: { local: true, staging: true, production: false },
   /** The denser home page: the banner spans the page above the category panel while it is the first block in Page layout (HomeTop.tsx),
-   *  "Added this week" is one or two full rows on a computer with a link to all new arrivals (Fresh.scss; needs freshRow). On staging for testing, not on the live site until the owner has looked at six cards
+   *  "Added this week" is one or two full rows on a computer with a link to all new arrivals (Fresh.scss; needs freshRow), and the phone's
+   *  Filters button reads "Categories and filters". On staging for testing, not on the live site until the owner has looked at six cards
    *  a row (Admin > Homepage > Page layout) and says so. */
   denseHome: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;

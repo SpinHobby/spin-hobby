@@ -23,3 +23,28 @@
     }
   }
 }
+
+// the long words take two lines on a phone, so the sort menu beside them keeps its width
+@media (max-width: 640px) {
+  .sf-filter-btn--long {
+    width: 100px;
+    padding: 4px 10px;
+    line-height: 1.2;
+    text-align: left;
+  }
+}
+// most phones: all a little tighter, so the longest sort order ("Price: low to high") is still whole from 360px up, in Clover too
+@media (max-width: 410px) {
+  .sf .sf-shop__tools:has(.sf-filter-btn--long) {
+    gap: 6px;
+  }
+  .sf .sf-shop__tools .sf-filter-btn--long {
+    width: 92px;
+    padding-inline: 6px;
+    ~ .sf-select {
+      padding-left: 4px;
+      padding-right: 0;
+      font-size: 13px;
+    }
+  }
+}
