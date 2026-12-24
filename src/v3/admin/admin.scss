@@ -256,6 +256,35 @@
     border-radius: 8px;
   }
 }
+.ad-shipping {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  p {
+    margin: 0;
+  }
+}
+.ad-shipping__range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.ad-shipping__places {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  li > :last-child {
+    text-align: right;
+  }
+}
 .ad-save-bar {
   display: flex;
   justify-content: flex-end;
@@ -1834,6 +1863,14 @@
 .ad-imports__buy {
   padding-top: 10px;
   border-top: 1px dashed var(--border);
+}
+/* under the whole row, so the boxes stay level; on a phone, straight under the price */
+.ad-imports__tagprice {
+  grid-column: 1 / -1;
+  order: 1;
+  @media (max-width: 640px) {
+    order: 0;
+  }
 }
 /* Add to the shop: how far along it is, and why it failed (the draft stays) */
 .ad-imports__progress {
