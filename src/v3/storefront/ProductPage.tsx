@@ -61,6 +61,7 @@ import {
 import { addedToast, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { relatedPicks, relatedSearches } from "./relatedPicks";
 import { SoldSimilar } from "./SoldSimilar";
 import { ReachRow } from "./ReachRow";
 import { TrustLine } from "./TrustLine";
@@ -163,28 +164,8 @@ function productDescription(p: Product, categoryPathText: string | null) {
   return `Buy ${p.name}${p.series ? ` (${p.series})` : ""} at Spin Hobby: authentic, officially licensed anime merch, shipped across Canada & the US.`;
 }
 
-const RELATED = 8;
-
 /** The same product, whatever the case of the id: links carry it in lower case, Square's ids are upper case. */
 const sameId = (x: Product | null | undefined, id: string) => !!x && x.id.toLowerCase() === id.toLowerCase();
-
-/**
- * "You may also like" from the related searches, most related first: never the product being viewed (the page's id is the link's
- * lower case, Square's is upper case, so they are compared in one case), each item once, and only what can be bought (the row is
- * there to sell; sold-out items have "In stock now from <series>" and the Sold page).
- */
-function relatedPicks(viewedId: string, items: Product[], max = RELATED) {
-  const seen = new Set([viewedId.toLowerCase()]);
-  const picked: Product[] = [];
-  for (const item of items) {
-    const key = item.id.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (normalizeStatus(item.status) === "out") continue; // sold out, or a closed pre-order
-    picked.push(item);
-  }
-  return picked.slice(0, max);
-}
 
 /** Full product page at /product/<id>: gallery, buy box, details and "You may also like". */
 export function ProductPage({
@@ -236,25 +217,25 @@ export function ProductPage({
     rememberViewed(viewedId); // "Recently viewed", kept in this browser only
   }, [viewedId]);
 
-  // Related: same category, then same series, then featured. Uses the normal product search, asking only for what can be bought.
-  const categoryId = p?.categoryId ?? null;
-  const series = p?.series ?? null;
-  const hasProduct = !!p;
+  // "You may also like" (relatedPicks.ts). Waits for the full product: the card a shopper came from has no maker or line.
   const { data: related = null } = useQuery({
-    queryKey: ["products", "related", id.toLowerCase(), categoryId, series],
-    enabled: hasProduct,
+    queryKey: ["products", "related", id.toLowerCase(), p?.series, p?.character, p?.productLine, p?.manufacturer, p?.categoryId],
+    enabled: !!p && !loaded.isPending,
     staleTime: 60_000,
     queryFn: async () => {
-      const search = (params: Record<string, string>) =>
-        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", status: "in,low,pre", ...params })}`)
-          .then((r) => r.items)
-          .catch(() => [] as Product[]);
-      const lists = await Promise.all([
-        categoryId ? search({ categoryId }) : Promise.resolve([]),
-        series ? search({ q: series }) : Promise.resolve([]),
-        search({}),
-      ]);
-      return relatedPicks(id, lists.flat());
+      if (!p) return [];
+      const found = await Promise.all(
+        relatedSearches(p).map(async ({ tie, params }) => ({
+          tie,
+          // only what can be bought; 13 so that 12 are left when the product itself comes back
+          items: await api<ProductList>(
+            `/products?${new URLSearchParams({ limit: "13", sort: "featured", status: "in,low,pre", ...params })}`,
+          )
+            .then((r) => (r.closeMatches ? [] : r.items)) // a typo away from a maker's name is another maker
+            .catch(() => [] as Product[]),
+        })),
+      );
+      return relatedPicks(p, found);
     },
   });
 
@@ -386,39 +367,21 @@ export function ProductPage({
 
       <Reviews itemId={p.id} list={reviews} />
 
-      <section className="sf-pp__related" aria-labelledby="related-title">
-        <div className="sf-section-head">
-          <h2 id="related-title" className="sh-display">
-            You may also like
-          </h2>
-        </div>
-        {related === null ? (
-          <div className="sf-pp__related-row">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="sh-skeleton sf-pp__related-skel" />
-            ))}
+      {/* nothing related: no section, rather than unrelated products */}
+      {related?.length !== 0 && (
+        <section className="sf-pp__related" aria-labelledby="related-title">
+          <div className="sf-section-head">
+            <h2 id="related-title" className="sh-display">
+              You may also like
+            </h2>
           </div>
-        ) : related.length ? (
           <div className="sf-pp__related-row">
-            {related.map((r) => (
-              <ProductCard key={r.id} p={r} a={a} />
-            ))}
+            {related
+              ? related.map((r) => <ProductCard key={r.id} p={r} a={a} />)
+              : Array.from({ length: 4 }, (_, i) => <div key={i} className="sh-skeleton sf-pp__related-skel" />)}
           </div>
-        ) : (
-          <p className="sf-muted">
-            More coming soon.{" "}
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                onHome();
-              }}
-            >
-              Browse the shop →
-            </a>
-          </p>
-        )}
-      </section>
+        </section>
+      )}
 
       <RecentlyViewed a={a} exclude={p.id} className="sf-pp__recent" />
     </div>
