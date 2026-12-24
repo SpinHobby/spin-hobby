@@ -2,7 +2,8 @@
 // each with its own heading, intro and Google title, so search engines have a page to rank for "anime figures Canada" or
 // "Frieren merch". The same addresses and copy are written as static pages at build time (scripts/generate-seo.mjs).
 import copy from "../../seo/sections.json";
-import { freeShippingLabel } from "../storeConfig";
+import { seriesText } from "../../seo/seriesText.js";
+import { money, storeFormat } from "../format";
 import { SITE_URL } from "../seo";
 import type { CategoryTree } from "../categoryTree";
 import { slugify, type NavKey } from "./data";
@@ -25,11 +26,21 @@ interface SectionCopy {
   description: string;
   intro: string;
 }
+/** Written copy for one category, used instead of the general pattern. */
+interface WrittenCategory {
+  path: string;
+  title: string;
+  description: string;
+  intro: string;
+}
 
-const fill = (text: string) => text.replace(/\{freeShipping\}/g, freeShippingLabel());
+/** "$75", as the prebuilt pages write it, so a description reads the same to a search engine before and after the app starts. */
+const freeShipping = () => money(storeFormat.freeShippingThresholdCents).replace(/\.00$/, "");
+const fill = (text: string) => text.replace(/\{freeShipping\}/g, freeShipping());
 export const SECTIONS = copy.sections as SectionCopy[];
 const byNav = new Map(SECTIONS.map((s) => [s.nav, s]));
 const byPath = new Map(SECTIONS.map((s) => [s.path, s]));
+const writtenCategories = new Map((copy.categories as WrittenCategory[]).map((c) => [c.path, c]));
 
 export function homeCopy() {
   return { h1: copy.home.h1, title: copy.home.title, description: fill(copy.home.description), intro: copy.home.intro };
@@ -75,11 +86,16 @@ export function categoryCopy(tree: CategoryTree, id: string): LandingCopy {
   const name = names[names.length - 1] ?? "Category";
   const ids: string[] = [];
   for (let at = tree.byId.get(id); at; at = at.parentId ? tree.byId.get(at.parentId) : undefined) ids.unshift(at.id);
+  const written = writtenCategories.get(categoryPath(tree, id));
   return {
     h1: name,
-    title: `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
-    description: `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShippingLabel()}.`,
-    intro: `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine, priced in Canadian dollars and shipped with tracking across Canada and the US.`,
+    title: written?.title ?? `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
+    description: written
+      ? fill(written.description)
+      : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping()}.`,
+    intro: written
+      ? fill(written.intro)
+      : `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine, priced in Canadian dollars and shipped with tracking across Canada and the US.`,
     crumbs: ids.map((cid) => ({ name: tree.byId.get(cid)!.name, path: categoryPath(tree, cid) })),
     canonical: sectionTwin(tree, id),
   };
@@ -95,12 +111,13 @@ export function sectionTwin(tree: CategoryTree, id: string) {
   return SECTIONS.find((s) => s.path === `/${slugify(node.name)}`)?.path;
 }
 
-export function seriesCopy(series: string, slug: string): LandingCopy {
+export function seriesCopy(series: string, slug: string, japanese?: string | null): LandingCopy {
+  const { fullName, title, description } = seriesText(series, japanese, freeShipping());
   return {
     h1: `${series} merch`,
-    title: `${series} Merch & Figures in Canada | Spin Hobby`,
-    description: `Official ${series} figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over ${freeShippingLabel()}.`,
-    intro: `Official ${series} merchandise: figures, plushies, acrylic stands, keychains and more, depending on what's in stock. Every item is authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.`,
+    title,
+    description,
+    intro: `Official ${fullName} merchandise: figures, plushies, acrylic stands, keychains and more, depending on what's in stock. Every item is authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.`,
     crumbs: [{ name: `${series} merch`, path: `/series/${slug}` }],
   };
 }

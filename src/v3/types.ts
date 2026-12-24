@@ -123,6 +123,9 @@ export interface ProductPage {
   /** The series a search's results fall in ("miku": Vocaloid and The Quintessential Quintuplets), most items first. Only for a search's
    *  first page, with two or more series, and not when the search is already narrowed to one series. */
   seriesMatches?: SeriesMatch[];
+  /** For a list of one series (?series=): how the shop writes its name, and its Japanese title if its alternate names have one.
+   *  Older servers send nothing. */
+  seriesNames?: { name: string; japanese: string | null };
 }
 
 /** One series a search's results fall in: how many of them, the character the search named (if it named one) and one item's photo. */
