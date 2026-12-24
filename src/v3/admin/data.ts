@@ -36,6 +36,7 @@ export type Screen =
   | "Discounts"
   | "Rewards"
   | "Sales"
+  | "Send news"
   | "Avatar";
 export const SCREENS: Screen[] = [
   "Dashboard",
