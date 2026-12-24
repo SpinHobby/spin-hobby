@@ -9,7 +9,7 @@ import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
 import { afterPurchase } from "../checkout/paymentSettled";
-import { changeLines, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
+import { BUY_NOW_KEY, buyNowOrdered, changeLines, noteBuyNowTaken, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
 import { priceEntryNamed, type PriceEntry } from "./priceRanges";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
@@ -346,13 +346,11 @@ function cartLine(p: Product, qty: number): CartLine {
 }
 
 const CART_KEY = "spinhobby-cart-v3";
-/** "Buy now" keeps its one item apart from the cart, so buying it doesn't empty or change the cart. */
-const BUY_NOW_KEY = "spinhobby-buy-now-v1";
 export const BUY_NOW_PATH = "/checkout/now";
 
 /**
- * Starts "Buy now": checkout for just this item (and quantity), leaving the cart as it is. Saved straight away, before the
- * caller goes to BUY_NOW_PATH, so checkout reads it on arrival.
+ * Starts "Buy now" in this tab: checkout for just this item (and quantity), leaving the cart and other tabs as they are. Saved
+ * straight away, before the caller goes to BUY_NOW_PATH, so checkout reads it on arrival.
  */
 export function startBuyNow(p: Product, qty = 1) {
   track("add_to_cart", p.id); // the funnel's "added to cart" step, or checkouts would outnumber it
@@ -364,9 +362,10 @@ export function startBuyNow(p: Product, qty = 1) {
 export function useCart() {
   return useLines(CART_KEY);
 }
-/** The one item from "Buy now", with the same controls as the cart (checkout uses either). */
+/** This tab's one item from "Buy now", with the same controls as the cart (checkout uses either). `ordered`: an order took it. */
 export function useBuyNow() {
-  return useLines(BUY_NOW_KEY);
+  const item = useLines(BUY_NOW_KEY);
+  return { ...item, ordered: buyNowOrdered() };
 }
 
 function useLines(key: string) {
@@ -400,7 +399,8 @@ function useLines(key: string) {
   const take = useCallback(
     (orderId: number, bought: { variationId: string; quantity: number }[]) => {
       noteTakenOut(orderId);
-      changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
+      if (key === BUY_NOW_KEY) noteBuyNowTaken(orderId, bought);
+      else changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
       return savedLines(key);
     },
     [key],
