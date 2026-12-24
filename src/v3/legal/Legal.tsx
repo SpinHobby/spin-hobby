@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./legal.scss";
 import { useDocumentHead } from "../seo";
@@ -6,7 +5,7 @@ import { PRIVACY_SECTIONS, PRIVACY_UPDATED, TERMS_SECTIONS, TERMS_UPDATED, type 
 
 export default function Legal() {
   return (
-    <div className="lg-wrap">
+    <main className="lg-wrap">
       <a href="/" className="lg-back">
         ← Back to the store
       </a>
@@ -16,7 +15,7 @@ export default function Legal() {
         <Route path="privacy" element={<LegalTab privacy={true} />} />
         <Route path="*" element={<Navigate to="/legal/terms" replace />} />
       </Routes>
-    </div>
+    </main>
   );
 }
 
@@ -31,10 +30,6 @@ function LegalTab({ privacy }: { privacy: boolean }) {
     description: `Spin Hobby's ${title.toLowerCase()}, last updated ${updated}.`,
     path: location.pathname,
   });
-
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [privacy]);
 
   return (
     <>
