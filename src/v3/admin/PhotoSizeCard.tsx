@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { RadioGroup } from "../../components";
 import type { StoreSettings } from "../types";
-import { PHOTO_SIZES } from "./photoSize";
+import { PHOTO_SIZES, WEBSITE_ONLY_SIDE } from "./photoSize";
 import type { Ctx } from "./Screens";
 
 /** Admin > Settings: the size product photos are kept at. Not shown with a server that has no such setting. Owner only, saved at once. */
@@ -43,7 +43,7 @@ export function PhotoSizeCard({ ctx }: { ctx: Ctx }) {
       />
       <p className="ad-muted ad-sm" style={{ margin: 0 }}>
         A smaller photo is never enlarged, and photos already in the shop stay as they are. One photo can be saved at another size from the
-        photo editor.
+        photo editor. Products kept only in our database have photos of {WEBSITE_ONLY_SIDE} px, because the website shows those as they are.
       </p>
     </section>
   );

@@ -22,6 +22,12 @@ export const PHOTO_SIZES: { side: PhotoSide; name: string; cost: string }[] = [
   },
 ];
 
+/**
+ * The size for the photos of a product that is only in our database. The website shows those as they are (only Square's photos are shrunk to
+ * the size on the page: ../photo.ts), so a bigger one would be downloaded in full for every product card.
+ */
+export const WEBSITE_ONLY_SIDE = 1200;
+
 /** The shop's photo size. */
 export const shopPhotoSide = (settings: StoreSettings): PhotoSide => settings.photo_max_side ?? DEFAULT_PHOTO_SIDE;
 

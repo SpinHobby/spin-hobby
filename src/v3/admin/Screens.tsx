@@ -57,7 +57,6 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
-import { shopPhotoSide } from "./photoSize";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -1243,7 +1242,6 @@ function ProductDrawer({
               </div>
               <PhotoUploader
                 urls={catalog.photos}
-                shopSide={shopPhotoSide(ctx.data.settings)}
                 onChange={(photos) => setCatalog((c) => ({ ...c, photos }))}
                 framing={{ productId: p.id, saved: p.images }}
               />

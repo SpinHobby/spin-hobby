@@ -6,7 +6,7 @@ import { money, statusLabel } from "../format";
 import { useEscape } from "../hooks";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
 import type { PhotoSide, Product } from "../types";
-import { formatBytes, prepareImage, preparedFromBlob, uploadPrepared } from "./image";
+import { formatBytes, prepareImage, preparedFromBlob, uploadedWithin, uploadPrepared } from "./image";
 import { CategorySelect } from "./Categories";
 import { cleanBarcode } from "./barcode";
 import { SeriesSelect } from "./SeriesSelect";
@@ -16,7 +16,7 @@ import { useSeriesList } from "./seriesList";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
-import { DEFAULT_PHOTO_SIDE, madeSmallerNote, shopPhotoSide } from "./photoSize";
+import { madeSmallerNote, shopPhotoSide, WEBSITE_ONLY_SIDE } from "./photoSize";
 import type { Ctx } from "./Screens";
 
 const PREVIEW: CardActions = {
@@ -41,7 +41,7 @@ export function PhotoUploader({
   urls,
   onChange,
   folder = "products",
-  shopSide = DEFAULT_PHOTO_SIDE,
+  shopSide = null,
   max = 6,
   single = false,
   selection,
@@ -50,8 +50,8 @@ export function PhotoUploader({
   urls: string[];
   onChange: (urls: string[]) => void;
   folder?: "products" | "slides";
-  /** The size the shop keeps product photos at (homepage slides have their own). */
-  shopSide?: PhotoSide;
+  /** The size the shop keeps product photos at in Square; null for a product that is only in our database (homepage slides have their own). */
+  shopSide?: PhotoSide | null;
   max?: number;
   single?: boolean;
   /** When given, every photo gets a tick box so several can be picked for a batch step. */
@@ -109,7 +109,7 @@ export function PhotoUploader({
     try {
       for (const [i, file] of list.entries()) {
         setBusy(`Optimizing ${list.length > 1 ? `${i + 1}/${list.length}` : "photo"}…`);
-        const prepared = await prepareImage(file, folder === "slides" ? 1600 : shopSide);
+        const prepared = await prepareImage(file, folder === "slides" ? 1600 : (shopSide ?? WEBSITE_ONLY_SIDE));
         setBusy(`Uploading ${list.length > 1 ? `${i + 1}/${list.length}` : "photo"}…`);
         added.push(await uploadPrepared(prepared, folder));
         before += prepared.originalBytes;
@@ -429,7 +429,9 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
       const notes: string[] = [];
       if (wantText) {
         const form = new FormData();
-        form.append("photo", await (await fetch(urls[0])).blob(), "photo.webp");
+        // the AI is paid by the size of the picture, and 1200 px (prepareImage's own size) is what the price on the button is for
+        const cover = await (await fetch(urls[0])).blob();
+        form.append("photo", (await prepareImage(new File([cover], "photo", { type: cover.type }))).blob, "photo.webp");
         form.append("condition", d.sealed ? "sealed" : "used");
         if (choice.removeStickers) form.append("findStickers", "true");
         const r = await api<AiDraft & { stickers?: StickerBox[] }>("/cashier/identify", { method: "POST", body: form });
@@ -600,7 +602,10 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
           }),
         });
       } else {
-        await api("/admin/products", { method: "POST", body: JSON.stringify(body) });
+        // they were uploaded at the size for Square if this was chosen after adding them
+        const imageUrls: string[] = [];
+        for (const url of d.photos) imageUrls.push(await uploadedWithin(url, WEBSITE_ONLY_SIDE));
+        await api("/admin/products", { method: "POST", body: JSON.stringify({ ...body, imageUrls }) });
       }
       ctx.reload();
       ctx.flash(`${body.name} added${d.inSquare ? " to Square and the shop" : " to the shop"}`);
@@ -632,7 +637,7 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
               <div className="ad-label">Photos</div>
               <PhotoUploader
                 urls={d.photos}
-                shopSide={shopPhotoSide(ctx.data.settings)}
+                shopSide={d.inSquare ? shopPhotoSide(ctx.data.settings) : null}
                 onChange={onPhotos}
                 selection={d.inSquare ? { selected, onToggle: toggleSelected } : undefined}
               />
