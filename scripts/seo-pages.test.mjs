@@ -86,6 +86,42 @@ async function buildSite(t, { products, categories = [] }) {
 }
 
 // src/v3/storefront/landing.spec.ts expects the same titles and descriptions of the app.
+test("a series page has its Japanese title in its text, and in its title when it fits", async (t) => {
+  const page = await buildSite(t, {
+    products: [
+      { ...product, id: "A1", series: "Jujutsu Kaisen", seriesJapanese: "呪術廻戦" },
+      { ...product, id: "A2", series: "Frieren: Beyond Journey's End", seriesJapanese: "葬送のフリーレン" },
+      { ...product, id: "A3", series: "Vocaloid", seriesJapanese: null },
+    ],
+  });
+  const short = page("/series/jujutsu-kaisen");
+  assert.equal(short.title, "Jujutsu Kaisen Merch & Figures in Canada | 呪術廻戦 | Spin Hobby");
+  assert.equal(
+    short.description,
+    "Official Jujutsu Kaisen (呪術廻戦) figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over $75.",
+  );
+  assert.match(short.intro, /^Official Jujutsu Kaisen \(呪術廻戦\) merchandise, /);
+
+  const long = page("/series/frieren-beyond-journey-s-end");
+  assert.equal(long.title, "Frieren: Beyond Journey's End Merch & Figures in Canada | Spin Hobby");
+  assert.match(long.description, /\(葬送のフリーレン\)/);
+  assert.match(long.intro, /\(葬送のフリーレン\)/);
+
+  assert.equal(page("/series/vocaloid").title, "Vocaloid Merch & Figures in Canada | Spin Hobby");
+});
+
+test("an API that sends no Japanese names still builds, with the English copy", async (t) => {
+  const page = await buildSite(t, { products: [{ ...product, series: "Vocaloid" }] });
+  assert.deepEqual(page("/series/vocaloid"), {
+    title: "Vocaloid Merch & Figures in Canada | Spin Hobby",
+    description:
+      "Official Vocaloid figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over $75.",
+    canonical: "https://spinhobby.com/series/vocaloid",
+    intro:
+      "Official Vocaloid merchandise, authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.",
+  });
+});
+
 test("a category uses its own copy, any other the general pattern, and a section's twin points to the section", async (t) => {
   const { categories } = JSON.parse(readFileSync(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
   const written = categories.find((c) => c.path === "/category/figures-scale-figures");

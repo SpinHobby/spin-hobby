@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
+import { seriesText } from "../src/seo/seriesText.js";
 import { shopDay } from "../src/shopTime.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
@@ -569,19 +570,21 @@ async function main() {
   for (const [slug, items] of bySeries) {
     if (!slug) continue;
     const name = items[0].series;
+    // an API without seriesJapanese sends none: the page is then in English only
+    const { fullName, title, description } = seriesText(name, items[0].seriesJapanese, freeShipping);
     const path = `/series/${slug}`;
     const crumbs = [{ name: `${name} merch`, path }];
     const thin = items.length < 2;
     await writePage(
       path,
       withPage(template, {
-        title: `${name} Merch & Figures in Canada | Spin Hobby`,
-        description: `Official ${name} figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over ${freeShipping}.`,
+        title,
+        description,
         path,
         noindex: thin,
         shareImage: hubImage(items),
         jsonLd: breadcrumbJsonLd(crumbs),
-        body: `${crumbsHtml(crumbs)}<h1>${escapeHtml(name)} merch</h1><p>Official ${escapeHtml(name)} merchandise, authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.</p>${productList(hubList(sell(items)))}${sectionLinks()}`,
+        body: `${crumbsHtml(crumbs)}<h1>${escapeHtml(name)} merch</h1><p>Official ${escapeHtml(fullName)} merchandise, authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.</p>${productList(hubList(sell(items)))}${sectionLinks()}`,
       }),
     );
     if (thin) continue;
