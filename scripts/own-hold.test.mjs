@@ -263,6 +263,33 @@ test("a page is told which payments another tab stopped waiting on, each with it
   delete globalThis.window;
 });
 
+test("a wait this page ended stays ended when another tab, saving at the same moment, puts it back", () => {
+  const listeners = {};
+  globalThis.window = { addEventListener: (type, fn) => (listeners[type] = fn), removeEventListener: () => {} };
+  let told = 0;
+  onWaitsChange(() => told++);
+  const key = "spinhobby-checkout-waiting";
+  const saved = (change) => {
+    browser.set(key, JSON.stringify(change));
+    listeners.storage({ key, oldValue: null });
+  };
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  const [asked] = JSON.parse(browser.get(key));
+  letGo(REM);
+  assert.equal(browser.has(key), false);
+  saved([{ ...asked, unansweredSince: Date.now() }]);
+  assert.equal(browser.has(key), false);
+  assert.equal(told, 1);
+  saved([{ ...asked, since: asked.since + 1 }]); // the same order asked for again
+  assert.deepEqual(
+    waitingList().map((w) => w.order),
+    [7],
+  );
+  delete globalThis.window;
+});
+
 test("anything that isn't a token is never kept or sent", () => {
   for (const wrong of [undefined, null, "", 42, "short", `${TOKEN}x`]) keepHold(wrong);
   assert.equal(holdProof(), null);
