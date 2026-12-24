@@ -76,7 +76,7 @@ const FEATURES = {
    *  testing, not on the live site until the owner says. */
   soldPageAsk: { local: true, staging: true, production: false },
   /** "Our booth" on the sold pieces page (/sold): the booth photos the owner uploaded, between the intro and the first group. The photos
-   *  are added in Admin > Events, where that card shows only while organizerPage is on. Needs the server that has /booth-photos. On
+   *  are added in Admin > Homepage, whose card for them this flag shows too. Needs the server that has /booth-photos. On
    *  staging for testing, not on the live site until the owner says. */
   soldBoothPhotos: { local: true, staging: true, production: false },
   /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
