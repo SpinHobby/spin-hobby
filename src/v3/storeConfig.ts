@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { queryClient } from "../lib/query";
-import { storeFormat } from "./format";
+import { priceParts, storeFormat } from "./format";
 import { setProductBackgrounds, setShopBackground } from "./photo";
 import type { StorefrontLayout } from "./storefront/layout";
 
@@ -74,6 +74,6 @@ export function useStoreConfig() {
 }
 
 export function freeShippingLabel() {
-  const dollars = storeFormat.freeShippingThresholdCents / 100;
-  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)} CAD`;
+  const { amount, code } = priceParts(storeFormat.freeShippingThresholdCents);
+  return `${amount.replace(/\.00$/, "")} ${code}`;
 }

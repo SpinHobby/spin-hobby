@@ -69,6 +69,10 @@
       color: var(--text);
       background: color-mix(in srgb, var(--text) 9%, transparent);
     }
+    // inside the link: the scrolling row clips what sticks out
+    &:focus-visible {
+      outline-offset: -2px;
+    }
   }
 }
 

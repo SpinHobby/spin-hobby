@@ -855,8 +855,6 @@
 .sf-discord {
   position: relative;
   overflow: hidden;
-  background: var(--gold);
-  color: var(--on-gold) !important;
   border-radius: 16px;
   padding: 16px 18px;
   display: flex;
@@ -1089,21 +1087,23 @@ h1.sf-hero__eyebrow {
 .sf-hero__dots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  margin: 0 -9px; // the outer targets' padding, so the first and last dot stay as near the arrows as they look
+  // a 6 px dot in a 24 px target: the background only fills the content box
   button {
+    box-sizing: content-box;
     border: 0;
-    padding: 0;
+    padding: 9px;
     height: 6px;
     width: 6px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.35);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.35) content-box;
     transition:
       width 0.3s,
       background 0.3s;
   }
   button.is-active {
     width: 22px;
-    background: var(--gold);
+    background-color: var(--gold);
   }
 }
 
@@ -1380,7 +1380,6 @@ h1.sf-hero__eyebrow {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 8px 10px;
-  outline: 0;
 }
 .sf-seg {
   display: flex;
@@ -1398,6 +1397,11 @@ h1.sf-hero__eyebrow {
   button.is-active {
     background: var(--primary);
     color: var(--on-primary);
+  }
+  // inside the button, which this box clips, and in the colour of its words: the chosen one is filled
+  button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
   }
 }
 .sf-filter-btn {
@@ -2033,7 +2037,7 @@ h1.sf-hero__eyebrow {
     align-self: flex-start;
     font-size: 11px;
     font-weight: 700;
-    color: #fff;
+    color: var(--on-primary);
     background: var(--blue);
     padding: 2px 7px;
     border-radius: 6px;
@@ -2152,10 +2156,16 @@ h1.sf-hero__eyebrow {
     background: var(--bg);
     padding: 12px;
     transform: translateX(-105%);
-    transition: transform 0.2s ease-out;
+    // closed, it waits off screen: out of reach of Tab and screen readers too
+    visibility: hidden;
+    transition:
+      transform 0.2s ease-out,
+      visibility 0s 0.2s;
     box-shadow: 20px 0 40px rgba(0, 0, 0, 0.18);
     &.is-open {
       transform: none;
+      visibility: visible;
+      transition: transform 0.2s ease-out;
     }
     &__mobile-head {
       display: flex;
@@ -2178,6 +2188,10 @@ h1.sf-hero__eyebrow {
     --jump-top: 105px;
     @media (max-width: 640px) {
       --jump-top: 146px;
+    }
+    // signed out, the logo and the account buttons no longer fit side by side on the smallest phones: one row more (174 px)
+    @media (max-width: 359px) {
+      --jump-top: 186px;
     }
   }
   @include sidebar-sheet;
@@ -2260,8 +2274,13 @@ h1.sf-hero__eyebrow {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
+  // off screen, not gone: it still names the menu for screen readers
   .sf-sort-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .sf-row__price {
     min-width: 0;
@@ -2297,6 +2316,19 @@ h1.sf-hero__eyebrow {
   &:hover img {
     transform: scale(1.03);
   }
+}
+// these boxes clip what sticks out of them, a link's focus ring too, so the box shows the ring for the link (or photo button) in it
+:is(.sf-card__media, .sf-card__name, .sf-hcard__name) {
+  &:has(> .sf-open:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+.sf-hcard:has(.sf-card__open:focus-visible),
+.sf-pre:has(> .sf-pre__media:focus-visible),
+.sf-pp__main:has(.sf-pp__slide:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .sf-row .sf-open:has(.sh-thumb),
 .sf-mini .sf-open:has(.sh-thumb) {
@@ -2866,6 +2898,11 @@ h1.sf-hero__eyebrow {
     }
     &:not(:disabled):hover {
       background: var(--surface2);
+    }
+    // inside the button: this box clips what sticks out
+    &:focus-visible {
+      outline-offset: -4px;
+      border-radius: 14px;
     }
   }
   span {
@@ -4270,6 +4307,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
       display: flex;
       align-items: center;
       gap: 8px;
+      min-height: 24px;
       cursor: pointer;
     }
     input {
@@ -4996,6 +5034,11 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   .sf-follow__options input {
     accent-color: var(--gold);
   }
+  // the field's usual focus mark, a border in the main colour, would not show against the dark band
+  .sh-input:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
   .sh-btn {
     background: var(--cta);
     color: var(--on-cta);
@@ -5672,7 +5715,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   &:focus-visible {
     outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline-offset: -2px; // on the button itself: around it the ring would sit on the photo, whatever its colour
   }
   &.is-on {
     color: var(--red);
@@ -6598,8 +6641,9 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     &[data-ready] .sf-sidebar {
       transition: transform var(--dur-sheet) var(--ease-out);
       &:not(.is-open) {
-        transition-duration: var(--dur-exit);
-        transition-timing-function: var(--ease-in);
+        transition:
+          transform var(--dur-exit) var(--ease-in),
+          visibility 0s var(--dur-exit);
       }
     }
     // "Notify me" dialog: centred by transform, so it grows and rises with the separate scale and translate properties
