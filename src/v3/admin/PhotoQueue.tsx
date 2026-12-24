@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { inUse } from "./inUse";
 import { api } from "../../lib/api";
 import { useEscape } from "../hooks";
 import { BackgroundPreview, BackgroundsLibrary } from "./Backgrounds";
@@ -10,6 +9,7 @@ import { useCleanPolish } from "./cleanPolish";
 import { JobProgress } from "./JobProgress";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Ctx } from "./Screens";
+import { useJobNews } from "./useJobNews";
 import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -281,13 +281,9 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     void load();
   }, [load]);
-  // while anything is waiting or being worked on, look again every 20 seconds
+  // while anything is waiting or being worked on; an open batch keeps itself up to date, and this list is loaded again on leaving it
   const busy = batches.some((b) => b.counts.queued + b.counts.running > 0);
-  useEffect(() => {
-    if (!busy) return;
-    const t = window.setInterval(() => inUse() && void load(), 30_000);
-    return () => window.clearInterval(t);
-  }, [busy, load]);
+  useJobNews("photos", load, { active: busy && !open, every: 30_000 });
 
   const online = workers.filter((w) => w.online && w.canImprovePhotos);
   const waiting = batches.reduce((n, b) => n + b.counts.queued, 0);
@@ -445,15 +441,10 @@ function ReviewScreen({
   useEffect(() => {
     void load();
   }, [load]);
-  const working = jobs?.some((j) => j.status === "queued" || j.status === "running");
-  const running = jobs?.some((j) => j.status === "running");
-  useEffect(() => {
-    if (!working) return;
-    // a photo being worked on: look every 5 seconds, so its progress bar moves; otherwise every 20
-    // only from the window being used (inUse), and less often than before (5 s / 20 s ran the database over its free egress)
-    const t = window.setInterval(() => inUse() && void load(), running ? 15_000 : 30_000);
-    return () => window.clearInterval(t);
-  }, [working, running, load]);
+  const running = !!jobs?.some((j) => j.status === "running");
+  const working = running || !!jobs?.some((j) => j.status === "queued");
+  // a photo being worked on has a progress bar to move, so its news may come more often
+  useJobNews("photos", load, { active: working, every: running ? 15_000 : 30_000 });
 
   const ready = useMemo(() => (jobs ?? []).filter((j) => j.status === "done"), [jobs]);
   const shown = (jobs ?? []).filter((j) => !onlyLook || j.flags.length > 0 || j.status === "failed");
