@@ -348,8 +348,10 @@ export function covers(on: WaitingOn, asked: { variationIds: string[]; code: str
 
 /**
  * An order of this tab was paid: it is no longer waited on, nor is a payment with no certain order for one of these items (what was
- * bought, or asked about when the news came). When nothing else is waited on, everything is forgotten; while another payment of the
- * tab is still being checked, or its latest checkout is another one (which may be being charged), the proof and what it waits on stay.
+ * bought, or asked about when the news came). When nothing else is waited on, everything is forgotten; while another payment is still
+ * being checked, what is waited on stays, each with its own proof. The tab's proof goes with the order it paid for, or the shop would
+ * take a later purchase of the same items for that order; it stays only for a latest checkout that is another one and not waited on
+ * (left unpaid, or about to be charged).
  */
 export function orderPaid(orderId: number, variationIds: string[] = []) {
   const same = (w: SharedWait) => isOurs(w) && orderUnsure(w) && covers(w, { variationIds, code: null }) === true;
@@ -357,7 +359,7 @@ export function orderPaid(orderId: number, variationIds: string[] = []) {
   const latest = tabOrder();
   const settled = latest === null || latest === orderId;
   if (!waiting() && settled) return forgetHold();
-  if (settled) write(ORDER_KEY, null);
+  if (settled || waitingList().some((w) => w.order === latest)) for (const key of [KEY, ORDER_KEY]) write(key, null);
   write(CODE_KEY, null);
 }
 
