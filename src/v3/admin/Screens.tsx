@@ -64,7 +64,8 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
-import { can, refundedOf, stageBadge, type StagedOrder } from "./orderStage";
+import { OrderStageBadge } from "./OrderStageBadge";
+import { can, refundedOf, type StagedOrder } from "./orderStage";
 import { shopDate, shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
@@ -1529,7 +1530,6 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
   const [confirmRefund, setConfirmRefund] = useState(false);
   // the order's one status and what can be done with it are the server's (orderStage.ts): never Mark shipped or tracking for a pickup,
   // never Refund or Mark shipped on a cancelled or fully refunded order
-  const st = stageBadge(o);
   const stage = (o as StagedOrder).stage;
   const canShip = can(o, "ship");
   const canRefund = can(o, "refund");
@@ -1644,9 +1644,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       }
     >
       <div className="ad-between">
-        <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-          {st.label}
-        </span>
+        <OrderStageBadge order={o} />
         <span className="ad-muted" style={{ fontSize: 13 }}>
           {shopDate(o.created_at)} · via {provider}
         </span>
@@ -1715,7 +1713,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
             {refunded > 0
               ? ` · ${money(refunded)} refunded to the buyer`
               : o.status === "cancelled"
-                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.tsx)
+                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.ts)
                 : " · refunded before amounts were recorded here"}
           </span>
         </div>

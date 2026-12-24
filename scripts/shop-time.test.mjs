@@ -15,6 +15,7 @@ import {
   shopDateTimeToIso,
   shopDay,
   shopDayEndIso,
+  shopNextDayStartIso,
   shopDayStartIso,
   shopClockTime,
   shopWallToInstant,
@@ -102,10 +103,13 @@ test("today on the shop's calendar, as a local noon for day counting", () => {
 
 test("a pre-order's order-by day, as the API sends it, ends at midnight that night in Calgary, as the server closes it", () => {
   // "order by Dec 20" is saved as 00:00 UTC on Dec 20 (6 p.m. on Dec 19 in Calgary); the storefront's countdown reads its day part
-  const last = Date.parse(shopDayEndIso("2026-12-20T00:00:00.000Z"));
-  assert.equal(new Date(last).toISOString(), "2026-12-21T05:59:59.000Z");
-  assert.ok(Date.parse("2026-12-21T05:30:00Z") <= last); // 11:30 p.m. on Dec 20: still "Last day to order"
-  assert.ok(Date.parse("2026-12-21T06:30:00Z") > last); // 12:30 a.m. on Dec 21: closed
+  for (const runtime of [stale, current, runtimeOffset]) {
+    assert.equal(shopNextDayStartIso("2026-12-20T00:00:00.000Z", runtime), "2026-12-21T06:00:00.000Z");
+    assert.equal(shopNextDayStartIso("2026-12-31", runtime), "2027-01-01T06:00:00.000Z"); // over the end of a month and a year
+    assert.equal(shopNextDayStartIso("2026-01-15", runtime), "2026-01-16T07:00:00.000Z"); // before the change: UTC-7
+  }
+  assert.equal(shopNextDayStartIso(null), null);
+  assert.equal(shopNextDayStartIso("soon"), null);
 });
 
 // The admin's dates (src/v3/admin/shopTime.ts) and dateLabel/shortDate (src/v3/format.ts: the buyer's order page, reviews, admin lists).

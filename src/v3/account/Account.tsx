@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, PanelLayout, Spinner, useTheme } from "@/components";
+import { Addresses } from "./Addresses";
 import { Orders } from "./Orders";
 import { Profile } from "./Profile";
 import { Wishlist } from "./Wishlist";
@@ -53,6 +54,7 @@ export default function Account() {
         <>
           {selectedTab === "orders" && <Orders />}
           {selectedTab === "wishlist" && <Wishlist />}
+          {selectedTab === "addresses" && <Addresses userId={user.id} />}
           {selectedTab === "profile" && <Profile user={user} onSignOut={() => void signOut()} />}
         </>
       )}
