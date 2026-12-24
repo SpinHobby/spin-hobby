@@ -8,6 +8,7 @@ import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { AskToFind } from "../../components/shop/AskToFind";
 import { shortName } from "../../components/shop/productName";
+import { boothPhotoAlt, useBoothPhotos } from "../organizers/data";
 import { productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
 import { productPath } from "../storefront/data";
@@ -31,6 +32,40 @@ const GROUPS: { id: string; title: string; query: string }[] = [
 ];
 const FIRST = 12; // pieces shown per group before "Show more"
 const FEWEST = 3; // a group with fewer photos than this is not worth a heading
+const FIRST_BOOTH = 4; // booth photos shown before "Show more": one row on a computer, so the pieces stay near the top
+
+/** The owner's photos of our table at events, the same ones as on the page for event organizers. Nothing at all when there are none. */
+function Booth() {
+  const [all, setAll] = useState(false);
+  const photos = useBoothPhotos();
+  if (photos.length === 0) return null;
+  const shown = all ? photos : photos.slice(0, FIRST_BOOTH);
+  return (
+    <section aria-labelledby="sold-booth">
+      <h2 id="sold-booth" className="ev-h2">
+        Our booth
+      </h2>
+      <ul className="sold-booth">
+        {shown.map((p) => (
+          <li key={p.id}>
+            <img src={p.imageUrl} alt={boothPhotoAlt(p)} loading="lazy" />
+            {(p.caption || p.eventName) && (
+              <p>
+                {p.caption && <span>{p.caption}</span>}
+                {p.eventName && <b>{p.eventName}</b>}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {shown.length < photos.length && (
+        <button type="button" className="sold-more" onClick={() => setAll(true)}>
+          Show {photos.length - shown.length} more
+        </button>
+      )}
+    </section>
+  );
+}
 
 function Group({ g }: { g: (typeof GROUPS)[number] }) {
   const [all, setAll] = useState(false);
@@ -102,6 +137,7 @@ export default function Sold() {
         arrive for every event: see <Link to="/events">where we will be next</Link> or <a href="/new-arrivals">what just came in</a>.
         {isOn("soldPageAsk") && " Missed one? Ask, and we'll look for another."}
       </p>
+      {isOn("soldBoothPhotos") && <Booth />}
       {GROUPS.map((g) => (
         <Group key={g.id} g={g} />
       ))}

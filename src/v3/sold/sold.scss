@@ -12,6 +12,46 @@
   }
 }
 
+// booth photos: shown whole, each in the same frame, two a row on a phone and four on a computer
+.sold-booth {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @media (min-width: 760px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    padding: 8px;
+    border-radius: 14px;
+    background: var(--surface2);
+    object-fit: contain;
+  }
+
+  p {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--text2);
+    overflow-wrap: anywhere;
+  }
+
+  b {
+    color: var(--text);
+  }
+}
+
 .sold-grid {
   list-style: none;
   margin: 0;

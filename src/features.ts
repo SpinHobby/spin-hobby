@@ -75,6 +75,10 @@ const FEATURES = {
   /** "Ask us to find one" under each piece on the sold pieces page (/sold), and the line about it in the page's intro: on staging for
    *  testing, not on the live site until the owner says. */
   soldPageAsk: { local: true, staging: true, production: false },
+  /** "Our booth" on the sold pieces page (/sold): the booth photos the owner uploaded, between the intro and the first group. The photos
+   *  are added in Admin > Events, where that card shows only while organizerPage is on. Needs the server that has /booth-photos. On
+   *  staging for testing, not on the live site until the owner says. */
+  soldBoothPhotos: { local: true, staging: true, production: false },
   /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
    *  stock" instead of a count, and no Canada-only wording near the buy area: on staging for testing, not on the live site until the owner says. */
   trustLine: { local: true, staging: true, production: false },

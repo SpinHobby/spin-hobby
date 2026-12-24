@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
@@ -27,8 +27,8 @@ const requests = () =>
     .map(([path, init]) => ({ path, body: JSON.parse(String(init?.body)) as unknown }));
 
 /** The page with the same three pieces in two of its groups, as a Hololive figure is, and the first group ready to use. */
-async function show(flag: boolean) {
-  vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "soldPageAsk" && flag);
+async function show(flag: boolean, name: Parameters<typeof features.isOn>[0] = "soldPageAsk") {
+  vi.spyOn(features, "isOn").mockImplementation((feature) => feature === name && flag);
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/sold"]}>
@@ -89,5 +89,64 @@ describe("the sold pieces page", () => {
     const group = await show(false);
     expect(group.queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByText(/Missed one\?/)).toBeNull();
+  });
+});
+
+describe("booth photos on the sold pieces page", () => {
+  const booth = (id: string, caption: string | null, eventName: string | null) => ({
+    id,
+    imageUrl: `https://photos.example/booth-${id}.jpg`,
+    caption,
+    eventName,
+  });
+  /** The usual page, with `answer` for the booth photos. */
+  const serveBooth = (answer: () => Promise<unknown>) =>
+    vi
+      .mocked(api)
+      .mockImplementation(((path: string) =>
+        path === "/booth-photos" ? answer() : Promise.resolve({ items: path.includes("q=hololive") ? PIECES : [] })) as typeof api);
+  const servePhotos = (photos: unknown[]) => serveBooth(() => Promise.resolve({ photos }));
+  const askedForPhotos = () => vi.mocked(api).mock.calls.some(([path]) => path === "/booth-photos");
+  const noRow = () => expect(screen.queryByRole("heading", { name: "Our booth" })).toBeNull();
+
+  it("shows them between the intro and the first group, each with a text alternative", async () => {
+    servePhotos([booth("a", "Plushies on the back wall", "Otafest"), booth("b", null, "Animethon"), booth("c", null, null)]);
+    await show(true, "soldBoothPhotos");
+    const row = await screen.findByRole("region", { name: "Our booth" });
+    expect(
+      within(row)
+        .getAllByRole("img")
+        .map((img) => img.getAttribute("alt")),
+    ).toEqual(["Plushies on the back wall", "Our booth at Animethon", "Our booth"]);
+    expect(within(row).queryByRole("button")).toBeNull();
+    expect(row.previousElementSibling).toBe(screen.getByText(/one of a kind/));
+    expect(row.nextElementSibling).toBe(screen.getByRole("region", { name: "Hololive and VTubers" }));
+  });
+
+  it("starts with four and shows the rest when asked", async () => {
+    servePhotos(["a", "b", "c", "d", "e", "f"].map((id) => booth(id, `Table ${id}`, null)));
+    await show(true, "soldBoothPhotos");
+    const row = within(await screen.findByRole("region", { name: "Our booth" }));
+    expect(row.getAllByRole("img")).toHaveLength(4);
+    fireEvent.click(row.getByRole("button", { name: "Show 2 more" }));
+    expect(row.getAllByRole("img")).toHaveLength(6);
+    expect(row.queryByRole("button")).toBeNull();
+  });
+
+  it.each([
+    ["there are none", () => Promise.resolve({ photos: [] })],
+    ["the request fails", () => Promise.reject(new Error("no such page"))],
+  ])("leaves the row out when %s", async (_, answer) => {
+    serveBooth(answer);
+    await show(true, "soldBoothPhotos");
+    await waitFor(() => expect(queryClient.getQueryData(["booth-photos"])).toEqual([]));
+    noRow();
+  });
+
+  it("neither shows nor asks for them while the flag is off", async () => {
+    servePhotos([booth("a", "Plushies on the back wall", "Otafest")]);
+    await show(false, "soldBoothPhotos");
+    noRow();
+    expect(askedForPhotos()).toBe(false);
   });
 });
