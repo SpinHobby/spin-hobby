@@ -8,7 +8,7 @@ import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
 import { prepareImage, preparedFromBlob, type PreparedImage } from "./image";
-import { madeSmallerNote, shopPhotoSide } from "./photoSize";
+import { madeSmallerNote, shopPhotoSide, UNCHOSEN_SQUARE_SIDE } from "./photoSize";
 import { useBackgrounds } from "./photoBackgrounds";
 import { ProductBackgroundPicker } from "./ProductBackgrounds";
 import { useProductBackground } from "./productBackground";
@@ -128,7 +128,7 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
   const savePhoto = async (photo: PreparedImage, maxSide: PhotoSide | null, replaces?: string) => {
     const saved = await api<PhotoLists & { saved?: { width: number; height: number } }>(base, {
       method: "POST",
-      body: JSON.stringify({ data: photo.dataUrl, contentType: photo.type, maxSide, replaces }),
+      body: JSON.stringify({ data: photo.dataUrl, contentType: photo.type, maxSide: maxSide ?? undefined, replaces }),
     });
     return { lists: saved, note: madeSmallerNote(photo, saved.saved) };
   };
@@ -136,7 +136,7 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
   const addFiles = async (files: FileList) => {
     for (const file of Array.from(files).filter((f) => f.type.startsWith("image/"))) {
       await run("Adding photo…", async () => {
-        const { lists, note } = await savePhoto(await prepareImage(file, shopSide, 0.9), shopSide);
+        const { lists, note } = await savePhoto(await prepareImage(file, shopSide ?? UNCHOSEN_SQUARE_SIDE, 0.9), shopSide);
         if (note) ctx.flash(note);
         return lists;
       });

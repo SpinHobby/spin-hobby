@@ -1,9 +1,6 @@
 import { formatBytes, type PreparedImage } from "./image";
 import type { PhotoSide, StoreSettings } from "../types";
 
-/** The size the API keeps photos at when it has no setting for it (an older server), and what it starts from. */
-export const DEFAULT_PHOTO_SIDE: PhotoSide = 3072;
-
 /**
  * What the shop can keep its product photos at (Admin > Settings > Photo size). The file sizes are of an upload from this admin, measured on
  * detailed photos (0.8, 2.7 and 5.0 MB): most are smaller.
@@ -28,8 +25,14 @@ export const PHOTO_SIZES: { side: PhotoSide; name: string; cost: string }[] = [
  */
 export const WEBSITE_ONLY_SIDE = 1200;
 
-/** The shop's photo size. */
-export const shopPhotoSide = (settings: StoreSettings): PhotoSide => settings.photo_max_side ?? DEFAULT_PHOTO_SIDE;
+/** The size of a photo added to a Square product while the shop has not chosen one. Any other photo is then WEBSITE_ONLY_SIDE. */
+export const UNCHOSEN_SQUARE_SIDE = 1600;
+
+/**
+ * The shop's photo size; null while the owner has not chosen one, or with a server older than the setting. Photos then keep the sizes they
+ * had before there was a choice: bigger ones need more of the server's memory, and an older server works on several at once.
+ */
+export const shopPhotoSide = (settings: StoreSettings): PhotoSide | null => settings.photo_max_side ?? null;
 
 /** What to say about a photo that could not be kept as big as asked: made smaller here to fit the upload limit, or by the server to fit Square. */
 export function madeSmallerNote(image: PreparedImage, saved?: { width: number; height: number }): string {

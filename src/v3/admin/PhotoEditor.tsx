@@ -20,7 +20,7 @@ export default function PhotoEditor({
 }: {
   url: string;
   folder: "products" | "slides";
-  /** The size the shop keeps product photos at: what the choice starts from. Null for a photo that only the website uses: it has one size. */
+  /** The size the shop keeps product photos at: what the choice starts from. Null when there is no choice: a photo that only the website uses, or no size chosen yet. */
   shopSide: PhotoSide | null;
   /** The photo is saved straight in Square, at the size picked. Any other goes there later, when the product does, at the shop's size. */
   inSquare?: boolean;

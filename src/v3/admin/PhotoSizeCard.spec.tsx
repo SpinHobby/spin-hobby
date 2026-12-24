@@ -8,7 +8,7 @@ import type { Ctx } from "./Screens";
 const api = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/api", () => ({ api }));
 
-const show = (photo_max_side?: PhotoSide, isOwner = true) => {
+const show = (photo_max_side?: PhotoSide | null, isOwner = true) => {
   const ctx = { data: { settings: { ...DEFAULT_SETTINGS, photo_max_side } }, setData: vi.fn(), flash: vi.fn(), isOwner };
   render(<PhotoSizeCard ctx={ctx as unknown as Ctx} />);
   return ctx;
@@ -28,6 +28,17 @@ describe("PhotoSizeCard", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Maximum/ }));
     await waitFor(() => expect(ctx.setData).toHaveBeenCalled());
     expect(api).toHaveBeenCalledWith("/admin/settings", { method: "PUT", body: JSON.stringify({ photo_max_side: 4096 }) });
+  });
+
+  it("has nothing picked until the owner chooses, and says what size photos are until then", async () => {
+    api.mockResolvedValue({ settings: DEFAULT_SETTINGS });
+    show(null);
+    expect(screen.getAllByRole<HTMLInputElement>("radio").some((r) => r.checked)).toBe(false);
+    expect(screen.getByText(/Not chosen yet: new photos are 1200 px, or 1600 px/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Standard/ }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith("/admin/settings", { method: "PUT", body: JSON.stringify({ photo_max_side: 2048 }) }),
+    );
   });
 
   it("is read-only for staff", () => {
