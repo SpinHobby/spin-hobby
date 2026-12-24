@@ -1,10 +1,21 @@
+import { afterPurchase } from "../checkout/paymentSettled";
 import type { CartLine } from "./data";
 
 /*
- * The cart and the "Buy now" item as saved in this browser: one copy, read by every part of the page that shows it and followed across
- * tabs, so a checkout left open in one tab doesn't go on offering what another tab has paid for. Each change is made to what is saved
- * at that moment, never to what a page drew earlier, and is written once by the tab that makes it (the others only read it).
+ * The cart and the "Buy now" item as saved in this browser: one copy, read by every part of the page that shows it. Each change is made
+ * to what is saved at that moment, never to what a page drew earlier, and is written once by the tab that makes it.
+ *
+ * The cart is one for all tabs. The "Buy now" item is the tab's own (sessionStorage: a reload, Back and Forward keep it), so a checkout
+ * stays a checkout for the item it was opened for; the tabs share only which items "Buy now" orders took. Either way a checkout left
+ * open in one tab doesn't go on offering what another tab has paid for.
  */
+
+export const BUY_NOW_KEY = "spinhobby-buy-now-v1";
+/** The orders already in BUY_NOW_TAKEN_KEY when this tab last wrote its item: they took none of the units it holds. */
+const BUY_NOW_SEEN_KEY = "spinhobby-buy-now-seen";
+/** What the latest "Buy now" orders took, for every tab. */
+const BUY_NOW_TAKEN_KEY = "spinhobby-buy-now-taken";
+const TAB_KEYS = [BUY_NOW_KEY, BUY_NOW_SEEN_KEY];
 
 const NONE: CartLine[] = [];
 /** The orders whose units left the cart lately, for the other tabs. */
@@ -16,13 +27,22 @@ const memory = new Map<string, string>();
 const lastRead = new Map<string, { raw: string | null; lines: CartLine[] }>();
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
+const storageOf = (key: string) => (TAB_KEYS.includes(key) ? sessionStorage : localStorage);
 
 function readRaw(key: string): string | null {
   if (memory.has(key)) return memory.get(key)!;
   try {
-    return localStorage.getItem(key);
+    return storageOf(key).getItem(key);
   } catch {
     return null;
+  }
+}
+function writeRaw(key: string, raw: string) {
+  try {
+    storageOf(key).setItem(key, raw);
+    memory.delete(key);
+  } catch {
+    memory.set(key, raw);
   }
 }
 
@@ -39,23 +59,53 @@ function parse(raw: string | null): CartLine[] {
 
 /** The lines saved under this key now (the same array until they change). */
 export function savedLines(key: string): CartLine[] {
-  const raw = readRaw(key);
+  const buyNow = key === BUY_NOW_KEY;
+  const raw = buyNow ? JSON.stringify([...TAB_KEYS, BUY_NOW_TAKEN_KEY].map(readRaw)) : readRaw(key);
   const last = lastRead.get(key);
   if (last && last.raw === raw) return last.lines;
-  const lines = parse(raw);
+  const lines = buyNow ? notTaken(parse(readRaw(key))) : parse(raw);
   lastRead.set(key, { raw, lines });
   return lines;
 }
 
-/** Changes the lines saved under this key, for every part of this page and every other tab. */
-export function changeLines(key: string, change: (current: CartLine[]) => CartLine[]) {
-  const raw = JSON.stringify(change(savedLines(key)));
+interface Taken {
+  orderId: number;
+  items: { variationId: string; quantity: number }[];
+}
+function readList(key: string): unknown[] {
   try {
-    localStorage.setItem(key, raw);
-    memory.delete(key);
+    const saved: unknown = JSON.parse(readRaw(key) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
   } catch {
-    memory.set(key, raw);
+    return [];
   }
+}
+const isTaken = (t: Partial<Taken> | null) =>
+  typeof t?.orderId === "number" && Array.isArray(t.items) && t.items.every((i) => typeof i?.variationId === "string");
+const buyNowTaken = () => (readList(BUY_NOW_TAKEN_KEY) as Taken[]).filter(isTaken);
+
+/** This tab's "Buy now" lines without what orders took since it wrote them, whichever tab ordered. */
+function notTaken(lines: CartLine[]): CartLine[] {
+  const seen = readList(BUY_NOW_SEEN_KEY);
+  const items = buyNowTaken().flatMap((t) => (seen.includes(t.orderId) ? [] : t.items));
+  return afterPurchase(lines, items).filter((l) => l.quantity > 0);
+}
+
+/** A "Buy now" order was paid: its units leave the item of every tab that holds them, once however often this is heard. */
+export function noteBuyNowTaken(orderId: number, items: Taken["items"]) {
+  const taken = buyNowTaken();
+  if (taken.some((t) => t.orderId === orderId)) return;
+  writeRaw(BUY_NOW_TAKEN_KEY, JSON.stringify([...taken, { orderId, items }].slice(-TAKEN_KEPT)));
+  tell();
+}
+
+/** This tab's "Buy now" item is gone because an order took it, not because the shopper removed it here. */
+export const buyNowOrdered = () => !savedLines(BUY_NOW_KEY).length && parse(readRaw(BUY_NOW_KEY)).length > 0;
+
+/** Changes the lines saved under this key, for every part of this page (and every other tab, for the cart). */
+export function changeLines(key: string, change: (current: CartLine[]) => CartLine[]) {
+  writeRaw(key, JSON.stringify(change(savedLines(key))));
+  if (key === BUY_NOW_KEY) writeRaw(BUY_NOW_SEEN_KEY, JSON.stringify(buyNowTaken().map((t) => t.orderId)));
   tell();
 }
 
