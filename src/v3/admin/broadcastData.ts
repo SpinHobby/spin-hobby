@@ -30,7 +30,7 @@ export interface BroadcastOverview {
   off: string | null;
   /** How many people a new email would go to now. */
   recipients: number;
-  /** Confirmed people left out because they once pressed a stop link. */
+  /** Confirmed people left out because they have pressed a stop link since. */
   stopped: number;
   /** How many news emails still fit in the limits now; null: no limit. */
   roomNow: number | null;
