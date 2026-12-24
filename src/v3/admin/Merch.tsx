@@ -5,7 +5,7 @@ import { api } from "../../lib/api";
 import { money, statusLabel } from "../format";
 import { useEscape } from "../hooks";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
-import type { Product } from "../types";
+import type { PhotoSide, Product } from "../types";
 import { formatBytes, prepareImage, preparedFromBlob, uploadPrepared } from "./image";
 import { CategorySelect } from "./Categories";
 import { cleanBarcode } from "./barcode";
@@ -16,6 +16,7 @@ import { useSeriesList } from "./seriesList";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
+import { DEFAULT_PHOTO_SIDE, madeSmallerNote, shopPhotoSide } from "./photoSize";
 import type { Ctx } from "./Screens";
 
 const PREVIEW: CardActions = {
@@ -40,6 +41,7 @@ export function PhotoUploader({
   urls,
   onChange,
   folder = "products",
+  shopSide = DEFAULT_PHOTO_SIDE,
   max = 6,
   single = false,
   selection,
@@ -48,6 +50,8 @@ export function PhotoUploader({
   urls: string[];
   onChange: (urls: string[]) => void;
   folder?: "products" | "slides";
+  /** The size the shop keeps product photos at (homepage slides have their own). */
+  shopSide?: PhotoSide;
   max?: number;
   single?: boolean;
   /** When given, every photo gets a tick box so several can be picked for a batch step. */
@@ -77,8 +81,10 @@ export function PhotoUploader({
     setNote("");
     setBusy("Uploading edited photo…");
     try {
-      const url = await uploadPrepared(await preparedFromBlob(result.blob, result.width, result.height), folder);
+      const prepared = await preparedFromBlob(result.blob, result.width, result.height);
+      const url = await uploadPrepared(prepared, folder);
       onChange(urls.map((u, k) => (k === index ? url : u)));
+      setNote(madeSmallerNote(prepared));
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -99,17 +105,19 @@ export function PhotoUploader({
     const added: string[] = [];
     let before = 0;
     let after = 0;
+    const smaller: string[] = [];
     try {
       for (const [i, file] of list.entries()) {
         setBusy(`Optimizing ${list.length > 1 ? `${i + 1}/${list.length}` : "photo"}…`);
-        const prepared = await prepareImage(file, folder === "slides" ? 1600 : 1200);
+        const prepared = await prepareImage(file, folder === "slides" ? 1600 : shopSide);
         setBusy(`Uploading ${list.length > 1 ? `${i + 1}/${list.length}` : "photo"}…`);
         added.push(await uploadPrepared(prepared, folder));
         before += prepared.originalBytes;
         after += prepared.blob.size;
+        smaller.push(madeSmallerNote(prepared));
       }
       onChange(single ? added.slice(0, 1) : [...urls, ...added]);
-      setNote(`${formatBytes(before)} → ${formatBytes(after)}`);
+      setNote([`Optimized ${formatBytes(before)} → ${formatBytes(after)}.`, ...smaller].filter(Boolean).join(" "));
     } catch (e) {
       setError(errMsg(e));
       if (added.length) onChange(single ? added.slice(0, 1) : [...urls, ...added]);
@@ -232,11 +240,17 @@ export function PhotoUploader({
         </button>
       )}
       <input ref={input} type="file" accept="image/*" multiple={!single} hidden onChange={(e) => e.target.files && add(e.target.files)} />
-      {note && !error && <span className="ad-photos__note">Optimized {note}</span>}
+      {note && !error && <span className="ad-photos__note">{note}</span>}
       {error && <span className="ad-error">{error}</span>}
       {editing !== null && urls[editing] && (
         <Suspense fallback={null}>
-          <PhotoEditor url={urls[editing]} folder={folder} onCancel={() => setEditing(null)} onDone={(r) => saveEdit(editing, r)} />
+          <PhotoEditor
+            url={urls[editing]}
+            folder={folder}
+            shopSide={shopSide}
+            onCancel={() => setEditing(null)}
+            onDone={(r) => saveEdit(editing, r)}
+          />
         </Suspense>
       )}
     </div>
@@ -618,6 +632,7 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
               <div className="ad-label">Photos</div>
               <PhotoUploader
                 urls={d.photos}
+                shopSide={shopPhotoSide(ctx.data.settings)}
                 onChange={onPhotos}
                 selection={d.inSquare ? { selected, onToggle: toggleSelected } : undefined}
               />
