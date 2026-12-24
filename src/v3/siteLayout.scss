@@ -4,6 +4,22 @@
   flex-direction: column;
 }
 
+// the first Tab stop: off the page until it has focus, then over the header's left end
+.sl-skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  background: var(--gold);
+  color: var(--on-gold) !important; // the theme's own link colours are stronger than one class
+  &:focus {
+    top: 12px;
+  }
+}
+
 // one slim glass bar, like the shop's own header
 .sl-header {
   position: sticky;
