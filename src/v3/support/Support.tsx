@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./support.scss";
@@ -39,7 +39,9 @@ export default function Support() {
   });
 
   // Footer links point at /support#shipping etc.: open that answer and bring it into view.
-  useEffect(() => {
+  // A layout effect, so Back to a place already seen (SiteLayout) comes after it. Without a #place, SiteLayout opens the page at its top.
+  useLayoutEffect(() => {
+    if (!hash) return;
     const id = hashTarget(hash); // null for a hash that cannot be decoded (/support#%E0%A4): the page opens at the top
     const target = id ? document.getElementById(id) : null;
     if (!target) {
