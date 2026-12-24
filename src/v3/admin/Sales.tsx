@@ -13,15 +13,13 @@ import {
   EmptyState,
   FormRow,
   LineList,
-  SearchInput,
   SectionLabel,
   SelectField,
   StatusBadge,
-  Tag,
   TextField,
-  Toolbar,
   type Column,
 } from "../../components";
+import { ProductPicker, type PickedProduct } from "./ProductPicker";
 import type { Ctx } from "./Screens";
 import {
   SCOPE_LABELS,
@@ -43,17 +41,6 @@ interface SalesList {
   sections: string[];
   sales: SaleEvent[];
 }
-/** A product a shopper can see, as /products lists it (only what the picker needs). */
-interface PickedProduct {
-  id: string;
-  name: string;
-  /** What it sells at now: during a live sale, that sale's price. */
-  priceCents: number;
-  compareAtCents?: number | null;
-  status?: string;
-  /** Set while a live sale lowers its price (the server's shownPrice). */
-  saleEndsAt?: string;
-}
 
 /** Why the sale's exclusions leave this picked product out, or null when the sale lowers it. Mirrors the server's sale-price.ts. */
 function leftOutBecause(p: PickedProduct, excludePreorders: boolean, excludeOwnSale: boolean): string | null {
@@ -62,9 +49,6 @@ function leftOutBecause(p: PickedProduct, excludePreorders: boolean, excludeOwnS
     return "Has its own sale price: left out";
   return null;
 }
-
-/** The price a picker row shows, saying when it is a live sale's rather than the normal one. */
-const pickerPrice = (p: PickedProduct) => (p.saleEndsAt ? `${money(p.priceCents)} now, in a live sale` : money(p.priceCents));
 
 const STATE_BADGE = {
   live: { tone: "good", label: "Live" },
@@ -452,8 +436,8 @@ function SaleDrawer({
             picked={picked}
             onChange={setPicked}
             disabled={readOnly || ended}
-            excludePreorders={excludePreorders}
-            excludeOwnSale={excludeOwnSale}
+            removeFrom="the sale"
+            note={(p) => leftOutBecause(p, excludePreorders, excludeOwnSale)}
           />
         )}
         <CheckboxField
@@ -535,81 +519,5 @@ function SaleDrawer({
         />
       )}
     </Drawer>
-  );
-}
-
-/** Hand-picked products: search the shop, tick what the sale covers. */
-function ProductPicker({
-  picked,
-  onChange,
-  disabled,
-  excludePreorders,
-  excludeOwnSale,
-}: {
-  picked: PickedProduct[];
-  onChange: (next: PickedProduct[]) => void;
-  disabled: boolean;
-  excludePreorders: boolean;
-  excludeOwnSale: boolean;
-}) {
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState<PickedProduct[] | null>(null);
-  useEffect(() => {
-    const text = q.trim();
-    if (text.length < 2) {
-      setFound(null);
-      return;
-    }
-    let stale = false;
-    const t = setTimeout(() => {
-      api<{ items: PickedProduct[] }>(`/products?q=${encodeURIComponent(text)}&limit=8`)
-        .then((r) => !stale && setFound(r.items))
-        .catch(() => !stale && setFound([]));
-    }, 250);
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
-  }, [q]);
-  const chosen = new Set(picked.map((p) => p.id));
-  const toggle = (p: PickedProduct) => onChange(chosen.has(p.id) ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
-  const note = (p: PickedProduct) => leftOutBecause(p, excludePreorders, excludeOwnSale);
-  return (
-    <div className="ad-stack">
-      <SectionLabel>Products ({picked.length})</SectionLabel>
-      {picked.length > 0 ? (
-        <div className="ad-tags">
-          {picked.map((p) => (
-            <Tag key={p.id} onRemove={disabled ? undefined : () => toggle(p)} removeLabel={`Take ${p.name} out of the sale`}>
-              {note(p) ? `${p.name} (${note(p)})` : p.name}
-            </Tag>
-          ))}
-        </div>
-      ) : (
-        <p className="ad-muted">None yet: search for products to add.</p>
-      )}
-      {!disabled && (
-        <>
-          {/* in a row, so the search box's flex size sets its width, not its height */}
-          <Toolbar>
-            <SearchInput label="Find products to add" placeholder="Search by name, series, character…" value={q} onChange={setQ} />
-          </Toolbar>
-          {found &&
-            (found.length ? (
-              found.map((p) => (
-                <CheckboxField
-                  key={p.id}
-                  label={p.name}
-                  description={[pickerPrice(p), note(p)].filter(Boolean).join(" · ")}
-                  checked={chosen.has(p.id)}
-                  onChange={() => toggle(p)}
-                />
-              ))
-            ) : (
-              <p className="ad-muted">Nothing matches “{q.trim()}”.</p>
-            ))}
-        </>
-      )}
-    </div>
   );
 }
