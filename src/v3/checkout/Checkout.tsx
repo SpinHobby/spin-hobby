@@ -574,15 +574,11 @@ export default function Checkout() {
           ? "Working out your totals…"
           : "";
 
-  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away
-  // (while a payment is being checked its own message is the one thing said there)
+  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
+  // Not while a payment is being checked (its own message is the one thing said there), nor while this page's own charge is
+  // running (totals asked for meanwhile already count the item as bought).
   const warnings = quote?.warnings ?? [];
-  const quoteProblem = !checking && (warnings.length > 0 || !!quoteError);
-  // new warnings open the folded summary once; the same ones coming back with a fresh quote don't reopen one the shopper closed
-  const warningsKey = checking ? "" : warnings.map((w) => w.variationId + w.code).join();
-  useEffect(() => {
-    if (warningsKey) setSummaryOpen(true);
-  }, [warningsKey]);
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
@@ -599,15 +595,16 @@ export default function Checkout() {
     if (!formValid) window.setTimeout(() => pageRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
   };
 
-  const applyQuote = () => {
+  /** "Update my cart", by the Pay button or in the summary: the cart takes the quote's quantities. */
+  const updateCart = () => {
     if (!quote) return;
+    setPayError(""); // "Update your cart to continue" from a stopped payment is done now
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
   // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
   const updateByPay = () => {
-    setPayError(""); // "Update your cart to continue" from a stopped payment is done now
-    applyQuote();
+    updateCart();
     payHeadingRef.current?.focus({ preventScroll: true });
   };
   const retryQuote = () => {
@@ -1378,7 +1375,9 @@ export default function Checkout() {
             <button type="button" className="co-aside__toggle" onClick={() => setSummaryOpen((o) => !o)} aria-expanded={summaryOpen}>
               <span>
                 {summaryOpen ? "Hide" : "Show"} order summary <i>{summaryOpen ? "▴" : "▾"}</i>
-                {(warnings.length > 0 || quoteError) && (
+                {/* the marker points into the folded summary; the summary is not opened for the shopper, because on a phone it
+                    sits above the form and opening it can push the Pay button they are looking at off the screen */}
+                {quoteProblem && (
                   <em className="co-aside__flag" role="img" aria-label="Needs your attention">
                     !
                   </em>
@@ -1442,7 +1441,7 @@ export default function Checkout() {
               </div>
               {warnings.length > 0 && (
                 <div className="co-alert co-alert--warn">
-                  <CartChanged warnings={warnings} onUpdate={applyQuote} />
+                  <CartChanged warnings={warnings} onUpdate={updateCart} />
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}

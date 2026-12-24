@@ -514,6 +514,14 @@ describe("Checkout, after a payment is refused", () => {
     within(byPay).getByRole("button", { name: "Update my cart" });
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(SOLD);
     expect(screen.getAllByText("Rem figure has sold.")).toHaveLength(2);
+    // the folded summary is marked, not opened: on a phone, opening it would push Pay off the screen
+    const toggle = screen.getByRole("button", { name: /order summary/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    within(toggle).getByRole("img", { name: "Needs your attention" });
+    // the summary's own "Update my cart" ends the refusal as the one by Pay does
+    const inSummary = screen.getAllByRole("button", { name: "Update my cart" }).find((b) => !byPay.contains(b));
+    fireEvent.click(inSummary!);
+    await waitFor(() => expect(screen.queryByText(SOLD)).toBeNull());
   });
 
   it("takes a code off that another buyer has just used up, and shows the total without it", async () => {
