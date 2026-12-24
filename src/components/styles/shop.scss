@@ -320,7 +320,7 @@ $ad-leave: 0.32s; // keep in step with LEAVE_MS in BannerAds.tsx
   bottom: 4px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--bg); // not --surface: Water Glass makes that see-through, and the photo shows behind the price
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
