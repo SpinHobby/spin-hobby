@@ -49,6 +49,9 @@ import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
+import { ProductShipping } from "./ShippingRange";
+import { PackedSizeCounts } from "./PackedSizeCounts";
+import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
@@ -1098,6 +1101,7 @@ function ProductDrawer({
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  const [size, setSize] = useState(() => packedSizeForm(p));
   const [busy, setBusy] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -1120,6 +1124,11 @@ function ProductDrawer({
     }
     if (form.availability === "preorder" && !form.orderBy) {
       ctx.flash("Pre-orders need an order-by date");
+      return;
+    }
+    const packedSize = size && readPackedSize(size);
+    if (size && !packedSize) {
+      ctx.flash("The packed size needs whole numbers above 0, or blanks");
       return;
     }
     const priceCents = Math.round(Number(catalog.price) * 100);
@@ -1154,6 +1163,7 @@ function ProductDrawer({
         product_type: form.type.trim(),
         jan_code: form.jan.trim(),
         category_id: form.categoryId || null,
+        ...(packedSize && packedSizeColumns(packedSize)),
       });
       onSaved({
         availability: form.availability,
@@ -1168,6 +1178,7 @@ function ProductDrawer({
         productType: form.type.trim() || null,
         janCode: form.jan.trim() || null,
         categoryId: form.categoryId || null,
+        ...packedSize,
       });
       ctx.flash("Product saved");
       onClose();
@@ -1491,6 +1502,18 @@ function ProductDrawer({
               <input className="sh-input" inputMode="numeric" value={form.jan} onChange={set("jan")} />
             </label>
           </div>
+          {size && (
+            <ProductShipping
+              productId={p.id}
+              size={size}
+              onChange={setSize}
+              unsaved={
+                JSON.stringify(size) !== JSON.stringify(packedSizeForm(p)) ||
+                form.categoryId !== (p.categoryId ?? "") ||
+                (manual && Math.round(Number(catalog.price) * 100) !== p.priceCents)
+              }
+            />
+          )}
           {isOn("rewards") && <ProductPoints productId={p.id} isOwner={ctx.isOwner} />}
           {p.alertsWaiting !== undefined && (
             <div className="ad-callout">
@@ -2660,6 +2683,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
+            <PackedSizeCounts />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
