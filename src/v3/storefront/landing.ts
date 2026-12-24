@@ -2,6 +2,7 @@
 // each with its own heading, intro and Google title, so search engines have a page to rank for "anime figures Canada" or
 // "Frieren merch". The same addresses and copy are written as static pages at build time (scripts/generate-seo.mjs).
 import copy from "../../seo/sections.json";
+import { seriesText } from "../../seo/seriesText.js";
 import { money, storeFormat } from "../format";
 import { SITE_URL } from "../seo";
 import type { CategoryTree } from "../categoryTree";
@@ -109,12 +110,13 @@ export function sectionTwin(tree: CategoryTree, id: string) {
   return SECTIONS.find((s) => s.path === `/${slugify(node.name)}`)?.path;
 }
 
-export function seriesCopy(series: string, slug: string): LandingCopy {
+export function seriesCopy(series: string, slug: string, japanese?: string | null): LandingCopy {
+  const { fullName, title, description } = seriesText(series, japanese, freeShipping());
   return {
     h1: `${series} merch`,
-    title: `${series} Merch & Figures in Canada | Spin Hobby`,
-    description: `Official ${series} figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over ${freeShipping()}.`,
-    intro: `Official ${series} merchandise: figures, plushies, acrylic stands, keychains and more, depending on what's in stock. Every item is authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.`,
+    title,
+    description,
+    intro: `Official ${fullName} merchandise: figures, plushies, acrylic stands, keychains and more, depending on what's in stock. Every item is authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.`,
     crumbs: [{ name: `${series} merch`, path: `/series/${slug}` }],
   };
 }

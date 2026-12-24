@@ -2,9 +2,35 @@ import { describe, expect, it } from "vitest";
 import copy from "../../seo/sections.json";
 import { buildTree } from "../categoryTree";
 import type { ShopCategory } from "../types";
-import { categoryCopy } from "./landing";
+import { categoryCopy, seriesCopy } from "./landing";
 
 // scripts/seo-pages.test.mjs expects the same titles and descriptions of the prebuilt pages.
+describe("seriesCopy", () => {
+  it("has the Japanese title in the text, and in the title when it fits", () => {
+    const page = seriesCopy("Jujutsu Kaisen", "jujutsu-kaisen", "呪術廻戦");
+    expect(page.title).toBe("Jujutsu Kaisen Merch & Figures in Canada | 呪術廻戦 | Spin Hobby");
+    expect(page.description).toBe(
+      "Official Jujutsu Kaisen (呪術廻戦) figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over $75.",
+    );
+    expect(page.intro).toMatch(/^Official Jujutsu Kaisen \(呪術廻戦\) merchandise: /);
+    expect(page.h1).toBe("Jujutsu Kaisen merch");
+  });
+
+  it("leaves a title that would be cut off in English only", () => {
+    const page = seriesCopy("Frieren: Beyond Journey's End", "frieren-beyond-journey-s-end", "葬送のフリーレン");
+    expect(page.title).toBe("Frieren: Beyond Journey's End Merch & Figures in Canada | Spin Hobby");
+    expect(page.description).toContain("(葬送のフリーレン)");
+  });
+
+  it("is in English only without a Japanese title", () => {
+    const page = seriesCopy("Vocaloid", "vocaloid");
+    expect(page).toEqual(seriesCopy("Vocaloid", "vocaloid", null));
+    expect(page.title).toBe("Vocaloid Merch & Figures in Canada | Spin Hobby");
+    expect(page.description).toMatch(/^Official Vocaloid figures, /);
+    expect(page.intro).toMatch(/^Official Vocaloid merchandise: /);
+  });
+});
+
 describe("categoryCopy", () => {
   const category = (id: string, name: string, parentId: string | null): ShopCategory => ({ id, name, parentId, sortOrder: 0 });
   const tree = buildTree([
