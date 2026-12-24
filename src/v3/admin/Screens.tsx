@@ -53,6 +53,8 @@ import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
+import { PhotoSizeCard } from "./PhotoSizeCard";
+import { shopPhotoSide } from "./photoSize";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -1229,6 +1231,7 @@ function ProductDrawer({
               </div>
               <PhotoUploader
                 urls={catalog.photos}
+                shopSide={shopPhotoSide(ctx.data.settings)}
                 onChange={(photos) => setCatalog((c) => ({ ...c, photos }))}
                 framing={{ productId: p.id, saved: p.images }}
               />
@@ -2689,6 +2692,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               it, and the player stays visible, as YouTube requires. Use playlists of official uploads. Leave blank to hide the button.
             </p>
           </section>
+          <PhotoSizeCard ctx={ctx} />
           <SettingsPreview form={form} liveFx={ctx.data.liveFx?.cadUsd ?? null} />
           {ctx.isOwner && (
             <div className="ad-save-bar">

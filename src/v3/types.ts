@@ -323,6 +323,9 @@ export interface Dashboard {
   }[];
 }
 
+/** The sizes product photos can be kept at: the longest side, in pixels. */
+export type PhotoSide = 2048 | 3072 | 4096;
+
 export interface StoreSettings {
   payment_provider: "paypal" | "square";
   shipping_standard_cents: number;
@@ -351,6 +354,8 @@ export interface StoreSettings {
   storefront_layout?: StorefrontLayout;
   /** The storefront's look (Admin > Homepage > Theme). */
   storefront_theme?: string;
+  /** The longest side product photos are kept at (Admin > Settings > Photo size); missing from a server older than the setting. */
+  photo_max_side?: PhotoSide;
 }
 
 export interface Readiness {
