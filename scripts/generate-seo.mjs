@@ -540,15 +540,21 @@ async function main() {
     const path = categoryPathOf(c.id);
     const twin = sectionTwin(c);
     const name = c.name;
+    const written = COPY.categories.find((w) => w.path === path);
+    const intro = written
+      ? fill(written.intro)
+      : `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games, priced in Canadian dollars and shipped with tracking across Canada and the US.`;
     await writePage(
       path,
       withPage(template, {
-        title: `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
-        description: `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping}.`,
+        title: written?.title ?? `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
+        description: written
+          ? fill(written.description)
+          : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping}.`,
         path: twin ?? path,
         shareImage: hubImage(items),
         jsonLd: breadcrumbJsonLd(trail),
-        body: `${crumbsHtml(trail)}<h1>${escapeHtml(name)}</h1><p>Authentic, officially licensed ${escapeHtml(name.toLowerCase())} from your favourite anime and games, priced in Canadian dollars and shipped with tracking across Canada and the US.</p>${productList(hubList(sell(items)))}${sectionLinks()}`,
+        body: `${crumbsHtml(trail)}<h1>${escapeHtml(name)}</h1><p>${escapeHtml(intro)}</p>${productList(hubList(sell(items)))}${sectionLinks()}`,
       }),
     );
     if (!twin) urls.push({ path });
