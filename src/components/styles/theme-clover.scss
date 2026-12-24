@@ -6,6 +6,7 @@
 html[data-shop-theme="clover"] .sh {
   // text and marks that sit on the green frame: mint, not the accent (which is the frame's own green)
   .sf-utility__links a:hover,
+  a.sf-utility__sponsor:hover,
   .sf-footer a:hover,
   .sh-footer a:hover,
   .sf-footer__h,
