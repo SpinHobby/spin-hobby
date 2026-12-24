@@ -1280,6 +1280,24 @@ describe("Checkout, while another tab of the browser pays or waits for its answe
     expect(shop.payments).toBe(0);
   });
 
+  it("doesn't take the payment of a PayPal window approved after the other tab paid for the same item, and shows that order", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    shop.order = NEXT_ORDER;
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(holdProof()).toBe(TOKEN));
+    await pass(100);
+    shop.quote = stands("paid");
+    otherTabCharges();
+    otherTabPaid();
+    await pass(1000);
+    await act(() => approvePayPal());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+  });
+
   it("takes the order's items out of the cart once when another tab heard it was paid before this one's own answer", async () => {
     const shop = fakeShop();
     let answer!: (r: Response) => void;

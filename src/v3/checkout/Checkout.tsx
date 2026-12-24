@@ -344,6 +344,9 @@ export default function Checkout() {
   const [paidBeside, setPaidBeside] = useState<number | null>(null);
   // payments another tab stopped waiting on: asked about once more, so this page says how they ended too
   const [endedElsewhere, setEndedElsewhere] = useState<WaitingOn[]>([]);
+  // as they are now, for a payment window approved after they changed
+  const endedNow = useRef(endedElsewhere);
+  endedNow.current = endedElsewhere;
   const reasonId = useId();
   const payHeadingRef = useRef<HTMLHeadingElement>(null);
   const payErrorRef = useRef<HTMLDivElement>(null);
@@ -830,8 +833,10 @@ export default function Checkout() {
    * before the shop has said how it ended.
    */
   const charge = async (made: MadeCheckout, path: string, body: object, otherwise: string) => {
-    // another tab asked for a payment of one of these items after this checkout was made: never two at once
-    if (waitsHere(waitingList(), made.held.variationIds).some((w) => w.order !== made.order)) return waitForNews(CHECKING_HERE);
+    // another tab asked for a payment of one of these items after this checkout was made: never two at once, nor a second one before
+    // the shop has said here how that one ended
+    const others = [...waitingList(), ...endedNow.current].filter((w) => w.order !== made.order);
+    if (pendingHere(others, made.held.variationIds)) return waitForNews(CHECKING_HERE);
     // its own proof goes with it when the tab's is no longer the one (another PayPal window, an account change while one was open)
     const ownProof = made.holdToken && made.holdToken !== holdProof() ? { holdToken: made.holdToken } : {};
     const on = { order: made.order, email: made.email, ...made.held, ...ownProof };
