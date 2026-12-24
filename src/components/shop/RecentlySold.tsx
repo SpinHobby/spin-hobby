@@ -36,7 +36,7 @@ export function RecentlySold({
             <a
               href={productPath(p)}
               className="sf-sold__photo"
-              aria-label={p.name}
+              aria-label={`${p.name}, sold`}
               onClick={(e) => {
                 // a plain click stays in the page, so Back returns to this row; a new tab or window (Ctrl, Cmd, Shift, middle) is the link's own
                 if (!onOpen || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

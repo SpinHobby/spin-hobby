@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Card, EmptyState } from "../../components";
+import { Banner, Card, EmptyState } from "../../components";
 import { money } from "../format";
+import { SignupList } from "./GleamshelfSignups";
 import { USAGE_WEEKS, share, signupSummary, usageSummary, weekLabel, type Sales, type Signup, type UsageWeek } from "./tractionText";
 
 /**
@@ -84,12 +85,14 @@ export function UsageCard({ weeks, action }: { weeks: UsageWeek[] | null; action
   );
 }
 
-export function SignupsCard({ signups }: { signups: Signup[] | null }) {
+/** `error`: the last read failed. Said even over an older answer, so a stale list is never taken for today's. */
+export function SignupsCard({ signups, error }: { signups: Signup[] | null; error: string | null }) {
   const s = signups ? signupSummary(signups) : null;
   return (
     <Card title="Gleamshelf sign-ups" padded>
+      {error && <Banner tone="error">The sign-ups could not be loaded: {error}</Banner>}
       {signups === null || !s ? (
-        <p className="ad-muted ad-sm">Loading…</p>
+        !error && <p className="ad-muted ad-sm">Loading…</p>
       ) : !s.total ? (
         <EmptyState>No one has signed up on gleamshelf.com yet.</EmptyState>
       ) : (
@@ -99,6 +102,7 @@ export function SignupsCard({ signups }: { signups: Signup[] | null }) {
           {s.byComputer.map((c) => (
             <Line key={c.label} label={c.label} value={c.n} />
           ))}
+          <SignupList signups={signups} />
         </>
       )}
     </Card>
