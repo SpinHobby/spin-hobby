@@ -103,6 +103,17 @@ describe("FollowBox", () => {
     expect(sent()).toContainEqual({ path: "/arrival-follows", email: "fan@example.com", kind: "character", name: "Rem" });
   });
 
+  it("lists three names with a comma and one 'and'", async () => {
+    server({ enabled: true, kinds: KINDS });
+    show();
+    await screen.findByText("Hear about new items first");
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    save();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "✓ We'll email fan@example.com when something new arrives for Re:Zero, Taito and Rem.",
+    );
+  });
+
   it("says a name once when it is both the series and the character", async () => {
     server({ enabled: true, kinds: KINDS });
     show({ ...FIGURE, series: "Hatsune Miku", manufacturer: null, character: "Hatsune Miku" });
