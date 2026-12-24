@@ -29,3 +29,16 @@ export function useAddOns(itemIds: string[]) {
   });
   return data ?? NONE;
 }
+
+/**
+ * Whether the server takes follows for new arrivals (its FOLLOW_ARRIVALS switch). No until it says so, and on a server too old to
+ * have the address.
+ */
+export function useArrivalsOpen() {
+  const { data } = useQuery({
+    queryKey: ["arrival-follows", "open"],
+    queryFn: async () => (await api<{ enabled: boolean }>("/arrival-follows")).enabled,
+    staleTime: FRESH_MS,
+  });
+  return data ?? false;
+}

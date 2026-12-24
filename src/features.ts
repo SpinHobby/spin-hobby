@@ -59,8 +59,9 @@ const FEATURES = {
   /** The owner's own message in the shop's top bar (text, link, start and end, optional countdown) in place of the free-shipping
    *  line, and its fields in Admin > Homepage > Page layout. Waits for the owner to try it on staging before the holiday sales. */
   announcement: { local: true, staging: true, production: false },
-  /** "Get new pre-orders first" on a product page (email when a new pre-order opens for the product's series or character): on staging for
-   *  testing, off on the live site for the first stable version (owner, 2026-11-19). The server keeps taking follows either way. */
+  /** The follow box on a product page: an email when a new pre-order opens for the product's series or maker, and, only while the server's
+   *  FOLLOW_ARRIVALS switch is on too, when something new is in stock from its maker or with its character. On staging for testing, off
+   *  on the live site for the first stable version (owner, 2026-11-19). The server keeps taking pre-order follows either way. */
   preorderFollow: { local: true, staging: true, production: false },
   /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
    *  model in its admin page: on staging for testing, not on the live site until the owner says. */
