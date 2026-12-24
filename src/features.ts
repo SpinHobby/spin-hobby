@@ -157,9 +157,9 @@ const FEATURES = {
    *  pinched or double-tapped, and closed with a swipe down (Lightbox.tsx, FullPhoto.tsx). On staging for testing, not on the live site
    *  until the owner has tried pinch and swipe on a real phone. */
   fullPhoto: { local: true, staging: true, production: false },
-  /** An item's condition and its box's: the two rows in a product page's details, and the fields staff set them with (the product drawer and
-   *  the draft card). What search engines are told uses a stored condition with or without this. On staging for testing, not on the live
-   *  site until the owner approves the words (productConditions.ts). */
+  /** An item's condition and its box's: the two rows in a product page's details, the line under its photos when they show the actual sealed
+   *  box, and the fields staff set them with (the product drawer and the draft card). What search engines are told uses a stored condition
+   *  with or without this. On staging for testing, not on the live site until the owner approves the words (productConditions.ts). */
   productCondition: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 

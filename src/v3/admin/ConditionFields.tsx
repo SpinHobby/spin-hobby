@@ -33,8 +33,14 @@ export function ConditionFields({ onChange, ...values }: Conditions & { onChange
 /** Staff's word that the photos show the very box the buyer gets: a row of its own in the product drawer's grid. */
 export function BoxPhotosCheck({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="ad-check" style={{ gridColumn: "1 / -1" }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> The photos show the actual box the buyer gets
-    </label>
+    <div style={{ gridColumn: "1 / -1" }}>
+      <label className="ad-check">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> The photos show the actual box the buyer
+        gets
+      </label>
+      <small className="ad-muted ad-sm">
+        Shoppers read this under the photos while the box is Sealed and one is in stock. Untick it when a different one comes in.
+      </small>
+    </div>
   );
 }

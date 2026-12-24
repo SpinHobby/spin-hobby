@@ -1,3 +1,5 @@
+import { noPrice } from "../components/shop/priceOnRequest";
+import { normalizeStatus } from "./format";
 import type { Product } from "./types";
 
 /**
@@ -24,3 +26,21 @@ export const conditionRows = (p: Pick<Product, "condition" | "boxCondition">): [
   ["Condition", words(PRODUCT_CONDITIONS, p.condition)],
   ["Box condition", words(BOX_CONDITIONS, p.boxCondition)],
 ];
+
+/**
+ * Whether a product page may promise that its photos show the very box the buyer gets: staff ticked it, the box is sealed, and the one in
+ * the photos is the one in stock. With two there is no telling which is sent, and a pre-order has not arrived.
+ */
+export const showsActualBox = (
+  p: Pick<Product, "images" | "photosShowBox" | "boxCondition" | "stockCount" | "status" | "priceCents">,
+): boolean => {
+  const status = normalizeStatus(p.status);
+  return (
+    p.images.length > 0 &&
+    p.photosShowBox === true &&
+    p.boxCondition === "sealed" &&
+    p.stockCount === 1 &&
+    (status === "in" || status === "low") &&
+    !noPrice(p)
+  );
+};
