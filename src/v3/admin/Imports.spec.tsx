@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
+import { DEFAULT_SETTINGS } from "./data";
 import { ImportsScreen } from "./Imports";
 import type { Ctx } from "./Screens";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 
-const ctx = { data: { categories: [] }, flash: vi.fn(), reload: vi.fn(), go: vi.fn() } as unknown as Ctx;
+const ctx = { data: { categories: [], settings: DEFAULT_SETTINGS }, flash: vi.fn(), reload: vi.fn(), go: vi.fn() } as unknown as Ctx;
 
 /** Opens Imports with one draft whose lookup says `detail`, and gives its price box. */
 async function openDraft(detail: string) {
