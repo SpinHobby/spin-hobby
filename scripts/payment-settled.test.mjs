@@ -23,6 +23,7 @@ const {
   eitherWay,
   NOT_PAID,
   NOT_PAID_EMPTY,
+  NOT_PAID_UPDATE_FIRST,
   ONE_NOT_PAID,
   outcomeOf,
   REFUNDED,
@@ -712,7 +713,7 @@ test("a check that ended with nobody knowing how: Pay stays off for its items wh
   assert.equal(news.unansweredHere(hold.waitingList(), ["Z"]), false);
   // B not paid: only B is called not charged, and only Y can be paid
   const b = take(news.entryNews(settled(101, false, "Y"), B));
-  assert.equal(news.noteWords(b.note, hold.waitingList(), false), ONE_NOT_PAID);
+  assert.equal(news.noteWords(b.note, hold.waitingList(), "payable"), ONE_NOT_PAID);
   assert.equal(hasPayOff("X", "Y"), true);
   assert.equal(hasPayOff("Y"), false);
   assert.equal(news.unansweredHere(hold.waitingList(), ["X", "Y"]), true);
@@ -847,12 +848,13 @@ test("the empty cart says a payment is being checked, and how it ended", () => {
   assert.equal(news.emptyCartWords(hold.waitingList()), CHECKING_EMPTY, "B is still being checked");
   const b = take(news.entryNews(settled(101, false, "Y"), B));
   assert.equal(news.emptyCartWords(hold.waitingList()), UNANSWERED_EMPTY);
-  assert.equal(news.noteWords(b.note, hold.waitingList(), true), ONE_NOT_PAID);
+  assert.equal(news.noteWords(b.note, hold.waitingList(), "unpayable"), ONE_NOT_PAID);
   const a = take(news.entryNews(settled(100, false, "X"), A));
   assert.equal(news.emptyCartWords(hold.waitingList()), "");
-  assert.equal(news.noteWords(a.note, hold.waitingList(), true), NOT_PAID_EMPTY);
-  assert.equal(news.noteWords(a.note, hold.waitingList(), false), NOT_PAID);
-  assert.equal(news.noteWords(CHECK_ENDED, [B], true), CHECK_ENDED);
+  assert.equal(news.noteWords(a.note, hold.waitingList(), "unpayable"), NOT_PAID_EMPTY);
+  assert.equal(news.noteWords(a.note, hold.waitingList(), "changed"), NOT_PAID_UPDATE_FIRST);
+  assert.equal(news.noteWords(a.note, hold.waitingList(), "payable"), NOT_PAID);
+  assert.equal(news.noteWords(CHECK_ENDED, [B], "unpayable"), CHECK_ENDED);
 });
 
 test("paid after a cancel: the confirmation ends with tracking or with collecting, never both, and with neither while it can't tell", () => {

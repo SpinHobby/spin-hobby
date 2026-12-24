@@ -149,7 +149,10 @@ export function checksItemsFirst(payment: Pick<SettledPayment, "afterCancel"> | 
 
 /** Said once, when the earlier payment did not go through. */
 export const NOT_PAID = "Your earlier payment didn't go through, so you haven't been charged. You can pay now.";
-/** NOT_PAID on the empty cart, where there is nothing to pay. */
+/** NOT_PAID while something else in the cart sold or changed: "Update my cart", above the Pay button, comes first. */
+export const NOT_PAID_UPDATE_FIRST =
+  "Your earlier payment didn't go through, so you haven't been charged. You can pay once you've updated your cart.";
+/** NOT_PAID with nothing to pay (the empty cart), or while the cart couldn't be priced, which the page says itself. */
 export const NOT_PAID_EMPTY = "Your earlier payment didn't go through, so you haven't been charged.";
 /** NOT_PAID while the tab still waits on another payment, which may have gone through: only this one is called not charged. */
 export const ONE_NOT_PAID = "One of your earlier payments didn't go through, so you haven't been charged for that one.";

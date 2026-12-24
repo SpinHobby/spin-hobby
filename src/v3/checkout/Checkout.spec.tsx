@@ -26,6 +26,7 @@ import {
   CHECK_ENDED,
   CHECKING_HERE,
   NOT_PAID,
+  NOT_PAID_UPDATE_FIRST,
   PAID_BESIDE,
   PAID_AFTER_CANCEL,
   PAY_AGAIN_RISK,
@@ -280,6 +281,26 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
     expect(waitingList()).toEqual([]);
     await cartHolds(REM);
+  });
+
+  it("says that paying waits for the cart to be updated when it didn't go through and another item has sold", async () => {
+    const shop = fakeShop();
+    const warnings = [{ variationId: MIKU.variationId, code: "sold", message: "Miku figure has sold." }];
+    shop.quote = (asked) => ({
+      ...totals({ items: asked.items.filter((i) => i.variationId !== MIKU.variationId) }),
+      warnings: asks(asked, MIKU) ? warnings : [],
+      ...settled(false),
+    });
+    fillCart(REM, MIKU);
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(NOT_PAID_UPDATE_FIRST);
+    expect(screen.queryByText(NOT_PAID)).toBeNull();
+    expect(payButton().disabled).toBe(true);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Update my cart" })[0]!);
+    await screen.findByText(NOT_PAID);
+    await payable();
   });
 
   it("shows the order once it went through, with nothing more to pay", async () => {
