@@ -5,7 +5,18 @@ import { api } from "../../lib/api";
 import { dayLabel, discountPct, money, monthLabel, relativeAge, statusLabel } from "../format";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
 import { HeroRow } from "../storefront/Storefront";
-import { BACKDROP_PHOTOS, MAX_ADS, MAX_PICKED, adTiming, dealBackdrops, type AdBackdrop } from "../../components/shop/adRules";
+import {
+  BACKDROP_PHOTOS,
+  MAX_ADS,
+  MAX_PICKED,
+  PRODUCTS_HERO_ID,
+  adTiming,
+  dealBackdrops,
+  isWelcomeAd,
+  productsHero,
+  type AdBackdrop,
+  type BannerAd,
+} from "../../components/shop/adRules";
 import { resized, type PhotoFrame } from "../photo";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
@@ -1855,12 +1866,17 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     (productId: string, focus: Record<string, PhotoFrame>) => setFaces((f) => ({ ...f, [productId]: focus })),
     [],
   );
-  const visibleSlides = useMemo(() => {
+  const visibleSlides = useMemo((): BannerAd[] => {
+    const framed = (products: Product[]) => products.map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p));
+    const welcome = ctx.data.previewSlides.filter(isWelcomeAd).flatMap((sl) => sl.products ?? []);
+    const hero = liveSlides.length ? null : productsHero(framed([...welcome, ...recent]));
+    if (hero) return [hero];
     const shown = liveSlides.length ? liveSlides : ctx.data.previewSlides;
     const dealt = dealBackdrops(shown, ctx.data.products, recent);
-    return shown.map((sl, i) => ({ ...sl, products: dealt[i].map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p)) }));
+    return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slides, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
   const moveFeatured = async (i: number, dir: number) => {
@@ -1884,13 +1900,14 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
         label={
           liveSlides.length
             ? `Home page banner · ${liveSlides.length} ad${liveSlides.length === 1 ? "" : "s"} showing now`
-            : "Home page banner · no ad is showing, so the default welcome ads show"
+            : `Home page banner · no ad is showing, so ${showsProductsHero ? "a few items in stock" : "the default welcome ads"} show`
         }
         className="ad-preview--hero"
       >
         <HeroRow
           key={visibleSlides.map((sl) => sl.id).join("|") + JSON.stringify(faces)}
           slides={visibleSlides}
+          currency="CAD"
           closingSoon={closingSoon}
           maxOff={maxOff}
           onPreorders={() => {}}
@@ -1919,7 +1936,11 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             first ad is seen the most, so put the most important one first. Each ad can have a button, dates to show between, and its own
             pictures behind it.
           </p>
-          {slides.length === 0 && <Empty>No ads yet. The home page shows its default welcome ads until you add one.</Empty>}
+          {slides.length === 0 && (
+            <Empty>
+              No ads yet. The home page shows {showsProductsHero ? "a few items in stock" : "its default welcome ads"} until you add one.
+            </Empty>
+          )}
           {slides.map((s, i) => (
             <SlideRow
               key={s.id}
