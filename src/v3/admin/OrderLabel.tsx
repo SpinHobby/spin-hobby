@@ -1,12 +1,21 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, ConfirmDialog, Dialog, RadioGroup } from "../../components";
 import { api } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
 import { addressLine } from "./data";
-import { isPickupOrder } from "./orderDelivery";
 import { can } from "./orderStage";
+import {
+  labelKey,
+  labelPath,
+  startingRate,
+  useShippingLabel,
+  type Label,
+  type LabelAnswer,
+  type Purchase,
+  type Rate,
+} from "./shippingLabel";
 
 /**
  * The order drawer's shipping label (behind the `shippingLabels` flag): the owner fetches the couriers' prices for the order, chooses one,
@@ -15,27 +24,10 @@ import { can } from "./orderStage";
  * orders within Canada only), and the server never buys two for one order, whatever is pressed here twice.
  */
 
-interface Purchase {
-  shipmentId: string;
-  rateId: string;
-  carrier: string;
-  service: string;
-  costCents: number;
-}
-interface Label extends Purchase {
-  /** `buying`: it was asked for, and EasyPost has not confirmed it yet. */
-  status: "buying" | "bought";
-  trackingNumber: string | null;
-  labelUrl: string | null;
-}
-interface LabelAnswer {
-  canBuy: boolean;
-  label: Label | null;
-}
 interface Quote {
   shipmentId: string;
   parcel: { weightG: number; lengthCm: number; widthCm: number; heightCm: number };
-  rates: { id: string; carrier: string; service: string; cents: number; days: number | null }[];
+  rates: Rate[];
 }
 
 export function OrderLabel({
@@ -50,10 +42,10 @@ export function OrderLabel({
   /** The order has a label: its carrier and tracking number, for the Ship step's fields. Must keep its identity between renders. */
   onLabel: (carrier: string, trackingNumber: string) => void;
 }) {
-  const path = `/admin/orders/${o.id}/shipping-label`;
-  const queryKey = ["admin", "shipping-label", o.id];
+  const path = labelPath(o);
+  const queryKey = labelKey(o);
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey, queryFn: () => api<LabelAnswer>(path), enabled: !isPickupOrder(o) });
+  const { data } = useShippingLabel(o);
   const [asking, setAsking] = useState<Purchase | null>(null);
   const quote = useMutation({ mutationFn: () => api<Quote>(`${path}/rates`, { method: "POST" }) });
   const buy = useMutation({
@@ -171,10 +163,9 @@ function ChooseRate({
   onChoose: (purchase: Purchase) => void;
 }) {
   const { shipmentId, parcel, rates } = quote;
-  // the courier the buyer chose at checkout, else the cheapest (the server sends them cheapest first)
-  const wanted = rates.find((r) => r.carrier === order.shipping_carrier && r.service === order.shipping_service);
-  const [rateId, setRateId] = useState((wanted ?? rates[0]).id);
-  const rate = rates.find((r) => r.id === rateId)!;
+  const start = startingRate(order, rates);
+  const [rateId, setRateId] = useState(start.rate?.id ?? "");
+  const rate = rates.find((r) => r.id === rateId);
 
   return (
     <Dialog
@@ -185,16 +176,24 @@ function ChooseRate({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => onChoose({ shipmentId, rateId, carrier: rate.carrier, service: rate.service, costCents: rate.cents })}>
-            Continue with {money(rate.cents)}
+          <Button
+            disabled={!rate}
+            onClick={() => rate && onChoose({ shipmentId, rateId, carrier: rate.carrier, service: rate.service, costCents: rate.cents })}
+          >
+            {rate ? `Continue with ${money(rate.cents)}` : "Choose a courier"}
           </Button>
         </>
       }
     >
-      <p>
+      <p style={{ margin: 0 }}>
         To {addressLine(order)}. Priced for {parcel.weightG / 1000} kg, {parcel.lengthCm} × {parcel.widthCm} × {parcel.heightCm} cm, worked
         out from the items' sizes: a heavier or bigger box can cost more afterwards.
       </p>
+      <p style={{ margin: 0 }}>
+        Shipping paid by the buyer: <b>{order.shipping_method === "express" ? "Express" : "Standard"}</b> ·{" "}
+        {order.shipping_cents ? money(order.shipping_cents) : "Free"}
+      </p>
+      {start.notice && <Banner>{start.notice}</Banner>}
       <RadioGroup
         label="Courier"
         value={rateId}
@@ -203,7 +202,10 @@ function ChooseRate({
           value: r.id,
           label: `${r.carrier} ${r.service} · ${money(r.cents)}`,
           description:
-            [r.days && `${r.days} business day${r.days === 1 ? "" : "s"}`, r === wanted && "chosen by the buyer at checkout"]
+            [
+              r.days && `${r.days} business day${r.days === 1 ? "" : "s"}`,
+              start.byBuyer && r === start.rate && "chosen by the buyer at checkout",
+            ]
               .filter(Boolean)
               .join(" · ") || undefined,
         }))}
