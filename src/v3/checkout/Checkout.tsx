@@ -98,6 +98,7 @@ import {
   PAID_AFTER_CANCEL,
   PAID_BESIDE,
   PAY_AGAIN_RISK,
+  SIGNED_OUT_EMPTY,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_EMPTY,
   UNANSWERED_HERE,
@@ -580,7 +581,8 @@ export default function Checkout() {
   // (also while a payment waited on holds an item of this cart, or the buyer was signed out while one was checked: ./unsureNews.ts)
   const cartIds = cart.lines.map((l) => l.variationId);
   const said = charging === null && priced.dataUpdatedAt >= chargeEndedAt.current ? quote : null;
-  const state = checkingState(said, unsure, waitList, cartIds, setAsideItems());
+  const setAside = setAsideItems();
+  const state = checkingState(said, unsure, waitList, cartIds, setAside);
   const { checking, signedOut: signedOutHere } = state;
   asksAgain.current = state.asksAgain;
   // the server's words once its quote says so: they replace what the payment's own answer said
@@ -610,7 +612,10 @@ export default function Checkout() {
   // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
   // Not while a payment is being checked (its own message is the one thing said there), nor while this page's own charge is
   // running (totals asked for meanwhile already count the item as bought).
-  const warnings = quote?.warnings ?? [];
+  // What the buyer's own unsure payment holds may count as sold only because of that payment: it is never called so, nor taken out by
+  // "Update my cart" (removing it stays their choice).
+  const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
+  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
   const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
@@ -633,7 +638,7 @@ export default function Checkout() {
     if (!quote) return;
     setPayError(""); // "Update your cart to continue" from a stopped payment is done now
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
-    for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
+    for (const l of cart.lines) if (!ownHeld(l.variationId)) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
   // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
   const updateByPay = () => {
@@ -1132,6 +1137,19 @@ export default function Checkout() {
       </div>
     );
   }
+  // signed out while a payment was checked: signing in again here is the way to see how it ended
+  const signInButton = !signInOpen && (
+    <button type="button" className="co-link" ref={signInButtonRef} onClick={() => setSignInOpen(true)}>
+      Sign in again
+    </button>
+  );
+  const signInForm = signInOpen && (
+    <div className="co-signin-again" role="group" aria-label="Sign in again" tabIndex={-1} ref={signInFormRef}>
+      <Suspense fallback={null}>
+        <SignInPanel compact returnPath="/checkout" />
+      </Suspense>
+    </div>
+  );
   if (cart.lines.length === 0 && !paying) {
     const waitingWords = emptyCartWords(waitList);
     return (
@@ -1157,9 +1175,15 @@ export default function Checkout() {
                 {waitingWords} {waitingWords === UNANSWERED_EMPTY ? <WriteToUs about={waitList} /> : UPDATES_ITSELF}
               </div>
             )}
+            {setAside && (
+              <div className="co-alert co-alert--warn">
+                {SIGNED_OUT_EMPTY} {signInButton}
+              </div>
+            )}
             {settledNote && <SettledNote words={noteWords(settledNote, waitList, true)} />}
             {paidBeside && <PaidBeside order={paidBeside} />}
           </div>
+          {setAside && signInForm}
           <a href="/" className="sh-btn">
             Back to the shop
           </a>
@@ -1428,11 +1452,7 @@ export default function Checkout() {
                       <div className="co-alert co-alert--warn" id={`${reasonId}-checking`}>
                         {checkingText}{" "}
                         {signedOutHere ? (
-                          !signInOpen && (
-                            <button type="button" className="co-link" ref={signInButtonRef} onClick={() => setSignInOpen(true)}>
-                              Sign in again
-                            </button>
-                          )
+                          signInButton
                         ) : checkingText === UNANSWERED_HERE ? (
                           <>
                             <WriteToUs about={waitsHere(waitList, cartIds)} />
@@ -1451,14 +1471,7 @@ export default function Checkout() {
                     {settledNote && !checking && <SettledNote words={noteWords(settledNote, waitList, false)} />}
                     {paidBeside && <PaidBeside order={paidBeside} />}
                   </div>
-                  {/* signed out while the payment was checked: signing in again here is the way to see how it ended */}
-                  {signedOutHere && signInOpen && (
-                    <div className="co-signin-again" role="group" aria-label="Sign in again" tabIndex={-1} ref={signInFormRef}>
-                      <Suspense fallback={null}>
-                        <SignInPanel compact returnPath="/checkout" />
-                      </Suspense>
-                    </div>
-                  )}
+                  {signedOutHere && signInForm}
                   {payError && (
                     <div className="co-alert co-alert--error" role="alert" tabIndex={-1} ref={payErrorRef}>
                       {payError}
