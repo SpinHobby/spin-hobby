@@ -31,13 +31,21 @@ export interface UsageWeek {
 /** GET /gleamshelf/signups: one row per address, newest first (the server sends at most 1000). */
 export interface Signup {
   id: string;
+  email: string;
+  shopName: string;
+  sells: string;
   computer: string;
+  news: boolean;
+  /** The last time they sent the form; the list is in this order. */
+  consentedAt: string;
   createdAt: string;
 }
 
 export const USAGE_WEEKS = 12;
 const SIGNUPS_CAP = 1000;
+export const SIGNUPS_KEY = ["admin", "gleamshelf-signups"];
 const COMPUTERS: Record<string, string> = { mac: "Mac", windows: "Windows", both: "Mac and Windows" };
+export const computerName = (computer: string) => COMPUTERS[computer] ?? computer;
 
 const days = (d: number) => `${d} ${d === 1 ? "day" : "days"}`;
 export const share = (s: number | null) => (s == null ? "–" : `${Math.round(s * 1000) / 10}%`);
@@ -96,9 +104,7 @@ export function signupSummary(signups: Signup[], now = new Date()) {
     total: signups.length,
     capped: signups.length >= SIGNUPS_CAP,
     thisWeek: signups.filter((s) => new Date(s.createdAt).getTime() >= monday).length,
-    byComputer: [...byComputer.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([computer, n]) => ({ label: COMPUTERS[computer] ?? computer, n })),
+    byComputer: [...byComputer.entries()].sort((a, b) => b[1] - a[1]).map(([computer, n]) => ({ label: computerName(computer), n })),
   };
 }
 

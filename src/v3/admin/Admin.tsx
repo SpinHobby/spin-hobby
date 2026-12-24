@@ -19,6 +19,7 @@ function syncAgo(iso: string | null | undefined) {
 import { useAuth, useTheme, useToast } from "../hooks";
 import { useDocumentHead } from "../seo";
 import { useStoreConfig } from "../storeConfig";
+import { hashTarget } from "../storefront/keepPlace.js";
 import { SCREENS, useAdminData, type Screen } from "./data";
 import { AccountsScreen } from "./Accounts";
 import { DiscountsScreen } from "./Discounts";
@@ -77,7 +78,7 @@ export default function Admin() {
   }, [isStaff]);
 
   const [screen, setScreenState] = useState<Screen>(() => {
-    const hash = decodeURIComponent(window.location.hash.slice(1));
+    const hash = hashTarget(window.location.hash) ?? "";
     if (linkedOrderId() !== null) return "Orders"; // /admin#Orders/1234 opens that order (orderWatch.ts)
     return (SCREENS as string[]).includes(hash) ||
       hash === "Audit" ||

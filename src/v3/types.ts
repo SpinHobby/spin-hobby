@@ -210,6 +210,10 @@ export interface AppUser {
 
 export type OrderStatus = "pending" | "paid" | "preorder_reserved" | "fulfilled" | "shipped" | "cancelled" | "refunded";
 
+/** An order's stage by the shop's own rule (the server's order-stage.ts), which tells pickups and cancelled orders apart. */
+export type OrderStage =
+  "pending" | "to_ship" | "to_pick_up" | "ready_for_pickup" | "picked_up" | "shipped" | "preorder" | "cancelled" | "refunded";
+
 export interface OrderItem {
   id: number;
   square_item_id: string;
@@ -238,7 +242,9 @@ export interface Address {
 export interface Order {
   id: number;
   status: OrderStatus;
-  provider: "paypal" | "square";
+  /** Staff only: a shopper's own orders come without it. */
+  provider?: "paypal" | "square";
+  currency?: "CAD";
   subtotal_cents: number;
   /** What a discount code took off (0 without one); total = subtotal - discount + shipping + tax. */
   discount_code?: string | null;
@@ -247,13 +253,30 @@ export interface Order {
   tax_cents: number;
   total_cents: number;
   shipping_method: "standard" | "express";
+  /** The courier option chosen at checkout; null on older orders and flat-price ones. */
+  shipping_carrier?: string | null;
+  shipping_service?: string | null;
+  shipping_days?: number | null;
+  /** "pickup": collected in Calgary, so nothing is shipped (shipping_address then only says who collects it). */
+  delivery_method?: "ship" | "pickup" | null;
+  gift_message?: string | null;
+  gift_hide_prices?: boolean | null;
   tracking_number: string | null;
   carrier: string | null;
   shipped_at: string | null;
+  /** When the payment was confirmed; null for a checkout that was never paid. */
+  paid_at?: string | null;
   billing_email: string;
   billing_address?: Address | null;
   shipping_address?: Address | null;
   created_at: string;
+  /** The order's stage by the shop's own rule (OrderStage). Staff opening an order of their own get it in the list only. */
+  stage?: OrderStage;
+  /** What the shopper got back so far (sent where `stage` is). */
+  refunded_cents?: number;
+  /** Paid after it had been cancelled, and the shop is still checking its items (sent where `stage` is). */
+  after_cancel?: boolean;
+  /** Not on GET /orders: a shopper's list has no items. */
   order_items?: OrderItem[];
 }
 
@@ -261,6 +284,8 @@ export interface Order {
 export interface OrderEvent {
   id: number;
   event_type: string;
+  /** On a "refunded" step, what went back. */
+  data?: { amount_cents?: number } | null;
   created_at: string;
 }
 

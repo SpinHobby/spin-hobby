@@ -1,9 +1,10 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { useModalFocus } from "../../components/hooks";
 import { isOn } from "../../features";
 import { api, firstCodeWasQueued } from "../../lib/api";
 import { formatPhone, formatPostal } from "../checkout/formatInput";
 import { PROVINCES, STATES } from "../checkout/regions";
-import { useAuth, useEscape } from "../hooks";
+import { useAuth } from "../hooks";
 import type { AppUser } from "../types";
 import { EmailCode } from "./EmailCode";
 import { reloadUser } from "./reloadUser";
@@ -59,7 +60,9 @@ export function Welcome({ user, onClose }: { user: AppUser; onClose: () => void 
     }
     onClose();
   };
-  useEscape(() => void close());
+  const panel = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, { onClose: () => void close(), keep: [backdrop] });
 
   const set = (k: keyof Address) => (e: { target: { value: string } }) =>
     setAddress((a) => {
@@ -106,8 +109,14 @@ export function Welcome({ user, onClose }: { user: AppUser; onClose: () => void 
   const regions = address.country === "CA" ? PROVINCES : STATES;
   return (
     <>
-      <div className="sh-overlay sh-welcome-backdrop" onClick={() => void close()} />
-      <div className={`sh-welcome ${step === "done" ? "is-done" : ""}`} role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <div ref={backdrop} className="sh-overlay sh-welcome-backdrop" onClick={() => void close()} />
+      <div
+        ref={panel}
+        className={`sh-welcome ${step === "done" ? "is-done" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="welcome-title"
+      >
         {step !== "done" && (
           <div className="sh-welcome__head">
             <span className="sh-eyebrow">{step === "code" ? "Step 1 of 2" : user.emailVerified ? "Almost done" : "Step 2 of 2"}</span>
