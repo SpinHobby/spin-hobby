@@ -332,6 +332,9 @@
   }
   &__text {
     margin: 0 0 10px;
+    &:last-child {
+      margin-bottom: 0;
+    }
   }
   &--error {
     background: color-mix(in srgb, var(--red) 12%, var(--surface));
