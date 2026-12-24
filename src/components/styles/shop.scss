@@ -217,6 +217,9 @@ $ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 $ad-leave: 0.32s; // keep in step with LEAVE_MS in BannerAds.tsx
 .sf-ads {
   isolation: isolate;
+  &[data-swipe] {
+    touch-action: pan-y pinch-zoom; // a sideways swipe changes the ad (useSwipe.ts); the page still scrolls and zooms
+  }
 }
 .sf-ads__back {
   position: absolute;
