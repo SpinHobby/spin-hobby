@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "../../components";
 import { api } from "../../lib/api";
+import { isOn } from "../../features";
 import { EVENTS } from "../events/data";
 import { photo } from "../photo";
 import { PhotoUploader } from "./Merch";
@@ -20,7 +21,8 @@ interface AdminBoothPhoto {
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 /**
- * Admin > Events: photos of the shop's table at events. The visible ones show on the page for event organizers (/organizers).
+ * Admin > Events: photos of the shop's table at events. The visible ones show in the home page's events band and on the page for
+ * event organizers (/organizers), each where its flag is on.
  * The owner adds one photo at a time, writes what it shows, picks the event, hides it or puts it in a different place in the row.
  */
 export function BoothPhotosCard({ flash }: { flash: (m: string) => void }) {
@@ -93,7 +95,7 @@ export function BoothPhotosCard({ flash }: { flash: (m: string) => void }) {
 
   const remove = async (p: AdminBoothPhoto) => {
     const name = p.caption || p.eventName || "this photo";
-    if (!window.confirm(`Delete "${name}"? It disappears from the page for event organizers.`)) return;
+    if (!window.confirm(`Delete "${name}"? It disappears from the website.`)) return;
     try {
       await api(`/admin/booth-photos/${p.id}`, { method: "DELETE" });
       setPhotos((all) => (all ?? []).filter((x) => x.id !== p.id));
@@ -115,10 +117,16 @@ export function BoothPhotosCard({ flash }: { flash: (m: string) => void }) {
   return (
     <Card title="Booth photos">
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Photos of your table at events. They show on the{" "}
-        <a className="ad-link" href="/organizers" target="_blank" rel="noopener noreferrer">
-          page for event organizers (opens in a new tab)
-        </a>
+        Photos of your table at events. They show {isOn("eventsBand") && "in the events band on the home page"}
+        {isOn("eventsBand") && isOn("organizerPage") && " and "}
+        {isOn("organizerPage") && (
+          <>
+            on the{" "}
+            <a className="ad-link" href="/organizers" target="_blank" rel="noopener noreferrer">
+              page for event organizers (opens in a new tab)
+            </a>
+          </>
+        )}
         .
       </div>
       <div style={{ padding: "0 18px 10px" }}>
