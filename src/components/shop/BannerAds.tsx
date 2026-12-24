@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { normalizeStatus, priceParts, statusShort, type Currency } from "../../v3/format";
-import { focusPhoto } from "../../v3/photo";
+import { focusPhoto, focusStyle, type PhotoFrame } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
 import { isOn } from "../../features";
 import { backdropOf, type BannerAd } from "./adRules";
@@ -29,13 +29,22 @@ function TilePrice({ p, currency }: { p: Product; currency: Currency }) {
   );
 }
 
+/** An ad's own photo, framed on the point the owner marked (its middle without one). */
+export function BannerPhoto({ url, focus }: { url: string; focus?: PhotoFrame | null }) {
+  return (
+    <span className="sf-hero__photo">
+      <img src={url} alt="" style={focus ? focusStyle(focus) : undefined} />
+    </span>
+  );
+}
+
 /** The pictures behind one ad. `leaving` is the ad being replaced: it plays its way out, then is removed. */
 function Backdrop({ ad, currency, leaving = false }: { ad: BannerAd; currency: Currency; leaving?: boolean }) {
   const back = backdropOf(ad);
   const prices = isOn("productsHero");
   return (
     <div className={`sf-ads__back ${leaving ? "is-leaving" : ""}`} aria-hidden={leaving || undefined}>
-      {back.kind === "photo" && <img className="sf-hero__photo" src={back.url} alt="" />}
+      {back.kind === "photo" && <BannerPhoto url={back.url} focus={back.focus} />}
       {back.kind === "mascot" && (
         <>
           <div className="sf-hero__sun" />

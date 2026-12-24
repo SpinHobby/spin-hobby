@@ -144,6 +144,8 @@ export interface HeroSlide {
   starts_at?: string | null;
   ends_at?: string | null;
   backdrop?: "products" | "photo" | "chosen";
+  /** The point of the photo in `image_url` to keep in view (0-100 % across and down), and how far in. */
+  photo_focus?: { x: number; y: number; zoom: number } | null;
   product_ids?: string[];
   /** The products whose photos show behind the ad (home page only). */
   products?: Product[];
