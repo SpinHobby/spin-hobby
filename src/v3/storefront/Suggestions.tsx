@@ -161,7 +161,8 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
   };
 
   if (state === "done") {
-    const names = (options: FollowOption[]) => [...new Set(options.map((o) => o.name))].join(" and ");
+    const names = (options: FollowOption[]) =>
+      [...new Set(options.map((o) => o.name))].reduce((list, name, i, all) => list + (i < all.length - 1 ? ", " : " and ") + name);
     const when = [
       chosen(preorders).length ? `new pre-orders open for ${names(chosen(preorders))}` : "",
       chosen(arrivals).length ? `something new arrives for ${names(chosen(arrivals))}` : "",
