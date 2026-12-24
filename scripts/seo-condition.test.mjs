@@ -86,3 +86,14 @@ test("section copy never calls every item new or sealed", async () => {
   const claims = /\b(and new|brand[- ]new|sealed|unopened|mint condition)\b|\bnew,|\bnew\./i;
   for (const t of texts) assert.doesNotMatch(t, claims, t);
 });
+
+test("a category's own copy promises no stock, price or official goods, and fits Google's results", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { categories } = JSON.parse(await readFile(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
+  assert.equal(new Set(categories.map((c) => c.path)).size, categories.length);
+  for (const c of categories) {
+    assert.match(c.path, /^\/category\/[a-z0-9-]+$/);
+    assert.ok(c.title.length <= 60, c.title);
+    for (const t of [c.title, c.description, c.intro]) assert.doesNotMatch(t, /\bofficial|in stock|every week|\bcheap|\bsale\b|\$\d/i, t);
+  }
+});
