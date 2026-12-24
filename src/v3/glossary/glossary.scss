@@ -33,6 +33,46 @@
   margin: 0 0 20px;
 }
 
+.gl-search {
+  display: flex;
+  margin-bottom: 14px;
+}
+
+.gl-letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 20px;
+  font-size: 14px;
+
+  a,
+  span {
+    display: grid;
+    place-items: center;
+    min-width: 30px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  a {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 700;
+
+    &:hover {
+      color: var(--blue);
+      border-color: var(--blue);
+    }
+  }
+
+  // a letter with no terms
+  span {
+    color: var(--muted);
+    opacity: 0.6;
+  }
+}
+
 .gl-list {
   display: grid;
   gap: 10px;
@@ -44,8 +84,23 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 14px 18px;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 104px; // clear of the sticky header, which is taller on phones
+  transition:
+    background 0.4s,
+    border-color 0.4s;
+
+  // the term the address points at, for a moment
+  &.is-target {
+    background: color-mix(in srgb, var(--gold) 18%, var(--surface));
+    border-color: var(--gold);
+  }
 
   dt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     font-weight: 800;
     font-size: 16px;
     color: var(--text);
