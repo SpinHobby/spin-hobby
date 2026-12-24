@@ -126,6 +126,16 @@ describe("Admin > Send news", () => {
     await button("Send me a test");
   });
 
+  it("says how many confirmed people are left out for a later stop, and nothing when there are none", async () => {
+    show();
+    await screen.findByText(/42 people get it now/);
+    expect(screen.queryByText(/left out/)).toBeNull();
+    cleanup();
+    server.stopped = 1;
+    show();
+    await screen.findByText(/1 person confirmed, then pressed a stop link in one of the shop's emails, so they are left out/);
+  });
+
   it("keeps what is typed while a save is on its way, and asks to save it too", async () => {
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));

@@ -89,7 +89,7 @@ export function BroadcastsScreen({ flash }: { flash: (m: string) => void }) {
         An email to everyone who joined and confirmed the email list. Each one carries an unsubscribe link and the shop's mailing address.
         {data && ` ${data.recipients === 1 ? "1 person gets" : `${people(data.recipients)} get`} it now.`}
         {!!data?.stopped &&
-          ` ${people(data.stopped)} on the list once pressed a stop link in one of the shop's emails, so they are left out.`}
+          ` ${people(data.stopped)} confirmed, then pressed a stop link in one of the shop's emails, so they are left out.`}
       </p>
       <Card
         title="News emails"
