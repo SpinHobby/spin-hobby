@@ -9,7 +9,8 @@ import { frameOf, type PhotoFrame } from "../photo";
 import { useLocalState } from "../hooks";
 import { clearPlacedOrder } from "../checkout/lastOrder";
 import { afterPurchase } from "../checkout/paymentSettled";
-import { changeLines, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
+import { BUY_NOW_KEY, buyNowOrdered, changeLines, noteBuyNowTaken, noteTakenOut, onLinesChange, savedLines } from "./savedLines";
+import { priceEntryNamed, type PriceEntry } from "./priceRanges";
 import type { Homepage, Product, ProductPage, ProductStatus, ShopCategory, SortKey } from "../types";
 
 // All filtering, sorting, counting and paging happens on the server (GET /products, /products/facets).
@@ -72,7 +73,7 @@ export interface Filters {
   category: string; // "All categories" or a Square category name (only when the shop has no category tree)
   categoryId: string | null; // shop category; the server includes all of its subcategories
   avail: Record<AvailName, boolean>;
-  price: PriceName;
+  price: PriceName | PriceEntry["name"];
   sort: ShopSort;
   query: string;
   /** A series by its address form ("re-zero"), from a /series/<slug> page. */
@@ -109,13 +110,23 @@ function toQuery(f: Filters, wishlistIds: string[] | null) {
   else if (f.category !== ALL) q.set("category", f.category);
   const statuses = AVAIL.filter((a) => f.avail[a.name]).flatMap((a) => a.statuses);
   if (statuses.length < AVAIL.flatMap((a) => a.statuses).length) q.set("status", statuses.length ? statuses.join(",") : "none");
-  const price = PRICES.find((p) => p.name === f.price)!;
+  const price = priceEntryNamed(f.price) ?? PRICES.find((p) => p.name === f.price)!;
   if (price.min !== null) q.set("min", String(price.min));
   if (price.max !== null) q.set("max", String(price.max));
   if (f.query.trim()) q.set("q", f.query.trim());
   if (f.series) q.set("series", f.series);
   if (wishlistIds) q.set("ids", wishlistIds.join(","));
   return q;
+}
+
+/** How many items the shop lists at a home page price entry's address: the same question its page asks, for one item. */
+export async function countAtPrice(price: PriceEntry["name"]) {
+  const q = toQuery(
+    { nav: "Home", category: ALL, categoryId: null, avail: DEFAULT_AVAIL, price, sort: "featured", query: "", series: null },
+    null,
+  );
+  q.set("limit", "1");
+  return (await api<ProductPage>(`/products?${q}`)).total;
 }
 
 export interface Facets {
@@ -335,13 +346,11 @@ function cartLine(p: Product, qty: number): CartLine {
 }
 
 const CART_KEY = "spinhobby-cart-v3";
-/** "Buy now" keeps its one item apart from the cart, so buying it doesn't empty or change the cart. */
-const BUY_NOW_KEY = "spinhobby-buy-now-v1";
 export const BUY_NOW_PATH = "/checkout/now";
 
 /**
- * Starts "Buy now": checkout for just this item (and quantity), leaving the cart as it is. Saved straight away, before the
- * caller goes to BUY_NOW_PATH, so checkout reads it on arrival.
+ * Starts "Buy now" in this tab: checkout for just this item (and quantity), leaving the cart and other tabs as they are. Saved
+ * straight away, before the caller goes to BUY_NOW_PATH, so checkout reads it on arrival.
  */
 export function startBuyNow(p: Product, qty = 1) {
   track("add_to_cart", p.id); // the funnel's "added to cart" step, or checkouts would outnumber it
@@ -353,9 +362,10 @@ export function startBuyNow(p: Product, qty = 1) {
 export function useCart() {
   return useLines(CART_KEY);
 }
-/** The one item from "Buy now", with the same controls as the cart (checkout uses either). */
+/** This tab's one item from "Buy now", with the same controls as the cart (checkout uses either). `ordered`: an order took it. */
 export function useBuyNow() {
-  return useLines(BUY_NOW_KEY);
+  const item = useLines(BUY_NOW_KEY);
+  return { ...item, ordered: buyNowOrdered() };
 }
 
 function useLines(key: string) {
@@ -389,7 +399,8 @@ function useLines(key: string) {
   const take = useCallback(
     (orderId: number, bought: { variationId: string; quantity: number }[]) => {
       noteTakenOut(orderId);
-      changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
+      if (key === BUY_NOW_KEY) noteBuyNowTaken(orderId, bought);
+      else changeLines(key, (current) => afterPurchase(current, bought).filter((l) => l.quantity > 0));
       return savedLines(key);
     },
     [key],
