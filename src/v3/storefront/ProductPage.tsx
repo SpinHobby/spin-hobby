@@ -29,6 +29,7 @@ import { DrawnCheck } from "../../components/shop/ProductCards";
 import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
+import { conditionRows } from "../productConditions";
 import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -67,7 +68,7 @@ import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
 // a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
 const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
 
-/** The item's condition by the build's rule (src/seo/condition.js), from its name, category (and the category's path) and description. */
+/** The item's condition by the build's rule (src/seo/condition.js), from what staff chose, its name, category (and the category's path) and description. */
 const conditionOf = (p: Product, categoryPathText: string | null) => itemCondition({ ...p, categoryPath: categoryPathText });
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
@@ -1134,6 +1135,7 @@ function Details({ p, currency }: { p: Product; currency: Currency }) {
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],
+    ...(isOn("productCondition") ? conditionRows(p) : []),
     ["Category", p.category ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
     ["Order by", normalizeStatus(p.status) === "pre" && p.orderByDate ? dayLabel(p.orderByDate) : ""],

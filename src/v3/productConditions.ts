@@ -1,0 +1,26 @@
+import type { Product } from "./types";
+
+/**
+ * The conditions an item, and its box, can be in, with their words: the same for a figure, a plush or a card. To add one, add it here, in the
+ * server's product-condition.ts (which refuses any other value) and in src/seo/condition.js (what search engines are told).
+ */
+export const PRODUCT_CONDITIONS = [
+  { value: "new", label: "New" },
+  { value: "like_new", label: "Like new" },
+  { value: "used", label: "Used" },
+  { value: "damaged", label: "Damaged" },
+];
+export const BOX_CONDITIONS = [
+  { value: "sealed", label: "Sealed" },
+  { value: "opened", label: "Opened" },
+  { value: "damaged", label: "Damaged" },
+  { value: "no_box", label: "No box" },
+];
+
+const words = (list: typeof PRODUCT_CONDITIONS, value: string | null | undefined) => list.find((c) => c.value === value)?.label ?? "";
+
+/** The rows of a product page's details; one with no value (or one this version has no words for) is blank, and so not shown. */
+export const conditionRows = (p: Pick<Product, "condition" | "boxCondition">): [string, string][] => [
+  ["Condition", words(PRODUCT_CONDITIONS, p.condition)],
+  ["Box condition", words(BOX_CONDITIONS, p.boxCondition)],
+];
