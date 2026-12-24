@@ -85,9 +85,9 @@ $annc-line: 16px; // the bar's 12 px type at the line height it has with the fre
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  a#{&}:hover {
-    color: var(--gold);
-  }
+}
+a.sf-utility__sponsor:hover {
+  color: var(--gold);
 }
 // a phone with the badge: the free-shipping line drops two words, so its amount is not what gets cut off
 @media (max-width: 640px) {
