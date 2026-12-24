@@ -4,7 +4,9 @@ import { Skeleton } from "../../components/feedback/Feedback";
 import { price } from "../format";
 import { photo } from "../photo";
 import { regionMismatch } from "./addressCheck";
-import { useOrderConfirmation, type ConfirmedOrder } from "./orderConfirmation";
+import { movedOn } from "../support/orderWords";
+import { confirmedWords, useOrderConfirmation, type ConfirmedOrder } from "./orderConfirmation";
+import { eitherWay } from "./paymentSettled";
 import { shopOptionTime } from "../shopTransit";
 import "./checkoutTruth.scss";
 
@@ -62,6 +64,17 @@ function deliveryLabel(d: ConfirmedOrder["delivery"]) {
   return { name, time };
 }
 
+/** The Delivery column: how the order gets to the buyer and when, or where it stands once "when" no longer holds. */
+function deliveryLines(o: ConfirmedOrder) {
+  const usual = o.pickup
+    ? { name: "Pickup in Calgary", time: "Free. We'll email you when it's ready to collect." }
+    : deliveryLabel(o.delivery);
+  if (o.afterCancel) return { ...usual, time: `We'll email you either way: ${eitherWay(o.pickup ? "pickup" : "ship")}` };
+  // a parcel on its way still takes the courier's time
+  if (movedOn(o) && o.stage !== "shipped") return { ...usual, time: confirmedWords(o).next };
+  return usual;
+}
+
 function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className={`co-row ${strong ? "co-row--total" : ""}`}>
@@ -98,9 +111,7 @@ export function OrderConfirmation({ orderId, email }: { orderId: number; email: 
   const o = data;
   const to = o.shipTo;
   const pickup = o.pickup ?? null;
-  const delivery = pickup
-    ? { name: "Pickup in Calgary", time: "Free. We'll email you when it's ready to collect." }
-    : deliveryLabel(o.delivery);
+  const delivery = deliveryLines(o);
   const name = [(pickup ?? to)?.firstName, (pickup ?? to)?.lastName].filter(Boolean).join(" ");
   const place = to ? [to.city, to.province, to.postalCode].filter(Boolean).join(" ") : "";
   return (

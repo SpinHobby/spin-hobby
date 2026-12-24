@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Collapse, EmptyState, LineList, Stats } from "../../components";
 import { dateLabel, money } from "../format";
-import { ORDER_STATUS } from "./data";
+import { OrderStageBadge } from "./OrderStageBadge";
+import type { OrderStatusFields } from "./orderStage";
 
 /** What GET /admin/accounts/:id/activity returns. */
 export interface Activity {
@@ -22,9 +23,8 @@ export interface Activity {
   addresses: Address[];
   alerts: { id: string; name: string; product_id: string; created_at: string; notified_at: string | null }[];
 }
-interface ActivityOrder {
+interface ActivityOrder extends OrderStatusFields {
   id: number;
-  status: string;
   provider: string;
   subtotal_cents: number;
   shipping_cents: number;
@@ -79,15 +79,6 @@ const EVENT: Record<string, string> = {
   refunded: "Refunded",
   cancelled: "Cancelled",
 };
-
-function OrderStatus({ status }: { status: string }) {
-  const st = ORDER_STATUS[status] ?? ORDER_STATUS.pending;
-  return (
-    <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-      {st.label}
-    </span>
-  );
-}
 
 function addressText(a: Pick<Address, "address1" | "address2" | "city" | "province" | "postal_code" | "country">) {
   return [a.address1, a.address2, `${a.city}, ${a.province}`, a.postal_code, a.country].filter(Boolean).join(" · ");
@@ -157,7 +148,7 @@ function Orders({ orders }: { orders: ActivityOrder[] }) {
                 {plural(units, "item")}
                 {o.guest && <span className="ad-muted"> · as a guest</span>}
               </span>
-              <OrderStatus status={o.status} />
+              <OrderStageBadge order={o} />
               <b className="ad-acts__total">{money(o.total_cents)}</b>
             </button>
             <Collapse open={isOpen}>

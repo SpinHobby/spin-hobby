@@ -62,7 +62,9 @@ function normalizeStatus(status) {
   return status === "in" || status === "low" || status === "pre" || status === "out" ? status : "out";
 }
 const isSold = (p) => normalizeStatus(p.status) === "out";
-const money = (cents) => `$${(cents / 100).toFixed(2)}`;
+const DOLLARS = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount as readers see it, "$1,234.50" (as priceParts in src/v3/format.ts). Structured data and the product feed take a bare number. */
+export const money = (cents) => `$${DOLLARS.format(cents / 100)}`;
 const monthName = (iso) =>
   iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }) : "";
 function statusText(p) {
@@ -427,7 +429,7 @@ async function main() {
   } catch {
     /* default */
   }
-  const freeShipping = `$${Number.isInteger(freeShippingCents / 100) ? freeShippingCents / 100 : (freeShippingCents / 100).toFixed(2)}`;
+  const freeShipping = money(freeShippingCents).replace(/\.00$/, "");
   const fill = (text) => text.replace(/\{freeShipping\}/g, freeShipping);
 
   if (IS_STAGING) {
