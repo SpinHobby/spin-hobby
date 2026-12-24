@@ -133,6 +133,8 @@ const Welcome = lazy(() => import("../welcome/Welcome").then((m) => ({ default: 
 /** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
 const RESTORE_MS = 500;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
+/** The phone button that opens the category panel, and that panel's own title. */
+const FILTERS_LABEL = isOn("denseHome") ? "Categories and filters" : "Filters";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
 export default function Storefront() {
@@ -1053,8 +1055,13 @@ export default function Storefront() {
               />
             )}
           <div className="sf-shop__tools">
-            <button type="button" className="sf-filter-btn" onClick={() => setFiltersOpen(true)}>
-              Filters{hasFilters ? " •" : ""}
+            <button
+              type="button"
+              className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
+              onClick={() => setFiltersOpen(true)}
+            >
+              {FILTERS_LABEL}
+              {hasFilters ? " •" : ""}
             </button>
             <label className="sf-muted sf-sort-label" htmlFor="sf-sort">
               Sort
@@ -1551,12 +1558,12 @@ export default function Storefront() {
             <aside
               ref={sidebarRef}
               className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`}
-              aria-label="Filters"
+              aria-label={FILTERS_LABEL}
               role={filtersOpen ? "dialog" : undefined}
               aria-modal={filtersOpen || undefined}
             >
               <div className="sf-sidebar__mobile-head">
-                <strong>Filters</strong>
+                <strong>{FILTERS_LABEL}</strong>
                 <button type="button" className="sh-icon-btn" onClick={() => setFiltersOpen(false)} aria-label="Close filters">
                   ×
                 </button>
