@@ -504,8 +504,24 @@ describe("Checkout, after a payment is refused", () => {
 
   it.each<Provider>(["square", "paypal", "test"])("asks for the totals again at once when an item sold (%s)", async (provider) => {
     await payAndBeRefused(provider, refusal(409, "ORDER_EXPIRED", SOLD), sold);
-    expect((await screen.findByRole("alert")).textContent).toBe(SOLD);
-    await screen.findByText("Rem figure has sold.");
+    await screen.findByText(SOLD);
+    // the fresh totals say what sold: by the Pay button, with the way forward, and in the order summary
+    const byPay = await waitFor(() => {
+      const box = screen.getAllByRole("alert").find((a) => a.textContent?.includes("Rem figure has sold."));
+      if (!box) throw new Error("no cart warning by the Pay button yet");
+      return box;
+    });
+    within(byPay).getByRole("button", { name: "Update my cart" });
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(SOLD);
+    expect(screen.getAllByText("Rem figure has sold.")).toHaveLength(2);
+    // the folded summary is marked, not opened: on a phone, opening it would push Pay off the screen
+    const toggle = screen.getByRole("button", { name: /order summary/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    within(toggle).getByRole("img", { name: "Needs your attention" });
+    // the summary's own "Update my cart" ends the refusal as the one by Pay does
+    const inSummary = screen.getAllByRole("button", { name: "Update my cart" }).find((b) => !byPay.contains(b));
+    fireEvent.click(inSummary!);
+    await waitFor(() => expect(screen.queryByText(SOLD)).toBeNull());
   });
 
   it("takes a code off that another buyer has just used up, and shows the total without it", async () => {

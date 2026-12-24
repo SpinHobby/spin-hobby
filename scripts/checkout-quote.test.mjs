@@ -64,11 +64,11 @@ test("a price change names the item, the old and the new price, and the new tota
   );
 });
 
-test("a sold item points to the note under the items and asks for the cart to be updated, never a total to pay", () => {
+test("a sold item points to the note above and asks for the cart to be updated, never a total to pay", () => {
   const fresh = quote({ lines: [], subtotalCents: 0, totalCents: 0, warnings: [{ message: "Eva Blu-ray is sold out." }] });
   assert.equal(
     changedReason({}, quote(), fresh, money),
-    "Something in your cart sold or changed: see the note under your items. Update your cart to continue.",
+    "Something in your cart sold or changed: see the note above. Update your cart to continue.",
   );
 });
 

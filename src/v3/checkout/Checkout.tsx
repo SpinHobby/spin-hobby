@@ -33,6 +33,7 @@ import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { confirmedWords, useOrderConfirmation } from "./orderConfirmation";
+import { CartChanged, QuoteProblem } from "./QuoteProblem";
 import { movedOn } from "../support/orderWords";
 import { shopOptionTime } from "../shopTransit";
 import { framedPhoto } from "../photo";
@@ -569,16 +570,20 @@ export default function Checkout() {
       ? "Updating totals…"
       : missing.length
         ? `Fill in ${missingText} above to pay.`
-        : quote?.warnings.length
-          ? "Update your cart to continue."
-          : !quote && !quoteError
-            ? "Working out your totals…"
-            : "";
+        : !quote && !quoteError
+          ? "Working out your totals…"
+          : "";
 
-  // what a pay button that is off is described by: the payment being checked, or what is still missing and why there are no totals
+  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
+  // Not while a payment is being checked (its own message is the one thing said there), nor while this page's own charge is
+  // running (totals asked for meanwhile already count the item as bought).
+  const warnings = quote?.warnings ?? [];
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError);
+
+  // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
     ? `${reasonId}-checking`
-    : [!canPay && hint && `${reasonId}-hint`, quoteError && `${reasonId}-totals`].filter(Boolean).join(" ") || undefined;
+    : [!canPay && hint && `${reasonId}-hint`, quoteProblem && `${reasonId}-quote`].filter(Boolean).join(" ") || undefined;
 
   /**
    * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
@@ -590,14 +595,19 @@ export default function Checkout() {
     if (!formValid) window.setTimeout(() => pageRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
   };
 
-  const applyQuote = () => {
+  /** "Update my cart", by the Pay button or in the summary: the cart takes the quote's quantities. */
+  const updateCart = () => {
     if (!quote) return;
+    setPayError(""); // "Update your cart to continue" from a stopped payment is done now
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
-
-  // the button goes away once it has worked: the keyboard moves to the Payment heading instead of being lost
-  const retryTotals = () => {
+  // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
+  const updateByPay = () => {
+    updateCart();
+    payHeadingRef.current?.focus({ preventScroll: true });
+  };
+  const retryQuote = () => {
     void priced.refetch();
     payHeadingRef.current?.focus({ preventScroll: true });
   };
@@ -1219,13 +1229,14 @@ export default function Checkout() {
                 <div className="co-paybox">
                   {!formValid && touched && <div className="co-alert">Check the highlighted fields above.</div>}
                   {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
-                  {quoteError && !checking && (
-                    <div className="co-alert co-alert--error" role="alert" id={`${reasonId}-totals`}>
-                      {quoteError}{" "}
-                      <button type="button" className="co-link" onClick={retryTotals}>
-                        Try again
-                      </button>
-                    </div>
+                  {quoteProblem && (
+                    <QuoteProblem
+                      id={`${reasonId}-quote`}
+                      warnings={warnings}
+                      error={quoteError}
+                      onUpdate={updateByPay}
+                      onRetry={retryQuote}
+                    />
                   )}
                   {config.provider === "paypal" && config.paypalClientId ? (
                     <PayPalPay
@@ -1364,6 +1375,13 @@ export default function Checkout() {
             <button type="button" className="co-aside__toggle" onClick={() => setSummaryOpen((o) => !o)} aria-expanded={summaryOpen}>
               <span>
                 {summaryOpen ? "Hide" : "Show"} order summary <i>{summaryOpen ? "▴" : "▾"}</i>
+                {/* the marker points into the folded summary; the summary is not opened for the shopper, because on a phone it
+                    sits above the form and opening it can push the Pay button they are looking at off the screen */}
+                {quoteProblem && (
+                  <em className="co-aside__flag" role="img" aria-label="Needs your attention">
+                    !
+                  </em>
+                )}
               </span>
               <b>{totalLabel}</b>
             </button>
@@ -1421,17 +1439,9 @@ export default function Checkout() {
                   );
                 })}
               </div>
-              {quote && quote.warnings.length > 0 && (
+              {warnings.length > 0 && (
                 <div className="co-alert co-alert--warn">
-                  <b>Your cart changed</b>
-                  <ul>
-                    {quote.warnings.map((w) => (
-                      <li key={w.variationId + w.code}>{w.message}</li>
-                    ))}
-                  </ul>
-                  <button type="button" className="sh-btn sh-btn--ghost" onClick={applyQuote}>
-                    Update my cart
-                  </button>
+                  <CartChanged warnings={warnings} onUpdate={updateCart} />
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}
