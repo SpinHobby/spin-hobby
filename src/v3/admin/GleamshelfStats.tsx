@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
-import { Button, Card, CardGrid } from "../../components";
+import { Banner, Button, Card, CardGrid, SegmentedControl } from "../../components";
 import { useAuth } from "../hooks";
 import { SalesLines, SignupsCard, UsageCard } from "./GleamshelfTraction";
 import { SIGNUPS_KEY, USAGE_WEEKS, applicationText, recentWeeks, type Sales, type Signup, type UsageWeek } from "./tractionText";
@@ -28,7 +28,9 @@ interface Stats {
   sales?: Sales;
 }
 
-const DAYS = 30;
+/** The windows the card offers, in days (the server takes 1 to 365). */
+type Days = "30" | "90" | "365";
+
 const FIELD_NAMES: Record<Field, string> = {
   title: "title",
   description: "description",
@@ -41,26 +43,30 @@ const hours = (h: number | null) =>
   h == null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
 
 /**
- * Admin > Dashboard: how much listing work Gleamshelf takes off the shop in the last 30 days. Drafts received and decided, the share
- * added exactly as Gleamshelf wrote them, what people change most, prices inside Gleamshelf's market range, the wait from photo to
+ * Admin > Dashboard: how much listing work Gleamshelf takes off the shop in the last 30, 90 or 365 days. Drafts received and decided, the
+ * share added exactly as Gleamshelf wrote them, what people change most, prices inside Gleamshelf's market range, the wait from photo to
  * decision, and the photo queue. Developers: GET /admin/imports/stats?days=30 (server src/modules/admin/imports/imports-stats.service.ts);
  * "unedited" is recorded when a draft is added (imports.added log, data.review), so adds from before that are left out of the share.
  * Owners also see the traction numbers (GleamshelfTraction.tsx): sales of Gleamshelf-made products, usage reports and sign-ups, with
  * a button that copies them as dated plain text for the Y Combinator application.
  */
 export function GleamshelfStats() {
-  const [s, setS] = useState<Stats | null>(null);
-  const [error, setError] = useState(false);
-  const isOwner = useAuth().user?.role === "owner";
+  const role = useAuth().user?.role;
+  const isOwner = role === "owner";
+  /** Null until someone chooses: the card then stays, whatever the read answers, so they can choose again. */
+  const [chosen, setChosen] = useState<Days | null>(null);
+  const days = chosen ?? "30";
+  // the role is in the key because the answer depends on it: a saved owner's answer holds sales that staff may not see
+  const statsQuery = useQuery({
+    queryKey: ["admin", "gleamshelf-stats", role, days],
+    queryFn: () => api<Stats>(`/admin/imports/stats?days=${days}`),
+  });
+  const s = statsQuery.data ?? null;
+  const statsError = errorMessage(statsQuery.error);
   const [usage, setUsage] = useState<UsageWeek[] | null>(null);
   const signupsQuery = useQuery({ queryKey: SIGNUPS_KEY, queryFn: () => api<Signup[]>("/gleamshelf/signups"), enabled: isOwner });
   const signups = signupsQuery.data ?? null;
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
-  useEffect(() => {
-    api<Stats>(`/admin/imports/stats?days=${DAYS}`)
-      .then(setS)
-      .catch(() => setError(true));
-  }, []);
   useEffect(() => {
     if (!isOwner) return;
     // a failed read shows as empty rather than an error on the dashboard
@@ -75,9 +81,14 @@ export function GleamshelfStats() {
   }, [copied]);
   // a failed read of the sign-ups leaves their line out of the copied text rather than holding the rest back
   const ownerNumbersRead = usage !== null && !signupsQuery.isPending;
+  const choose = (next: Days) => {
+    setChosen(next);
+    // "Copied" was about the other window's numbers
+    setCopied("");
+  };
   const copy = () =>
     navigator.clipboard
-      .writeText(applicationText({ windowDays: DAYS, sales: s?.sales ?? null, usage, signups }))
+      .writeText(applicationText({ windowDays: Number(days), sales: s?.sales ?? null, usage, signups }))
       .then(() => setCopied("done"))
       .catch(() => setCopied("failed"));
   const copyButton = (ready: boolean) => (
@@ -93,7 +104,7 @@ export function GleamshelfStats() {
       </CardGrid>
     );
   // an API without the numbers yet: nothing rather than an error on the dashboard; the owner keeps usage, sign-ups and the copy button
-  if (error) return ownerCards(true) || null;
+  if (statsError && !s && !chosen) return ownerCards(true) || null;
 
   const decided = s ? s.added + s.restocked + s.rejected : 0;
   const topChanges = s
@@ -106,15 +117,29 @@ export function GleamshelfStats() {
 
   return (
     <>
-      <Card title={`Gleamshelf, last ${DAYS} days`} padded action={isOwner && copyButton(!!s && ownerNumbersRead)}>
+      <Card title={`Gleamshelf, last ${days} days`} padded action={isOwner && copyButton(!!s && ownerNumbersRead)}>
         <p className="ad-muted ad-sm" style={{ margin: "0 0 12px" }}>
           How much listing work the photo app saves. &ldquo;Added unedited&rdquo; means staff added the draft exactly as Gleamshelf wrote it
           (price and stock aside). Only counts are kept, never who did what.
         </p>
+        <div style={{ margin: "0 0 12px" }}>
+          <SegmentedControl
+            label="Gleamshelf window"
+            size="sm"
+            value={days}
+            onChange={choose}
+            options={[
+              { value: "30", label: "30 days" },
+              { value: "90", label: "90 days" },
+              { value: "365", label: "365 days" },
+            ]}
+          />
+        </div>
+        {statsError && <Banner tone="error">The Gleamshelf numbers could not be loaded: {statsError}</Banner>}
         {s === null ? (
-          <p className="ad-muted ad-sm">Loading…</p>
+          !statsError && <p className="ad-muted ad-sm">Loading…</p>
         ) : s.received === 0 && decided === 0 && s.photos.finished === 0 ? (
-          <p className="ad-muted ad-sm">No Gleamshelf drafts or photos yet. Connect the app in Admin &gt; Imports.</p>
+          <p className="ad-muted ad-sm">No Gleamshelf drafts or photos in the last {days} days. The app connects in Admin &gt; Imports.</p>
         ) : (
           <>
             <div className="ad-line">
@@ -185,7 +210,7 @@ export function GleamshelfStats() {
             </p>
           </>
         )}
-        {s?.sales && <SalesLines sales={s.sales} windowDays={DAYS} />}
+        {s?.sales && <SalesLines sales={s.sales} windowDays={Number(days)} />}
       </Card>
       {ownerCards(false)}
     </>
