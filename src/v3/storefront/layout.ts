@@ -64,7 +64,7 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
 /** What each block is called in the admin. */
 export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string }> = {
   hero: { name: "Hero banner", hint: "The big slides at the top (Hero slides below)" },
-  trust: { name: "Why shop with us", hint: "Four short reasons to trust the shop" },
+  trust: { name: "Why shop with us", hint: "Short reasons to trust the shop" },
   preorders: { name: "New pre-orders", hint: "A scrolling row of the newest pre-orders" },
   lists: { name: "Weekly ranking + Just arrived", hint: "Two side-by-side lists" },
   series: { name: "Shop by series", hint: "Photo tiles of the series with the most to buy (shows with three series or more)" },
