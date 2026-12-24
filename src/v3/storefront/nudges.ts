@@ -3,7 +3,7 @@
 // (fake timers, "12 people are viewing this"): shoppers notice, and it costs the shop their trust.
 import { price, storeFormat, type Currency } from "../format";
 import { isOn } from "../../features";
-import { shopDayEndIso } from "../../shopTime.js";
+import { shopNextDayStartIso } from "../../shopTime.js";
 import { track } from "../../lib/analytics";
 import type { ToastInput } from "../../components/hooks";
 
@@ -61,12 +61,11 @@ export function addedToast(
 
 /** Whole days left to pre-order (0 = the last day, which ends at midnight on the shop's clock), or null without a date or once it has passed. */
 export function daysToOrderBy(orderByDate: string | null | undefined, now = new Date()) {
-  const last = shopDayEndIso(orderByDate);
-  if (!last) return null;
-  const end = new Date(last);
-  const ms = end.getTime() - now.getTime();
-  if (ms < 0) return null;
-  return Math.floor(ms / 86_400_000);
+  const closes = shopNextDayStartIso(orderByDate);
+  if (!closes) return null;
+  const ms = Date.parse(closes) - now.getTime();
+  if (ms <= 0) return null;
+  return Math.ceil(ms / 86_400_000) - 1;
 }
 
 /** "Last day to order", "Closes in 3 days": only when a pre-order closes within `within` days. */

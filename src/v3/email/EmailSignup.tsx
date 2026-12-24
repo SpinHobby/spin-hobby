@@ -11,7 +11,9 @@ import "./emailSignup.scss";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The one error the email box shows, short enough for the single line kept for it under the box at phone width. */
 const BAD_EMAIL = "Enter an email address like name@example.com.";
-/** A refusal about the address itself: the server's email rule says "email is required." or "Enter a valid email address.". */
+/** The server's code for a refusal about the address itself. */
+const EMAIL_INVALID = "EMAIL_INVALID";
+/** The same refusal from a server too old to send the code: "email is required." or "Enter a valid email address.". */
 const ABOUT_EMAIL = /\bemail\b/i;
 /** A refusal about a field the shopper never sees ("source must be one of: …", "consentVersion is required."): written for developers,
  *  so the shopper gets the general line instead. The one the shopper can cause, "First name: up to 60 characters.", the box's own
@@ -80,7 +82,8 @@ export function EmailSignup({ source }: { source: SignupSource }) {
       setState({ step: "sent", email: address });
     } catch (error) {
       const { status, payload, message } = error as { status?: number; payload?: { code?: string }; message?: string };
-      if (status === 400 && ABOUT_EMAIL.test(message ?? "")) {
+      const aboutEmail = payload?.code ? payload.code === EMAIL_INVALID : ABOUT_EMAIL.test(message ?? "");
+      if (status === 400 && aboutEmail) {
         setState({ step: "idle" });
         // one plain line for the address, whatever the server's words: the error has one line of room under the box (emailSignup.scss)
         setFieldError(BAD_EMAIL);

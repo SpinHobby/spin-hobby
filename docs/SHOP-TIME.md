@@ -24,10 +24,10 @@ passes them on), so `scripts/shop-time.test.mjs` (`npm run test:seo`) tests each
 
 ## The rule for what staff see
 
-Everything in the admin is shop time: lists, drawers, cards, previews and the names of downloaded files. Two files are
-left as they are, and not by choice: `src/v3/admin/Discounts.tsx` (the discount screen, an open pull request: its date
-fields still read the browser's own day) and `src/v3/admin/ProductFilters.tsx` (another open pull request; it passes a
-local noon to `dateLabel`, which shows it as written, so its labels are right anyway).
+Everything in the admin is shop time: lists, drawers, cards, previews and the names of downloaded files. A day picked in a
+date field is saved with `shopDayStartIso` or `shopDayEndIso` and read back with `shopDay`. One file is left as it is, and
+not by choice: `src/v3/admin/ProductFilters.tsx` (an open pull request; it passes a local noon to `dateLabel`, which shows
+it as written, so its labels are right anyway).
 
 ## The rule for what a buyer sees
 
@@ -40,7 +40,7 @@ local noon to `dateLabel`, which shows it as written, so its labels are right an
 | Place | What it shows | Clock |
 | --- | --- | --- |
 | Product page and cards: "Order by Dec 20" | the order-by day (`dayLabel`) | shop day, as saved |
-| Product page and cards: "Last day to order", "Closes in 3 days" | `closingLabel` (`src/v3/storefront/nudges.ts`) | shop time: open until 11:59:59 p.m. Calgary time on the order-by day, as the server closes it |
+| Product page and cards: "Last day to order", "Closes in 3 days" | `closingLabel` (`src/v3/storefront/nudges.ts`) | shop time: open until midnight at the end of the order-by day in Calgary, as the server closes it |
 | The announcement bar's end and countdown | `formatShopTime` + "Calgary time" | shop time |
 | Delivery estimates, the Christmas notice | `shopCalendarToday` | shop calendar (the day the order ships from) |
 | Events: upcoming or past | `todayISO` (`src/v3/events/dates.ts`) | shop day |
@@ -53,6 +53,5 @@ local noon to `dateLabel`, which shows it as written, so its labels are right an
 ## The last day of a pre-order
 
 "Order by Dec 20" means orders are taken until the end of Dec 20 in Calgary. The server's cart check and the database's
-product status take an order at 11:59:59 p.m. and refuse one from midnight; the storefront's countdown (`shopDayEndIso`)
-counts to 11:59:59 p.m., so for under a second it may say closed while the cart still takes the order. See the server's
-`docs/SHOP-TIME.md`.
+product status take an order at 11:59:59 p.m. and refuse one from midnight; the storefront's countdown (`shopNextDayStartIso`)
+counts to the same midnight. See the server's `docs/SHOP-TIME.md`.
