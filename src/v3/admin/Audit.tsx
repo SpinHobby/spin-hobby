@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, apiBlob } from "../../lib/api";
 import { dateLabel, money } from "../format";
-import type { OrderStatus } from "../types";
 import {
   Banner,
   Button,
@@ -13,13 +12,13 @@ import {
   SegmentedControl,
   Spinner,
   Stats,
-  StatusBadge,
   Switch,
   Tabs,
   TextField,
   type Column,
 } from "../../components";
-import { ORDER_STATUS } from "./data";
+import { OrderStageBadge } from "./OrderStageBadge";
+import type { OrderStatusFields } from "./orderStage";
 import { Receipts } from "./Receipts";
 import { shopDate, shopDay } from "./shopTime";
 
@@ -209,10 +208,9 @@ function fileSize(bytes: number | null) {
 
 // ---------------------------------------------------------------- sales records
 
-interface SalesOrder {
+interface SalesOrder extends OrderStatusFields {
   id: number;
   paid_at: string;
-  status: OrderStatus;
   provider: string;
   subtotal_cents: number;
   discount_cents?: number;
@@ -303,10 +301,8 @@ function Sales() {
       {
         key: "status",
         header: "Status",
-        width: "120px",
-        render: (o) => (
-          <StatusBadge tone={o.status === "refunded" ? "bad" : "neutral"}>{ORDER_STATUS[o.status]?.label ?? o.status}</StatusBadge>
-        ),
+        width: "150px",
+        render: (o) => <OrderStageBadge order={o} />,
       },
     ],
     [],

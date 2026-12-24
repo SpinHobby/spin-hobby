@@ -17,9 +17,10 @@
   // dark blocks (top bar, hero, footer, toast) the bright --gold already does, so they use --focus-on-block. Themes set both.
   --focus: #b27e0a;
   --focus-on-block: var(--gold);
-  // red and teal are also small text (prices off, "Only 1 left") and fills under white letters: dark enough for 4.5:1 both ways
-  --red: #d42a30;
-  --teal: #1c7b5c;
+  // red and teal are also small text (prices off, "Only 1 left"), often on a pale tint of themselves (status labels, alerts: up to 12% red
+  // and 16% teal on white), and fills under white letters: dark enough for 4.5:1 every way
+  --red: #c8272d;
+  --teal: #1a7357;
   --blue: #3f57a3;
   --ph1: #eceef4;
   --ph2: #e4e7ef;
@@ -172,7 +173,7 @@ body {
   letter-spacing: 0.02em;
   padding: 4px 8px;
   border-radius: 6px;
-  color: #fff;
+  color: var(--on-primary); // on the blue and grey fills, which are light in the dark
   white-space: nowrap;
 }
 .sh-chip {
