@@ -1981,7 +1981,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             </div>
           </Card>
           <EventsCard ctx={ctx} />
-          {isOn("organizerPage") && <BoothPhotosCard flash={ctx.flash} />}
+          {(isOn("organizerPage") || isOn("eventsBand")) && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
         </div>
       </div>

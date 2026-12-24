@@ -52,7 +52,7 @@ import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import type { BannerAd } from "../../components/shop/adRules";
 import { freeShippingLabel, useStoreConfig } from "../storeConfig";
-import { DEFAULT_LAYOUT, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
+import { DEFAULT_LAYOUT, homeSections, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
   ALL,
   AVAIL,
@@ -93,6 +93,7 @@ import { HeroWait, ShopBody } from "./HomeTop";
 import { ShopColumn, useBannerOnTop, useCloverShown } from "./bannerPlace";
 import { priceEntryNamed, priceOfAddress } from "./priceRanges";
 import { VarietyWall } from "./VarietyWall";
+import { EventsBand } from "./EventsBand";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
@@ -869,8 +870,12 @@ export default function Storefront() {
   // a jump to another #place on the home page is held there from the moment the address changes (placeHold.ts)
   useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
-  const firstBlock = layout.sections.find((s) => s.visible)?.id;
-  const firstHeld = rows.waiting ? heldFrom(layout.sections) : -1;
+  const sections = isHome ? homeSections(layout.sections) : layout.sections;
+  const eventsBand = isHome && isOn("eventsBand");
+  // the band and the events block of the other pages are two elements, so going to a category does not move the grid's own element
+  const blockKey = (id: LayoutSection) => (id === "events" && eventsBand ? "eventsBand" : id);
+  const firstBlock = sections.find((s) => s.visible)?.id;
+  const firstHeld = rows.waiting ? heldFrom(sections) : -1;
   // flag "denseHome": the banner above the category panel, as wide as the page; not while the page has a message to show first
   const canTop = useBannerOnTop(layout.sections, home?.slides);
   const onTop = canTop && isHome && !notFound && !store.error;
@@ -1273,7 +1278,9 @@ export default function Storefront() {
         )}
       </section>
     ),
-    events: (
+    events: eventsBand ? (
+      <EventsBand past={pastEvents.length} when={pastWhen} next={upcomingEvents[0]} />
+    ) : (
       <section id="events" className="sf-panel sf-events" aria-labelledby="events-title">
         <div className="sf-events__head">
           <h2 id="events-title" className="sh-display">
@@ -1702,11 +1709,11 @@ export default function Storefront() {
                   </div>
                 </div>
               )}
-              {layout.sections.map((s, i) =>
+              {sections.map((s, i) =>
                 !s.visible || !blocks[s.id] ? null : lazyRows ? (
                   // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx); the first block never waits
                   <LazyBlock
-                    key={s.id}
+                    key={blockKey(s.id)}
                     id={s.id}
                     wait={lazyWait && s.id !== firstBlock}
                     hold={homeWaiting || (firstHeld >= 0 && i >= firstHeld)}
@@ -1715,7 +1722,7 @@ export default function Storefront() {
                     {blocks[s.id]}
                   </LazyBlock>
                 ) : (
-                  <Fragment key={s.id}>{blocks[s.id]}</Fragment>
+                  <Fragment key={blockKey(s.id)}>{blocks[s.id]}</Fragment>
                 ),
               )}
             </ShopColumn>
