@@ -159,7 +159,7 @@ const FEATURES = {
    *  a row (Admin > Homepage > Page layout) and says so. */
   denseHome: { local: true, staging: true, production: false },
   /** The home page's events block as a band just above the product grid (EventsBand.tsx): how many events the shop has been at, the next
-   *  one, and the owner's booth photos, with the card to upload them in Admin > Events. Waiting for the owner's booth photos and word. */
+   *  one, and the owner's booth photos, with the card to upload them in Admin > Homepage. Waiting for the owner's booth photos and word. */
   eventsBand: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 

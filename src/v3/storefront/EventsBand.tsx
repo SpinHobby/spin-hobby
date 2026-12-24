@@ -7,7 +7,7 @@ import "./EventsBand.scss";
 
 /**
  * The home page's events block with the flag "eventsBand" on: how many events the shop has been at (`past`, and `when`, from
- * recentPastEvents in events/dates.ts), the next one once the events list has it, and the owner's booth photos (Admin > Events).
+ * recentPastEvents in events/dates.ts), the next one once the events list has it, and the owner's booth photos (Admin > Homepage).
  * Without photos there is no photo row. homeSections (layout.ts) decides where on the page it goes.
  */
 export function EventsBand({ past, when, next }: { past: number; when: string; next?: EventInfo }) {
