@@ -6,6 +6,7 @@ import { freeShippingLabel } from "../storeConfig";
 import { SITE_URL } from "../seo";
 import type { CategoryTree } from "../categoryTree";
 import { slugify, type NavKey } from "./data";
+import { pricePath, type PriceEntry } from "./priceRanges";
 
 export interface LandingCopy {
   h1: string;
@@ -101,6 +102,19 @@ export function seriesCopy(series: string, slug: string): LandingCopy {
     description: `Official ${series} figures, plushies and goods at Spin Hobby, a Canadian anime shop. Authentic and licensed, free shipping over ${freeShippingLabel()}.`,
     intro: `Official ${series} merchandise: figures, plushies, acrylic stands, keychains and more, depending on what's in stock. Every item is authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.`,
     crumbs: [{ name: `${series} merch`, path: `/series/${slug}` }],
+  };
+}
+
+/** A price entry's page (/?price=30-50): a filtered view of the shop, so the home page stays the original for search engines. */
+export function priceCopy(entry: PriceEntry): LandingCopy {
+  const name = `${entry.name} (CAD)`;
+  return {
+    h1: name,
+    title: `${name} | Spin Hobby`,
+    description: homeCopy().description,
+    intro: "Everything in this price range that you can buy or pre-order now. The range is in Canadian dollars, before shipping and tax.",
+    crumbs: [{ name, path: pricePath(entry) }],
+    canonical: "/",
   };
 }
 

@@ -76,7 +76,7 @@ const FEATURES = {
    *  testing, not on the live site until the owner says. */
   soldPageAsk: { local: true, staging: true, production: false },
   /** "Our booth" on the sold pieces page (/sold): the booth photos the owner uploaded, between the intro and the first group. The photos
-   *  are added in Admin > Events, where that card shows only while organizerPage is on. Needs the server that has /booth-photos. On
+   *  are added in Admin > Homepage, whose card for them this flag shows too. Needs the server that has /booth-photos. On
    *  staging for testing, not on the live site until the owner says. */
   soldBoothPhotos: { local: true, staging: true, production: false },
   /** One trust line under the buy buttons on a product page (100% authentic, handling days, from Calgary), "Single piece" / "Several in
@@ -156,6 +156,18 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** "Shop by price" under the home page's series tiles (Under $30, $30 to $50, ...), each entry's address (/?price=30-50), and no product
+   *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
+   *  not on the live site until the owner says. */
+  priceEntries: { local: true, staging: true, production: false },
+  /** The denser home page: the banner spans the page above the category panel while it is the first block in Page layout (HomeTop.tsx),
+   *  "Added this week" is one or two full rows on a computer with a link to all new arrivals (Fresh.scss; needs freshRow), and the phone's
+   *  Filters button reads "Categories and filters". On staging for testing, not on the live site until the owner has looked at six cards
+   *  a row (Admin > Homepage > Page layout) and says so. */
+  denseHome: { local: true, staging: true, production: false },
+  /** The home page's events block as a band just above the product grid (EventsBand.tsx): how many events the shop has been at, the next
+   *  one, and the owner's booth photos, with the card to upload them in Admin > Homepage. Waiting for the owner's booth photos and word. */
+  eventsBand: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
