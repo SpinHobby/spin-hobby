@@ -169,9 +169,18 @@ function sharedOf(kept: string | null): SharedWait[] {
   }
 }
 const shared = () => sharedOf(read(WAITING_KEY));
+/**
+ * The waits this page ended. Another tab that saves the list at the same moment may not have seen that yet and puts one back, which nobody
+ * would end again: onWaitsChange takes it out. The same order asked for again later is a wait of its own (its `since` differs).
+ */
+const endedHere = new Set<string>();
+const waitId = (w: SharedWait) => `${w.order} ${w.since}`;
 /** Changes what is saved at this moment, by whichever tab, for every tab. */
 function changeShared(change: (list: SharedWait[]) => SharedWait[]) {
-  const list = change(shared());
+  const before = shared();
+  const list = change(before);
+  const kept = new Set(list.map(waitId));
+  for (const w of before) if (!kept.has(waitId(w))) endedHere.add(waitId(w));
   write(WAITING_KEY, list.length ? JSON.stringify(list) : null);
 }
 /** It is of whoever is signed in now (or of the guest). */
@@ -313,6 +322,7 @@ export function onWaitsChange(fn: (ended: WaitingOn[]) => void) {
   const changed = (e: StorageEvent) => {
     if (e.key !== null && e.key !== WAITING_KEY) return;
     memory.delete(WAITING_KEY); // the latest change wins
+    if (shared().some((w) => endedHere.has(waitId(w)))) changeShared((list) => list.filter((w) => !endedHere.has(waitId(w))));
     const now = shared();
     fn(sharedOf(e.oldValue).filter((w) => isOurs(w) && !now.some((n) => sameWait(n, w))));
   };
