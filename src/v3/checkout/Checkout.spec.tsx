@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
 import { useCart, type CartLine } from "../storefront/data";
+import { noteTakenOut, savedLines } from "../storefront/savedLines";
 import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
 import { forgetHold, holdAccount, holdProof, keepHold, markWaiting, placedEmail, rememberCode, waitingList } from "./ownHold";
@@ -170,10 +171,10 @@ function fill(key: string, items: (typeof REM)[]) {
     isPreorder: false,
     maxPerCustomer: null,
   }));
-  localStorage.setItem(key, JSON.stringify(lines));
+  (key === BUY_NOW ? sessionStorage : localStorage).setItem(key, JSON.stringify(lines));
 }
 const fillCart = (...items: (typeof REM)[]) => fill(CART, items);
-const listed = (key: string) => (JSON.parse(localStorage.getItem(key)!) as CartLine[]).map((l) => l.variationId);
+const listed = (key: string) => savedLines(key).map((l) => l.variationId);
 const inCart = () => listed(CART);
 /** The cart is saved just after the page shows what changed it, so what it holds is waited for. */
 const cartHolds = (...items: { variationId: string }[]) => waitFor(() => expect(inCart()).toEqual(items.map((i) => i.variationId)));
@@ -952,23 +953,83 @@ describe("Checkout, left open while another tab changes the cart", () => {
     expect(shop.payments).toBe(0);
   });
 
-  it("does the same on Buy now, where the cart's checkout takes over", async () => {
+  /** Another tab's "Buy now" order of this item is paid. */
+  const otherTabOrders = (item: typeof REM, orderId = 900) =>
+    act(() => {
+      const key = "spinhobby-buy-now-taken";
+      localStorage.setItem(key, JSON.stringify([{ orderId, items: [{ variationId: item.variationId, quantity: 1 }] }]));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+
+  it("stays a Buy now of its own item, and buys that, when another tab presses Buy now on something else and orders it", async () => {
+    const shop = fakeShop();
+    fillCart(ASUKA);
+    fill(BUY_NOW, [REM]);
+    open("/checkout/now");
+    await payable();
+    act(() => {
+      localStorage.setItem(BUY_NOW, JSON.stringify([{ ...savedLines(BUY_NOW)[0], ...MIKU }]));
+      window.dispatchEvent(new StorageEvent("storage", { key: BUY_NOW }));
+    });
+    otherTabOrders(MIKU);
+    await pass(1000);
+    screen.getByText(REM.name);
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.quotes.every((asked) => asks(asked, REM) && asked.items.length === 1)).toBe(true);
+    expect(inCart()).toEqual([ASUKA.variationId]);
+  });
+
+  it("says a Buy now item was ordered in another tab, and doesn't turn into a checkout of the cart", async () => {
+    const shop = fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    const page = open("/checkout/now");
+    await payable();
+    otherTabOrders(REM);
+    screen.getByRole("heading", { name: "You've already ordered this item" });
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check out your cart" }).getAttribute("href")).toBe("/checkout");
+    page.unmount();
+    open("/checkout/now"); // a reload says the same
+    screen.getByRole("heading", { name: "You've already ordered this item" });
+    expect(shop.payments).toBe(0);
+  });
+
+  it("leads to the cart's checkout when the Buy now item is removed on the page", async () => {
     fakeShop();
     fillCart(MIKU);
     fill(BUY_NOW, [REM]);
     open("/checkout/now");
     await payable();
-    otherTabLeaves(BUY_NOW);
+    fireEvent.click(screen.getByRole("button", { name: "Decrease" }));
     await screen.findByText(MIKU.name);
     expect(screen.queryByText(REM.name)).toBeNull();
   });
 
+  it("takes its Buy now item out on late news of its own order, though another tab heard of that order first", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    keepHold(TOKEN, ORDER);
+    markWaiting({ order: ORDER, variationIds: [REM.variationId], code: null, buyNow: true });
+    noteTakenOut(ORDER);
+    open("/checkout/now");
+    await confirmed();
+    expect(listed(BUY_NOW)).toEqual([]);
+    expect(inCart()).toEqual([MIKU.variationId]);
+  });
+
   it("ends on its own confirmation when the list empties during its own charge", async () => {
     fill(BUY_NOW, [REM]);
-    for (const [key, path] of [
-      [CART, "/checkout"],
-      [BUY_NOW, "/checkout/now"],
-    ]) {
+    for (const [path, empty] of [
+      ["/checkout", () => otherTabLeaves(CART)],
+      ["/checkout/now", () => otherTabOrders(REM)],
+    ] as const) {
       const shop = fakeShop();
       let answer!: () => void;
       shop.payment = () => new Promise((resolve) => (answer = () => resolve(json(200, { orderId: ORDER, status: "paid" }))));
@@ -976,9 +1037,10 @@ describe("Checkout, left open while another tab changes the cart", () => {
       await payable();
       fireEvent.click(payButton());
       await waitFor(() => expect(shop.payments).toBe(1));
-      otherTabLeaves(key!);
+      empty();
       await pass(1000);
       expect(screen.queryByText("Your cart is empty")).toBeNull();
+      expect(screen.queryByText("You've already ordered this item")).toBeNull();
       act(answer);
       await confirmed();
       page.unmount();
