@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { normalizeStatus, priceParts, statusShort, type Currency } from "../../v3/format";
 import { focusPhoto } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
 import { isOn } from "../../features";
 import { backdropOf, type BannerAd } from "./adRules";
+import { noPrice } from "./priceOnRequest";
+import type { Product } from "../../v3/types";
 
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
 /** How long one ad stays before the next comes in by itself. */
@@ -12,9 +15,23 @@ const LEAVE_MS = 320;
 
 const lessMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+/** The price on a product's picture; a sold one says so instead, and one with no online price says nothing. */
+function TilePrice({ p, currency }: { p: Product; currency: Currency }) {
+  if (normalizeStatus(p.status) === "out") return <span className="sf-ads__price">{statusShort(p)}</span>;
+  if (noPrice(p)) return null;
+  const { approx, amount, code } = priceParts(p.priceCents, currency);
+  return (
+    <span className="sf-ads__price">
+      {approx && "≈"}
+      {amount} <span className="sf-price__code">{code}</span>
+    </span>
+  );
+}
+
 /** The pictures behind one ad. `leaving` is the ad being replaced: it plays its way out, then is removed. */
-function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) {
+function Backdrop({ ad, currency, leaving = false }: { ad: BannerAd; currency: Currency; leaving?: boolean }) {
   const back = backdropOf(ad);
+  const prices = isOn("productsHero");
   return (
     <div className={`sf-ads__back ${leaving ? "is-leaving" : ""}`} aria-hidden={leaving || undefined}>
       {back.kind === "photo" && <img className="sf-hero__photo" src={back.url} alt="" />}
@@ -25,7 +42,7 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
         </>
       )}
       {back.kind === "products" && (
-        <div className="sf-ads__tiles" data-count={back.products.length}>
+        <div className="sf-ads__tiles" data-count={back.products.length} data-prices={prices || undefined}>
           {back.products.map((p, i) => (
             <a
               key={p.id}
@@ -36,6 +53,11 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
               style={{ "--i": i } as React.CSSProperties}
             >
               <img {...focusPhoto(p, p.images[0], 480)} alt={p.name} />
+              {prices && (
+                <>
+                  {/* the space keeps the name and the price apart when the link is read out */} <TilePrice p={p} currency={currency} />
+                </>
+              )}
             </a>
           ))}
         </div>
@@ -47,13 +69,14 @@ function Backdrop({ ad, leaving = false }: { ad: BannerAd; leaving?: boolean }) 
 /**
  * The home page banner: between one and ten ads a shopper can switch between (arrows, dots). Each ad has its own pictures behind it:
  * product photos, one photo, or the mascot. On a switch the old pictures leave, the new ones arrive one after another, then the words.
+ * With the flag "productsHero" on each product photo carries its price.
  * It moves on by itself slowly, waits while pointed at or focused, and does neither when the device asks for less motion.
  * With the flag "livelyMotion" on it goes through the ads once (every ad is seen), then rests on the first; it also waits while a finger
  * is on it, while it is off screen and while the tab is hidden. The dots and arrows stay as the manual control.
  * A Pause button (the first control, WCAG 2.2.2) stops it for good; Play starts it again. A change it makes by itself is not read out
  * (the words are a live region only once the shopper is choosing ads by hand).
  */
-export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string }) {
+export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading?: string; currency: Currency }) {
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState<BannerAd | null>(null);
   const [autoplay, setAutoplay] = useState(true);
@@ -143,8 +166,8 @@ export function BannerAds({ ads, heading }: { ads: BannerAd[]; heading?: string 
       aria-roledescription="carousel"
       aria-label="Announcements"
     >
-      {leaving && leaving.id !== ad.id && <Backdrop key={`out-${leaving.id}`} ad={leaving} leaving />}
-      <Backdrop key={ad.id} ad={ad} />
+      {leaving && leaving.id !== ad.id && <Backdrop key={`out-${leaving.id}`} ad={leaving} currency={currency} leaving />}
+      <Backdrop key={ad.id} ad={ad} currency={currency} />
       {/* no button: the whole ad is the link, under the pictures and the controls */}
       {ad.link_url && !button && <a className="sf-ads__cover" href={ad.link_url} aria-label={ad.headline} />}
       {/* silent only while it may move by itself; hover or focus (held) makes it live before any press, so a change by hand is read */}

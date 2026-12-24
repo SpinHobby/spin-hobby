@@ -50,7 +50,7 @@ import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
-import type { BannerAd } from "../../components/shop/adRules";
+import { bannerAds, type BannerAd } from "../../components/shop/adRules";
 import { freeShippingLabel, useStoreConfig } from "../storeConfig";
 import { DEFAULT_LAYOUT, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
@@ -827,8 +827,9 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   // the home rows are still loading and some of them sit above the grid (unless the owner put the grid first)
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
-  // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
-  const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
+  const heroAds = home ? bannerAds(home.slides, home.newInStock) : [];
+  // the banner (BannerAds) carries the home page's h1, so it only exists with ads and the hero block shown
+  const heroHasH1 = homeReady && heroAds.length > 0 && layout.sections.some((s) => s.id === "hero" && s.visible);
   // flag "lazyRows": every block is in a LazyBlock, the first one in Page layout included (it never waits), so a block is the same
   // kind of element whatever loads and whichever block is first (the saved layout and the shop's own can differ on a first visit), and
   // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
@@ -846,7 +847,8 @@ export default function Storefront() {
       <Opening on={isOn("cloverTheme")}>
         <HeroRow
           heading={intro.h1}
-          slides={home.slides}
+          slides={heroAds}
+          currency={currency}
           closingSoon={closingSoon}
           maxOff={maxOff}
           onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
@@ -1890,6 +1892,7 @@ const HERO_INTRO_KEY = "sf-hero-intro";
 export function HeroRow({
   heading = homeCopy().h1,
   slides,
+  currency,
   closingSoon,
   maxOff,
   onPreorders,
@@ -1897,6 +1900,7 @@ export function HeroRow({
 }: {
   heading?: string;
   slides: BannerAd[];
+  currency: Currency;
   closingSoon: number;
   maxOff: number;
   /** Opens the pre-orders; without it (none open) there is no pre-orders card. */
@@ -1952,7 +1956,7 @@ export function HeroRow({
 
   return (
     <div ref={hero} className="sf-hero">
-      <BannerAds ads={slides} heading={heading} />
+      <BannerAds ads={slides} heading={heading} currency={currency} />
       <div className="sf-promos">
         {onPreorders && (
           <button type="button" className="sf-promo" onClick={onPreorders}>

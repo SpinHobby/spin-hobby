@@ -1725,6 +1725,10 @@ html[data-shop-theme="clover"] .sh {
       .sf-ads__tile:nth-child(n + 5) {
         display: none;
       }
+      // flag "productsHero": three, so the overlap leaves each price in view
+      .sf-ads__tiles[data-prices] .sf-ads__tile:nth-child(4) {
+        display: none;
+      }
     }
   }
   @media (min-width: 901px) {

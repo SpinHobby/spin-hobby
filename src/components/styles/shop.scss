@@ -312,6 +312,64 @@ $ad-leave: 0.32s; // keep in step with LEAVE_MS in BannerAds.tsx
     transform: scale(calc(var(--fz, 1) * 1.06));
   }
 }
+// flag "productsHero": a price on each picture. The next picture may cover only its neighbour's edge, never the price, so there are
+// fewer of them and each is wider.
+.sf-ads__price {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  .sf-price__code {
+    color: inherit;
+    font-size: 0.8em;
+  }
+}
+.sf-ads__tiles[data-prices] .sf-ads__tile {
+  margin-left: -10px;
+  &:first-child {
+    margin-left: 0;
+  }
+  &:nth-child(n + 4) {
+    display: none;
+  }
+}
+// narrower pictures: the currency goes under the amount, so neither is cut
+@media (max-width: 1199px) {
+  .sf-ads__price {
+    padding-inline: 6px;
+    border-radius: 10px;
+    line-height: 1.2;
+    text-align: center;
+    .sf-price__code {
+      display: block;
+    }
+  }
+}
+@media (max-width: 600px) {
+  .sf-ads__price {
+    left: 0;
+    bottom: 0;
+    padding-inline: 2px 3px;
+    border-radius: 0 8px 0 0; // a corner label: it has the picture's whole width for a long price
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+  // side by side and inside the banner, not running off its edge
+  .sf-ads__tiles[data-prices] {
+    right: 2%;
+    .sf-ads__tile:nth-child(n + 2) {
+      margin-left: 4px;
+    }
+  }
+}
 .sf-ads__back.is-leaving .sf-ads__tile {
   animation: none;
 }
