@@ -91,6 +91,15 @@ export function shopDayEndIso(day, runtime) {
 }
 
 /**
+ * "2026-12-24" → midnight at the end of that day on the shop's clock (00:00 on Dec 25), as ISO: the moment from which the API refuses
+ * a pre-order with that order-by day. Null for an empty or unreadable day.
+ */
+export function shopNextDayStartIso(day, runtime) {
+  const m = DAY.exec(day ?? "");
+  return m ? shopWallToInstant(+m[1], +m[2], +m[3] + 1, 0, 0, runtime).toISOString() : null;
+}
+
+/**
  * Today on the shop's calendar as a local Date at noon, for day counting with local getters (getDate, getDay, setDate): the
  * delivery estimate counts business days from the shop's today, wherever the shopper is.
  */

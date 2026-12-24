@@ -68,7 +68,7 @@ export function price(cents: number | null | undefined, currency: Currency = "CA
 export function priceParts(cents: number | null | undefined, currency: Currency = "CAD") {
   const value = (cents ?? 0) / 100;
   const approx = currency === "USD";
-  return { approx, amount: `$${(approx ? value * storeFormat.fxCadUsd : value).toFixed(2)}`, code: currency };
+  return { approx, amount: `$${MONEY_DIGITS.format(approx ? value * storeFormat.fxCadUsd : value)}`, code: currency };
 }
 
 /** A plain price for staff screens ("$55.00", "US$40.15", "$426,713.15"). Shoppers see `price`, which names the currency. */

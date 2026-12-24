@@ -1,12 +1,11 @@
 // An admin order's stage, as the server decides it (spin-hobby-server src/modules/admin/orders/order-stage.ts): the one status the
 // Orders list, the order drawer, the CSV and the packing slip all show, and what staff can still do with the order. The website only
 // draws it; an answer from an older server without these fields falls back to the database's status.
-import type { Order } from "../types";
+import type { Order, OrderStage } from "../types";
 import { ORDER_STATUS } from "./data";
 import { isPickupOrder } from "./orderDelivery";
 
-export type OrderStage =
-  "pending" | "to_ship" | "to_pick_up" | "ready_for_pickup" | "picked_up" | "shipped" | "preorder" | "cancelled" | "refunded";
+export type { OrderStage };
 export type OrderAction = "ship" | "pickup_ready" | "picked_up" | "refund" | "cancel" | "restock";
 
 /** The payment check has no definite answer for the order's charge (the server's payment-facts.ts). */
@@ -17,10 +16,22 @@ export interface PaymentUnanswered {
   cancel_from: string;
   provider: "square" | "paypal";
   in_progress: boolean;
+  /** The provider holds a payment the shop does not record by itself (`reason` says why); missing from an older server. */
+  needs_person?: boolean;
   reason: string | null;
   last_checked_at: string | null;
   alerted: boolean;
   payment_check_on: boolean;
+}
+/** Staff cancelled the order while its payment was unanswered. Everything but `at` is missing from an older server. */
+export interface CancelledUnanswered {
+  at: string;
+  /** The provider has said since that it took nothing. */
+  nothing_taken_at?: string | null;
+  /** The payment check still asks the provider, for a week at most, and records a payment that arrives. */
+  watching?: boolean;
+  needs_person?: boolean;
+  reason?: string | null;
 }
 /** A payment arrived after the order was cancelled; `open` while it waits for staff to ship or refund it. */
 export interface PaidAfterCancel {
@@ -33,17 +44,18 @@ export interface PaidAfterCancel {
 
 /**
  * The admin's order with the fields the server adds to each one (GET /admin/orders and /admin/orders/:id). The payment fields are null
- * for an ordinary order and missing from an older server (orderPayment.tsx).
+ * for an ordinary order and missing from an older server (orderPayment.ts).
  */
 export type StagedOrder = Order & {
-  stage?: OrderStage;
   stage_label?: string;
   partly_refunded?: boolean;
   actions?: OrderAction[];
   refunded_cents?: number;
   payment_unanswered?: PaymentUnanswered | null;
-  cancelled_unanswered?: { at: string } | null;
+  cancelled_unanswered?: CancelledUnanswered | null;
   paid_after_cancel?: PaidAfterCancel | null;
+  /** The stock check flagged it: some of its units may have been gone already when it was paid. */
+  stock_short?: boolean;
 };
 
 /**
@@ -65,13 +77,15 @@ const STAGE_COLOURS: Record<OrderStage, keyof typeof ORDER_STATUS> = {
   refunded: "refunded",
 };
 
+/** What an order's badge is drawn from: every admin answer that shows an order's status carries it. */
+export type OrderStatusFields = Pick<StagedOrder, "status" | "stage" | "stage_label">;
+
 /** The badge for an order: the server's stage and label, else (an older server) its status. */
-export function stageBadge(o: Order) {
-  const s = o as StagedOrder;
+export function stageBadge(o: OrderStatusFields) {
   const fallback = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  if (!s.stage || !s.stage_label) return fallback;
-  const colours = ORDER_STATUS[STAGE_COLOURS[s.stage]] ?? fallback;
-  return { ...colours, label: s.stage_label.toUpperCase() };
+  if (!o.stage || !o.stage_label) return fallback;
+  const colours = ORDER_STATUS[STAGE_COLOURS[o.stage]] ?? fallback;
+  return { ...colours, label: o.stage_label.toUpperCase() };
 }
 
 /** What the drawer offered before the server sent `actions` (kept for an older server only). */
