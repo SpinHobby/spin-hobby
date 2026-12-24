@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import "../../components/styles/shop.scss";
 import "../events/events.scss";
 import "./sold.scss";
+import { isOn } from "../../features";
 import { api } from "../../lib/api";
+import { AskToFind } from "../../components/shop/AskToFind";
 import { shortName } from "../../components/shop/productName";
 import { productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
@@ -64,6 +67,7 @@ function Group({ g }: { g: (typeof GROUPS)[number] }) {
               <span className="sold-name" title={p.name}>
                 {shortName(p)}
               </span>
+              {isOn("soldPageAsk") && <AskToFind product={p} className="sold-ask" />}
             </li>
           ))}
         </ul>
@@ -93,9 +97,10 @@ export default function Sold() {
         ← Back to the store
       </a>
       <h1>Sold pieces</h1>
-      <p className="ev-lead">
+      <p className={isOn("soldPageAsk") ? "ev-lead sold-lead" : "ev-lead"}>
         Most of what we bring from Japan is one of a kind. These pieces have found a home, at our convention tables and online. New finds
         arrive for every event: see <Link to="/events">where we will be next</Link> or <a href="/new-arrivals">what just came in</a>.
+        {isOn("soldPageAsk") && " Missed one? Ask, and we'll look for another."}
       </p>
       {GROUPS.map((g) => (
         <Group key={g.id} g={g} />
