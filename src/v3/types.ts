@@ -72,6 +72,11 @@ export interface Product {
   sku?: string | null;
   variationCount?: number;
   variations?: ProductVariation[];
+  /** Its own packed size (grams, cm) for courier rates; null uses its category's or the shop's. Absent from an API older than it. */
+  parcelWeightG?: number | null;
+  parcelLengthCm?: number | null;
+  parcelWidthCm?: number | null;
+  parcelHeightCm?: number | null;
   updatedAt?: string | null;
   syncedAt?: string | null;
 }
