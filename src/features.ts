@@ -49,6 +49,10 @@ const FEATURES = {
   /** Admin > Sales (scheduled sales: a percent off chosen products between two times): on staging for testing, off on the live
    *  site until the owner has tried it there. Prices only change while the server's SALE_EVENTS switch is on too. */
   saleEvents: { local: true, staging: true, production: false },
+  /** Admin > Send news (owner only): writing an email to the confirmed email list, a test to the owner, then sending it. On staging for
+   *  testing, off on the live site until the owner has tried it there. The server sends nothing unless its own EMAIL_BROADCASTS
+   *  switch is on and SHOP_MAILING_ADDRESS is set. */
+  emailBroadcasts: { local: true, staging: true, production: false },
   /** Afterpay (pay in 4 instalments) at checkout, through Square. Off everywhere (owner, 2026-11-14): checkout offers card, Apple Pay and
    *  Google Pay for now. Square also has to approve the shop for Afterpay before the button can appear. */
   afterpay: { local: false, staging: false, production: false },
