@@ -31,6 +31,8 @@ const {
   sentEmail,
   setAsideItems,
   stopWaiting,
+  tabOrder,
+  takeOver,
   WAIT_KEPT_MS,
   waitingList,
   withHold,
@@ -163,6 +165,24 @@ test("a payment waited on is known to every tab, with its proof, and still once 
   assert.deepEqual(waitingList(), []);
   assert.equal(chargedHere(7), true);
   assert.equal(holdProof(), TOKEN);
+});
+
+test("an order found paid takes the tab's proof with it, so its items can be bought again while another payment is checked", () => {
+  holdAccount("");
+  for (const on of [REM, MIKU]) {
+    keepHold(TOKEN, on.order, on);
+    markWaiting(on);
+  }
+  orderPaid(REM.order, REM.variationIds);
+  assert.equal(proofFor(REM.variationIds), null);
+  assert.equal(withHold({ items: [] }), '{"items":[]}');
+  // the other payment is still waited on and proven, and paying for its items again takes its checkout over with that proof
+  assert.deepEqual(waitingList(), [{ ...MIKU, holdToken: TOKEN }]);
+  assert.equal(proofFor(MIKU.variationIds), TOKEN);
+  const [other] = waitingList();
+  takeOver(other);
+  letGo(other);
+  assert.deepEqual([holdProof(), tabOrder()], [TOKEN, MIKU.order]);
 });
 
 test("no payment is waited on for longer than a day, so a leftover never keeps Pay off for good", (t) => {
