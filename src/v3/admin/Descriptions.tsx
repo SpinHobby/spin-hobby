@@ -23,6 +23,7 @@ import {
 } from "../../components";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel, type CategoryTree } from "../categoryTree";
+import { adminPhoto } from "../photo";
 import { JobProgress } from "./JobProgress";
 import type { Ctx } from "./Screens";
 import { useJobNews } from "./useJobNews";
@@ -473,7 +474,7 @@ function Product({ j }: { j: Job }) {
   return (
     <span className="ad-describe__product">
       <span className="sh-thumb" style={{ width: 40, height: 40 }}>
-        {j.photoUrl && <img src={j.photoUrl} alt="" loading="lazy" />}
+        {j.photoUrl && <img {...adminPhoto(j.photoUrl, 80)} alt="" loading="lazy" />}
       </span>
       <span className="ui-ellipsis">{j.productName}</span>
     </span>
@@ -570,7 +571,11 @@ function ProposalCard({
     <Card title={j.productName} action={<CheckboxField label="Tick" checked={picked} onChange={(e) => onPick(e.target.checked)} />} padded>
       <div className="ad-describe">
         <div className="ad-describe__photo">
-          {j.photoUrl ? <img src={j.photoUrl} alt={j.productName} loading="lazy" /> : <span className="ui-muted ui-sm">No photo</span>}
+          {j.photoUrl ? (
+            <img {...adminPhoto(j.photoUrl, 280)} alt={j.productName} loading="lazy" />
+          ) : (
+            <span className="ui-muted ui-sm">No photo</span>
+          )}
         </div>
         <div className="ad-describe__main">
           <CheckboxField

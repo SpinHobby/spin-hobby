@@ -30,7 +30,7 @@ function liveGleamshelf(mode: string, command: string): { alias: Alias[]; dir: s
 /**
  * Local stand-in for Netlify's image service (/.netlify/images): passes Square's photo through unchanged (no resizing), from this
  * site's own address. That lets the browser read the photo's pixels locally as on the live site, where photo.ts finds white bars
- * around a picture. Only Square's photo host, as netlify.toml allows; dev server only.
+ * around a picture. Only Square's photo host; the admin's other photos (netlify.toml) fall back to their originals. Dev server only.
  */
 function localImageService(): Plugin {
   const allowed = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;

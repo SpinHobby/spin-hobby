@@ -4,12 +4,18 @@ import { blendInto } from "./blend/blend";
 /**
  * Product photos synced from Square are large originals (about 1920 px, ~500 KB each). Netlify's image service
  * (/.netlify/images) shrinks them to the size actually shown, which makes pages many times lighter.
- * Only Square's picture host goes through it (it must also be listed under `[images]` in netlify.toml);
- * our own images are used as they are.
+ * On the shop's pages only Square's picture host goes through it (it must also be listed under `[images]` in netlify.toml);
+ * our own images are used as they are. The admin also shrinks those (`adminPhoto`).
  */
 const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
 /** Whether a photo is kept by Square (a page of ours cannot read its pixels directly: the admin asks the shop to hand it over). */
 export const isSquarePhoto = (url: string) => SQUARE_PHOTOS.test(url);
+/**
+ * The photos in the shop's own storage: drafts, the photo computer's results, backgrounds. The live shop's Supabase project by name, as in
+ * netlify.toml; another project's photos (staging's) show at full size until it is named in both places.
+ */
+const SHOP_PHOTOS =
+  /^https:\/\/zmlltsytckexrmybvnof\.supabase\.co\/storage\/v1\/object\/public\/product-images\/[A-Za-z0-9/_-]+\.(webp|jpe?g|png)$/;
 
 /** The shop background: every transparent product photo is shown on it (null: plain white). Set once the store settings arrive. */
 let shopBackground: string | null = null;
@@ -376,9 +382,23 @@ export function photoSources(url: string, shownWidth: number | string, scale = 1
 }
 
 export function resized(url: string, width: number): string {
-  if (!SQUARE_PHOTOS.test(url)) return url;
-  return `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78`;
+  return SQUARE_PHOTOS.test(url) ? fromImageService(url, width) : url;
 }
+
+const fromImageService = (url: string, width: number) =>
+  `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78`;
+
+/** `resized()` for the admin, which also shrinks the photos in the shop's own storage. A maker's photo on another site keeps its address. */
+export const adminResized = (url: string, width: number): string =>
+  SHOP_PHOTOS.test(url) ? fromImageService(url, width) : resized(url, width);
+
+/** Shows the original photo when its shrunk copy does not load. */
+const orOriginal = (url: string) => (e: SyntheticEvent<HTMLImageElement>) => {
+  if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
+};
+
+/** Props for an <img> showing a draft's or a photo job's picture in the admin, at about `width` pixels wide (use ~2x the size on screen). */
+export const adminPhoto = (url: string, width: number) => ({ src: adminResized(url, width), onError: orOriginal(url) });
 
 /**
  * Props for an <img> showing a product photo at about `width` pixels wide (use ~2x the size on screen for sharp
@@ -399,8 +419,6 @@ export function photo(url: string, width: number, cutout = false, productId?: st
           ref: (el: HTMLImageElement | null) => blendInto(el, background, width),
         }
       : {}),
-    onError: (e: SyntheticEvent<HTMLImageElement>) => {
-      if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
-    },
+    onError: orOriginal(url),
   };
 }

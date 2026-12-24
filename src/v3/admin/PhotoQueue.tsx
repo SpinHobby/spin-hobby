@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useEscape } from "../hooks";
+import { adminPhoto } from "../photo";
 import { BackgroundPreview, BackgroundsLibrary } from "./Backgrounds";
 import { ProductBackgroundsPanel } from "./ProductBackgrounds";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
@@ -246,6 +247,9 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
     </>
   );
 }
+
+/** About twice the width of the before and after photos (.ad-photoq__pair). */
+const PHOTO_WIDTH = 480;
 
 const LABEL: Record<JobStatus, string> = {
   queued: "Waiting",
@@ -542,7 +546,12 @@ function ReviewScreen({
           <section key={j.id} className={`ad-card ad-photoq__job is-${j.status}`}>
             <div className="ad-photoq__pair">
               <figure>
-                <img src={j.before} alt={`${j.productName}, before`} loading="lazy" onClick={() => setZoom(j.before)} />
+                <img
+                  {...adminPhoto(j.before, PHOTO_WIDTH)}
+                  alt={`${j.productName}, before`}
+                  loading="lazy"
+                  onClick={() => setZoom(j.before)}
+                />
                 <figcaption>Before</figcaption>
               </figure>
               <figure>
@@ -551,6 +560,7 @@ function ReviewScreen({
                     cutoutUrl={transparentOf(j) ? j.cutout : null}
                     background={shopBackground}
                     fallbackUrl={j.after}
+                    width={PHOTO_WIDTH}
                     alt={`${j.productName}, after`}
                     onClick={() => setZoom(j.after)}
                   />
