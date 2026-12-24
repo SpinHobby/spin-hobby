@@ -149,6 +149,10 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** A product page's heading is the figure's character, line and version ("Rem, Relax Time, Flower Dress") under "Series · Maker", with
+   *  the full name in the details below; a product without them keeps its full name (pageHeading in productName.ts). On staging for
+   *  testing, not on the live site until the owner says. */
+  productHeading: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
