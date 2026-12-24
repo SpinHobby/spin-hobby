@@ -1,8 +1,9 @@
-// An order's shipping label as the server keeps it (spin-hobby-server ShippingLabelsService), and which courier the Buy label dialog
-// starts on.
+// An order's shipping label as the server keeps it (spin-hobby-server ShippingLabelsService), and the rules the admin's screens share:
+// which courier the Buy label dialog starts on, and what is said of a label whose order was cancelled or refunded.
 import { useQuery } from "@tanstack/react-query";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
+import { money } from "../format";
 import type { Order } from "../types";
 import { isPickupOrder } from "./orderDelivery";
 
@@ -42,6 +43,16 @@ export const useShippingLabel = (o: Order) =>
     queryFn: () => api<LabelAnswer>(labelPath(o)),
     enabled: isOn("shippingLabels") && !isPickupOrder(o),
   });
+
+/** The order's label while its parcel has not left: the one whose money can still come back. Null once the order has shipped. */
+export const unusedLabel = (o: Order, label: Label | null | undefined): Label | null =>
+  label && o.status !== "shipped" && !o.shipped_at ? label : null;
+
+/** What to do about the label of an order that is cancelled or refunded in full: the shop never voids one by itself. */
+export const voidLabelWords = ({ status, costCents }: Label) =>
+  status === "bought"
+    ? `A shipping label costing ${money(costCents)} was bought: void it at EasyPost to get that money back`
+    : `A shipping label costing ${money(costCents)} may have been bought (EasyPost has not confirmed it): if it was, void it at EasyPost to get that money back`;
 
 /** The server saves the shop's own flat prices under this name, not a courier's (ShippingRatesService). */
 const FLAT_PRICE_CARRIER = "Spin Hobby";

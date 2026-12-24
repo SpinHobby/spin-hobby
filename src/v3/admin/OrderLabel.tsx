@@ -10,7 +10,9 @@ import {
   labelKey,
   labelPath,
   startingRate,
+  unusedLabel,
   useShippingLabel,
+  voidLabelWords,
   type Label,
   type LabelAnswer,
   type Purchase,
@@ -77,6 +79,7 @@ export function OrderLabel({
 
   const canBuy = isOwner && !!data?.canBuy && can(o, "ship");
   if (!label && !canBuy) return null;
+  const stranded = o.status === "cancelled" || o.status === "refunded" ? unusedLabel(o, label) : null;
   return (
     <div>
       <div className="ad-label">Shipping label</div>
@@ -107,6 +110,13 @@ export function OrderLabel({
         <Button variant="ghost" size="sm" onClick={() => quote.mutate()} loading={quote.isPending}>
           Buy label
         </Button>
+      )}
+      {stranded && (
+        <div style={{ marginTop: 8 }}>
+          <Banner>
+            <b>Do not use this label</b>: the order was {o.stage === "cancelled" ? "cancelled" : "refunded"}. {voidLabelWords(stranded)}.
+          </Banner>
+        </div>
       )}
       {quote.error && (
         <Banner tone="error" onDismiss={quote.reset}>
