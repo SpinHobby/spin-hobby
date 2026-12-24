@@ -45,19 +45,18 @@ export function onServerState(fn: (s: ServerState, since: number | null) => void
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Asks the server's health check until it answers, then marks it up. One loop at a time, however many requests are waiting. */
+/**
+ * Asks the server's health check until it answers, then marks it up (another request may be answered first, which ends it too). One loop
+ * at a time, however many requests failed.
+ */
 function waitUntilUp(apiUrl: string): Promise<void> {
   pinging ??= (async () => {
-    const start = Date.now();
-    while (Date.now() - start < WAKE_LIMIT_MS) {
+    while (state !== "ok") {
       const ok = await fetch(`${apiUrl}/health/live`, { cache: "no-store" })
         .then((r) => r.ok)
         .catch(() => false);
-      if (ok) {
-        set("ok");
-        return;
-      }
-      await sleep(PING_MS);
+      if (ok) set("ok");
+      else await sleep(PING_MS);
     }
   })().finally(() => {
     pinging = null;
@@ -97,11 +96,14 @@ export async function watchedFetch(apiUrl: string, url: string, init: RequestIni
         return response;
       }
       set("down");
-      if (!isRead || Date.now() - start > WAKE_LIMIT_MS) {
+      // for a failed write too: with no other request to follow it, nothing else would ever clear the banner
+      const up = waitUntilUp(apiUrl);
+      const left = start + WAKE_LIMIT_MS - Date.now();
+      if (!isRead || left <= 0) {
         if (response) return response;
         throw new Error("unreachable");
       }
-      await waitUntilUp(apiUrl);
+      await Promise.race([up, sleep(left)]);
       if (state !== "ok") {
         if (response) return response;
         throw new Error("unreachable");

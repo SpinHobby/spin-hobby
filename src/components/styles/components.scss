@@ -522,7 +522,11 @@ html[data-theme="dark"] .ad {
     &:hover,
     &:focus-visible {
       background: var(--surface2);
-      outline: 0;
+    }
+    // inside the row: the table round it clips what sticks out
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
     }
   }
   &.is-selected {
@@ -1454,11 +1458,17 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     height: auto;
     z-index: 45;
     transform: translateX(-105%);
-    transition: transform 0.2s ease-out;
+    // closed, it waits off screen: out of reach of Tab and screen readers too
+    visibility: hidden;
+    transition:
+      transform 0.2s ease-out,
+      visibility 0s 0.2s;
   }
   .ui-side.is-open,
   .ad-side.is-open {
     transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease-out;
   }
   .ui-nav-overlay,
   .ad-nav-overlay {

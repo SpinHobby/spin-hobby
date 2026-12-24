@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useAnnouncer, useEnterAnimation, useSlidingIndicator } from "../hooks";
+import { useAnnouncer, useCloseWhenDocked, useEnterAnimation, useModalFocus, useSlidingIndicator } from "../hooks";
 import "../styles/tokens.scss";
 import "../styles/components.scss";
 
@@ -55,6 +55,11 @@ export function PanelLayout<K extends string>({
   children: ReactNode;
 }) {
   const [navOpen, setNavOpen] = useState(false);
+  // on phones the panel is a sheet over the page: a modal while it is open (focus in, Tab inside, Escape, focus back to ☰)
+  const side = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useModalFocus(side, { open: navOpen, onClose: () => setNavOpen(false), keep: [backdrop] });
+  useCloseWhenDocked(side, navOpen, () => setNavOpen(false));
   const ind = useSlidingIndicator<HTMLElement>(active, "y");
   // Whenever the tab changes (a click here, or the page switching it, e.g. a dashboard tile opening Orders), the new content starts at
   // the top and eases in with a short fade and rise, so switching feels like moving, not flashing. Pages don't need to do either.
@@ -78,8 +83,14 @@ export function PanelLayout<K extends string>({
   };
   return (
     <div className="sh ui-panel">
-      {navOpen && <div className="sh-overlay ui-nav-overlay" onClick={() => setNavOpen(false)} />}
-      <aside className={`ui-side ${navOpen ? "is-open" : ""}`}>
+      {navOpen && <div ref={backdrop} className="sh-overlay ui-nav-overlay" onClick={() => setNavOpen(false)} />}
+      <aside
+        ref={side}
+        className={`ui-side ${navOpen ? "is-open" : ""}`}
+        aria-label={navOpen ? "Menu" : undefined}
+        role={navOpen ? "dialog" : undefined}
+        aria-modal={navOpen || undefined}
+      >
         <div className="ui-side__brand">
           <a href={brandHref}>
             <img src={logo} alt="Spin Hobby" />

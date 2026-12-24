@@ -13,11 +13,13 @@
     display: block;
   }
 }
+.acct-orders__list-total,
 .acct-orders__line-value {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .acct-orders__skeletons {
@@ -62,12 +64,21 @@
   padding-top: 6px;
 }
 
+.acct-orders__next {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+}
 .acct-orders__tracking {
-  margin-top: 16px;
+  margin-bottom: 16px;
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--surface2);
   font-size: 13.5px;
+  overflow-wrap: anywhere;
+  a {
+    color: var(--blue);
+    font-weight: 700;
+  }
 }
 
 .acct-orders__timeline {
