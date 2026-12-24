@@ -973,7 +973,7 @@ export default function Storefront() {
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
     under35: homeReady && isOn("under35") && <Under35 a={actions} items={rows.under35} />,
-    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} items={rows.fresh} wide={rows.freshWide} />,
+    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} items={rows.fresh} wide={rows.freshWide} onOpen={go} />,
     series: homeReady && (!!home?.topSeries?.length || isOn("priceEntries")) && (
       <>
         <SeriesTiles series={home?.topSeries ?? []} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />

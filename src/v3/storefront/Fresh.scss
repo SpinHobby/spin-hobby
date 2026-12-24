@@ -1,0 +1,45 @@
+@use "wholeRows" as *;
+
+// "Added this week" as full rows on a computer or tablet (Fresh.tsx, flag "denseHome"); a phone keeps the sideways row
+
+// as many cards as fit, counted as the product grid does (190px each, 12px apart), but six at most, so that 12 cards fill two rows
+@mixin as-many-as-fit {
+  @each $columns, $from, $below in (3, 0px, 796px), (4, 796px, 998px), (5, 998px, 1200px), (6, 1200px, 99999px) {
+    @container (#{$from} <= width < #{$below}) {
+      .sf-fresh__track {
+        @include whole-rows($columns);
+      }
+    }
+  }
+}
+
+@media (min-width: 641px) {
+  .sf-fresh--rows {
+    container-type: inline-size;
+    .sf-fresh__track {
+      grid-auto-flow: row;
+      gap: 12px;
+      overflow: visible;
+      mask-image: none;
+    }
+    .ui-scrollrow__btn {
+      display: none;
+    }
+  }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+  .sf-fresh--rows {
+    @include as-many-as-fit;
+  }
+}
+// from here up the owner's cards per row count, as in the product grid
+@media (min-width: 901px) {
+  .sf[data-columns="auto"] .sf-fresh--rows {
+    @include as-many-as-fit;
+  }
+  @each $columns in 3, 4, 5, 6 {
+    .sf[data-columns="#{$columns}"] .sf-fresh--rows .sf-fresh__track {
+      @include whole-rows($columns);
+    }
+  }
+}
