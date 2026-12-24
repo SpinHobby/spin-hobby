@@ -550,6 +550,9 @@
   &.co-success img {
     width: 180px;
   }
+  .co-signin-again {
+    width: min(100%, 420px);
+  }
   // an earlier payment's news; on the page from the start so it is announced, and taking no room while there is none
   &__news {
     display: grid;

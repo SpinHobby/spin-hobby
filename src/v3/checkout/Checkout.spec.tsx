@@ -29,6 +29,7 @@ import {
   PAID_BESIDE,
   PAID_AFTER_CANCEL,
   PAY_AGAIN_RISK,
+  SIGNED_OUT_EMPTY,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_HERE,
   REFUNDED,
@@ -892,6 +893,48 @@ describe("Checkout, while a charge is under way and when its answer is lost", ()
     signedInAs("hana@example.com");
     await screen.findByText(NOT_PAID);
     await payable();
+    signedInAs("");
+  });
+
+  it("never calls what that payment holds sold, signed in or out, and leaves it alone when the rest of the cart is updated", async () => {
+    signedInAs("hana@example.com");
+    fillCart(REM, MIKU);
+    const shop = fakeShop();
+    shop.quote = (asked) => ({
+      ...totals({ items: [] }),
+      warnings: [REM, MIKU].filter((i) => asks(asked, i)).map((i) => ({ ...i, code: "sold", message: `${i.name} has sold.` })),
+      ...(getSession() ? STILL : SILENT),
+    });
+    holdAccount("hana@example.com");
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    await screen.findByText("Miku figure has sold.");
+    expect(screen.queryByText("Rem figure has sold.")).toBeNull();
+
+    signedInAs("");
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    await screen.findByText("Miku figure has sold.");
+    expect(screen.queryByText("Rem figure has sold.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Update my cart" }));
+    await cartHolds(REM);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Update my cart" })).toBeNull());
+  });
+
+  it("still leads back in from the empty cart after the sign-in was lost, and then shows the order", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs("");
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await screen.findByText(new RegExp(SIGNED_OUT_EMPTY));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Sign in again" }));
+
+    await answer(dropped, settled(true));
+    signedInAs("hana@example.com");
+    await confirmed();
     signedInAs("");
   });
 
