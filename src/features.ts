@@ -120,7 +120,8 @@ const FEATURES = {
    *  on staging for testing, not on the live site until the owner says. */
   actionMotion: { local: true, staging: true, production: false },
   /** The shop's modern motion layer: calmer old motion, things that enter and leave gracefully (cart drawer, filters, dialogs, toast,
-   *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
+   *  menus, the phone buy bar), and a one-round banner that a finger can swipe. On phones the header and the buy bar are solid, not
+   *  blurred, so scrolling stays smooth. The storefront root carries data-lively="on". Never on its own, off for "reduce
    *  motion": on staging for testing, not on the live site until the owner says. */
   livelyMotion: { local: true, staging: true, production: false },
   /** The Clover shop theme (logo green on warm paper, bright and dark): offered in Admin > Homepage > Theme and by ?theme=clover on

@@ -6599,6 +6599,21 @@ body:has(.sh-drawer) .sa-button {
     transform: translateY(calc(var(--drop) + 12px)) rotate(var(--tilt));
   }
 }
+// phones: what stays on screen while the page scrolls is solid. A blur under it is worked out again for every frame, which a weak
+// graphics chip cannot keep up with (Water Glass keeps its glass: that is the theme)
+@media (max-width: 640px) {
+  html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] {
+    .sf-header::before,
+    .sf-pp__sticky {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .sf-card__chip {
+      backdrop-filter: none;
+    }
+  }
+}
 // hover: a 2 px lift and a thin line instead of a shadow that grows (the Manga theme keeps its own flat shadow)
 @media (hover: hover) {
   html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-card:hover .sf-card__media {
