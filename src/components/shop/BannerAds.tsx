@@ -5,6 +5,7 @@ import { productPath } from "../../v3/storefront/data";
 import { isOn } from "../../features";
 import { backdropOf, type BannerAd } from "./adRules";
 import { noPrice } from "./priceOnRequest";
+import { useSwipe } from "./useSwipe";
 import type { Product } from "../../v3/types";
 
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
@@ -73,6 +74,7 @@ function Backdrop({ ad, currency, leaving = false }: { ad: BannerAd; currency: C
  * It moves on by itself slowly, waits while pointed at or focused, and does neither when the device asks for less motion.
  * With the flag "livelyMotion" on it goes through the ads once (every ad is seen), then rests on the first; it also waits while a finger
  * is on it, while it is off screen and while the tab is hidden. The dots and arrows stay as the manual control.
+ * On a touch screen a sideways swipe changes the ad too (flag "livelyMotion", or "cloverTheme", whose phone layout has no arrows).
  * A Pause button (the first control, WCAG 2.2.2) stops it for good; Play starts it again. A change it makes by itself is not read out
  * (the words are a live region only once the shopper is choosing ads by hand).
  */
@@ -142,26 +144,40 @@ export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
+  const swipe = useSwipe((step) => go(at + step, true));
+
   const ad = ads[at];
   if (!ad) return null;
   const button = ad.button_text?.trim();
   // the Pause / Play control exists only where it can move by itself
   const canMove = count > 1 && !lessMotion();
+  const swipes = count > 1 && (lively || isOn("cloverTheme"));
 
   return (
     <div
       ref={root}
       className="sf-hero__banner sf-ads"
       data-back={backdropOf(ad).kind}
+      data-swipe={swipes || undefined}
       onMouseEnter={() => (lively ? undefined : setHeld(true))}
       onMouseLeave={() => (lively ? undefined : setHeld(false))}
       onFocus={() => (lively ? hold("focus", true) : setHeld(true))}
       onBlur={() => (lively ? hold("focus", false) : setHeld(false))}
       onPointerEnter={(e) => lively && e.pointerType !== "touch" && hold("pointer", true)}
       onPointerLeave={(e) => lively && e.pointerType !== "touch" && hold("pointer", false)}
-      onPointerDown={(e) => lively && e.pointerType === "touch" && hold("touch", true)}
-      onPointerUp={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
-      onPointerCancel={(e) => lively && e.pointerType === "touch" && hold("touch", false)}
+      onPointerDown={(e) => {
+        if (swipes) swipe.onPointerDown(e);
+        if (lively && e.pointerType === "touch") hold("touch", true);
+      }}
+      onPointerUp={(e) => {
+        if (swipes) swipe.onPointerUp(e);
+        if (lively && e.pointerType === "touch") hold("touch", false);
+      }}
+      onPointerCancel={(e) => {
+        swipe.onPointerCancel();
+        if (lively && e.pointerType === "touch") hold("touch", false);
+      }}
+      onClickCapture={swipe.onClickCapture}
       role="group"
       aria-roledescription="carousel"
       aria-label="Announcements"
@@ -189,7 +205,7 @@ export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading
             {canMove && (
               <button
                 type="button"
-                className="sf-ads__arrow"
+                className="sf-ads__arrow sf-ads__pause"
                 aria-label={autoplay ? "Pause announcements" : "Play announcements"}
                 onClick={() => setAutoplay((on) => !on)}
               >

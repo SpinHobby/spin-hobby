@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import type { Product } from "../../v3/types";
@@ -11,6 +11,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const product = (id: string, over: Partial<Product> = {}): Product => ({
@@ -162,5 +163,57 @@ describe("the products hero in the banner", () => {
     expect(screen.getByRole("button", { name: "Next announcement" })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(7_000));
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Headline two");
+  });
+});
+
+describe("swiping the banner on a touch screen", () => {
+  const only = (on: string | null) => vi.spyOn(features, "isOn").mockImplementation((feature) => feature === on);
+  const three = [ad("one", { link_url: "/preorders" }), ad("two"), ad("three")];
+  const headline = () => screen.getByRole("heading", { level: 2 }).textContent;
+  const swipe = (dx: number) => {
+    const banner = screen.getByRole("group", { name: "Announcements" });
+    const finger = { pointerType: "touch", isPrimary: true, clientY: 100 };
+    fireEvent.pointerDown(banner, { clientX: 200, ...finger });
+    fireEvent.pointerUp(banner, { clientX: 200 + dx, ...finger });
+  };
+
+  it.each(["livelyMotion", "cloverTheme"])("changes the ad once and stops it moving by itself (%s)", (on) => {
+    vi.useFakeTimers();
+    only(on);
+    render(<BannerAds ads={three} currency="CAD" />);
+    swipe(-100);
+    expect(headline()).toBe("Headline two");
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(headline()).toBe("Headline two");
+    expect(screen.getByRole("button", { name: "Play announcements" })).toBeTruthy();
+    swipe(100);
+    swipe(100);
+    expect(headline()).toBe("Headline three");
+  });
+
+  it("does nothing while both flags are off", () => {
+    only(null);
+    const { container } = render(<BannerAds ads={three} currency="CAD" />);
+    swipe(-100);
+    expect(headline()).toBe("Headline one");
+    expect(container.querySelector("[data-swipe]")).toBeNull();
+  });
+
+  it("does nothing with one ad", () => {
+    only("livelyMotion");
+    const { container } = render(<BannerAds ads={[ad("only")]} currency="CAD" />);
+    swipe(-100);
+    expect(headline()).toBe("Headline only");
+    expect(container.querySelector("[data-swipe]")).toBeNull();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("swaps at once, with no old pictures leaving, for people who ask for less motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("prefers-reduced-motion") }));
+    only("livelyMotion");
+    const { container } = render(<BannerAds ads={three} currency="CAD" />);
+    swipe(-100);
+    expect(headline()).toBe("Headline two");
+    expect(container.querySelector(".is-leaving")).toBeNull();
   });
 });
