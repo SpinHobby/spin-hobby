@@ -829,6 +829,9 @@ export default function Storefront() {
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
   // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
   const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
+  // the home page promotes Discord once: beside the banner while nothing is on sale (HeroRow), otherwise in the sidebar. Until the home
+  // page's data says which, neither shows.
+  const sidebarDiscord = !isHome || (home ? !(heroHasH1 && maxOff === 0) : !!store.error);
   // flag "lazyRows": every block is in a LazyBlock, the first one in Page layout included (it never waits), so a block is the same
   // kind of element whatever loads and whichever block is first (the saved layout and the shop's own can differ on a first visit), and
   // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
@@ -1562,11 +1565,13 @@ export default function Storefront() {
                   </button>
                 )}
               </div>
-              <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
-                <img src={MASCOT} alt="" />
-                <strong>Join our Discord community</strong>
-                <span>Chat with fellow fans →</span>
-              </a>
+              {sidebarDiscord && (
+                <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
+                  <img src={MASCOT} alt="" />
+                  <strong>Join our Discord community</strong>
+                  <span>Chat with fellow fans →</span>
+                </a>
+              )}
             </aside>
 
             <main ref={mainRef} className="sf-main">
