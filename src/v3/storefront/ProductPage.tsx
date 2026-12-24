@@ -29,7 +29,7 @@ import { DrawnCheck } from "../../components/shop/ProductCards";
 import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
-import { conditionRows } from "../productConditions";
+import { conditionRows, showsActualBox } from "../productConditions";
 import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -641,6 +641,12 @@ export function Gallery({ p }: { p: Product }) {
         )}
         {turn}
       </div>
+      {isOn("productCondition") && showsActualBox(p) && (
+        <p className="sf-pp__boxproof">
+          <ShopIcon name="box" size={18} />
+          Photos show the actual sealed box you will receive
+        </p>
+      )}
       {zoom && <Lightbox images={images} cutouts={p.cutouts} productId={p.id} index={i} name={p.name} onIndex={go} onClose={closeZoom} />}
     </div>
   );

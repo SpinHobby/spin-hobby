@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as features from "../../features";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
 import { Gallery, Slide } from "./ProductPage";
@@ -149,5 +150,27 @@ describe("the full photo over the product page", () => {
     fireEvent.scroll(strip);
     expect(screen.getByRole("button", { name: "Enlarge photo 1" }).className).toContain("is-active");
     Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+  });
+});
+
+describe("the line under the photos about the actual box", () => {
+  const LINE = "Photos show the actual sealed box you will receive";
+  const keychain = (): Product => ({ ...figure(), productType: "Keychain", stockCount: 1, boxCondition: "sealed", photosShowBox: true });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows for a marked, sealed, single item", () => {
+    render(<Gallery p={keychain()} />);
+    expect(screen.getByText(LINE)).toBeTruthy();
+  });
+
+  it("is absent without the mark", () => {
+    render(<Gallery p={{ ...keychain(), photosShowBox: false }} />);
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it("is absent with the flag off", () => {
+    vi.spyOn(features, "isOn").mockReturnValue(false);
+    render(<Gallery p={keychain()} />);
+    expect(screen.queryByText(LINE)).toBeNull();
   });
 });
