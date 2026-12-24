@@ -765,8 +765,9 @@ export default function Checkout() {
     const boughtNow = buyNow ?? wasBuyNow(orderId, orderIds);
     const now = lists.current;
     const from = boughtNow ? now.single : now.fullCart;
-    // late news reaches every tab that waits on the order: one of them may have taken its units out of the shared cart already
-    const taken = alreadyTaken(orderId) || (late && takenOut(orderId));
+    // late news reaches every tab that waits on the order: one of them may have taken its units out of the shared cart already (the
+    // "Buy now" item is each tab's own, and an order leaves it only once)
+    const taken = alreadyTaken(orderId) || (late && !boughtNow && takenOut(orderId));
     const orderEmail = sentEmail(orderId);
     rememberPlacedEmail(orderId, orderEmail);
     rememberPlacedOrder(orderId, !boughtNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
@@ -1058,9 +1059,11 @@ export default function Checkout() {
   const subtotal = totals?.subtotalCents ?? cart.subtotal;
   const totalLabel = totals ? price(totals.totalCents) : "—";
 
-  // Nothing left to buy now (paid already, or opened later): the cart's checkout instead. Not while this page is paying (the list was
-  // emptied from another tab): the card form or PayPal window stays until the payment has answered.
-  if (buyingNow && cart.lines.length === 0 && !paying) return <Navigate to="/checkout" replace />;
+  // Nothing to buy now (removed here, or opened with no item): the cart's checkout instead. Once an order took the item, from this tab
+  // or another, the page says so below: a checkout for one item never turns into one for the whole cart by itself. Neither while this
+  // page is paying: the card form or PayPal window stays until the payment has answered.
+  const ordered = buyingNow && single.ordered;
+  if (buyingNow && cart.lines.length === 0 && !ordered && !paying) return <Navigate to="/checkout" replace />;
   if (restoring) {
     return (
       <div className="sh co">
@@ -1084,8 +1087,12 @@ export default function Checkout() {
         </header>
         <div className="co-empty">
           <img src={MASCOTS.clover} alt="" />
-          <h1 className="sh-display">Your cart is empty</h1>
-          <p>Add something from the shop and come back here to check out.</p>
+          <h1 className="sh-display">{ordered ? "You've already ordered this item" : "Your cart is empty"}</h1>
+          <p>
+            {ordered
+              ? "There's nothing more to pay for it here. To buy another one, press Buy now on its page again."
+              : "Add something from the shop and come back here to check out."}
+          </p>
           <div className="co-empty__news" role="status">
             {waitingWords && (
               <div className="co-alert co-alert--warn">
@@ -1097,6 +1104,11 @@ export default function Checkout() {
           <a href="/" className="sh-btn">
             Back to the shop
           </a>
+          {ordered && fullCart.count > 0 && (
+            <a href="/checkout" className="sh-btn sh-btn--ghost">
+              Check out your cart
+            </a>
+          )}
         </div>
       </div>
     );

@@ -29,6 +29,7 @@ function product(overrides: Partial<Product> = {}): Product {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe("purchaseCap", () => {
@@ -119,9 +120,8 @@ describe("useCart", () => {
   });
 });
 
-describe("the cart and Buy now, across tabs and the parts of a page", () => {
+describe("the cart, across tabs and the parts of a page", () => {
   const CART = "spinhobby-cart-v3";
-  const BUY_NOW = "spinhobby-buy-now-v1";
   const saved = (key = CART) => JSON.parse(localStorage.getItem(key)!) as CartLine[];
   /** Another tab saves this (null: it cleared the storage), and the browser tells this one. */
   const otherTab = (key: string | null, value: string | null) =>
@@ -169,9 +169,7 @@ describe("the cart and Buy now, across tabs and the parts of a page", () => {
     expect(parts.result.current.b.has(p.variationId)).toBe(true);
     act(() => startBuyNow(single));
     expect(parts.result.current.now.lines.map((l) => l.variationId)).toEqual([single.variationId]);
-    otherTab(BUY_NOW, "[]");
-    expect(parts.result.current.now.count).toBe(0);
-    expect(parts.result.current.a.count).toBe(1);
+    expect(parts.result.current.a.lines.map((l) => l.variationId)).toEqual([p.variationId]);
   });
 
   it("is up to date again when the Back button brings the page back whole", () => {
@@ -208,6 +206,107 @@ describe("the cart and Buy now, across tabs and the parts of a page", () => {
     act(() => result.current.add(p));
     expect(result.current.count).toBe(1);
     act(() => result.current.setQty(p.variationId, 0));
+    expect(result.current.count).toBe(0);
+  });
+});
+
+describe("Buy now, one item for each tab", () => {
+  const TAKEN = "spinhobby-buy-now-taken";
+  const held = (now: { lines: CartLine[] }) => now.lines.map((l) => [l.variationId, l.quantity]);
+  /** An order of another tab took these; `told`: the browser has said so here. */
+  const otherTabOrders = (orderId: number, items: [Product, number][], told = true) =>
+    act(() => {
+      const saved = JSON.parse(localStorage.getItem(TAKEN) ?? "[]") as object[];
+      const order = { orderId, items: items.map(([p, quantity]) => ({ variationId: p.variationId, quantity })) };
+      localStorage.setItem(TAKEN, JSON.stringify([...saved, order]));
+      if (told) window.dispatchEvent(new StorageEvent("storage", { key: TAKEN }));
+    });
+  /** The same tab after a reload: a new page over the same storage. */
+  const reloaded = async () => {
+    vi.resetModules();
+    const fresh = await import("./data");
+    return renderHook(() => fresh.useBuyNow()).result.current;
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is kept in the tab's own storage, through a reload", async () => {
+    const p = product();
+    startBuyNow(p, 2);
+    expect(Object.values(localStorage).join()).not.toContain(p.variationId);
+    expect(held(await reloaded())).toEqual([[p.variationId, 2]]);
+  });
+
+  it("loses only the units an order took, whichever tab placed it", () => {
+    const [mine, theirs] = [product(), product()];
+    const { result } = renderHook(() => useBuyNow());
+    act(() => startBuyNow(mine, 3));
+    otherTabOrders(1, [[theirs, 1]]);
+    expect(held(result.current)).toEqual([[mine.variationId, 3]]);
+    otherTabOrders(2, [[mine, 1]]);
+    expect(held(result.current)).toEqual([[mine.variationId, 2]]);
+    expect(result.current.ordered).toBe(false);
+    act(() => void result.current.take(3, [{ variationId: mine.variationId, quantity: 2 }]));
+    expect(held(result.current)).toEqual([]);
+    expect(result.current.ordered).toBe(true);
+  });
+
+  it("takes an order's units once, however often it is heard of and across a reload", async () => {
+    const p = product();
+    const { result } = renderHook(() => useBuyNow());
+    act(() => startBuyNow(p, 3));
+    const bought = [{ variationId: p.variationId, quantity: 1 }];
+    act(() => void result.current.take(1, bought));
+    act(() => void result.current.take(1, bought));
+    act(() => result.current.setQty(p.variationId, 2));
+    expect(held(await reloaded())).toEqual([[p.variationId, 2]]);
+  });
+
+  it("hears on its next page of an order placed while it was away", async () => {
+    const p = product();
+    startBuyNow(p);
+    otherTabOrders(1, [[p, 1]], false);
+    expect(await reloaded()).toMatchObject({ count: 0, ordered: true });
+  });
+
+  it("can be the same item again after an order of it", () => {
+    const p = product();
+    const { result } = renderHook(() => useBuyNow());
+    otherTabOrders(1, [[p, 1]]);
+    act(() => startBuyNow(p));
+    expect(held(result.current)).toEqual([[p.variationId, 1]]);
+  });
+
+  it("removed by the shopper is not called ordered", () => {
+    const p = product();
+    const { result } = renderHook(() => useBuyNow());
+    act(() => startBuyNow(p));
+    act(() => result.current.setQty(p.variationId, 0));
+    expect(result.current).toMatchObject({ count: 0, ordered: false });
+  });
+
+  it.each(["not json", "{}", "[null, 7, {}]", '[{"orderId":1,"items":"x"}]', '[{"orderId":1,"items":[null]}]'])(
+    "isn't upset by damaged news of orders (%s)",
+    (raw) => {
+      localStorage.setItem(TAKEN, raw);
+      const p = product();
+      const { result } = renderHook(() => useBuyNow());
+      act(() => startBuyNow(p));
+      act(() => void result.current.take(5, [{ variationId: p.variationId, quantity: 1 }]));
+      expect(result.current.ordered).toBe(true);
+    },
+  );
+
+  it("keeps working for this page when the browser blocks its storage", () => {
+    const blocked = () => {
+      throw new DOMException("Blocked", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    const p = product();
+    const { result } = renderHook(() => useBuyNow());
+    act(() => startBuyNow(p));
+    expect(result.current.count).toBe(1);
+    act(() => void result.current.take(1, [{ variationId: p.variationId, quantity: 1 }]));
     expect(result.current.count).toBe(0);
   });
 });
