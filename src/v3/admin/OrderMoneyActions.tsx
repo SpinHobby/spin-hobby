@@ -6,6 +6,7 @@ import type { Order } from "../types";
 import { can } from "./orderStage";
 import { chargeMayHaveMoved, needsPerson, providerName, stockWasShort } from "./orderPayment";
 import { UnansweredCancelWords } from "./PaymentWords";
+import { voidLabelWords, type Label } from "./shippingLabel";
 
 /**
  * The order drawer's Refund and Cancel order buttons (behind the `orderRefundTools` flag), each with its own dialog:
@@ -17,6 +18,8 @@ import { UnansweredCancelWords } from "./PaymentWords";
  *    refused its half), owner only; never for a refund from before these tools, whose items may have gone back by hand long ago.
  * Which of them show is the server's answer for the order (its `actions`, orderStage.ts): none on a cancelled or fully refunded order
  * but Put items back on sale, and the owner-only ones show disabled for staff.
+ * A label already bought for a parcel that has not left (`label`) is not refunded with the order: the dialogs and the message afterwards
+ * say so, and the drawer then stays open on the label instead of closing.
  * Each dialog sends one request key for as long as it is open, so a double press or a retry never refunds twice (POST
  * /admin/orders/:id/refund, /cancel and /restock, spin-hobby-server OrderRefundsService).
  */
@@ -74,7 +77,7 @@ function unitsWentParts({ unitsWent }: RefundAnswer) {
 }
 
 /** The flash after a refund or cancel: what happened to the money, the stock and the email. */
-function outcome(res: RefundAnswer, what: string) {
+function outcome(res: RefundAnswer, what: string, label: Label | null) {
   const parts = [what];
   if (res.replayed) parts.push("already done, nothing refunded twice");
   const went = unitsWentParts(res);
@@ -85,6 +88,7 @@ function outcome(res: RefundAnswer, what: string) {
       `${went ? "Square's count is NOT back" : "our own stock is back, Square's count is NOT"} (${res.restockError}); press "Put items back on sale" to try again`,
     );
   if (!res.replayed) parts.push(res.customerEmailed ? "customer emailed" : "no email sent (check the email settings)");
+  if (label) parts.push(voidLabelWords(label));
   return parts.join(" · ");
 }
 
@@ -99,6 +103,7 @@ function restockOutcome(res: RefundAnswer, orderId: number) {
 
 export function OrderMoneyActions({
   order,
+  label = null,
   isOwner,
   disabled,
   flash,
@@ -106,6 +111,8 @@ export function OrderMoneyActions({
   onClose,
 }: {
   order: RefundableOrder;
+  /** Its shipping label, while the parcel has not left (unusedLabel in shippingLabel.ts). */
+  label?: Label | null;
   isOwner: boolean;
   /** Another action in the drawer is busy. */
   disabled: boolean;
@@ -151,14 +158,17 @@ export function OrderMoneyActions({
       {open === "refund" && (
         <RefundDialog
           order={order}
+          label={label}
           provider={provider}
           onClose={() => setOpen("")}
           onDone={(res) => {
             update({ status: res.status, refunded_cents: res.refundedCents ?? order.refunded_cents });
-            flash(outcome(res, `Refund issued via ${provider}`));
+            // a partly refunded order still ships, with its label
+            const stranded = res.status === "refunded" ? label : null;
+            flash(outcome(res, `Refund issued via ${provider}`, stranded));
             if (res.restocked) update({ restocked_at: new Date().toISOString() });
             setOpen("");
-            onClose();
+            if (!stranded) onClose();
           }}
         />
       )}
@@ -176,6 +186,7 @@ export function OrderMoneyActions({
       {open === "cancel" && (
         <CancelDialog
           order={order}
+          label={label}
           provider={provider}
           onClose={() => setOpen("")}
           onDone={(res) => {
@@ -189,10 +200,10 @@ export function OrderMoneyActions({
                         ? " · a payment that still arrives is recorded on it and the shop is emailed"
                         : ""
                   }`
-                : outcome(res, `Order #${order.id} cancelled and refunded`),
+                : outcome(res, `Order #${order.id} cancelled and refunded`, label),
             );
             setOpen("");
-            onClose();
+            if (!label) onClose();
           }}
         />
       )}
@@ -202,11 +213,13 @@ export function OrderMoneyActions({
 
 function RefundDialog({
   order,
+  label,
   provider,
   onClose,
   onDone,
 }: {
   order: RefundableOrder;
+  label: Label | null;
   provider: string;
   onClose: () => void;
   onDone: (res: RefundAnswer) => void;
@@ -322,6 +335,7 @@ function RefundDialog({
         disabled={!completes}
         onChange={(e) => setRestock(e.target.checked)}
       />
+      {label && completes && <p style={{ margin: 0 }}>{voidLabelWords(label)}.</p>}
       <p className="ui-muted ui-sm">
         The money goes back through {provider}, and the buyer gets the refund email. A refund can't be undone.
       </p>
@@ -336,11 +350,13 @@ function RefundDialog({
 
 function CancelDialog({
   order,
+  label,
   provider,
   onClose,
   onDone,
 }: {
   order: RefundableOrder;
+  label: Label | null;
   provider: string;
   onClose: () => void;
   onDone: (res: RefundAnswer) => void;
@@ -397,6 +413,7 @@ function CancelDialog({
                 )}{" "}
                 It can't be undone.
               </p>
+              {label && <p style={{ margin: 0 }}>{voidLabelWords(label)}.</p>}
               <CheckboxField
                 label="Put the items back on sale"
                 description={

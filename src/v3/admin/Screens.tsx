@@ -49,6 +49,9 @@ import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
+import { ProductShipping } from "./ShippingRange";
+import { PackedSizeCounts } from "./PackedSizeCounts";
+import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
@@ -64,6 +67,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { OrderLabel } from "./OrderLabel";
+import { unusedLabel, useShippingLabel, voidLabelWords } from "./shippingLabel";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { OrderStageBadge } from "./OrderStageBadge";
 import { can, refundedOf, type StagedOrder } from "./orderStage";
@@ -1097,6 +1101,7 @@ function ProductDrawer({
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  const [size, setSize] = useState(() => packedSizeForm(p));
   const [busy, setBusy] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -1119,6 +1124,11 @@ function ProductDrawer({
     }
     if (form.availability === "preorder" && !form.orderBy) {
       ctx.flash("Pre-orders need an order-by date");
+      return;
+    }
+    const packedSize = size && readPackedSize(size);
+    if (size && !packedSize) {
+      ctx.flash("The packed size needs whole numbers above 0, or blanks");
       return;
     }
     const priceCents = Math.round(Number(catalog.price) * 100);
@@ -1153,6 +1163,7 @@ function ProductDrawer({
         product_type: form.type.trim(),
         jan_code: form.jan.trim(),
         category_id: form.categoryId || null,
+        ...(packedSize && packedSizeColumns(packedSize)),
       });
       onSaved({
         availability: form.availability,
@@ -1167,6 +1178,7 @@ function ProductDrawer({
         productType: form.type.trim() || null,
         janCode: form.jan.trim() || null,
         categoryId: form.categoryId || null,
+        ...packedSize,
       });
       ctx.flash("Product saved");
       onClose();
@@ -1490,6 +1502,18 @@ function ProductDrawer({
               <input className="sh-input" inputMode="numeric" value={form.jan} onChange={set("jan")} />
             </label>
           </div>
+          {size && (
+            <ProductShipping
+              productId={p.id}
+              size={size}
+              onChange={setSize}
+              unsaved={
+                JSON.stringify(size) !== JSON.stringify(packedSizeForm(p)) ||
+                form.categoryId !== (p.categoryId ?? "") ||
+                (manual && Math.round(Number(catalog.price) * 100) !== p.priceCents)
+              }
+            />
+          )}
           {isOn("rewards") && <ProductPoints productId={p.id} isOwner={ctx.isOwner} />}
           {p.alertsWaiting !== undefined && (
             <div className="ad-callout">
@@ -1536,6 +1560,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
   const canRefund = can(o, "refund");
   const refunded = refundedOf(o);
   const provider = o.provider === "square" ? "Square" : "PayPal";
+  const label = unusedLabel(o, useShippingLabel(o).data?.label);
   const patchOrder = (patch: Partial<StagedOrder>) =>
     ctx.setData((d) => ({ ...d, orders: d.orders.map((x) => (x.id === o.id ? { ...x, ...patch } : x)) }));
   /** Shows a change at once, then reads the order again, so its stage and actions are the server's after every step. */
@@ -1582,9 +1607,9 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       });
       update({ status: res.status });
       ctx.flash(
-        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}${label ? ` · ${voidLabelWords(label)}` : ""}`,
       );
-      onClose();
+      if (!label) onClose();
     } catch (e) {
       ctx.flash(errMsg(e));
       setConfirmRefund(false);
@@ -1622,7 +1647,15 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       footer={
         <>
           {isOn("orderRefundTools") ? (
-            <OrderMoneyActions order={o} isOwner={ctx.isOwner} disabled={busy !== ""} flash={ctx.flash} update={update} onClose={onClose} />
+            <OrderMoneyActions
+              order={o}
+              label={label}
+              isOwner={ctx.isOwner}
+              disabled={busy !== ""}
+              flash={ctx.flash}
+              update={update}
+              onClose={onClose}
+            />
           ) : (
             canRefund && (
               <button
@@ -1981,7 +2014,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             </div>
           </Card>
           <EventsCard ctx={ctx} />
-          {isOn("organizerPage") && <BoothPhotosCard flash={ctx.flash} />}
+          {(isOn("eventsBand") || isOn("soldBoothPhotos") || isOn("organizerPage")) && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
         </div>
       </div>
@@ -2650,6 +2683,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
+            <PackedSizeCounts />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
