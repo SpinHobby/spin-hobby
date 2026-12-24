@@ -5,7 +5,7 @@ import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -50,7 +50,7 @@ import {
   isCutout,
   productPhoto,
   frameOf,
-  frameStyle,
+  framedPhoto,
   defaultFrame,
   dragFrame,
   canDrag,
@@ -402,15 +402,17 @@ function ancestorId(tree: CategoryTree, id: string, up: number) {
  * One big product photo. A photo with more picture than its square shows (a tall figure: it starts at the face) can be dragged to see
  * the rest, with a mouse or a finger; a plain click or tap still enlarges it. On phones a sideways swipe still moves between photos.
  */
-function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
-  const fit = usePhotoFit(isCutout(p, src) ? null : src);
+export function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
+  const cutout = isCutout(p, src);
+  const fit = usePhotoFit(cutout ? null : src);
   const saved = frameOf(p, src);
   const [moved, setMoved] = useState<PhotoFrame | null>(null);
   const frame = moved ?? saved ?? defaultFrame(fit);
   const drag = useRef<{ x: number; y: number; start: PhotoFrame; far: boolean } | null>(null);
   const can = fit ? canDrag(fit, frame.zoom) : { x: false, y: false };
   const pannable = can.x || can.y;
-  const base = productPhoto(p, src, 1000);
+  // framed as the shopper left it: a larger copy that arrives later (a bigger window, a slow connection) keeps the photo where it was dragged
+  const base = framedPhoto(src, 1000, cutout, moved ?? saved, p.id);
   // how wide the square is on this screen: the photo is fetched big enough for it, its zoom and the screen's pixel density (spin-hobby#110)
   const [shown, setShown] = useState<number | null>(null);
   const measure = useRef<ResizeObserver | null>(null);
@@ -462,9 +464,8 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
       <img
         {...base}
         {...photoSources(src, shown ?? "min(100vw, 760px)", frameScale(fit, frame))}
-        // this photo's position follows the shopper's drag (React state), so the shared on-the-page hook must not reset it
-        ref={undefined}
-        style={{ ...base.style, ...(frameStyle(frame, fit) as CSSProperties) }}
+        // the big photo of a cut-out stays the plain picture over its background, not the blended copy the cards show (photo.ts photo)
+        ref={cutout ? undefined : base.ref}
         alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
         loading={n === 0 ? "eager" : "lazy"}
         // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
