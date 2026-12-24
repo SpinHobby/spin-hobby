@@ -1192,7 +1192,7 @@ export default function Checkout() {
                 {SIGNED_OUT_EMPTY} {signInButton}
               </div>
             )}
-            {settledNote && <SettledNote words={noteWords(settledNote, waitList, true)} />}
+            {settledNote && <SettledNote words={noteWords(settledNote, waitList, "unpayable")} />}
             {paidBeside && <PaidBeside order={paidBeside} />}
           </div>
           {setAside && signInForm}
@@ -1481,7 +1481,11 @@ export default function Checkout() {
                         )}
                       </div>
                     )}
-                    {settledNote && !checking && <SettledNote words={noteWords(settledNote, waitList, false)} />}
+                    {settledNote && !checking && (
+                      <SettledNote
+                        words={noteWords(settledNote, waitList, warnings.length ? "changed" : quoteError ? "unpayable" : "payable")}
+                      />
+                    )}
                     {paidBeside && <PaidBeside order={paidBeside} />}
                   </div>
                   {signedOutHere && signInForm}
