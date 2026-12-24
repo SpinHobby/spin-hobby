@@ -150,8 +150,8 @@ const FEATURES = {
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
   /** The home page banner shows what is for sale: a price on every product photo, and, while no ad is live, one hero ("One of each. When
-   *  it's gone, it's gone." beside items in stock) in place of the three welcome ads. On staging for testing, not on
-   *  the live site until the owner confirms the sentence. */
+   *  it's gone, it's gone." beside items in stock) in place of the three welcome ads; both footers say "merch", not figures first. On
+   *  staging for testing, not on the live site until the owner confirms the sentence. */
   productsHero: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 

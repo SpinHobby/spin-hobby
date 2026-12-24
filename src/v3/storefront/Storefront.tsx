@@ -118,6 +118,7 @@ import {
 import { slugify } from "./data";
 import { SearchSeries } from "./SearchSeries";
 import { ShopLogo } from "../ShopLogo";
+import { FOOTER_LINE } from "../footerLine";
 import { EmailSignup } from "../email/EmailSignup";
 import { useFooterReady } from "../email/signupTerms";
 
@@ -2010,7 +2011,7 @@ function Footer({
       <div className="sf-wrap sf-footer__grid">
         <div className="sf-footer__brand">
           <ShopLogo />
-          <p>Official anime figures, plushies &amp; more. We bring the fun to everyone — since 2022.</p>
+          <p>{FOOTER_LINE}</p>
         </div>
         <div className="sf-footer__col">
           <span className="sf-footer__h">Shop</span>
