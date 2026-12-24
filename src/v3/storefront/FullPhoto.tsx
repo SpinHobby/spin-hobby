@@ -9,9 +9,10 @@ const TAP_SLOP = 8;
 /** Two taps this close in time (ms) and place (CSS pixels) are a double tap. */
 const DOUBLE_TAP = { ms: 350, apart: 40 };
 
-/** The widest a photo is drawn, and the height it has: the window less room for the buttons above and the count below (.sf-full__photo). */
+/** The widest a photo is drawn, and the height it has: the window less room for the buttons above and the count below (.sf-full__photo).
+ *  dvh: a phone's own bars are not part of the window. */
 const WIDEST = "min(94vw, 1200px)";
-const TALLEST = "(100vh - 128px)";
+const TALLEST = "(100dvh - 128px)";
 
 interface Gesture {
   fingers: Map<number, Point>;

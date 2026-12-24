@@ -468,7 +468,7 @@ export function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; 
   );
 }
 
-function Gallery({ p }: { p: Product }) {
+export function Gallery({ p }: { p: Product }) {
   const images = p.images;
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -502,6 +502,8 @@ function Gallery({ p }: { p: Product }) {
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
   const onScroll = () => {
+    // turning the phone moves the strip under the full photo: the photo being looked at stays
+    if (zoom && isOn("fullPhoto")) return;
     const el = stripRef.current;
     if (el) setI(Math.round(el.scrollLeft / el.clientWidth));
   };
