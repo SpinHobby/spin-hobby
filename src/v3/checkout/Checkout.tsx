@@ -1402,6 +1402,7 @@ export default function Checkout() {
                       <PayPalPay
                         clientId={config.paypalClientId}
                         disabled={!canPay}
+                        charging={charging !== null}
                         createOrder={onPayPalCreate}
                         onApprove={onPayPalApprove}
                         onCancel={() => setPaying(false)}
