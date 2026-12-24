@@ -77,6 +77,7 @@ import {
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
 import { useCartArrival } from "./cartArrival";
 import { AnnouncementSlot } from "./AnnouncementBar";
+import { SponsorBadge } from "./SponsorBadge";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
 import { CategoryNav } from "./CategoryNav";
@@ -1306,7 +1307,8 @@ export default function Storefront() {
               <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
                 {!cart.count ? (
                   <>
-                    <span className="sf-gold">●</span> Free shipping on orders over {freeShippingLabel()} · Canada &amp; US
+                    <span className="sf-gold">●</span> Free shipping <span className="sf-utility__extra">on orders </span>over{" "}
+                    {freeShippingLabel()} · Canada &amp; US
                   </>
                 ) : gap ? (
                   <>
@@ -1319,6 +1321,7 @@ export default function Storefront() {
                 )}
               </span>
             </AnnouncementSlot>
+            <SponsorBadge sponsor={isOn("sponsorBadge") ? layout.sponsor : null} />
             {/* two site links; eBay, Discord and Instagram are in the footer, so the top of the page stays calm */}
             <div className="sf-utility__links">
               <Link to="/events">Events</Link>

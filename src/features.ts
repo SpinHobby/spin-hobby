@@ -153,6 +153,9 @@ const FEATURES = {
    *  it's gone, it's gone." beside items in stock) in place of the three welcome ads; both footers say "merch", not figures first. On
    *  staging for testing, not on the live site until the owner confirms the sentence. */
   productsHero: { local: true, staging: true, production: false },
+  /** The small "Sponsor of ..." badge in the shop's top bar, beside its message, and its fields in Admin > Homepage > Page layout. Shows
+   *  nothing until the owner types a sponsorship the event has allowed. On staging for testing, not on the live site until the owner says. */
+  sponsorBadge: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

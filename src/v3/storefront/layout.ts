@@ -26,23 +26,38 @@ export interface StorefrontLayout {
   /** The owner's message for the top bar while it is live, in place of the free-shipping line (AnnouncementBar.tsx); null: none.
    *  Older servers send nothing. */
   announcement?: Announcement | null;
+  /** The sponsorship badge in the top bar while it is live (SponsorBadge.tsx); null: none. Older servers send nothing. */
+  sponsor?: Sponsor | null;
 }
 
-/** The owner's top-bar message, as the server checked it (spin-hobby-server src/modules/admin/settings/announcement.ts). */
-export interface Announcement {
-  /** Plain text, one line, at most ANNOUNCEMENT_MAX_TEXT characters. */
+/** A line the owner writes for the top bar, as the server checked it (spin-hobby-server src/modules/admin/settings/bar-line.ts). */
+export interface BarLine {
+  /** Plain text, one line. */
   text: string;
   /** A path on this site ("/sale") or an https:// address; null for none. */
   link: string | null;
   /** ISO times; null: no limit that way. */
   startsAt: string | null;
   endsAt: string | null;
+}
+
+/** The owner's top-bar message, at most ANNOUNCEMENT_MAX_TEXT characters. */
+export interface Announcement extends BarLine {
   /** Show the time left until endsAt. */
   countdown: boolean;
 }
 
 /** The longest announcement the server takes. */
 export const ANNOUNCEMENT_MAX_TEXT = 140;
+
+/** The badge for an event the shop sponsors ("Sponsor of ..."), at most SPONSOR_MAX_TEXT characters. */
+export interface Sponsor extends BarLine {
+  /** The owner's tick that the event has allowed it; the server stores no badge without it. */
+  allowed: boolean;
+}
+
+/** The longest sponsor badge the server takes. */
+export const SPONSOR_MAX_TEXT = 40;
 
 export const DEFAULT_LAYOUT: StorefrontLayout = {
   sections: (
@@ -59,6 +74,7 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
   announcementBar: true,
   logo: "badge",
   announcement: null,
+  sponsor: null,
 };
 
 /** What each block is called in the admin. */
