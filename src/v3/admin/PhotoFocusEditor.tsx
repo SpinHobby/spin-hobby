@@ -68,7 +68,8 @@ export function PhotoFocusEditor({
     setBusy(true);
     setError("");
     try {
-      onSaved?.(await job());
+      const points = await job(); // before the optional call, which skips its arguments when there is no onSaved
+      onSaved?.(points);
       onClose();
     } catch (e) {
       setError(errMsg(e));
