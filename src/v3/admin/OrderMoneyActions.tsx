@@ -34,6 +34,8 @@ interface RefundAnswer {
   refundedCents?: number;
   remainingCents?: number;
   restocked?: boolean;
+  /** Some of its units went to paid orders that were waiting for them, and `onSale` of them on sale (an older server never says). */
+  unitsWent?: { toOrders: { orderId: number; quantity: number }[]; onSale: number };
   restockError?: string;
   replayed?: boolean;
 }
@@ -60,15 +62,39 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went
 const via = (o: RefundableOrder) =>
   o.provider_payment_id === `test-${o.id}` ? "a test payment (no money moved)" : o.provider === "square" ? "Square" : "PayPal";
 
+const unitCount = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
+/** Where the units went when some went to waiting orders, one part for each order and one for those on sale; null when none did. */
+function unitsWentParts({ unitsWent }: RefundAnswer) {
+  if (!unitsWent) return null;
+  const parts = unitsWent.toOrders.map(
+    ({ orderId, quantity }) => `${unitCount(quantity)} went to order #${orderId}, which was waiting for ${quantity === 1 ? "it" : "them"}`,
+  );
+  if (unitsWent.onSale > 0) parts.push(`${unitCount(unitsWent.onSale)} back on sale`);
+  return parts;
+}
+
 /** The flash after a refund or cancel: what happened to the money, the stock and the email. */
 function outcome(res: RefundAnswer, what: string) {
   const parts = [what];
   if (res.replayed) parts.push("already done, nothing refunded twice");
-  if (res.restocked) parts.push("items back on sale");
+  const went = unitsWentParts(res);
+  if (went) parts.push(...went);
+  else if (res.restocked) parts.push("items back on sale");
   if (res.restockError)
-    parts.push(`our own stock is back, Square's count is NOT (${res.restockError}); press "Put items back on sale" to try again`);
+    parts.push(
+      `${went ? "Square's count is NOT back" : "our own stock is back, Square's count is NOT"} (${res.restockError}); press "Put items back on sale" to try again`,
+    );
   if (!res.replayed) parts.push(res.customerEmailed ? "customer emailed" : "no email sent (check the email settings)");
   return parts.join(" · ");
+}
+
+/** The flash after Put items back on sale. */
+function restockOutcome(res: RefundAnswer, orderId: number) {
+  const went = unitsWentParts(res);
+  const failed = `(${res.restockError ?? "unknown error"}). Try again later.`;
+  if (!went) return res.restocked ? `Order #${orderId}'s items are back on sale` : `Our own stock is back; Square's count is NOT ${failed}`;
+  if (!res.restocked) went.push(`Square's count is NOT back ${failed}`);
+  return `Order #${orderId}: ${went.join(" · ")}`;
 }
 
 export function OrderMoneyActions({
@@ -142,11 +168,7 @@ export function OrderMoneyActions({
           onClose={() => setOpen("")}
           onDone={(res) => {
             if (res.restocked) update({ restocked_at: new Date().toISOString() });
-            flash(
-              res.restocked
-                ? `Order #${order.id}'s items are back on sale`
-                : `Our own stock is back; Square's count is NOT (${res.restockError ?? "unknown error"}). Try again later.`,
-            );
+            flash(restockOutcome(res, order.id));
             setOpen("");
           }}
         />

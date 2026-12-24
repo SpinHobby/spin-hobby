@@ -1,12 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
+import * as http from "../../lib/api";
 import { OrderMoneyActions } from "./OrderMoneyActions";
 import { cancelledUnpaidWords } from "./orderPayment";
 import type { CancelledUnanswered, PaymentUnanswered, StagedOrder } from "./orderStage";
 import { PaymentMark, PaymentNotice, UnansweredCancelWords } from "./PaymentWords";
 
-/* What the admin says once more is known of a payment: a person must settle it, nothing was taken, or the stock was short. */
+/*
+ * What the admin says once more is known of a payment: a person must settle it, nothing was taken, or the stock was short; and where
+ * a refunded order's units went when an order whose stock was short still waited for them.
+ */
 
 const ASKED = "2026-12-20T18:00:00.000Z";
 const REASON = "Square took $50.00 CAD for a $60.00 CAD order";
@@ -137,5 +141,84 @@ describe("putting a refunded order's items back on sale", () => {
     cleanup();
     expect(box({ ...paid, stock_short: true }, button).checked).toBe(false);
     expect(screen.getByText(/tick only if you still have them/)).toBeTruthy();
+  });
+});
+
+describe("where a refunded order's units went", () => {
+  const FLASH = { status: "refunded", customerEmailed: true };
+  const SQUARE = "Service unavailable";
+  /** What staff read after pressing `button` and confirming, when the shop answers `answer`. */
+  const saidAfter = async (button: "Refund" | "Cancel order" | "Put items back on sale", answer: object) => {
+    vi.spyOn(http, "api").mockResolvedValue({ ...FLASH, ...answer });
+    const flash = vi.fn();
+    const refunded = button === "Put items back on sale";
+    const o = order(refunded ? { status: "refunded", actions: ["restock"] } : { status: "paid", actions: ["refund", "cancel"] });
+    render(<OrderMoneyActions order={o} isOwner disabled={false} flash={flash} update={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    fireEvent.click(screen.getByRole("button", { name: refunded ? "Put back on sale" : /\$60\.00/ }));
+    await waitFor(() => expect(flash).toHaveBeenCalledOnce());
+    return flash.mock.calls[0][0] as string;
+  };
+  const went = (quantity: number, onSale: number) => ({ unitsWent: { toOrders: [{ orderId: 151, quantity }], onSale } });
+
+  it.each([
+    ["Refund", "Refund issued via Square"],
+    ["Cancel order", "Order #149 cancelled and refunded"],
+  ] as const)("%s names the waiting order, and says on sale only of units that are", async (button, what) => {
+    expect(await saidAfter(button, { restocked: true, ...went(1, 0) })).toBe(
+      `${what} · 1 unit went to order #151, which was waiting for it · customer emailed`,
+    );
+    cleanup();
+    expect(await saidAfter(button, { restocked: true, ...went(2, 1) })).toBe(
+      `${what} · 2 units went to order #151, which was waiting for them · 1 unit back on sale · customer emailed`,
+    );
+  });
+
+  it("names every order that got some", async () => {
+    const toOrders = [
+      { orderId: 151, quantity: 1 },
+      { orderId: 152, quantity: 2 },
+    ];
+    expect(await saidAfter("Refund", { restocked: true, unitsWent: { toOrders, onSale: 0 } })).toContain(
+      "1 unit went to order #151, which was waiting for it · 2 units went to order #152, which was waiting for them · customer",
+    );
+  });
+
+  it("says so after Put items back on sale too", async () => {
+    const button = "Put items back on sale";
+    expect(await saidAfter(button, { restocked: true, ...went(1, 0) })).toBe(
+      "Order #149: 1 unit went to order #151, which was waiting for it",
+    );
+    cleanup();
+    expect(await saidAfter(button, { restocked: true, ...went(1, 2) })).toBe(
+      "Order #149: 1 unit went to order #151, which was waiting for it · 2 units back on sale",
+    );
+  });
+
+  it("does not call our own stock back when Square refused its half", async () => {
+    const answer = { restocked: false, restockError: SQUARE, ...went(1, 0) };
+    expect(await saidAfter("Refund", answer)).toBe(
+      `Refund issued via Square · 1 unit went to order #151, which was waiting for it · Square's count is NOT back (${SQUARE}); press "Put items back on sale" to try again · customer emailed`,
+    );
+    cleanup();
+    expect(await saidAfter("Put items back on sale", answer)).toBe(
+      `Order #149: 1 unit went to order #151, which was waiting for it · Square's count is NOT back (${SQUARE}). Try again later.`,
+    );
+  });
+
+  it("reads as before for an ordinary restock, and from an API that does not say", async () => {
+    expect(await saidAfter("Refund", { restocked: true })).toBe("Refund issued via Square · items back on sale · customer emailed");
+    cleanup();
+    expect(await saidAfter("Refund", { restocked: false })).toBe("Refund issued via Square · customer emailed");
+    cleanup();
+    expect(await saidAfter("Refund", { restocked: false, restockError: SQUARE })).toContain(
+      `our own stock is back, Square's count is NOT (${SQUARE}); press`,
+    );
+    cleanup();
+    expect(await saidAfter("Put items back on sale", { restocked: true })).toBe("Order #149's items are back on sale");
+    cleanup();
+    expect(await saidAfter("Put items back on sale", { restocked: false, restockError: SQUARE })).toBe(
+      `Our own stock is back; Square's count is NOT (${SQUARE}). Try again later.`,
+    );
   });
 });
