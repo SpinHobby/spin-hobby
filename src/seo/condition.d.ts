@@ -7,13 +7,15 @@ export interface ItemCondition {
   label: string;
   /** Which rule caught the item (null when new). */
   rule: string | null;
-  /** The words in the item's own text that triggered the rule (null when new). */
+  /** The words in the item's own text that triggered the rule (null when new, or when staff chose the condition). */
   matched: string | null;
   /** The schema.org itemCondition URL for structured data. */
   schema: string;
 }
 
 export function itemCondition(p: {
+  condition?: string | null;
+  boxCondition?: string | null;
   name?: string | null;
   category?: string | null;
   categoryPath?: string | null;

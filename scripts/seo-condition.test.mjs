@@ -71,6 +71,49 @@ test("missing fields are fine", () => {
   assert.equal(itemCondition({ name: null, description: null }).condition, "new");
 });
 
+// What staff chose for the item and its box (Admin > Products): it decides, and the text fills in only what they left blank.
+const stored = [
+  // [condition, box condition, description, expected Google condition, rule]
+  ["new", "sealed", null, "new", null],
+  ["new", null, null, "new", null],
+  [null, "sealed", null, "new", null],
+  ["like_new", null, null, "used", "used"],
+  ["used", "sealed", null, "used", "used"],
+  ["damaged", "sealed", null, "used", "junk or damaged"],
+  // a damaged, opened or missing box is never new, whatever the piece
+  ["new", "damaged", null, "used", "box damaged"],
+  ["new", "opened", null, "used", "open box"],
+  ["new", "no_box", null, "used", "no box"],
+  [null, "opened", null, "used", "open box"],
+  // one field chosen: the text is still read for the other
+  ["new", null, "Box damaged", "used", "box damaged"],
+  [null, "opened", "Missing part", "used", "junk or damaged"],
+  // "new" and "sealed" never overrule the item's own text
+  ["new", "sealed", "Open box", "used", "open box"],
+  ["new", "sealed", "Pre-owned", "used", "used"],
+  // any other choice does
+  ["used", "no_box", "Junk, open box", "used", "used"],
+  ["new", "no_box", "Box damaged", "used", "no box"],
+  // a value this version does not know is read as blank
+  ["refurbished", "crushed", "Open box", "used", "open box"],
+];
+
+for (const [condition, boxCondition, description, expected, rule] of stored) {
+  test(`stored ${condition ?? "nothing"}, box ${boxCondition ?? "nothing"} (${description ?? "no description"}) is ${expected}`, () => {
+    const c = itemCondition({ name: "Rem", condition, boxCondition, description });
+    assert.equal(c.condition, expected);
+    assert.equal(c.rule, rule);
+  });
+}
+
+test("a stored condition has the schema.org value of its words", () => {
+  const schema = (p) => itemCondition(p).schema.replace("https://schema.org/", "");
+  assert.equal(schema({ condition: "new", boxCondition: "sealed" }), "NewCondition");
+  assert.equal(schema({ condition: "like_new" }), "UsedCondition");
+  assert.equal(schema({ condition: "damaged" }), "DamagedCondition");
+  assert.equal(schema({ condition: "new", boxCondition: "damaged" }), "UsedCondition");
+});
+
 // The section copy (src/seo/sections.json) is shown on every section page, in the app and in the prebuilt
 // page, whatever condition the items listed there are in. It must not promise new or sealed stock, since
 // open-box, used and damaged items are sold in the same sections.

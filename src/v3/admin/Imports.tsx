@@ -2,9 +2,11 @@ import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inUse } from "./inUse";
+import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import type { ShopCategory } from "../types";
+import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
@@ -508,6 +510,7 @@ function DraftCard({
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
+  const [conditions, setConditions] = useState({ condition: "", boxCondition: "" });
   const [maker, setMaker] = useState(draft.details.maker ?? "");
   const [line, setLine] = useState(draft.details.line ?? "");
   const [productType, setProductType] = useState(draft.details.productType ?? "");
@@ -571,6 +574,8 @@ function DraftCard({
           manufacturer: maker.trim() || null,
           productLine: line.trim() || null,
           productType: productType.trim() || null,
+          condition: conditions.condition || null,
+          boxCondition: conditions.boxCondition || null,
           priceCents: cents,
           stockCount: stockNum,
           hidden,
@@ -716,6 +721,11 @@ function DraftCard({
             <ProductTypeOptions />
           </label>
         </div>
+        {isOn("productCondition") && (
+          <div className="ad-imports__row">
+            <ConditionFields {...conditions} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
+          </div>
+        )}
         {!categoryId && (
           <NewCategory
             key={draft.suggestedCategory?.name ?? ""}

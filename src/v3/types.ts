@@ -66,6 +66,10 @@ export interface Product {
   manufacturer?: string | null;
   /** The product line ("Relax Time", "Luminasta"). */
   productLine?: string | null;
+  /** The item's condition and its box's, as stored (productConditions.ts has their words), and whether the photos show the very box sold. */
+  condition?: string | null;
+  boxCondition?: string | null;
+  photosShowBox?: boolean;
   isActive?: boolean;
   isVisible?: boolean;
   sellable?: boolean;
