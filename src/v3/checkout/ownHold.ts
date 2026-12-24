@@ -1,61 +1,70 @@
 /*
- * The proof that this tab's unfinished checkout is the shopper's own (the server's orders/own-hold.ts). POST /checkout/intent
+ * The proof that this browser's unfinished checkout is the shopper's own (the server's orders/own-hold.ts). POST /checkout/intent
  * answers with a `holdToken`; it is sent back with every POST /cart/quote and POST /checkout/intent of this tab, so a checkout the
  * shopper left unpaid (the PayPal window closed, a 3-D Secure step abandoned, a payment that failed in the browser) never holds
  * its last unit or its single-use code against them, and a payment of theirs that is still being checked is never charged twice.
  * A token the server doesn't know proves nothing, so nothing breaks if it is lost or stale.
  *
- * Kept with it, for the tab only (memory, plus sessionStorage so a reload keeps them):
+ * Kept with it, for the tab only (sessionStorage, so a reload keeps them):
  *  - the tab's latest checkout (its order and what it held), so a payment whose answer never came back is recognised as theirs once it
  *    is recorded, and a payment of other items (another device of the account) is never taken for it;
- *  - every payment of its own the tab waits on, each with its order and what it held: a charge from the moment it is asked for until
- *    its answer comes (so leaving the page, a dropped connection or a change of account can't lose it), and one a quote said
- *    `paymentChecking` about. A second one, for other items, is kept beside the first, and each is forgotten when it is settled. One the
- *    server has nothing to say about (staff cancelled it unanswered, the charge never reached the shop) is kept too, with since when
- *    (`unansweredSince`): it may still go through. Until all are settled, emptying the cart keeps the token, the server's only way to
- *    refuse that guest a second charge, and a checkout of other items in the meantime says nothing about them;
- *  - the email sent with each of those orders, and with the one placed last, so a confirmation names the address its receipt went to
- *    even if the form was changed since;
+ *  - the email sent with the order placed last, so a confirmation names the address its receipt went to even if the form was changed;
  *  - the discount code applied, so a reload keeps it (the server still decides whether it applies);
- *  - who was signed in when they were kept: when the account changes (signed out, or someone else signed in on a shared computer or
- *    the convention device), all of it is forgotten, so nobody is shown another person's payment or cancels their checkout. One
- *    exception: a buyer signed out (or whose session was lost) while a payment of theirs is checked has it set aside, sent nowhere,
- *    so the page can say so and keep Pay off for those items; signing in again as them takes it back, anyone else drops it. The other:
- *    a guest who signs in while a payment made in this tab is checked keeps the wait and its proof, since their account
- *    can't prove that payment to the server.
- * All of it is forgotten once the order is paid, or when the cart is emptied while nothing is waiting, except the order placed last and
- * its email: a reload of its confirmation needs them, until the next order or a change of account.
+ *  - who was signed in when they were kept: when the account changes, they are forgotten.
+ *
+ * Shared by every tab of the browser, and kept when a tab is closed (localStorage), since the tabs share the cart too:
+ *  - every payment of its own the browser waits on, each with its order, what it held, the email sent with it, its proof and whose it
+ *    is: a charge from the moment it is asked for until its answer comes (so leaving the page, closing the tab, a dropped connection or
+ *    a change of account can't lose it), and one a quote said `paymentChecking` about. A second one, for other items, is kept beside the
+ *    first, and each is forgotten when it is settled, in whichever tab that is heard first (onWaitsChange tells the others). One the
+ *    server has nothing to say about (staff cancelled it unanswered, the charge never reached the shop) is kept too, with since when
+ *    (`unansweredSince`): it may still go through. None is kept longer than WAIT_KEPT_MS;
+ *  - whose each is, so nobody is shown another person's payment: a buyer signed out (or whose session was lost) while a payment of
+ *    theirs is checked has it set aside, sent nowhere, so the page can say so and keep Pay off for those items; signing in again as them
+ *    takes it back, anyone else drops it. A guest who signs in while a payment is checked keeps the wait and its proof, since their
+ *    account can't prove that payment to the server.
+ * What the tab keeps is forgotten once the order is paid, or when the cart is emptied while nothing is waiting, except the order placed
+ * last and its email: a reload of its confirmation needs them, until the next order or a change of account.
  */
 
 const KEY = "spin.checkoutHold";
 const ORDER_KEY = "spin.checkoutOrder";
-const WAITING_KEY = "spin.checkoutWaiting";
+/** The payments waited on, for every tab. */
+const WAITING_KEY = "spinhobby-checkout-waiting";
+/** Where one tab kept them by itself before the tabs shared them (adoptTabWaits). */
+const TAB_WAITING_KEY = "spin.checkoutWaiting";
+/** The orders this tab itself asked a payment for. */
+const CHARGED_KEY = "spin.checkoutCharged";
 const CODE_KEY = "spin.checkoutCode";
 const OWNER_KEY = "spin.checkoutFor";
-const PARKED_KEY = "spin.checkoutSetAside";
 const PLACED_KEY = "spin.checkoutPlaced";
-const KEYS = [KEY, ORDER_KEY, WAITING_KEY, CODE_KEY, OWNER_KEY];
+const KEYS = [KEY, ORDER_KEY, CHARGED_KEY, CODE_KEY, OWNER_KEY];
+/**
+ * How long a payment is waited on at most. The shop's check settles one in minutes and emails the buyer how it ended, and the server
+ * tells of it for a day (SETTLED_SHOWN_MINUTES): after that a leftover wait would only keep Pay off for nothing.
+ */
+export const WAIT_KEPT_MS = 24 * 60 * 60_000;
 const SHAPE = /^[A-Za-z0-9_-]{43}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** What this page remembers when sessionStorage is blocked or full. */
+/** What this page remembers when the browser's storage is blocked or full. */
 const memory = new Map<string, string>();
+const storageOf = (key: string) => (key === WAITING_KEY ? localStorage : sessionStorage);
 
 function read(key: string): string | null {
   if (memory.has(key)) return memory.get(key)!;
   try {
-    return sessionStorage.getItem(key);
+    return storageOf(key).getItem(key);
   } catch {
     return null; // storage blocked: only what this page remembers
   }
 }
 function write(key: string, value: string | null) {
-  if (value === null) memory.delete(key);
-  else memory.set(key, value);
+  memory.delete(key);
   try {
-    if (value === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, value);
+    if (value === null) storageOf(key).removeItem(key);
+    else storageOf(key).setItem(key, value);
   } catch {
-    /* private mode or storage full: kept in memory for this page */
+    if (value !== null) memory.set(key, value); // private mode or storage full: kept in memory for this page
   }
 }
 
@@ -73,7 +82,6 @@ export function keepHold(token: unknown, orderId?: unknown, held: Partial<Held> 
   const latest = entry({ ...held, order: orderId });
   if (latest.order !== null) write(ORDER_KEY, JSON.stringify(latest));
   if (typeof token !== "string" || !SHAPE.test(token)) return;
-  if (token !== holdProof()) writeList(provenBy(waitingList(), holdProof()));
   write(KEY, token);
 }
 
@@ -92,7 +100,7 @@ export function tabOrder(): number | null {
   return tabCheckout()?.order ?? null;
 }
 
-/** The order was paid, or the cart emptied with nothing waiting, or the account changed: nothing of this tab is waiting any more. */
+/** The order was paid, or the cart emptied with nothing waiting, or the account changed: what the tab kept goes, not the shared waits. */
 export function forgetHold() {
   for (const key of KEYS) write(key, null);
 }
@@ -103,7 +111,7 @@ export interface Held {
   code: string | null;
   buyNow?: true;
 }
-/** The unsure payment this tab waits on: its order when known, and what that checkout held. */
+/** An unsure payment this browser waits on: its order when known, and what that checkout held. */
 export interface WaitingOn extends Held {
   order: number | null;
   /** The email sent with that order. */
@@ -140,43 +148,90 @@ function entry(on: unknown): WaitingOn {
 /** Which order this payment made isn't known for certain: news of another order for its items may be its own. */
 export const orderUnsure = (on: WaitingOn) => on.order === null || !!on.guessed;
 
-/** Every unsure payment this tab waits on, the earliest first (empty when none). */
-export function waitingList(): WaitingOn[] {
-  return listOf(read(WAITING_KEY));
+/** A payment waited on as the tabs share it: always with its proof, whose it is ("" for a guest) and since when (ms) it is waited on. */
+interface SharedWait extends WaitingOn {
+  account: string;
+  since: number;
 }
-function listOf(kept: string | null): WaitingOn[] {
-  if (kept === null) return [];
+function sharedOf(kept: string | null): SharedWait[] {
   try {
-    const parsed: unknown = JSON.parse(kept);
-    const list = (Array.isArray(parsed) ? parsed : [parsed]).map(entry);
-    return list.length ? list : [{ ...ANYTHING }];
+    const list: unknown = JSON.parse(kept ?? "[]");
+    if (!Array.isArray(list)) return [];
+    return (list as (Partial<SharedWait> | null)[])
+      .map((w) => ({
+        ...entry(w),
+        account: typeof w?.account === "string" ? w.account : "",
+        since: typeof w?.since === "number" ? w.since : 0,
+      }))
+      .filter((w) => Date.now() - w.since < WAIT_KEPT_MS);
   } catch {
-    return [{ ...ANYTHING }];
+    return [];
   }
 }
-/** One payment is kept as the single object earlier versions wrote, so a tab keeps its wait if the website is rolled back. */
-function writeList(list: WaitingOn[]) {
-  write(WAITING_KEY, packed(list));
+const shared = () => sharedOf(read(WAITING_KEY));
+/** Changes what is saved at this moment, by whichever tab, for every tab. */
+function changeShared(change: (list: SharedWait[]) => SharedWait[]) {
+  const list = change(shared());
+  write(WAITING_KEY, list.length ? JSON.stringify(list) : null);
 }
-const packed = (list: WaitingOn[]) => (list.length === 0 ? null : JSON.stringify(list.length === 1 ? list[0] : list));
-/** These payments, each keeping `token` as its proof unless it has its own: for when another token becomes the tab's. */
-const provenBy = (list: WaitingOn[], token: string | null) => list.map((w) => entry({ holdToken: token, ...w }));
+/** It is of whoever is signed in now (or of the guest). */
+const isOurs = (w: SharedWait) => w.account === (read(OWNER_KEY) ?? "");
+/** For the tab: without whose it is, and with its own proof only when the tab's token isn't the one that proves it. */
+function forTab({ account: _account, since: _since, holdToken, ...on }: SharedWait): WaitingOn {
+  return holdToken && holdToken !== holdProof() ? { ...on, holdToken } : on;
+}
+
+/** Every unsure payment this browser waits on, the earliest first (empty when none). */
+export function waitingList(): WaitingOn[] {
+  return shared().filter(isOurs).map(forTab);
+}
+
+/** The waits one tab kept by itself, before the tabs shared them, join the shared ones, so a checkout open meanwhile loses none. */
+function adoptTabWaits(account: string) {
+  const kept = read(TAB_WAITING_KEY);
+  if (kept === null) return;
+  write(TAB_WAITING_KEY, null);
+  const holdToken = holdProof() ?? undefined;
+  let list: WaitingOn[];
+  try {
+    list = [JSON.parse(kept) as unknown].flat().map(entry);
+  } catch {
+    list = [{ ...ANYTHING }];
+  }
+  changeShared((waits) => [
+    ...waits,
+    ...list.filter((on) => !waits.some((w) => sameWait(w, on))).map((on) => ({ holdToken, ...on, account, since: Date.now() })),
+  ]);
+}
+
 /** The same payment waited on: by its order, or by its items when no order is known. */
 export const sameWait = (a: WaitingOn, b: WaitingOn) =>
   a.order === b.order && (a.order !== null || a.variationIds.join() === b.variationIds.join());
 
 /**
- * This tab asks for a payment, or one had no certain answer: it waits for the shop's word, and keeps its proof until then. A payment already
- * waited on keeps what was first kept for it; another one (a second unsure payment, for other items) is added beside it. With no
- * order known (a quote said `paymentChecking` before the tab knew its order), it is added only when no payment already waited on
- * holds one of these items or this code.
+ * This tab asks for a payment, or one had no certain answer: every tab waits for the shop's word, and its proof is kept until then.
+ * A payment already waited on keeps what was first kept for it; another one (a second unsure payment, for other items) is added beside
+ * it. With no order known (a quote said `paymentChecking` before the tab knew its order), it is added only when no payment already
+ * waited on holds one of these items or this code.
  */
 export function markWaiting(on: WaitingOn) {
   const list = waitingList();
   const known = list.some((w) => (on.order === null ? covers(w, on) !== false : w.order === on.order));
   if (known) return;
-  writeList([...list, entry(on)]);
+  const holdToken = holdProof() ?? undefined;
+  changeShared((waits) => [...waits, { holdToken, ...entry(on), account: read(OWNER_KEY) ?? "", since: Date.now() }]);
+  if (on.order !== null) write(CHARGED_KEY, JSON.stringify([...chargedOrders(), on.order]));
 }
+function chargedOrders(): unknown[] {
+  try {
+    const kept: unknown = JSON.parse(read(CHARGED_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+/** This tab itself asked for the payment of this order (another tab of the browser may have). */
+export const chargedHere = (orderId: number) => chargedOrders().includes(orderId);
 /**
  * The server says a payment of the buyer's own for these items or this code is being checked, but not which order: one already waited
  * on, else the tab's latest checkout when that held one of these items (a guess: the payment may still be another device's), else a
@@ -195,8 +250,8 @@ export function markChecked(asked: Held) {
  * never says how a payment ended). The token goes back to being forgotten with the cart once nothing is waited on.
  */
 export function stopWaiting(on?: WaitingOn) {
-  if (!on) return write(WAITING_KEY, null);
-  writeList(waitingList().filter((w) => !sameWait(w, on)));
+  if (!on) return changeShared((list) => list.filter((w) => !isOurs(w)));
+  changeShared((list) => list.filter((w) => !sameWait(w, on)));
   if (on.order !== null && on.order === tabOrder()) write(ORDER_KEY, null);
 }
 /**
@@ -204,27 +259,31 @@ export function stopWaiting(on?: WaitingOn) {
  * stays the tab's latest checkout, so news that it was paid after all is still taken as the tab's own.
  */
 export function letGo(on: WaitingOn) {
-  writeList(waitingList().filter((w) => !sameWait(w, on)));
-  dropAside(on.order);
+  changeShared((list) => list.filter((w) => !sameWait(w, on)));
+}
+/**
+ * The buyer goes on here with the items of a payment that another tab asked for: its checkout becomes this tab's latest when it has none,
+ * so it doesn't hold those items against them, and news that it was paid after all is taken here too.
+ */
+export function takeOver({ order, holdToken, variationIds, code, buyNow, email }: WaitingOn) {
+  if (tabOrder() === null) keepHold(holdToken, order, { variationIds, code, buyNow, email });
 }
 /** The server has nothing to say about this payment: it stays waited on, since it may still go through. */
 export function markUnanswered(on: WaitingOn, now = Date.now()) {
-  writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unansweredSince: now } : w)));
+  changeShared((list) => list.map((w) => (sameWait(w, on) ? { ...w, unansweredSince: now } : w)));
 }
 /** The server is checking this payment after all. */
 export function markAnswered(on: WaitingOn) {
-  writeList(waitingList().map((w) => (sameWait(w, on) ? { ...w, unansweredSince: undefined } : w)));
+  changeShared((list) => list.map((w) => (sameWait(w, on) ? { ...w, unansweredSince: undefined } : w)));
 }
 /**
  * What this order bought is being taken out of the cart now. False when that was done already, or its news came another way first: the
  * units are then left alone, since any in the cart by now are for another order.
  */
 export function markTaken(order: number): boolean {
-  const mark = (w: WaitingOn): WaitingOn => (w.order === order ? { ...w, taken: true } : w);
-  const waits = (list: WaitingOn[]) => list.some((w) => w.order === order && !w.taken);
-  if (waits(waitingList())) writeList(waitingList().map(mark));
-  else if (waits(asideList())) changeAside((list) => list.map(mark));
-  else return false;
+  if (!shared().some((w) => w.order === order && !w.taken)) return false;
+  const mark = <W extends WaitingOn>(w: W): W => (w.order === order ? { ...w, taken: true } : w);
+  changeShared((list) => list.map(mark));
   const latest = tabCheckout();
   if (latest?.order === order) write(ORDER_KEY, JSON.stringify(mark(latest)));
   return true;
@@ -246,12 +305,31 @@ export function onLeftCharge(fn: () => void) {
 export function leftChargeMoved() {
   pages.forEach((fn) => fn());
 }
-/** This tab is waiting on an unsure payment of its own. */
+/**
+ * Calls `fn` when another tab changed the payments waited on, or this page was brought back whole by the Back button, with the ones that
+ * tab stopped waiting on, each with its proof. Returns how to stop.
+ */
+export function onWaitsChange(fn: (ended: WaitingOn[]) => void) {
+  const changed = (e: StorageEvent) => {
+    if (e.key !== null && e.key !== WAITING_KEY) return;
+    memory.delete(WAITING_KEY); // the latest change wins
+    const now = shared();
+    fn(sharedOf(e.oldValue).filter((w) => isOurs(w) && !now.some((n) => sameWait(n, w))));
+  };
+  const back = (e: PageTransitionEvent) => e.persisted && fn([]);
+  window.addEventListener("storage", changed);
+  window.addEventListener("pageshow", back);
+  return () => {
+    window.removeEventListener("storage", changed);
+    window.removeEventListener("pageshow", back);
+  };
+}
+/** This browser is waiting on an unsure payment of the shopper's own. */
 export function waiting(): boolean {
-  return read(WAITING_KEY) !== null;
+  return waitingList().length > 0;
 }
 
-/** The earliest payment this tab waits on, or null (waitingList has them all). A marker from before ("1") waits on anything. */
+/** The earliest payment this browser waits on, or null (waitingList has them all). A marker from before ("1") waits on anything. */
 export function waitingOn(): WaitingOn | null {
   return waitingList()[0] ?? null;
 }
@@ -274,12 +352,11 @@ export function covers(on: WaitingOn, asked: { variationIds: string[]; code: str
  * tab is still being checked, or its latest checkout is another one (which may be being charged), the proof and what it waits on stay.
  */
 export function orderPaid(orderId: number, variationIds: string[] = []) {
-  const rest = waitingList().filter((w) => w.order !== orderId && !(orderUnsure(w) && covers(w, { variationIds, code: null }) === true));
-  dropAside(orderId);
+  const same = (w: SharedWait) => isOurs(w) && orderUnsure(w) && covers(w, { variationIds, code: null }) === true;
+  changeShared((list) => list.filter((w) => w.order !== orderId && !same(w)));
   const latest = tabOrder();
   const settled = latest === null || latest === orderId;
-  if (!rest.length && settled) return forgetHold();
-  writeList(rest);
+  if (!waiting() && settled) return forgetHold();
   if (settled) write(ORDER_KEY, null);
   write(CODE_KEY, null);
 }
@@ -337,67 +414,34 @@ export function rememberCode(code: string) {
 
 /**
  * Who is signed in now ("" for a guest), told on every render of checkout before anything is sent: what the tab kept for someone
- * else is forgotten first.
+ * else is forgotten first. A payment waited on for someone signed out stays set aside until they are back, or someone else signs in.
  */
 export function holdAccount(account: string) {
   const was = read(OWNER_KEY);
+  adoptTabWaits(was ?? account);
+  const guests = shared().some((w) => !w.account);
+  // a guest's payment still checked becomes theirs when they sign in: their account can't prove it to the server, its own proof does
+  if (account && shared().some((w) => w.account !== account))
+    changeShared((list) => list.filter((w) => !w.account || w.account === account).map((w) => ({ ...w, account })));
   if (was === account) return;
   if (placed()?.account !== account) write(PLACED_KEY, null);
-  if (was && !account && waiting()) {
-    // signed out (or the session was lost) while a payment of theirs is checked: set aside, sent with nothing, until they're back
-    const kept: Record<string, string | null> = {};
-    for (const key of KEYS) kept[key] = read(key);
-    forgetHold();
-    write(PARKED_KEY, JSON.stringify({ account: was, kept }));
-  } else if (was !== null) {
-    const aside = setAside();
-    // a guest's payment still checked stays with the tab when they sign in: their account can't prove it to the server
-    const guests = was ? [] : waitingList();
-    if (!guests.length) forgetHold();
-    if (aside && account) {
-      write(PARKED_KEY, null); // someone signed in: what was set aside goes, and comes back only if it is theirs
-      if (aside.account === account) {
-        const theirs = provenBy(listOf(aside.kept[WAITING_KEY] ?? null), aside.kept[KEY] ?? null);
-        if (guests.length) writeList([...theirs, ...guests]);
-        else for (const key of KEYS) write(key, aside.kept[key] ?? null);
-      }
-    }
-  }
+  if (was || (was === "" && !guests)) forgetHold();
   write(OWNER_KEY, account);
-}
-
-interface SetAside {
-  account: string;
-  kept: Record<string, string | null>;
-}
-function setAside(): SetAside | null {
-  try {
-    const v = JSON.parse(read(PARKED_KEY) ?? "null") as SetAside | null;
-    return v && typeof v.account === "string" && v.kept && typeof v.kept === "object" ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The payments set aside when the buyer was signed out (holdAccount). */
-const asideList = () => listOf(setAside()?.kept[WAITING_KEY] ?? null);
-/** A payment set aside was answered after all (its charge was under way when the buyer was signed out): it is no longer kept there. */
-function dropAside(order: number | null) {
-  if (order !== null) changeAside((list) => list.filter((w) => w.order !== order));
-}
-function changeAside(change: (list: WaitingOn[]) => WaitingOn[]) {
-  const aside = setAside();
-  if (!aside) return;
-  const rest = packed(change(asideList()));
-  write(PARKED_KEY, rest && JSON.stringify({ ...aside, kept: { ...aside.kept, [WAITING_KEY]: rest } }));
 }
 
 /**
  * The items of the payments set aside when the buyer was signed out while they were checked (holdAccount), or null when nothing is
- * set aside. Only the items, never who or which order: whoever uses the tab now is told only that they were signed out.
+ * set aside. Only the items, never who or which order: whoever uses the browser now is told only that they were signed out.
  */
 export function setAsideItems(): string[] | null {
-  return setAside() && asideList().flatMap((w) => w.variationIds);
+  const aside = shared().filter((w) => !isOurs(w));
+  return aside.length ? aside.flatMap((w) => w.variationIds) : null;
+}
+
+/** The proof to send about these items: the one of a payment waited on for one of them, whichever tab asked for it, else this tab's. */
+export function proofFor(variationIds: string[]): string | null {
+  const on = waitingList().find((w) => covers(w, { variationIds, code: null }) === true);
+  return on?.holdToken ?? holdProof();
 }
 
 /** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with a proof added: this tab's, when it has one, by default. */

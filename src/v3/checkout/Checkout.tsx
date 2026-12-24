@@ -57,6 +57,7 @@ import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import {
   alreadyTaken,
   cartEmptied,
+  chargedHere,
   holdAccount,
   holdProof,
   keepHold,
@@ -68,9 +69,11 @@ import {
   markUnanswered,
   markWaiting,
   onLeftCharge,
+  onWaitsChange,
   orderPaid,
   orderUnsure,
   placedEmail,
+  proofFor,
   rememberCode,
   rememberedCode,
   rememberPlacedEmail,
@@ -79,6 +82,7 @@ import {
   setAsideItems,
   stopWaiting,
   tabOrder,
+  takeOver,
   waitingList,
   wasBuyNow,
   withHold,
@@ -92,6 +96,7 @@ import {
   checksItemsFirst,
   eitherWay,
   PAID_AFTER_CANCEL,
+  PAID_BESIDE,
   PAY_AGAIN_RISK,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_EMPTY,
@@ -110,6 +115,7 @@ import {
   entryNews,
   leftInCart,
   noteWords,
+  pendingHere,
   unansweredHere,
   waitsHere,
   type NewsAction,
@@ -254,6 +260,9 @@ class AlreadyPaid extends Error {
   }
 }
 
+/** Paying stopped because a payment for these items may still go through: refused() then waits for the shop's word on it. */
+const unconfirmed = (words: string) => Object.assign(new Error(words), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+
 export default function Checkout() {
   useTheme();
   const location = useLocation();
@@ -309,7 +318,7 @@ export default function Checkout() {
     /** It went through only after it had been cancelled (./paymentSettled.ts checksItemsFirst): no packing is promised. */
     checkingItems?: boolean;
   } | null>(null);
-  // the payments this tab waits on live in sessionStorage (./ownHold.ts): a change to them draws the page again
+  // the payments this browser waits on live in its storage (./ownHold.ts): a change to them, here or in another tab, draws the page again
   const [, redraw] = useState(0);
   // signed out while a payment was checked: the sign-in form, opened from the message that says so
   const [signInOpen, setSignInOpen] = useState(false);
@@ -331,6 +340,10 @@ export default function Checkout() {
   }, []);
   // said once when the earlier payment's check ended without it going through (./paymentSettled.ts)
   const [settledNote, setSettledNote] = useState("");
+  // an order whose earlier payment, for nothing on this page, went through: said beside what the buyer is doing here (PAID_BESIDE)
+  const [paidBeside, setPaidBeside] = useState<number | null>(null);
+  // payments another tab stopped waiting on: asked about once more, so this page says how they ended too
+  const [endedElsewhere, setEndedElsewhere] = useState<WaitingOn[]>([]);
   const reasonId = useId();
   const payHeadingRef = useRef<HTMLHeadingElement>(null);
   const payErrorRef = useRef<HTMLDivElement>(null);
@@ -499,10 +512,11 @@ export default function Checkout() {
   const priced = useQuery({
     queryKey: ["cart", "quote", askedKey],
     enabled: hasLines && !done && !returning,
-    // with this tab's proof of its own unfinished checkout, which then doesn't hold its items against it (./ownHold.ts)
+    // with the proof of the buyer's own unfinished checkout, which then doesn't hold its items against them (./ownHold.ts)
     queryFn: () => {
       quoteAskedAt.current = Date.now();
-      return sameAccount(() => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(askedKey) }));
+      const ids = (JSON.parse(askedKey) as typeof quoteInput).items.map((i) => i.variationId);
+      return sameAccount(() => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(askedKey, proofFor(ids)) }));
     },
     staleTime: 0,
     placeholderData: keepPreviousData, // the last totals stay on screen while new ones are worked out
@@ -513,10 +527,10 @@ export default function Checkout() {
     refetchInterval: (q) =>
       noCertainAnswer(q.state.error) ? RETRY_TOTALS_MS : asksAgain.current || (q.state.data?.paymentChecking ? 30_000 : false),
   });
-  // Every payment of this tab still waited on is asked about with a quote of its own items, again and again, whatever the cart
-  // holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
+  // Every payment still waited on, whichever tab asked for it, is asked about with a quote of its own items, again and again,
+  // whatever the cart holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
   const waitList = waitingList().filter((w) => charging === null || w.order !== charging);
-  const toAsk = askable(waitList);
+  const toAsk = askable([...waitList, ...endedElsewhere]);
   const askedAbout = useQuery({
     queryKey: ["cart", "waited", JSON.stringify(toAsk)],
     enabled: toAsk.length > 0 && !done && !returning,
@@ -531,7 +545,7 @@ export default function Checkout() {
       ),
     staleTime: 0,
     refetchOnWindowFocus: false,
-    refetchInterval: () => askEvery(waitingList()),
+    refetchInterval: () => askEvery(toAsk),
   });
   const quote: Quote | null = hasLines ? (priced.data ?? null) : null;
   // why the last try failed, kept through the next one, so the message and its button don't come and go
@@ -660,7 +674,7 @@ export default function Checkout() {
     setPayError("");
     setTouched(true);
     // their earlier payment is still being checked: never a second one (the server refuses it too)
-    if (checking) throw Object.assign(new Error(checkingText), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+    if (checking) throw unconfirmed(checkingText);
     if (!canPay) throw new Error("Complete your details first.");
     clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
@@ -672,7 +686,7 @@ export default function Checkout() {
     });
     if (fresh.paymentChecking) {
       takeServerQuote(fresh);
-      throw Object.assign(new Error(fresh.paymentChecking), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+      throw unconfirmed(fresh.paymentChecking);
     }
     // or it went through after this page last asked: its confirmation, never a second charge
     const paid = cartNews(fresh, { list: waitingList(), order: tabOrder(), unsure: "", about: heldNow() })?.paid;
@@ -683,6 +697,8 @@ export default function Checkout() {
       throw new Error(moved);
     }
     if (gone.current) throw new Error("Checkout was left before paying.");
+    // or another tab has just asked for the payment of one of these items
+    if (pendingHere(waitingList(), cartIds)) throw unconfirmed(CHECKING_HERE);
     // or an item left the cart since Pay was pressed: another tab may just have paid for it
     const { lines } = buyingNow ? lists.current.single : lists.current.fullCart;
     if (quoteInput.items.some((i) => !lines.some((l) => l.variationId === i.variationId)))
@@ -732,11 +748,12 @@ export default function Checkout() {
   /**
    * The order is paid: after the payment's own answer, or (`late`) once the server said so of an earlier payment whose answer never
    * came back. Only what the order bought leaves the list it was bought from (the cart, or the "Buy now" item): the list may have
-   * changed while the payment was under way. `askedIds`: the items late news was asked about.
+   * changed while the payment was under way. `askedIds`: the items late news was asked about; `sentTo`: the email sent with that order,
+   * when it is no longer waited on. Another tab's payment for nothing on this page never replaces what the buyer is doing here.
    */
   const finish = (
     paid: Omit<SettledPayment, "paid">,
-    { late = false, buyNow, askedIds = [] }: { late?: boolean; buyNow?: boolean; askedIds?: string[] },
+    { late = false, buyNow, askedIds = [], sentTo }: { late?: boolean; buyNow?: boolean; askedIds?: string[]; sentTo?: string },
   ) => {
     const { orderId, status } = paid;
     // A late one says nothing the page doesn't know about that order: the form may have changed while it waited (pickup chosen, the
@@ -765,16 +782,18 @@ export default function Checkout() {
     const boughtNow = buyNow ?? wasBuyNow(orderId, orderIds);
     const now = lists.current;
     const from = boughtNow ? now.single : now.fullCart;
-    // late news reaches every tab that waits on the order: one of them may have taken its units out of the shared cart already (the
-    // "Buy now" item is each tab's own, and an order leaves it only once)
-    const taken = alreadyTaken(orderId) || (late && !boughtNow && takenOut(orderId));
-    const orderEmail = sentEmail(orderId);
+    // every tab that waits on the order hears of it, some before its own answer comes: one of them may have taken its units out of the
+    // shared cart already (the "Buy now" item is each tab's own, and an order leaves it only once)
+    const taken = alreadyTaken(orderId) || (!boughtNow && takenOut(orderId));
+    const beside = late && hasItems && !askedIds.some((id) => cartIds.includes(id)) && !chargedHere(orderId);
+    const orderEmail = sentEmail(orderId) ?? sentTo ?? null;
     rememberPlacedEmail(orderId, orderEmail);
     rememberPlacedOrder(orderId, !boughtNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     orderPaid(orderId, orderIds); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
     const after = taken ? from.lines : from.take(orderId, paid.items);
     const left = boughtNow ? now.fullCart.lines : after; // the confirmation leads back to the cart
     if (!late && pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
+    if (beside) return setPaidBeside(orderId);
     setDone({ orderId, status, email: orderEmail, late, left: leftInCart(left, waitingList()), checkingItems: checksItemsFirst(paid) });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
@@ -811,6 +830,8 @@ export default function Checkout() {
    * before the shop has said how it ended.
    */
   const charge = async (made: MadeCheckout, path: string, body: object, otherwise: string) => {
+    // another tab asked for a payment of one of these items after this checkout was made: never two at once
+    if (waitsHere(waitingList(), made.held.variationIds).some((w) => w.order !== made.order)) return waitForNews(CHECKING_HERE);
     // its own proof goes with it when the tab's is no longer the one (another PayPal window, an account change while one was open)
     const ownProof = made.holdToken && made.holdToken !== holdProof() ? { holdToken: made.holdToken } : {};
     const on = { order: made.order, email: made.email, ...made.held, ...ownProof };
@@ -844,7 +865,10 @@ export default function Checkout() {
 
   /** The buyer pays for the items of this cart again without knowing how their earlier payment ended (PAY_AGAIN_RISK told them). */
   const payAgain = () => {
-    for (const on of waitsHere(waitList, cartIds)) letGo(on);
+    for (const on of waitsHere(waitList, cartIds)) {
+      takeOver(on);
+      letGo(on);
+    }
     setUnsure("");
     void client.invalidateQueries({ queryKey: ["cart", "quote"] });
     payHeadingRef.current?.focus({ preventScroll: true });
@@ -854,8 +878,8 @@ export default function Checkout() {
    * News of the tab's unsure payments (./unsureNews.ts), from a quote about `askedIds`: a confirmation, or the end of a wait and what to
    * say about it.
    */
-  const takeNews = (news: NewsAction, askedIds: string[]) => {
-    if (news.paid) return finish(news.paid, { late: true, askedIds });
+  const takeNews = (news: NewsAction, askedIds: string[], sentTo?: string) => {
+    if (news.paid) return finish(news.paid, { late: true, askedIds, sentTo });
     if (news.endAll) stopWaiting();
     else for (const on of news.ended) stopWaiting(on);
     if (news.unanswered) markUnanswered(news.unanswered);
@@ -960,10 +984,17 @@ export default function Checkout() {
   useEffect(() => {
     if (!askedAbout.data || paying || done) return;
     for (const asked of askedAbout.data) {
-      if (!asked || !waitingList().some((w) => sameWait(w, asked.on))) continue; // already settled meanwhile
+      if (!asked) continue;
+      const same = (w: WaitingOn) => sameWait(w, asked.on);
+      const waited = waitingList().some(same);
+      if (!waited && !endedElsewhere.some(same)) continue; // already settled meanwhile
       const news = entryNews(asked.fresh, asked.on);
       if (!news) continue;
-      takeNews(news, asked.on.variationIds);
+      if (!waited) {
+        setEndedElsewhere((list) => list.filter((w) => !same(w)));
+        if (news.unanswered) continue; // the shop doesn't say how it ended: the tab that stopped waiting knows, and Pay is on again
+      }
+      takeNews(news, asked.on.variationIds, asked.on.email);
       if (news.paid || news.endAll) return;
     }
     // takeNews is read as it is when a new answer comes, or when the payment it waited for has answered
@@ -980,6 +1011,24 @@ export default function Checkout() {
     [client],
   );
 
+  // Another tab began to wait on a payment, or stopped: this page holds Pay, or offers it again, with it. How one ended is asked of the
+  // shop, which tells this page what it told that tab; an answer asked for before then may still call it unsettled, so it is dropped.
+  const payingNow = useRef(paying);
+  payingNow.current = paying;
+  useEffect(
+    () =>
+      onWaitsChange((ended) => {
+        redraw((n) => n + 1);
+        if (!ended.length) return;
+        setUnsure("");
+        setEndedElsewhere((list) => [...list, ...ended.filter((w) => !orderUnsure(w)).map((w) => ({ ...w, unansweredSince: undefined }))]);
+        // (a payment under way here is left alone: its own answer asks again)
+        if (!payingNow.current)
+          void client.cancelQueries({ queryKey: ["cart"] }).then(() => client.invalidateQueries({ queryKey: ["cart"] }));
+      }),
+    [client],
+  );
+
   // What this page said about a payment belongs to whoever was signed in: none of it is said to the next person (or, signed out,
   // the page says only that they were signed out). Signed in again as the same person, the totals are asked for again at once.
   const shownFor = useRef(account);
@@ -988,6 +1037,8 @@ export default function Checkout() {
     shownFor.current = account;
     setUnsure("");
     setSettledNote("");
+    setPaidBeside(null);
+    setEndedElsewhere([]);
     setPayError("");
     void client.invalidateQueries({ queryKey: ["cart"] });
   }, [account, client]);
@@ -1020,6 +1071,8 @@ export default function Checkout() {
           setDone(null);
           setUnsure("");
           setSettledNote("");
+          setPaidBeside(null);
+          setEndedElsewhere([]);
           setPayError("");
         }}
         orderId={done.orderId}
@@ -1100,6 +1153,7 @@ export default function Checkout() {
               </div>
             )}
             {settledNote && <SettledNote words={noteWords(settledNote, waitList, true)} />}
+            {paidBeside && <PaidBeside order={paidBeside} />}
           </div>
           <a href="/" className="sh-btn">
             Back to the shop
@@ -1390,6 +1444,7 @@ export default function Checkout() {
                       </div>
                     )}
                     {settledNote && !checking && <SettledNote words={noteWords(settledNote, waitList, false)} />}
+                    {paidBeside && <PaidBeside order={paidBeside} />}
                   </div>
                   {/* signed out while the payment was checked: signing in again here is the way to see how it ended */}
                   {signedOutHere && signInOpen && (
@@ -1620,6 +1675,15 @@ function SettledNote({ words }: { words: string }) {
   return (
     <div className="co-alert">
       {words} {words === CHECK_ENDED && <WriteToUs />}
+    </div>
+  );
+}
+
+/** An earlier payment, for nothing on this page, went through: which order it is, and the way to it. */
+function PaidBeside({ order }: { order: number }) {
+  return (
+    <div className="co-alert">
+      {PAID_BESIDE} <a href={`/checkout/success?order=${order}`}>See order #{order}</a>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 /*
- * What checkout does when this tab's earlier payment had no certain answer (a card charge whose answer was lost, a 504
+ * What checkout does when this browser's earlier payment had no certain answer (a card charge whose answer was lost, a 504
  * PAYMENT_UNCONFIRMED) and the shop's payment check then settles it. The server's POST /cart/quote says it, for a buyer who proves
  * the order is theirs (the tab's holdToken or their account): `paymentChecking` while it is still being checked, then `paymentSettled`
  * once it went through or didn't (the API's QuoteService.ownSettled). Kept free of imports so `npm run test:checkout` runs it as it is.
@@ -153,6 +153,8 @@ export const NOT_PAID = "Your earlier payment didn't go through, so you haven't 
 export const NOT_PAID_EMPTY = "Your earlier payment didn't go through, so you haven't been charged.";
 /** NOT_PAID while the tab still waits on another payment, which may have gone through: only this one is called not charged. */
 export const ONE_NOT_PAID = "One of your earlier payments didn't go through, so you haven't been charged for that one.";
+/** Said beside a checkout of other items, when a payment asked for in another tab went through. A link to its order follows. */
+export const PAID_BESIDE = "Your earlier payment went through.";
 /** Said once, when the earlier payment went through and was given back in full: neither its confirmation nor "you haven't been charged". */
 export const REFUNDED = "Your earlier payment went through and has since been refunded in full.";
 /** Said once, when a check the tab can't follow by order or items ended and the server didn't say how (see Outcome "ended"). */

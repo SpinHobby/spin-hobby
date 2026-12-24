@@ -4,13 +4,17 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const store = new Map();
-globalThis.sessionStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-};
+const storage = (map) => ({
+  getItem: (k) => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => map.set(k, String(v)),
+  removeItem: (k) => map.delete(k),
+});
+globalThis.sessionStorage = storage(store); // the tab's own
+const browser = new Map();
+globalThis.localStorage = storage(browser); // every tab's
 const {
   alreadyTaken,
+  chargedHere,
   forgetHold,
   holdAccount,
   holdProof,
@@ -20,17 +24,24 @@ const {
   markTaken,
   markWaiting,
   orderPaid,
+  onWaitsChange,
   placedEmail,
+  proofFor,
   rememberPlacedEmail,
   sentEmail,
   setAsideItems,
+  stopWaiting,
+  WAIT_KEPT_MS,
   waitingList,
   withHold,
 } = await import("../src/v3/checkout/ownHold.ts");
 const TOKEN = "a".repeat(20) + "B-_" + "9".repeat(20);
 const OTHER = "z".repeat(43);
 
-beforeEach(() => forgetHold());
+beforeEach(() => {
+  forgetHold();
+  browser.clear();
+});
 
 test("no checkout yet: nothing is added", () => {
   assert.equal(holdProof(), null);
@@ -118,7 +129,118 @@ test("it is marked too while the buyer is signed out, and still is once they are
   assert.equal(markTaken(7), false);
   holdAccount("hana@example.com");
   assert.equal(alreadyTaken(7), true);
+  assert.equal(proofFor(["v1"]), TOKEN);
+});
+
+/** Runs `fn` as another tab of this browser would: with the browser's storage, and nothing of this tab's. */
+function inAnotherTab(fn) {
+  const mine = [...store];
+  store.clear();
+  fn();
+  store.clear();
+  for (const [key, value] of mine) store.set(key, value);
+}
+const REM = { order: 7, variationIds: ["v1"], code: null, email: "hana@example.com" };
+const MIKU = { order: 8, variationIds: ["v2"], code: null };
+
+test("a payment waited on is known to every tab, with its proof, and still once the tab that asked for it is closed", () => {
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  inAnotherTab(() => {
+    holdAccount("");
+    assert.deepEqual(waitingList(), [{ ...REM, holdToken: TOKEN }]);
+    assert.equal(chargedHere(7), false);
+    assert.equal(holdProof(), null);
+    assert.equal(proofFor(["v1", "v9"]), TOKEN); // about its items, the shop then says the same as in the first tab
+    assert.equal(proofFor(["v9"]), null);
+    keepHold(OTHER, 8, MIKU);
+    markWaiting(MIKU);
+    orderPaid(8, ["v2"]); // its own purchase of something else leaves the first one waited on
+    assert.deepEqual(waitingList(), [{ ...REM, holdToken: TOKEN }]);
+    stopWaiting(REM); // heard here first
+  });
+  assert.deepEqual(waitingList(), []);
+  assert.equal(chargedHere(7), true);
   assert.equal(holdProof(), TOKEN);
+});
+
+test("no payment is waited on for longer than a day, so a leftover never keeps Pay off for good", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  t.mock.timers.tick(WAIT_KEPT_MS - 1);
+  assert.equal(waitingList().length, 1);
+  markWaiting(MIKU);
+  t.mock.timers.tick(1);
+  assert.deepEqual(waitingList(), [MIKU]);
+});
+
+test("whose a payment is goes with it: set aside for a tab opened after they signed out, dropped once someone else signs in", () => {
+  holdAccount("hana@example.com");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  inAnotherTab(() => {
+    holdAccount("");
+    assert.deepEqual([waitingList(), setAsideItems(), proofFor(["v1"])], [[], ["v1"], null]);
+  });
+  inAnotherTab(() => {
+    holdAccount("hana@example.com");
+    assert.deepEqual([waitingList(), setAsideItems()], [[{ ...REM, holdToken: TOKEN }], null]);
+  });
+  inAnotherTab(() => {
+    holdAccount("kenji@example.com");
+    assert.deepEqual([waitingList(), setAsideItems()], [[], null]);
+  });
+  holdAccount("hana@example.com");
+  assert.deepEqual(waitingList(), []);
+});
+
+test("a wait kept by one tab before the tabs shared them is shared from the next look on, once", () => {
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  store.set("spin.checkoutWaiting", JSON.stringify(REM));
+  holdAccount("");
+  holdAccount("");
+  assert.deepEqual(waitingList(), [REM]);
+  assert.equal(store.has("spin.checkoutWaiting"), false);
+  inAnotherTab(() => {
+    holdAccount("");
+    assert.equal(proofFor(["v1"]), TOKEN);
+  });
+});
+
+test("what is not a list of waits counts as none", () => {
+  for (const wrong of ["{", "1", '{"order":7}', "[null]", '[{"order":7,"variationIds":["v1"]}]']) {
+    browser.set("spinhobby-checkout-waiting", wrong);
+    assert.deepEqual(waitingList(), [], wrong);
+  }
+});
+
+test("a page is told which payments another tab stopped waiting on, each with its proof, and is told once it comes back", () => {
+  const listeners = {};
+  globalThis.window = {
+    addEventListener: (type, fn) => (listeners[type] = fn),
+    removeEventListener: (type) => delete listeners[type],
+  };
+  const told = [];
+  const stop = onWaitsChange((ended) => told.push(ended.map((w) => [w.order, w.holdToken])));
+  const key = "spinhobby-checkout-waiting";
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  markWaiting(MIKU);
+  const oldValue = browser.get(key);
+  inAnotherTab(() => stopWaiting(REM));
+  listeners.storage({ key, oldValue });
+  listeners.storage({ key: "spinhobby-cart-v3", oldValue: "[]" });
+  listeners.pageshow({ persisted: false });
+  listeners.pageshow({ persisted: true });
+  assert.deepEqual(told, [[[7, TOKEN]], []]);
+  stop();
+  assert.deepEqual(listeners, {});
+  delete globalThis.window;
 });
 
 test("anything that isn't a token is never kept or sent", () => {

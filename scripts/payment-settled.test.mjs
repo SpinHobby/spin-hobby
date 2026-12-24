@@ -5,11 +5,14 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const store = new Map();
-globalThis.sessionStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-};
+const storage = (map) => ({
+  getItem: (k) => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => map.set(k, String(v)),
+  removeItem: (k) => map.delete(k),
+});
+globalThis.sessionStorage = storage(store); // the tab's own
+const browser = new Map();
+globalThis.localStorage = storage(browser); // every tab's
 const {
   afterOutcome,
   afterPurchase,
@@ -142,8 +145,12 @@ test("a charge is over only when its refusal says that no money moved: anything 
   assert.equal(declinedBy(null), false);
 });
 
+/** The payments waited on as the browser keeps them: each order with its proof. */
+const saved = () => JSON.parse(browser.get("spinhobby-checkout-waiting")).map((w) => [w.order, w.holdToken]);
+
 beforeEach(() => {
   store.clear();
+  browser.clear();
   hold.forgetHold();
   // what a sign-out set aside goes only when someone else signs in (ownHold.ts holdAccount): so each test starts with nothing
   hold.holdAccount("");
@@ -158,8 +165,8 @@ test("emptying the cart while the tab's payment is being checked keeps the proof
   assert.equal(hold.cartEmptied(), false);
   assert.equal(hold.holdProof(), TOKEN);
   assert.equal(hold.tabOrder(), 149);
-  // a reload still knows it is waiting
-  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting")), ON);
+  // a reload, or another tab, still knows it is waiting
+  assert.deepEqual(saved(), [[ON.order, TOKEN]]);
   hold.stopWaiting();
   assert.equal(hold.cartEmptied(), true);
   assert.equal(hold.holdProof(), null);
@@ -205,8 +212,8 @@ test("the applied code is kept for the tab across a reload, and forgotten with t
 });
 
 test("with storage blocked, the page still remembers for itself", () => {
-  const saved = globalThis.sessionStorage;
-  globalThis.sessionStorage = {
+  const { sessionStorage, localStorage } = globalThis;
+  globalThis.localStorage = globalThis.sessionStorage = {
     getItem: () => {
       throw new Error("blocked");
     },
@@ -226,7 +233,7 @@ test("with storage blocked, the page still remembers for itself", () => {
     hold.forgetHold();
     assert.equal(hold.holdProof(), null);
   } finally {
-    globalThis.sessionStorage = saved;
+    Object.assign(globalThis, { sessionStorage, localStorage });
   }
 });
 
@@ -331,6 +338,7 @@ test("what the tab waits on is kept from the first mark, and a payment of other 
   assert.equal(hold.waiting(), false);
   // a marker from before (a reload across the update) waits on anything
   store.set("spin.checkoutWaiting", "1");
+  hold.holdAccount("");
   assert.deepEqual(hold.waitingOn(), { order: null, variationIds: [], code: null });
   hold.orderPaid(170);
   assert.equal(hold.waiting(), false);
@@ -372,16 +380,17 @@ function twoUnsure() {
 }
 const cart = (...ids) => ({ list: hold.waitingList(), order: hold.tabOrder(), unsure: "", about: about(...ids) });
 
-test("a second unsure payment on another cart is waited on beside the first; one is still written as before", () => {
+test("a second unsure payment on another cart is waited on beside the first", () => {
   hold.holdAccount("");
   hold.keepHold(TOKEN, 100);
   hold.markWaiting(A);
-  // one payment: the single object round F wrote, so a tab keeps its wait if the website is rolled back
-  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting")), A);
   hold.keepHold(TOKEN, 101);
   hold.markWaiting(B);
   assert.deepEqual(hold.waitingList(), [A, B]);
-  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting")), [A, B]);
+  assert.deepEqual(saved(), [
+    [A.order, TOKEN],
+    [B.order, TOKEN],
+  ]);
   assert.equal(hold.tabOrder(), 101);
   assert.deepEqual(hold.waitingOn(), A);
   // marked again (a quote said paymentChecking, a reload): nothing is added twice, and an unknown order already covered isn't added
@@ -435,7 +444,7 @@ test("two unsure payments: A paid while the cart holds [Y] is A's own news, neve
   assert.deepEqual(hold.waitingList(), [B]);
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["Y"], null).checking, true);
   // a paid order that is not the tab's own (another checkout of the account for these items) is never shown as a confirmation
-  hold.forgetHold();
+  hold.stopWaiting();
   twoUnsure();
   const other = news.cartNews(settled(120, true, "Y"), cart("Y"));
   assert.equal(other.paid, undefined);
@@ -507,7 +516,7 @@ test("two unsure payments settled in either order, with the cart holding A's ite
   assert.equal(hold.waiting(), false);
 
   // the cart holds neither: the quote of [Z] is about neither ("elsewhere"), Pay is on, and both are asked about on their own
-  hold.forgetHold();
+  hold.stopWaiting();
   twoUnsure();
   assert.deepEqual(news.cartNews(SILENT, cart("Z")), { ended: [], unsure: "", payError: null, note: "" });
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["Z"], null).checking, false);
@@ -530,6 +539,7 @@ test("each order is forgotten when it is settled, and a marker from before still
   assert.equal(hold.waiting(), false);
   assert.equal(hold.holdProof(), null, "the last one paid: everything is forgotten");
   store.set("spin.checkoutWaiting", "1");
+  hold.holdAccount("");
   assert.deepEqual(hold.waitingList(), [{ order: null, variationIds: [], code: null }]);
   assert.deepEqual(news.askable(hold.waitingList()), [], "nothing to ask about: the cart's quote says how it ended, as before");
   assert.deepEqual(news.cartNews(SILENT, cart("X")), {
@@ -595,8 +605,7 @@ test("signed out while a payment is checked: told so, Pay stays off for it; the 
   assert.equal(news.checkingState(SILENT, "", hold.waitingList(), ["v9"], hold.setAsideItems()).checking, false);
   // signed in again as the same account: the wait continues where it was
   hold.holdAccount("hana@spinhobby.test");
-  assert.equal(hold.holdProof(), TOKEN);
-  assert.deepEqual(hold.waitingOn(), { ...ON, order: 150 });
+  assert.deepEqual(hold.waitingOn(), { ...ON, order: 150, holdToken: TOKEN });
   assert.equal(hold.setAsideItems(), null);
   // someone else signs in after the sign-out: nothing of it, and it can't come back
   hold.holdAccount("");
@@ -684,7 +693,7 @@ test("what a late order bought leaves the list it was bought from: the cart, or 
   hold.markWaiting({ ...B, buyNow: true });
   assert.equal(hold.wasBuyNow(100, ["X"]), false);
   assert.equal(hold.wasBuyNow(101, ["Y"]), true);
-  assert.deepEqual(JSON.parse(store.get("spin.checkoutWaiting"))[1], { ...B, buyNow: true }, "a reload keeps it");
+  assert.deepEqual(hold.waitingList()[1], { ...B, buyNow: true });
   // not waited on: the tab's latest checkout says
   hold.keepHold(TOKEN, 102, { variationIds: ["Z"], code: null, buyNow: true });
   assert.equal(hold.wasBuyNow(102, ["Z"]), true);
@@ -763,8 +772,7 @@ test("a new token of the tab leaves the payments waited on their own", () => {
   assert.deepEqual(hold.waitingOn(), A, "the same token: nothing to keep apart");
   hold.keepHold(TOKEN_2, 102);
   assert.deepEqual(hold.waitingOn(), { ...A, holdToken: TOKEN });
-  hold.keepHold(TOKEN, 103);
-  assert.deepEqual(hold.waitingOn(), { ...A, holdToken: TOKEN }, "and it is never overwritten");
+  assert.deepEqual(saved(), [[A.order, TOKEN]], "and it is never overwritten");
 });
 
 test("a payment being checked is taken for the tab's latest checkout only when that held one of its items", () => {

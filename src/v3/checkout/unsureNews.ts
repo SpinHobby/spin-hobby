@@ -1,5 +1,6 @@
 /*
- * How checkout follows EVERY unsure payment of this tab, not only the first (the list in ./ownHold.ts). Two sources of news:
+ * How checkout follows EVERY unsure payment of this browser, whichever tab asked for it, not only the first (the list in ./ownHold.ts).
+ * Two sources of news:
  *  - the cart's own quote (POST /cart/quote for what is in the cart): its `paymentChecking` keeps Pay off for this cart, and its
  *    `paymentSettled` is taken when it names an order the tab waits on (cartNews);
  *  - one quote per payment waited on, of that payment's own items (askAbout), asked every 30 seconds while it is waited on: it names
