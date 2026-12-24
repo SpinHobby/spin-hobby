@@ -1196,6 +1196,7 @@ function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
+    ["Version", p.version ?? ""],
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],

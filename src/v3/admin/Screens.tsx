@@ -1089,6 +1089,7 @@ function ProductDrawer({
     maxPer: p.maxPerCustomer ? String(p.maxPerCustomer) : "",
     series: p.series ?? "",
     character: p.character ?? "",
+    version: p.version ?? "",
     maker: p.manufacturer ?? "",
     line: p.productLine ?? "",
     type: p.productType ?? "",
@@ -1148,6 +1149,7 @@ function ProductDrawer({
         max_per_customer: maxPer ?? "",
         series: form.series.trim(),
         character: form.character.trim(),
+        product_version: form.version.trim(),
         manufacturer: form.maker.trim(),
         product_line: form.line.trim(),
         product_type: form.type.trim(),
@@ -1162,6 +1164,7 @@ function ProductDrawer({
         maxPerCustomer: maxPer,
         series: form.series.trim() || null,
         character: form.character.trim() || null,
+        version: form.version.trim() || null,
         manufacturer: form.maker.trim() || null,
         productLine: form.line.trim() || null,
         productType: form.type.trim() || null,
@@ -1373,6 +1376,9 @@ function ProductDrawer({
                   ? null
                   : p.category,
               series: form.series.trim() || null,
+              character: form.character.trim() || null,
+              version: form.version.trim() || null,
+              productType: form.type.trim() || null,
               janCode: form.jan.trim() || null,
               compareAtCents: compare && Number.isFinite(compare) ? compare : null,
               releaseMonth: form.release || null,
@@ -1464,6 +1470,13 @@ function ProductDrawer({
                 ))}
               </datalist>
               <small className="ad-muted">Pick a name already in use when one fits, so a character is spelled one way.</small>
+            </label>
+            <label className="ad-field">
+              <span className="ad-field__top">
+                Version <small>optional</small>
+              </span>
+              <input className="sh-input" maxLength={80} placeholder="e.g. Flower Dress" value={form.version} onChange={set("version")} />
+              <small className="ad-muted">The version its box names. A figure's card reads "Character, Version".</small>
             </label>
             <label className="ad-field">
               Maker
