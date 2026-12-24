@@ -2456,6 +2456,9 @@ h1.sf-hero__eyebrow {
   overflow: hidden;
   background: var(--surface2);
   display: grid;
+  // the row is the square's height: left to its content it grew to a tall photo's own height, which was then cut off instead of framed,
+  // and dragging it showed nothing new
+  grid-template-rows: 100%;
   place-items: center;
   position: relative;
 }
