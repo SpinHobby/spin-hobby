@@ -10,12 +10,13 @@ vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import
 
 const FIGURE = { id: "FIG1", series: "Re:Zero", manufacturer: "Taito", character: "Rem" } as Product;
 
-/** A server that says whether arrivals can be followed (null: too old to know the address) and takes every follow. */
-const server = (arrivals: boolean | null) =>
+const KINDS = ["series", "maker", "character"];
+/** A server that answers this about following arrivals (null: too old to know the address) and takes every follow. */
+const server = (arrivals: { enabled: boolean; kinds?: string[] } | null) =>
   vi.mocked(api).mockImplementation(((path: string, init?: RequestInit) => {
     if (init?.method === "POST") return Promise.resolve({});
     return path === "/arrival-follows" && arrivals !== null
-      ? Promise.resolve({ enabled: arrivals })
+      ? Promise.resolve(arrivals)
       : Promise.reject(Object.assign(new Error("Not found."), { status: 404 }));
   }) as typeof api);
 const sent = () =>
@@ -41,7 +42,7 @@ afterEach(() => {
 
 describe("FollowBox", () => {
   it.each([
-    ["has new arrivals switched off", false],
+    ["has new arrivals switched off", { enabled: false, kinds: KINDS }],
     ["is too old to know them", null],
   ])("offers pre-order news only, as before, when the server %s", async (_, arrivals) => {
     server(arrivals);
@@ -63,7 +64,31 @@ describe("FollowBox", () => {
   });
 
   it("offers new arrivals too, unticked, and joins only the lists that were ticked", async () => {
-    server(true);
+    server({ enabled: true, kinds: KINDS });
+    show();
+    await screen.findByText("Hear about new items first");
+    expect(ticks()).toEqual([
+      ["Re:Zero (series)", true],
+      ["Taito (maker)", true],
+      ["Tell me when more Re:Zero arrives", false],
+      ["Taito (maker)", false],
+      ["Rem (character)", false],
+    ]);
+    const [preorderSeries, , series, , character] = screen.getAllByRole("checkbox");
+    for (const box of [preorderSeries, series, character]) fireEvent.click(box);
+    save();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "✓ We'll email fan@example.com when new pre-orders open for Taito and when something new arrives for Re:Zero and Rem.",
+    );
+    expect(sent()).toEqual([
+      { path: "/follows", email: "fan@example.com", kind: "maker", name: "Taito" },
+      { path: "/arrival-follows", email: "fan@example.com", kind: "series", name: "Re:Zero" },
+      { path: "/arrival-follows", email: "fan@example.com", kind: "character", name: "Rem" },
+    ]);
+  });
+
+  it("does not offer the series on a server that takes only makers and characters", async () => {
+    server({ enabled: true });
     show();
     await screen.findByText("Hear about new items first");
     expect(ticks()).toEqual([
@@ -72,20 +97,26 @@ describe("FollowBox", () => {
       ["Taito (maker)", false],
       ["Rem (character)", false],
     ]);
-    const [, maker, , character] = screen.getAllByRole("checkbox");
-    for (const box of [maker, character]) fireEvent.click(box);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rem (character)" }));
+    save();
+    await screen.findByRole("status");
+    expect(sent()).toContainEqual({ path: "/arrival-follows", email: "fan@example.com", kind: "character", name: "Rem" });
+  });
+
+  it("says a name once when it is both the series and the character", async () => {
+    server({ enabled: true, kinds: KINDS });
+    show({ ...FIGURE, series: "Hatsune Miku", manufacturer: null, character: "Hatsune Miku" });
+    await screen.findByText("Hear about new items first");
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
     save();
     expect((await screen.findByRole("status")).textContent).toBe(
-      "✓ We'll email fan@example.com when new pre-orders open for Re:Zero and when something new arrives for Rem.",
+      "✓ We'll email fan@example.com when something new arrives for Hatsune Miku.",
     );
-    expect(sent()).toEqual([
-      { path: "/follows", email: "fan@example.com", kind: "series", name: "Re:Zero" },
-      { path: "/arrival-follows", email: "fan@example.com", kind: "character", name: "Rem" },
-    ]);
+    expect(sent().map((s) => s.path)).toEqual(["/arrival-follows", "/arrival-follows"]);
   });
 
   it("shows for a product with only a character, and asks for a tick", async () => {
-    server(true);
+    server({ enabled: true, kinds: KINDS });
     show({ ...FIGURE, series: null, manufacturer: null });
     await screen.findByText("Hear about new items first");
     expect(ticks()).toEqual([["Rem (character)", false]]);
@@ -95,7 +126,7 @@ describe("FollowBox", () => {
   });
 
   it("shows nothing for a product with nothing to follow", async () => {
-    server(true);
+    server({ enabled: true, kinds: KINDS });
     const { container } = show({ ...FIGURE, series: null, manufacturer: null, character: null });
     await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.innerHTML).toBe("");
