@@ -20,7 +20,7 @@ export interface BoothPhoto {
   eventName: string | null;
 }
 
-/** What a booth photo shows, in words: the owner's caption, else the event. */
+/** What a booth photo shows, for people who cannot see it: the owner's caption, else the event it was taken at. */
 export const boothPhotoAlt = (p: BoothPhoto) => p.caption ?? (p.eventName ? `Our booth at ${p.eventName}` : "Our booth");
 
 /** The owner's booth photos (Admin > Events). Any failure counts as "no photos": the section is then not shown. */
