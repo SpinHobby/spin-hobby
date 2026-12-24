@@ -193,13 +193,13 @@ describe("the full photo view", () => {
     };
     arrive(800, 800);
     // one measured pixel further in on each cut side, so no line of the bar is left
-    expect(img().getAttribute("sizes")).toContain(`(100vh - 128px) * ${98 / 200})`);
+    expect(img().getAttribute("sizes")).toContain(`(100dvh - 128px) * ${98 / 200})`);
     expect(parseFloat(img().style.width)).toBeCloseTo((200 / 98) * 100);
     expect(parseFloat(img().style.left)).toBeCloseTo((-51 / 98) * 100);
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     arrive(500, 1000);
-    expect(img().getAttribute("sizes")).toContain("(100vh - 128px) * 0.5)");
+    expect(img().getAttribute("sizes")).toContain("(100dvh - 128px) * 0.5)");
     expect(img().style.width).toBe("100%");
     expect(parseFloat(img().style.left)).toBe(0);
   });

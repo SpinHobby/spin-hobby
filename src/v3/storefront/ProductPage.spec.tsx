@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
-import { Slide } from "./ProductPage";
+import { Gallery, Slide } from "./ProductPage";
 
 const SIDE = 400;
 /** Each test has a photo of its own: what is known about a photo's shape is kept by its address. */
@@ -126,5 +126,28 @@ describe("dragging the product page's photo", () => {
     down(slide);
     release(slide);
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the full photo over the product page", () => {
+  it("stays at the photo looked at when the strip under it moves, and leaves the strip there on closing", () => {
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo;
+    const p = { ...figure(), images: ["/photos/a.jpg", "/photos/b.jpg", "/photos/c.jpg"] };
+    const { container } = render(<Gallery p={p} />);
+    const strip = container.querySelector(".sf-pp__main")!;
+    fireEvent.click(screen.getByRole("button", { name: "Full photo" }));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+
+    fireEvent.scroll(strip);
+    expect(screen.getByRole("dialog").textContent).toContain("3 / 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 2 * SIDE, behavior: "instant" });
+    // the strip answers the shopper's own swipes again
+    fireEvent.scroll(strip);
+    expect(screen.getByRole("button", { name: "Enlarge photo 1" }).className).toContain("is-active");
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
   });
 });

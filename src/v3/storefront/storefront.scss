@@ -2682,7 +2682,7 @@ h1.sf-hero__eyebrow {
     img {
       display: block;
       max-width: min(1200px, 94vw);
-      max-height: calc(100vh - 128px);
+      max-height: calc(100dvh - 128px);
       border-radius: 0;
       cursor: inherit;
     }
