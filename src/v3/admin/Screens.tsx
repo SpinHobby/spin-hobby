@@ -63,6 +63,7 @@ import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
+import { OrderLabel } from "./OrderLabel";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { OrderStageBadge } from "./OrderStageBadge";
 import { can, refundedOf, type StagedOrder } from "./orderStage";
@@ -1545,6 +1546,11 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       .catch(() => undefined);
   };
 
+  const fillFromLabel = useCallback((labelCarrier: string, trackingNumber: string) => {
+    setCarrier(labelCarrier);
+    setTracking(trackingNumber);
+  }, []);
+
   const ship = async () => {
     if (!tracking.trim()) {
       ctx.flash("Add a tracking number first");
@@ -1718,6 +1724,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
           </span>
         </div>
       )}
+      {isOn("shippingLabels") && <OrderLabel o={o} isOwner={ctx.isOwner} flash={ctx.flash} onLabel={fillFromLabel} />}
       {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
           <span>
@@ -1729,7 +1736,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
           <label className="ad-field">
             Carrier
             <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
-              {CARRIERS.map((c) => (
+              {(CARRIERS.includes(carrier) ? CARRIERS : [...CARRIERS, carrier]).map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
