@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
+import { hashTarget } from "../storefront/keepPlace.js";
 import { inUse } from "./inUse";
 
 /*
@@ -91,7 +92,7 @@ const LINK = /^Orders\/(\d{1,9})$/;
 
 /** The order the address asks for (/admin#Orders/1234), or the one it asked for shortly before signing in; null for none. */
 export function linkedOrderId(): number | null {
-  const match = LINK.exec(decodeURIComponent(window.location.hash.slice(1)));
+  const match = LINK.exec(hashTarget(window.location.hash) ?? "");
   if (match) {
     sessionStorage.setItem(LINK_KEY, `${match[1]}@${Date.now()}`);
     return Number(match[1]);
@@ -113,7 +114,7 @@ export function takeLinkedOrder(): number | null {
 export function useOrderLinkChanges(onLink: () => void) {
   useEffect(() => {
     const changed = () => {
-      if (LINK.test(decodeURIComponent(window.location.hash.slice(1))) && linkedOrderId() !== null) onLink();
+      if (LINK.test(hashTarget(window.location.hash) ?? "") && linkedOrderId() !== null) onLink();
     };
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
