@@ -92,7 +92,8 @@ describe("Admin > Send news", () => {
     refusal = "The list has changed: this would now go to 44, not 43.";
     fireEvent.click(await button("Send…"));
     const confirm = await screen.findByRole("dialog", { name: "Send to 43 people?" });
-    within(confirm).getByText(/The email limit has room for 30 now/);
+    const limit = within(confirm).getByText(/The email limit has room for 30 now/);
+    expect(limit.textContent).toMatch(/some room for emails shoppers asked for, such as restock alerts.*they wait for the next day too/);
     fireEvent.click(within(confirm).getByRole("button", { name: "Send to 43 people" }));
     await screen.findByText(refusal);
     expect(screen.queryByRole("dialog", { name: /Send to/ })).toBeNull();
