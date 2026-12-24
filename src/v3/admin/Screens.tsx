@@ -50,6 +50,7 @@ import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
 import { ProductShipping } from "./ShippingRange";
+import { PackedSizeCounts } from "./PackedSizeCounts";
 import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
@@ -2672,6 +2673,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
+            <PackedSizeCounts />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
