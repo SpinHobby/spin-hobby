@@ -1112,7 +1112,8 @@ describe("Checkout, telling only what it knows about the money and the order", (
       warnings: [{ variationId: REM.variationId, code: "OUT_OF_STOCK", message: "Rem figure is in another checkout." }],
     });
     open();
-    await screen.findByText("Rem figure is in another checkout.");
+    // said by the Pay button and in the order summary
+    expect(await screen.findAllByText("Rem figure is in another checkout.")).toHaveLength(2);
     expect(payButton().textContent).toContain("Place order: —");
     expect(payButton().disabled).toBe(true);
     expect(screen.getByRole("button", { name: /order summary/ }).textContent).toContain("—");
