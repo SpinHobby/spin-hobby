@@ -56,7 +56,7 @@ export function changedReason(
   const said: string[] = [];
   const code = asked.discountCode?.trim();
   if (code && !fresh.discount) said.push(codeDropped(code.toUpperCase(), fresh.discountMessage?.trim() ?? ""));
-  if (fresh.warnings.length || !fresh.lines.length) said.push("Something in your cart sold or changed: see the note under your items.");
+  if (fresh.warnings.length || !fresh.lines.length) said.push("Something in your cart sold or changed: see the note above.");
   else if (shown) {
     const before = new Map(shown.lines.map((l) => [l.variationId, l.unitPriceCents]));
     const repriced = fresh.lines.filter((l) => before.has(l.variationId) && before.get(l.variationId) !== l.unitPriceCents);
