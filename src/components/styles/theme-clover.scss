@@ -1786,12 +1786,29 @@ html[data-shop-theme="clover"] .sh {
       letter-spacing: -0.04em;
       margin-bottom: 8px;
     }
-    // the slides change by swipe and by the dots
-    .sf-opening .sf-ads__arrow {
+    // the slides change by swipe and by the dots; Pause stays, 32px drawn and 44px to hit
+    .sf-opening .sf-ads__arrow:not(.sf-ads__pause) {
       display: none;
+    }
+    .sf-opening .sf-ads__pause {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -7px -5px; // inside the border; short of the first dot's own target
+      }
     }
     .sf-opening .sf-ads__nav {
       margin-top: 0;
+      width: auto;
+      gap: 20px; // the first dot's target reaches this way
+    }
+    // eight ads or more: the dots take a second line instead of running off the screen
+    .sf-opening .sf-hero__dots {
+      flex-wrap: wrap;
+      row-gap: 20px;
     }
     .sf-opening .sf-ads[data-back="products"] {
       .sf-ads__tiles {
