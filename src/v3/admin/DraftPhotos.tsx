@@ -8,6 +8,8 @@ import { preparedFromBlob } from "./image";
 import { EditorBoundary } from "./EditorBoundary";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Background } from "./photoBackgrounds";
+import { madeSmallerNote } from "./photoSize";
+import type { PhotoSide } from "../types";
 import type { OfferedPhoto, PhotoKey, PhotoPick } from "./photoPicks";
 
 const PhotoEditor = lazy(loadPhotoEditor);
@@ -75,6 +77,7 @@ const labelOf = (key: PhotoKey, cleanFrom: CleanFrom | null) => {
  */
 export function DraftPhotos({
   draftId,
+  shopSide,
   onEdited,
   offered,
   picks,
@@ -86,6 +89,8 @@ export function DraftPhotos({
   busy,
 }: {
   draftId: string;
+  /** The size the shop keeps product photos at in Square; null when none is chosen, or the product will only be in our database. */
+  shopSide: PhotoSide | null;
   /** The draft after a photo was edited or an edit undone. */
   onEdited: (draft: unknown) => void;
   offered: OfferedPhoto[];
@@ -117,6 +122,7 @@ export function DraftPhotos({
   const [zoom, setZoom] = useState<{ url: string; key: PhotoKey } | null>(null);
   const [editing, setEditing] = useState<{ key: PhotoKey; source: string } | null>(null);
   const [working, setWorking] = useState("");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const isEdited = (key: PhotoKey) => offered.find((p) => p.key === key)?.edited ?? false;
 
@@ -124,6 +130,7 @@ export function DraftPhotos({
   const openEditor = async (key: PhotoKey) => {
     setWorking("Opening the photo…");
     setError("");
+    setNote("");
     try {
       setEditing({ key, source: URL.createObjectURL(await apiBlob(`/admin/imports/${draftId}/photos/${key}/file`)) });
     } catch (e) {
@@ -148,6 +155,7 @@ export function DraftPhotos({
           })
         ).draft,
       );
+      setNote(madeSmallerNote(prepared));
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -165,6 +173,7 @@ export function DraftPhotos({
         })
       ).draft,
     );
+    setNote(madeSmallerNote(prepared));
   };
   const undo = async (key: PhotoKey) => {
     setWorking("Undoing the edit…");
@@ -276,6 +285,11 @@ export function DraftPhotos({
           {working}
         </span>
       )}
+      {note && (
+        <span className="ad-muted ad-sm" role="status">
+          {note}
+        </span>
+      )}
       {error && (
         <span className="ad-error" role="alert">
           {error}
@@ -316,6 +330,7 @@ export function DraftPhotos({
             <PhotoEditor
               url={editing.source}
               folder="products"
+              shopSide={shopSide}
               onCancel={() => {
                 URL.revokeObjectURL(editing.source);
                 setEditing(null);

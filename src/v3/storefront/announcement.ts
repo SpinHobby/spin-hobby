@@ -2,7 +2,7 @@
 // what the server would refuse. The bar itself is AnnouncementBar.tsx; the fields are admin/AnnouncementFields.tsx.
 import { useEffect, useState } from "react";
 import { adTiming } from "../../components/shop/adRules";
-import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "./layout";
+import { ANNOUNCEMENT_MAX_TEXT, SPONSOR_MAX_TEXT, type BarLine, type Sponsor } from "./layout";
 
 /** The longest the bar waits before looking at the clock again: a long timer can run late after a computer sleeps, so a page left
  *  open overnight still changes within a minute of the start or the end. */
@@ -14,7 +14,7 @@ const MAX_WAIT = 60_000;
  */
 export function announcementHref(link: string | null | undefined): { path: string } | { url: string } | null {
   if (!link) return null;
-  // the characters the server refuses too (announcement.ts there), so the admin marks the field instead of failing on Save
+  // the characters the server refuses too (bar-line.ts there), so the admin marks the field instead of failing on Save
   // eslint-disable-next-line no-control-regex
   if (/[\s\u0000-\u001f\u007f<>"`]/.test(link)) return null;
   if (/^\/(?![/\\])/.test(link)) return { path: link };
@@ -30,7 +30,7 @@ export function announcementHref(link: string | null | undefined): { path: strin
  *  no message, as the server stores it. */
 export const announcementHasText = (text: string | null | undefined): boolean => !!text && /[^\s\p{Cf}]/u.test(text);
 
-/** The text as the server stores it (announcementText there): one line (control characters, tabs and line breaks become one
+/** The text as the server stores it (bar-line.ts there): one line (control characters, tabs and line breaks become one
  *  space), without direction marks or overrides (they would flip the words after them), trimmed. The admin counts and checks
  *  this, so a pasted line break or tab does not make the count disagree with what is saved. */
 export const announcementCleanText = (text: string): string =>
@@ -40,16 +40,16 @@ export const announcementCleanText = (text: string): string =>
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim();
 
-/** Whether the announcement shows at `now`: inside its dates, decided as the home banner's ads are (adTiming). */
-export function announcementLive(a: Announcement | null | undefined, now = new Date()): a is Announcement {
+/** Whether the announcement (or the sponsor badge) shows at `now`: inside its dates, decided as the home banner's ads are (adTiming). */
+export function announcementLive<T extends BarLine>(a: T | null | undefined, now = new Date()): a is T {
   return !!a && announcementHasText(a.text) && adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }, now) === "live";
 }
 
 /**
- * The announcement while it is live, else null. Re-checks itself at the start and at the end, so a page left open switches to
- * the message when it begins and back to the free-shipping line when it ends, without a reload.
+ * The announcement (or the sponsor badge) while it is live, else null. Re-checks itself at the start and at the end, so a page left
+ * open switches to the message when it begins and back to the free-shipping line when it ends, without a reload.
  */
-export function useLiveAnnouncement(a: Announcement | null | undefined): Announcement | null {
+export function useLiveAnnouncement<T extends BarLine>(a: T | null | undefined): T | null {
   const [now, setNow] = useState(() => new Date());
   const startsAt = a?.startsAt ? Date.parse(a.startsAt) : NaN;
   const endsAt = a?.endsAt ? Date.parse(a.endsAt) : NaN;
@@ -63,7 +63,7 @@ export function useLiveAnnouncement(a: Announcement | null | undefined): Announc
   return announcementLive(a, now) ? a : null;
 }
 
-/** The longest link the server takes (announcement.ts there). */
+/** The longest link the server takes (bar-line.ts there). */
 const ANNOUNCEMENT_MAX_LINK = 500;
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -79,16 +79,26 @@ export function timeLeft(ms: number, seconds: boolean): string {
   return `${d ? `${d}d ` : ""}${two(h)}h ${two(m)}m${seconds ? ` ${two(s)}s` : ""}`;
 }
 
-/** What is wrong with an announcement, field by field, as the server would refuse it (announcement.ts there); empty when it is fine. */
-export function announcementProblems(a: Announcement | null | undefined): Partial<Record<"text" | "link" | "endsAt", string>> {
+/** What is wrong with an announcement (or a sponsor badge, with its own `maxText`), field by field, as the server would refuse it
+ *  (bar-line.ts there); empty when it is fine. */
+export function announcementProblems(
+  a: BarLine | null | undefined,
+  maxText = ANNOUNCEMENT_MAX_TEXT,
+): Partial<Record<"text" | "link" | "endsAt", string>> {
   if (!a) return {};
   const problems: Partial<Record<"text" | "link" | "endsAt", string>> = {};
   const text = announcementCleanText(a.text);
   if (/[<>]/.test(text)) problems.text = "Plain words only: < and > are not allowed.";
-  else if (text.length > ANNOUNCEMENT_MAX_TEXT) problems.text = `At most ${ANNOUNCEMENT_MAX_TEXT} characters.`;
+  else if (text.length > maxText) problems.text = `At most ${maxText} characters.`;
   if (a.link && a.link.length > ANNOUNCEMENT_MAX_LINK) problems.link = `At most ${ANNOUNCEMENT_MAX_LINK} characters.`;
   else if (a.link && !announcementHref(a.link))
     problems.link = "A page of the shop (starting with /) or an address starting with https://.";
   if (a.startsAt && a.endsAt && Date.parse(a.endsAt) <= Date.parse(a.startsAt)) problems.endsAt = "The end must be after the start.";
   return problems;
+}
+
+/** The same for the sponsor badge, which also needs the tick that the event has allowed it. */
+export function sponsorProblems(s: Sponsor | null | undefined): Partial<Record<"text" | "link" | "endsAt" | "allowed", string>> {
+  const problems = announcementProblems(s, SPONSOR_MAX_TEXT);
+  return s && !s.allowed ? { ...problems, allowed: "Tick this to save the badge." } : problems;
 }

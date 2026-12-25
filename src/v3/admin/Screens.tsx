@@ -5,8 +5,23 @@ import { api } from "../../lib/api";
 import { dayLabel, discountPct, money, monthLabel, relativeAge, statusLabel } from "../format";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
 import { HeroRow } from "../storefront/Storefront";
-import { BACKDROP_PHOTOS, MAX_ADS, MAX_PICKED, adTiming, dealBackdrops, type AdBackdrop } from "../../components/shop/adRules";
+import {
+  BACKDROP_PHOTOS,
+  MAX_ADS,
+  MAX_PICKED,
+  PRODUCTS_HERO_ID,
+  SEEN_ADS,
+  adTiming,
+  dealBackdrops,
+  eventHold,
+  isWelcomeAd,
+  productsHero,
+  type AdBackdrop,
+  type BannerAd,
+} from "../../components/shop/adRules";
 import { resized, type PhotoFrame } from "../photo";
+import { AdEventField } from "./AdEventField";
+import { BannerPhotoFocus } from "./BannerPhotoFocus";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
 import { useEscape } from "../hooks";
@@ -14,6 +29,8 @@ import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, S
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
+import { WeekByWeek } from "./WeekByWeek";
+import { TrafficTests } from "./TrafficTests";
 import { SalesBySource } from "./SalesBySource";
 import { EmailList } from "./EmailList";
 import { EmailUsage } from "./EmailUsage";
@@ -45,7 +62,8 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, Drawer, EmptyState, Skeleton } from "../../components";
+import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
+import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -56,6 +74,7 @@ import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
+import { PhotoSizeCard } from "./PhotoSizeCard";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -77,7 +96,7 @@ import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
 import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
-import { cancelledUnpaidWords } from "./orderPayment";
+import { cancelledUnpaidWords, refundErrorToast } from "./orderPayment";
 import { PaymentNotice } from "./PaymentWords";
 import { transitRange } from "../shopTransit";
 
@@ -86,7 +105,7 @@ export interface Ctx {
   setData: Dispatch<SetStateAction<AdminData>>;
   reload: () => void;
   isOwner: boolean;
-  flash: (m: string) => void;
+  flash: (m: ToastInput) => void;
   go: (s: Screen, extra?: { productFilter?: string; orderTab?: string }) => void;
   productFilter: string;
   setProductFilter: (f: string) => void;
@@ -270,6 +289,8 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <ShopperFunnel />
+      <WeekByWeek />
+      <TrafficTests />
       {ctx.isOwner && <SalesBySource />}
       <GleamshelfStats />
       <SearchMisses flash={ctx.flash} />
@@ -1611,7 +1632,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       );
       if (!label) onClose();
     } catch (e) {
-      ctx.flash(errMsg(e));
+      ctx.flash(refundErrorToast(e));
       setConfirmRefund(false);
     } finally {
       setBusy("");
@@ -1795,6 +1816,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   headline: "headline",
   subheading: "subheading",
   image_url: "imageUrl",
+  photo_focus: "photoFocus",
   link_url: "linkUrl",
   is_visible: "isVisible",
   sort_order: "sortOrder",
@@ -1802,6 +1824,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   button_text: "buttonText",
   starts_at: "startsAt",
   ends_at: "endsAt",
+  event_id: "eventId",
   backdrop: "backdrop",
   product_ids: "productIds",
 };
@@ -1824,6 +1847,9 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
       ctx.flash("Ad saved");
     } catch (e) {
       ctx.flash(errMsg(e));
+      // the event decides whether the ad reads "Showing now", so a refused choice goes back to what the shop still has
+      if ("event_id" in patch)
+        ctx.setData((d) => ({ ...d, slides: d.slides.map((x) => (x.id === s.id ? { ...x, event_id: s.event_id } : x)) }));
     }
   };
 
@@ -1873,8 +1899,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     }
   };
 
-  // What shoppers see now: switched on and inside its dates, with the pictures the shop would put behind each (adRules.ts).
-  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live");
+  // What shoppers see now: switched on, inside its dates and not waiting for its event, with the pictures the shop would put behind
+  // each (adRules.ts).
+  const savedEvents = ctx.data.events.filter(isSavedEvent);
+  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live" && !eventHold(sl, savedEvents));
   const recent = useMemo(
     () =>
       ctx.data.products
@@ -1888,12 +1916,17 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     (productId: string, focus: Record<string, PhotoFrame>) => setFaces((f) => ({ ...f, [productId]: focus })),
     [],
   );
-  const visibleSlides = useMemo(() => {
+  const visibleSlides = useMemo((): BannerAd[] => {
+    const framed = (products: Product[]) => products.map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p));
+    const welcome = ctx.data.previewSlides.filter(isWelcomeAd).flatMap((sl) => sl.products ?? []);
+    const hero = liveSlides.length ? null : productsHero(framed([...welcome, ...recent]));
+    if (hero) return [hero];
     const shown = liveSlides.length ? liveSlides : ctx.data.previewSlides;
     const dealt = dealBackdrops(shown, ctx.data.products, recent);
-    return shown.map((sl, i) => ({ ...sl, products: dealt[i].map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p)) }));
+    return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  }, [slides, ctx.data.events, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
   const moveFeatured = async (i: number, dir: number) => {
@@ -1917,13 +1950,14 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
         label={
           liveSlides.length
             ? `Home page banner · ${liveSlides.length} ad${liveSlides.length === 1 ? "" : "s"} showing now`
-            : "Home page banner · no ad is showing, so the default welcome ads show"
+            : `Home page banner · no ad is showing, so ${showsProductsHero ? "a few items in stock" : "the default welcome ads"} show`
         }
         className="ad-preview--hero"
       >
         <HeroRow
           key={visibleSlides.map((sl) => sl.id).join("|") + JSON.stringify(faces)}
           slides={visibleSlides}
+          currency="CAD"
           closingSoon={closingSoon}
           maxOff={maxOff}
           onPreorders={() => {}}
@@ -1952,7 +1986,16 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             first ad is seen the most, so put the most important one first. Each ad can have a button, dates to show between, and its own
             pictures behind it.
           </p>
-          {slides.length === 0 && <Empty>No ads yet. The home page shows its default welcome ads until you add one.</Empty>}
+          {liveSlides.length > SEEN_ADS && (
+            <p className="ad-muted ad-sm ad-ads__help">
+              {liveSlides.length} ads are showing at once. Few shoppers stay long enough to see the ones after the first {SEEN_ADS}.
+            </p>
+          )}
+          {slides.length === 0 && (
+            <Empty>
+              No ads yet. The home page shows {showsProductsHero ? "a few items in stock" : "its default welcome ads"} until you add one.
+            </Empty>
+          )}
           {slides.map((s, i) => (
             <SlideRow
               key={s.id}
@@ -1960,6 +2003,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
               first={i === 0}
               last={i === slides.length - 1}
               onMove={(d) => move(i, d)}
+              events={savedEvents}
               products={ctx.data.products}
               onFaces={onFaces}
               onSave={(patch) => saveSlide(s, patch)}
@@ -2036,6 +2080,7 @@ function SlideRow({
   s,
   first,
   last,
+  events,
   products,
   onFaces,
   onMove,
@@ -2045,6 +2090,7 @@ function SlideRow({
   s: HeroSlide;
   first: boolean;
   last: boolean;
+  events: StoreEvent[];
   products: Product[];
   /** Tells the screen a product's face points (loaded, or just saved), for the preview. */
   onFaces: (productId: string, focus: Record<string, PhotoFrame>) => void;
@@ -2075,6 +2121,8 @@ function SlideRow({
   );
   // the picked product whose face is being marked; the points already saved for the picked ones are loaded for the preview
   const [facing, setFacing] = useState<string | null>(null);
+  // the ad's own photo while the point to keep in view is being marked on it
+  const [framing, setFraming] = useState<string | null>(null);
   const pickedKey = picked.join("|");
   useEffect(() => {
     if (backdrop !== "chosen") return;
@@ -2084,19 +2132,20 @@ function SlideRow({
         .catch(() => undefined); // without them the preview shows the shop's guess
   }, [backdrop, pickedKey, onFaces]);
   const timing = adTiming(s);
+  const hold = eventHold(s, events);
+  const live = s.is_visible && timing === "live" && !hold;
+  // the event comes before the first day: it needs someone to act, the day comes by itself
   const state = !s.is_visible
     ? "Hidden"
-    : timing === "waiting"
-      ? `Waiting: shows from ${dayOf(s.starts_at)}`
-      : timing === "ended"
-        ? `Ended ${dayOf(s.ends_at)}: no longer showing`
-        : "Showing now";
+    : timing === "ended"
+      ? `Ended ${dayOf(s.ends_at)}: no longer showing`
+      : (hold ?? (timing === "waiting" ? `Waiting: shows from ${dayOf(s.starts_at)}` : "Showing now"));
   const saveDates = (starts: string | null, ends: string | null) => {
     if (starts && ends && new Date(ends) <= new Date(starts)) return window.alert("The last day must be after the first day.");
     onSave({ starts_at: starts, ends_at: ends });
   };
   return (
-    <div className={`ad-slide ad-ads ${s.is_visible && timing === "live" ? "" : "is-off"}`}>
+    <div className={`ad-slide ad-ads ${live ? "" : "is-off"}`}>
       <div className="ad-slide__order">
         <button type="button" onClick={() => onMove(-1)} disabled={first} aria-label="Move up">
           ▲
@@ -2106,7 +2155,7 @@ function SlideRow({
         </button>
       </div>
       <div className="ad-slide__fields">
-        <span className={`ad-ads__state ${s.is_visible && timing === "live" ? "is-live" : ""}`}>{state}</span>
+        <span className={`ad-ads__state ${live ? "is-live" : ""}`}>{state}</span>
         <div className="ad-slide__urls">
           <input
             className="sh-input ad-slide__sub"
@@ -2176,6 +2225,8 @@ function SlideRow({
           </label>
           <span className="ad-muted ad-sm">Leave empty to show always. With dates, the ad switches on and off by itself.</span>
         </div>
+        {/* a shop older than event ads does not send the field, and would not keep it */}
+        {s.event_id !== undefined && <AdEventField eventId={s.event_id} events={events} onSave={onSave} />}
         <div className="ad-ads__behind">
           <b>Pictures behind the ad</b>
           <div className="ad-seg" role="group" aria-label="Pictures behind the ad">
@@ -2198,10 +2249,25 @@ function SlideRow({
                 single
                 folder="slides"
                 urls={s.image_url ? [s.image_url] : []}
-                onChange={(urls) => onSave({ image_url: urls[0] ?? null })}
+                onChange={(urls) => onSave({ image_url: urls[0] ?? null, photo_focus: null })}
               />
-              {!s.image_url && <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>}
+              {s.image_url ? (
+                <button
+                  type="button"
+                  className="ad-ads__face"
+                  aria-pressed={framing === s.image_url}
+                  title="Mark the point the banner keeps in view, for example a character's face"
+                  onClick={() => setFraming(framing === s.image_url ? null : s.image_url)}
+                >
+                  ◎ Keep in view
+                </button>
+              ) : (
+                <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>
+              )}
             </div>
+          )}
+          {backdrop === "photo" && s.image_url && framing === s.image_url && (
+            <BannerPhotoFocus url={s.image_url} saved={s.photo_focus} onSave={onSave} onClose={() => setFraming(null)} />
           )}
           {backdrop === "chosen" && (
             <div className="ad-ads__pick">
@@ -2300,6 +2366,9 @@ function SlideRow({
   );
 }
 
+/** Whether the shop has the event: one just added has a made-up id until its name is saved. */
+const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
+
 function EventsCard({ ctx }: { ctx: Ctx }) {
   const events = ctx.data.events;
   const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
@@ -2319,9 +2388,11 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       boothInfo: next.booth_info,
       isVisible: next.is_visible,
       sortOrder: next.sort_order,
+      // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
+      isConfirmed: patch.is_confirmed,
     });
     try {
-      if (e.id.startsWith("default-") || e.id.startsWith("new-")) {
+      if (!isSavedEvent(e)) {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
         setEvents(events.map((x) => (x.id === e.id ? res.event : x)));
       } else {
@@ -2330,12 +2401,15 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash("Event saved");
     } catch (err) {
       ctx.flash(errMsg(err));
+      // same for the mark: the ads tied to the event read it
+      if (patch.is_confirmed !== undefined)
+        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
     }
   };
 
   const remove = async (e: StoreEvent) => {
     setEvents(events.filter((x) => x.id !== e.id));
-    if (e.id.startsWith("default-") || e.id.startsWith("new-")) return;
+    if (!isSavedEvent(e)) return;
     try {
       await api(`/admin/events/${e.id}`, { method: "DELETE" });
       ctx.flash("Event removed");
@@ -2374,7 +2448,9 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
         <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
       ))}
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Drives the storefront “Meet us at the con” strip. Events without dates show as “dates TBA”.
+        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
+        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
+        change.
       </div>
     </Card>
   );
@@ -2419,6 +2495,14 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
       <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
         ×
       </button>
+      {e.is_confirmed !== undefined && (
+        <CheckboxField
+          label="Confirmed"
+          aria-label={`Confirmed: ${e.name}`}
+          checked={e.is_confirmed}
+          onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
+        />
+      )}
     </div>
   );
 }
@@ -2723,6 +2807,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               it, and the player stays visible, as YouTube requires. Use playlists of official uploads. Leave blank to hide the button.
             </p>
           </section>
+          <PhotoSizeCard ctx={ctx} />
           <SettingsPreview form={form} liveFx={ctx.data.liveFx?.cadUsd ?? null} />
           {ctx.isOwner && (
             <div className="ad-save-bar">
