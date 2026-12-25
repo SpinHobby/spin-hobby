@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { MissingTransparent, type Missing } from "./MissingTransparent";
@@ -146,5 +146,30 @@ describe("the products not on the shop background yet", () => {
     screen.getByText(/^The first 3 of 1200 are shown/);
     expect(document.body.textContent).toContain("1 more has a photo waiting");
     expect(document.body.textContent).toContain("The old photo is kept: to bring it back, open the product in Products");
+  });
+
+  it("does not read the whole list again on coming back to the window or the screen", async () => {
+    missing = { ...nothing, ready: group("ready", 2) };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const screenOf = () => (
+      <QueryClientProvider client={client}>
+        <MissingTransparent ctx={{ flash } as unknown as Ctx} onSent={onSent} />
+      </QueryClientProvider>
+    );
+    const { unmount } = render(screenOf());
+    await screen.findByRole("button", { name: "Show them" });
+    try {
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+    unmount();
+    render(screenOf());
+    await screen.findByRole("button", { name: "Show them" });
+    expect(api).toHaveBeenCalledTimes(1);
   });
 });

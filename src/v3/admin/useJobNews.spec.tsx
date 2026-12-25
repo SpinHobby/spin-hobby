@@ -85,11 +85,41 @@ describe("a list of jobs waiting for news", () => {
     expect(waits[0]!.query.get("quiet")).toBe("15");
   });
 
+  it("loads once for jobs that end quickly one after another, without losing the last of them", async () => {
+    const { load } = show();
+    await waits[0]!.answer(7);
+    await pass(40_000);
+    await waits[0]!.answer(8);
+    expect(load).toHaveBeenCalledTimes(1);
+    await waits[0]!.answer(9);
+    await pass(4_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    // the next wait starts from the news already shown, so whatever ended during the pause is told at once
+    expect(waits[0]!.query.get("since")).toBe("9");
+    await pass(60_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not load for held-back news once the window is left, and loads at once on coming back", async () => {
+    const { load } = show();
+    await waits[0]!.answer(7);
+    await waits[0]!.answer(8);
+    await setFocus(false);
+    await pass(600_000);
+    expect(load).not.toHaveBeenCalled();
+    await setFocus(true);
+    await waits[0]!.answer(8);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for progress at once when the list is older than the pace", async () => {
     let loaded = () => {};
     const { load } = show();
     load.mockImplementationOnce(() => new Promise<void>((resolve) => (loaded = resolve)));
     await waits[0]!.answer(7);
+    await pass(5_000);
     await waits[0]!.answer(8);
     await pass(20_000);
     await act(async () => loaded());
@@ -101,6 +131,7 @@ describe("a list of jobs waiting for news", () => {
     await waits[0]!.answer(7);
     rerender({ active: true, every: 15_000 });
     expect(asked).toHaveBeenCalledTimes(2);
+    await pass(5_000);
     await waits[0]!.answer(8);
     expect(waits[0]!.query.get("quiet")).toBe("15");
   });
@@ -108,6 +139,7 @@ describe("a list of jobs waiting for news", () => {
   it("loads once when a wait ends without news, to show whether the photo computer is still on", async () => {
     const { load } = show();
     await waits[0]!.answer(7);
+    await pass(200_000);
     await waits[0]!.answer(7);
     expect(load).toHaveBeenCalledTimes(1);
     expect(waits).toHaveLength(1);

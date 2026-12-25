@@ -4,6 +4,8 @@ import { inUse, watchInUse } from "./inUse";
 
 /** The longest one wait at the server lasts. A wait that ends without news is also the slow look described below. */
 const WAIT_SECONDS = 200;
+/** The least time from one load of the list to the next: jobs that end quickly, one after another, are shown together. */
+const LOAD_GAP = 5_000;
 
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -17,7 +19,8 @@ const pause = (ms: number, signal: AbortSignal) =>
 /**
  * Keeps a list of the photo computer's jobs up to date while `active` (something is queued or being worked on), without asking for the list
  * on a timer: the window being used waits at the server (GET /admin/job-news, which reads nothing from the database while it waits) and
- * calls `load` when there is news. A finished or failed job is told at once; progress at most once every `every` ms.
+ * calls `load` when there is news. A finished or failed job is told at once, and shown at most `LOAD_GAP` later; progress at
+ * most once every `every` ms.
  *
  * A wait that ends without news loads the list too: whether the photo computer is still on, and a job taken back from one that vanished,
  * are not told as news. A window that is not in use waits for nothing and loads once on coming back. An older server, or one that cannot be
@@ -40,7 +43,8 @@ export function useJobNews(
 
     const follow = async (signal: AbortSignal, cameBack: boolean) => {
       let since: number | null = null;
-      let loadedAt = Date.now();
+      // a window that was away has an old list, so its first load does not wait for the gap
+      let loadedAt = cameBack ? 0 : Date.now();
       while (!signal.aborted) {
         const quiet = Math.max(0, Math.ceil((loadedAt + pace.current - Date.now()) / 1000));
         const shown: string = since === null ? "" : `&since=${since}&seconds=${WAIT_SECONDS}&quiet=${quiet}`;
@@ -54,6 +58,9 @@ export function useJobNews(
           if (signal.aborted) return;
           await pause(pace.current, signal);
         }
+        // news that arrives during this pause is not lost: this load shows it, and the next wait starts from `since`
+        const early = loadedAt + LOAD_GAP - Date.now();
+        if (early > 0) await pause(early, signal);
         if (signal.aborted) return;
         loadedAt = Date.now();
         await load();

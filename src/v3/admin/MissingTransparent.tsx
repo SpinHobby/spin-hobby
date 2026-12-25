@@ -90,11 +90,11 @@ interface Sent {
  */
 export function MissingTransparent({ ctx, onSent }: { ctx: Ctx; onSent: () => void }) {
   const queryClient = useQueryClient();
-  // never taken from the saved answer: photos are used and turned down on the check screen this one is left for
   const missing = useQuery({
     queryKey: MISSING_KEY,
     queryFn: () => api<Missing>("/admin/product-backgrounds/transparent-candidates"),
-    staleTime: 0,
+    // the server reads every product for this, so not again on each visit: what changes it on the Photos screen refreshes it (MISSING_KEY)
+    staleTime: 5 * 60_000,
   });
   const [open, setOpen] = useState(false);
   /** The products ticked or unticked by hand; the others are as their kind starts. */
