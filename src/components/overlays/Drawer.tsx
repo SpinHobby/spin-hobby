@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
-import { useEscape } from "../hooks";
+import { useRef, type ReactNode } from "react";
+import { useModalFocus } from "../hooks";
 import "../styles/tokens.scss";
 import "../styles/components.scss";
 
 /**
  * A panel that slides in from the right over the page, for the details of one item (an order, an address to edit). Closes on ×, on
- * Escape and on a click outside it. Put the main buttons in `footer`; `footerSpread` puts the first on the left (Refund) and the rest on
+ * Escape and on a click outside it. While open it holds the keyboard (focus moves in, Tab stays inside, the page behind is inert) and
+ * gives focus back to what opened it when it closes. Put the main buttons in `footer`; `footerSpread` puts the first on the left (Refund) and the rest on
  * the right. `size="lg"` for a wide one (a product editor).
  */
 export function Drawer({
@@ -23,11 +24,14 @@ export function Drawer({
   size?: "md" | "lg";
   children: ReactNode;
 }) {
-  useEscape(onClose);
+  const panel = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, { onClose, keep: [backdrop] });
   return (
     <>
-      <div className="sh-overlay" onClick={onClose} />
+      <div ref={backdrop} className="sh-overlay" onClick={onClose} />
       <aside
+        ref={panel}
         className={`sh-drawer ${size === "lg" ? "ui-drawer--lg" : ""}`}
         role="dialog"
         aria-modal="true"

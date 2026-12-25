@@ -3,8 +3,9 @@ import { ShopIcon } from "../../components/shop/Icons";
 import { track } from "../../lib/analytics";
 import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
+import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -21,19 +22,26 @@ import {
   storeFormat,
   type Currency,
 } from "../format";
-import { useAuth, useEscape } from "../hooks";
+import { useAuth } from "../hooks";
+import { HEART_ART } from "../mascots";
+import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
+import { DrawnCheck } from "../../components/shop/ProductCards";
+import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
+import { itemCondition } from "../../seo/condition.js";
+import { conditionRows, showsActualBox } from "../productConditions";
+import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
-import { productPath, purchaseCap } from "./data";
+import { livelyCalm } from "./motion";
+import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
-  photo,
   isCutout,
   productPhoto,
   frameOf,
-  frameStyle,
+  framedPhoto,
   defaultFrame,
   dragFrame,
   canDrag,
@@ -42,17 +50,30 @@ import {
   photoSources,
   type PhotoFrame,
 } from "../photo";
-import { addedMessage, closingLabel, shippingGap } from "./nudges";
+import { addedToast, closingLabel, shippingGap } from "./nudges";
 import { breadcrumbJsonLd, categoryPath, seriesPath } from "./landing";
 import { RecentlyViewed } from "./RecentlyViewed";
+import { relatedPicks, relatedSearches } from "./relatedPicks";
+import { SoldSimilar } from "./SoldSimilar";
+import { ReachRow } from "./ReachRow";
+import { ShippingEstimate } from "./ShippingEstimate";
+import { TrustLine } from "./TrustLine";
+import { ProductHeading } from "./ProductHeading";
+import { Lightbox } from "./Lightbox";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
-import { ModelDialog } from "./ModelDialog";
 import { BoughtTogether, FollowBox } from "./Suggestions";
+import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
+
+// a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
+const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
+
+/** The item's condition by the build's rule (src/seo/condition.js), from what staff chose, its name, category (and the category's path) and description. */
+const conditionOf = (p: Product, categoryPathText: string | null) => itemCondition({ ...p, categoryPath: categoryPathText });
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
-function productJsonLd(p: Product, reviews?: ReviewSummary) {
+function productJsonLd(p: Product, categoryPathText: string | null, reviews?: ReviewSummary) {
   const availability =
     normalizeStatus(p.status) === "out"
       ? "https://schema.org/OutOfStock"
@@ -80,7 +101,8 @@ function productJsonLd(p: Product, reviews?: ReviewSummary) {
       priceCurrency: p.currency,
       price: (p.priceCents / 100).toFixed(2),
       availability,
-      itemCondition: "https://schema.org/NewCondition",
+      // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
+      itemCondition: conditionOf(p, categoryPathText).schema,
       url: `${SITE_URL}${productPath(p)}`,
       seller: { "@type": "Organization", name: "Spin Hobby" },
       shippingDetails: shippingJsonLd(p),
@@ -113,8 +135,8 @@ function shippingJsonLd(p: Product) {
 }
 
 /** Business days in the post with standard shipping (the "arrives around" line uses the same numbers). */
-const STANDARD_TRANSIT = { min: 5, max: 7 };
-const EXPRESS_TRANSIT = { min: 2, max: 3 };
+const STANDARD_TRANSIT = SHOP_TRANSIT.standard;
+const EXPRESS_TRANSIT = SHOP_TRANSIT.express;
 
 /**
  * Section 6 of the Terms: no change-of-mind returns; a defective or damaged item is replaced or refunded when reported within
@@ -128,12 +150,14 @@ const RETURN_POLICY = {
 };
 
 /** "Buy Rem 1/7 Scale Figure (Re:Zero) at Spin Hobby…": the description Google shows when the product has none of its own. */
-function productDescription(p: Product) {
+// Keep in sync with productDescription() in scripts/generate-seo.mjs: a piece that is not new never gets the new-stock line.
+function productDescription(p: Product, categoryPathText: string | null) {
   if (p.description) return p.description.replace(/\s+/g, " ").slice(0, 160);
+  const condition = conditionOf(p, categoryPathText);
+  if (!condition.isNew)
+    return `${p.name}${p.series ? ` (${p.series})` : ""} at Spin Hobby: ${condition.label.toLowerCase()}, not new. The photos show its condition. Ships across Canada & the US.`;
   return `Buy ${p.name}${p.series ? ` (${p.series})` : ""} at Spin Hobby: authentic, officially licensed anime merch, shipped across Canada & the US.`;
 }
-
-const RELATED = 8;
 
 /** The same product, whatever the case of the id: links carry it in lower case, Square's ids are upper case. */
 const sameId = (x: Product | null | undefined, id: string) => !!x && x.id.toLowerCase() === id.toLowerCase();
@@ -146,6 +170,7 @@ export function ProductPage({
   tree,
   cartQty,
   cartSubtotal,
+  cartLines,
   onAddQty,
   onBuyNow,
   onViewCart,
@@ -159,25 +184,17 @@ export function ProductPage({
   tree: CategoryTree;
   cartQty: (variationId: string) => number;
   cartSubtotal: number;
+  cartLines: CartLine[];
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
   onCategory: (categoryId: string) => void;
   onHome: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
 }) {
   // Show what the card already knew straight away, then fill in description, JAN code and fresh stock. A product opened
-  // before shows its saved answer at once and is still asked for again (staleTime 0): stock and price must be current.
-  const loaded = useQuery({
-    queryKey: ["product", id.toLowerCase()],
-    queryFn: async () => {
-      const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
-      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
-      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
-      return res.item;
-    },
-    staleTime: 0,
-  });
+  // before shows its saved answer at once and is still asked for again (data.ts productQuery): stock and price must be current.
+  const loaded = useQuery(productQuery(id));
   const fromCard = sameId(initial, id) ? initial : null;
   // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
   const p = useMemo<Product | null>(
@@ -195,34 +212,25 @@ export function ProductPage({
     rememberViewed(viewedId); // "Recently viewed", kept in this browser only
   }, [viewedId]);
 
-  // Related: same category, then same series, then featured. Uses the normal product search.
-  const categoryId = p?.categoryId ?? null;
-  const series = p?.series ?? null;
-  const hasProduct = !!p;
+  // "You may also like" (relatedPicks.ts). Waits for the full product: the card a shopper came from has no maker or line.
   const { data: related = null } = useQuery({
-    queryKey: ["products", "related", id.toLowerCase(), categoryId, series],
-    enabled: hasProduct,
+    queryKey: ["products", "related", id.toLowerCase(), p?.series, p?.character, p?.productLine, p?.manufacturer, p?.categoryId],
+    enabled: !!p && !loaded.isPending,
     staleTime: 60_000,
     queryFn: async () => {
-      const search = (params: Record<string, string>) =>
-        api<ProductList>(`/products?${new URLSearchParams({ limit: "12", sort: "featured", ...params })}`)
-          .then((r) => r.items)
-          .catch(() => [] as Product[]);
-      const lists = await Promise.all([
-        categoryId ? search({ categoryId }) : Promise.resolve([]),
-        series ? search({ q: series }) : Promise.resolve([]),
-        search({}),
-      ]);
-      const seen = new Set([id]);
-      const picked: Product[] = [];
-      for (const item of lists.flat()) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        picked.push(item);
-      }
-      // Keep the order (most related first) but push sold-out items to the end.
-      const avail = picked.filter((x) => normalizeStatus(x.status) !== "out");
-      return [...avail, ...picked.filter((x) => normalizeStatus(x.status) === "out")].slice(0, RELATED);
+      if (!p) return [];
+      const found = await Promise.all(
+        relatedSearches(p).map(async ({ tie, params }) => ({
+          tie,
+          // only what can be bought; 13 so that 12 are left when the product itself comes back
+          items: await api<ProductList>(
+            `/products?${new URLSearchParams({ limit: "13", sort: "featured", status: "in,low,pre", ...params })}`,
+          )
+            .then((r) => (r.closeMatches ? [] : r.items)) // a typo away from a maker's name is another maker
+            .catch(() => [] as Product[]),
+        })),
+      );
+      return relatedPicks(p, found);
     },
   });
 
@@ -241,12 +249,18 @@ export function ProductPage({
           .path(p.categoryId)
           .map((name, i, all) => ({ name, path: categoryPath(tree, ancestorId(tree, p.categoryId!, all.length - 1 - i)) }))
       : [];
+  // "Figures › Scale Figures", as the feed's categoryPath that the build reads the condition from
+  const categoryPathText = p?.categoryId && tree.byId.has(p.categoryId) ? tree.path(p.categoryId).join(" › ") : null;
   useDocumentHead({
     title: p ? `${p.name} | Spin Hobby Canada` : "Spin Hobby",
-    description: p ? productDescription(p) : "Authentic anime figures, plushies and goods, shipped across Canada and the US.",
+    description: p
+      ? productDescription(p, categoryPathText)
+      : "Authentic anime figures, plushies and goods, shipped across Canada and the US.",
     path: p ? productPath(p) : location.pathname,
     image: p?.images[0] ?? null,
-    jsonLd: p ? [productJsonLd(p, reviews?.summary), breadcrumbJsonLd([...crumbTrail, { name: p.name, path: productPath(p) }])] : null,
+    jsonLd: p
+      ? [productJsonLd(p, categoryPathText, reviews?.summary), breadcrumbJsonLd([...crumbTrail, { name: p.name, path: productPath(p) }])]
+      : null,
     // a product that isn't there (removed, or a wrong link) is this site's 404: kept out of search results
     noindex: missing && !p,
   });
@@ -296,6 +310,7 @@ export function ProductPage({
       <div className="sf-pp__top">
         <Gallery p={p} />
         <BuyBox
+          key={p.id}
           p={p}
           a={a}
           inCartQty={cartQty(p.variationId)}
@@ -309,6 +324,28 @@ export function ProductPage({
         />
       </div>
 
+      {isOn("reachRow") && (
+        <ReachRow
+          p={p}
+          lines={cartLines}
+          subtotal={cartSubtotal}
+          currency={a.currency}
+          onAdd={(x) => {
+            onAddQty(x, 1);
+            onToast(
+              addedToast(
+                `${x.name} added to cart`,
+                cartSubtotal,
+                cartSubtotal + x.priceCents,
+                a.currency,
+                onViewCart,
+                `${x.name} is on your shelf.`,
+              ),
+            );
+          }}
+        />
+      )}
+
       <BoughtTogether
         p={p}
         currency={a.currency}
@@ -320,44 +357,26 @@ export function ProductPage({
 
       <Details p={p} currency={a.currency} />
 
-      {/* pre-order news for this series or maker: below the details, so the buy box stays about buying (off on the live site: features.ts) */}
+      {/* news by email (Suggestions.tsx): below the details, so the buy box stays about buying (off on the live site: features.ts) */}
       {isOn("preorderFollow") && <FollowSection p={p} />}
 
       <Reviews itemId={p.id} list={reviews} />
 
-      <section className="sf-pp__related" aria-labelledby="related-title">
-        <div className="sf-section-head">
-          <h2 id="related-title" className="sh-display">
-            You may also like
-          </h2>
-        </div>
-        {related === null ? (
-          <div className="sf-pp__related-row">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="sh-skeleton sf-pp__related-skel" />
-            ))}
+      {/* nothing related: no section, rather than unrelated products */}
+      {related?.length !== 0 && (
+        <section className="sf-pp__related" aria-labelledby="related-title">
+          <div className="sf-section-head">
+            <h2 id="related-title" className="sh-display">
+              You may also like
+            </h2>
           </div>
-        ) : related.length ? (
           <div className="sf-pp__related-row">
-            {related.map((r) => (
-              <ProductCard key={r.id} p={r} a={a} />
-            ))}
+            {related
+              ? related.map((r) => <ProductCard key={r.id} p={r} a={a} />)
+              : Array.from({ length: 4 }, (_, i) => <div key={i} className="sh-skeleton sf-pp__related-skel" />)}
           </div>
-        ) : (
-          <p className="sf-muted">
-            More coming soon.{" "}
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                onHome();
-              }}
-            >
-              Browse the shop →
-            </a>
-          </p>
-        )}
-      </section>
+        </section>
+      )}
 
       <RecentlyViewed a={a} exclude={p.id} className="sf-pp__recent" />
     </div>
@@ -376,19 +395,25 @@ function ancestorId(tree: CategoryTree, id: string, up: number) {
  * One big product photo. A photo with more picture than its square shows (a tall figure: it starts at the face) can be dragged to see
  * the rest, with a mouse or a finger; a plain click or tap still enlarges it. On phones a sideways swipe still moves between photos.
  */
-function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
-  const fit = usePhotoFit(isCutout(p, src) ? null : src);
+export function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
+  const cutout = isCutout(p, src);
+  const fit = usePhotoFit(cutout ? null : src);
   const saved = frameOf(p, src);
   const [moved, setMoved] = useState<PhotoFrame | null>(null);
   const frame = moved ?? saved ?? defaultFrame(fit);
   const drag = useRef<{ x: number; y: number; start: PhotoFrame; far: boolean } | null>(null);
   const can = fit ? canDrag(fit, frame.zoom) : { x: false, y: false };
   const pannable = can.x || can.y;
-  const base = productPhoto(p, src, 1000);
+  // framed as the shopper left it: a larger copy that arrives later (a bigger window, a slow connection) keeps the photo where it was dragged
+  const base = framedPhoto(src, 1000, cutout, moved ?? saved, p.id);
   // how wide the square is on this screen: the photo is fetched big enough for it, its zoom and the screen's pixel density (spin-hobby#110)
   const [shown, setShown] = useState<number | null>(null);
   const measure = useRef<ResizeObserver | null>(null);
+  // flag "livelyMotion": the photo fades in from a soft blur when it has to be fetched (hooks.ts useImageWait)
+  const box = useRef<HTMLButtonElement | null>(null);
+  useImageWait(box, src, { main: true });
   const watch = useCallback((el: HTMLButtonElement | null) => {
+    box.current = el;
     measure.current?.disconnect();
     measure.current = null;
     if (!el) return;
@@ -432,23 +457,30 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
       <img
         {...base}
         {...photoSources(src, shown ?? "min(100vw, 760px)", frameScale(fit, frame))}
-        // this photo's position follows the shopper's drag (React state), so the shared on-the-page hook must not reset it
-        ref={undefined}
-        style={{ ...base.style, ...(frameStyle(frame, fit) as CSSProperties) }}
+        // the big photo of a cut-out stays the plain picture over its background, not the blended copy the cards show (photo.ts photo)
+        ref={cutout ? undefined : base.ref}
         alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
         loading={n === 0 ? "eager" : "lazy"}
+        // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
+        // page's head, scripts/generate-seo.mjs)
+        fetchPriority={n === 0 ? "high" : undefined}
         draggable={false}
       />
     </button>
   );
 }
 
-function Gallery({ p }: { p: Product }) {
+export function Gallery({ p }: { p: Product }) {
   const images = p.images;
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => setI(0), [p.id]);
+  // flag livelyMotion: the photo fades in only after the shopper changed it (never as the page opens); the chosen thumb's ring is one
+  // marker that slides
+  const lively = isOn("livelyMotion");
+  const [swappedFor, setSwappedFor] = useState<string | null>(null);
+  const marker = useSlidingIndicator<HTMLDivElement>(`${p.id}|${i}|${images.length}`, "y", false, lively);
   // its 3D model: a button over the photos opens it full screen (features.ts product3d); the photos and their count are left as they are
   const model = isOn("product3d") ? p.model : undefined;
   const [turning, setTurning] = useState(false);
@@ -458,20 +490,37 @@ function Gallery({ p }: { p: Product }) {
         <b>3D</b>
         <small>Turn it round</small>
       </button>
-      {turning && <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />}
+      {turning && (
+        <Suspense fallback={null}>
+          <ModelDialog model={model} name={p.name} onClose={() => setTurning(false)} />
+        </Suspense>
+      )}
     </>
   );
-  const go = (n: number) => setI((n + images.length) % images.length);
+  const go = (n: number) => {
+    setSwappedFor(p.id);
+    setI((n + images.length) % images.length);
+  };
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
   const onScroll = () => {
+    // turning the phone moves the strip under the full photo: the photo being looked at stays
+    if (zoom && isOn("fullPhoto")) return;
     const el = stripRef.current;
     if (el) setI(Math.round(el.scrollLeft / el.clientWidth));
   };
   const jump = (n: number) => {
+    setSwappedFor(p.id);
     setI(n);
     const el = stripRef.current;
     if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
+  };
+
+  const closeZoom = () => {
+    setZoom(false);
+    // the phone's strip of photos comes back at the one last looked at
+    const el = stripRef.current;
+    if (isOn("fullPhoto") && el) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
   };
 
   const s = normalizeStatus(p.status);
@@ -503,13 +552,21 @@ function Gallery({ p }: { p: Product }) {
   return (
     <div className="sf-pp__gallery">
       {images.length > 1 && (
-        <div className="sf-pp__thumbs" role="tablist" aria-label="Photos">
+        <div
+          className="sf-pp__thumbs"
+          role="tablist"
+          aria-label="Photos"
+          ref={lively ? marker.ref : undefined}
+          data-pill={lively && marker.style.opacity === 1 ? "on" : undefined}
+        >
+          {lively && <span className={`ui-ind sf-pp__ind ${marker.ready ? "is-ready" : ""}`} style={marker.style} aria-hidden />}
           {images.map((src, n) => (
             <button
               key={src + n}
               type="button"
               role="tab"
               aria-selected={n === i}
+              data-on={n === i}
               className={n === i ? "is-active" : ""}
               onClick={() => jump(n)}
               aria-label={`Photo ${n + 1}`}
@@ -520,7 +577,7 @@ function Gallery({ p }: { p: Product }) {
         </div>
       )}
       <div className="sf-pp__stage">
-        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll}>
+        <div className="sf-pp__main" ref={stripRef} onScroll={onScroll} data-swap={swappedFor === p.id ? "" : undefined}>
           {images.map((src, n) => (
             <Slide
               key={src + n}
@@ -566,107 +623,38 @@ function Gallery({ p }: { p: Product }) {
             </div>
           </>
         )}
-        <span className="sf-pp__zoomhint" aria-hidden>
-          {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
-        </span>
+        {isOn("fullPhoto") ? (
+          <>
+            {canPanAny && (
+              <span className="sf-pp__zoomhint sf-pp__zoomhint--drag" aria-hidden>
+                Drag to see more
+              </span>
+            )}
+            <button type="button" className="sf-pp__full" aria-haspopup="dialog" onClick={() => setZoom(true)}>
+              <ShopIcon name="expand" />
+              Full photo
+            </button>
+          </>
+        ) : (
+          <span className="sf-pp__zoomhint" aria-hidden>
+            {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
+          </span>
+        )}
         {turn}
       </div>
-      {zoom && (
-        <Lightbox
-          images={images}
-          cutouts={p.cutouts}
-          productId={p.id}
-          index={i}
-          name={p.name}
-          onIndex={go}
-          onClose={() => setZoom(false)}
-        />
+      {isOn("productCondition") && showsActualBox(p) && (
+        <p className="sf-pp__boxproof">
+          <ShopIcon name="box" size={18} />
+          Photos show the actual sealed box you will receive
+        </p>
       )}
-    </div>
-  );
-}
-
-function Lightbox({
-  images,
-  cutouts,
-  productId,
-  index,
-  name,
-  onIndex,
-  onClose,
-}: {
-  images: string[];
-  cutouts?: string[];
-  /** The product, for the background its transparent photos show on. */
-  productId?: string;
-  index: number;
-  name: string;
-  onIndex: (n: number) => void;
-  onClose: () => void;
-}) {
-  useEscape(onClose);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") onIndex(index - 1);
-      if (e.key === "ArrowRight") onIndex(index + 1);
-    };
-    window.addEventListener("keydown", keys);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", keys);
-    };
-  }, [index, onIndex]);
-  return (
-    <div className="sf-lightbox" role="dialog" aria-modal="true" aria-label={`${name} photos`} onClick={onClose}>
-      <img
-        {...photo(images[index], 1600, isCutout({ cutouts }, images[index]), productId)}
-        // the enlarged photo fills up to the whole window: the copy that is sharp at that size on this screen
-        {...photoSources(images[index], "min(100vw, 100vh)")}
-        alt={`${name}, photo ${index + 1} of ${images.length}`}
-        onClick={(e) => e.stopPropagation()}
-      />
-      <button ref={closeRef} type="button" className="sf-lightbox__close" onClick={onClose} aria-label="Close">
-        ×
-      </button>
-      {images.length > 1 && (
-        <>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--prev"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index - 1);
-            }}
-            aria-label="Previous photo"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--next"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index + 1);
-            }}
-            aria-label="Next photo"
-          >
-            ›
-          </button>
-          <span className="sf-lightbox__count">
-            {index + 1} / {images.length}
-          </span>
-        </>
-      )}
+      {zoom && <Lightbox images={images} cutouts={p.cutouts} productId={p.id} index={i} name={p.name} onIndex={go} onClose={closeZoom} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- buy box
-function BuyBox({
+export function BuyBox({
   p,
   a,
   inCartQty,
@@ -685,24 +673,36 @@ function BuyBox({
   onAddQty: (p: Product, qty: number) => void;
   onBuyNow: (p: Product, qty: number) => void;
   onViewCart: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: ToastInput) => void;
   onCategory?: () => void;
   reviews?: ReviewSummary;
 }) {
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+  // flag livelyMotion: after an add that used up the last unit the buy row stays about 1.3 s with the button saying Added (the quantity
+  // it was added with is kept here), then it cross-fades into the "In your cart" box. `zone` = the box sits where the row was.
+  const [hold, setHold] = useState<number | null>(null);
+  const [zone, setZone] = useState(false);
   const [buyVisible, setBuyVisible] = useState(true);
   const buyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setQty(1);
     setJustAdded(false);
+    setHold(null);
+    setZone(false);
   }, [p.id]);
 
-  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view.
+  // Phones get a sticky "Add to cart" bar once the main button scrolls out of view. Flag stickyBuyBar: also while the button is still
+  // below the first screen (on a phone it usually is, under the photos), not only once it has been scrolled past. A button peeking into
+  // the bottom band the bar takes (about 80 px) counts as out of view: the bar would cover it.
   useEffect(() => {
     const el = buyRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) => setBuyVisible(entry.isIntersecting || entry.boundingClientRect.top > 0));
+    const early = isOn("stickyBuyBar");
+    const io = new IntersectionObserver(
+      ([entry]) => setBuyVisible(entry.isIntersecting || (!early && entry.boundingClientRect.top > 0)),
+      early ? { rootMargin: "0px 0px -80px 0px" } : undefined,
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -711,18 +711,101 @@ function BuyBox({
   const meta = STATUS_META[s];
   const off = discountPct(p);
   const room = Math.max(0, purchaseCap(p) - inCartQty);
-  const n = Math.max(1, Math.min(qty, room));
+  // the phone buy bar slides away when the main button is back in view (flag livelyMotion); the real state decides, the bar only lingers
+  const holding = hold !== null;
+  const stickyLayer = usePresence(!buyVisible && s !== "out" && (room > 0 || holding) && !noPrice(p), 200);
+  // flag stickyBuyBar: while the bar is up, the room it takes at the bottom is given to the page (--sf-bottom-room), so the floating
+  // music player keeps clear of it (ShopPlaylist.tsx); the assistant's button already moves up (storefront.scss)
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const barUp = stickyLayer.mounted && isOn("stickyBuyBar");
+  useEffect(() => {
+    const el = stickyRef.current;
+    if (!barUp || !el) return;
+    const root = document.documentElement;
+    const tell = () => {
+      root.style.setProperty("--sf-bottom-room", `${el.offsetHeight}px`);
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+    tell();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(tell) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty("--sf-bottom-room");
+      window.dispatchEvent(new Event(BOTTOM_ROOM_EVENT));
+    };
+  }, [barUp]);
+  const rowLayer = usePresence(room > 0 || holding, 200);
+  // the amount shown stays as it was while the row fades out after the hold
+  const lastHeld = useRef(1);
+  if (hold !== null) lastHeld.current = hold;
+  const n = holding ? hold : room === 0 && rowLayer.mounted ? lastHeld.current : Math.max(1, Math.min(qty, room));
+  // keyboard users: if focus sat on an Add button when the hold ends, it moves to the box that takes the row's place
+  const boxRef = useRef<HTMLDivElement>(null);
+  const focusBox = useRef(false);
+  // the hold ends by a timer, and at once when the cart does not hold the whole amount (the add did not go through, or it was removed)
+  useEffect(() => {
+    if (hold === null) return;
+    if (room > 0) {
+      setHold(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      const at = document.activeElement;
+      focusBox.current = !!at && !!at.closest(".sf-pp__buyrow, .sf-pp__sticky");
+      setHold(null);
+    }, 1300);
+    return () => window.clearTimeout(t);
+  }, [hold, room]);
   const wished = a.wished(p);
+  // the stock line under the price (and in the phone buy bar)
+  const stockText =
+    isOn("trustLine") && (s === "in" || s === "low")
+      ? p.stockCount === 1
+        ? "Single piece"
+        : p.stockCount
+          ? "Several in stock"
+          : "In stock"
+      : statusLabel(p);
   const buyLabel = s === "pre" ? "Pre-order" : "Add to cart";
   const closing = s === "pre" ? closingLabel(p.orderByDate, 14) : null;
   // Free shipping, made personal: does this cart (with this item, if not already in it) ship free, and if not, how far off is it?
   const gapWith = shippingGap(cartSubtotal + (justAdded || room === 0 ? 0 : p.priceCents * n));
 
+  // the trust line replaces the "Ships in" and "100% authentic" rows, but only where it is shown
+  const trustShown = isOn("trustLine") && s !== "out" && !noPrice(p);
+  // flag livelyMotion: for a moment the button says "Added" (same width: both words sit in one grid cell) and a polite note says so
+  const lively = isOn("livelyMotion");
+  const added = useFlash();
+  const swap = (text: string) => (
+    <>
+      <span className="sf-swap__a">{text}</span>
+      <span className="sf-swap__b" aria-hidden>
+        <DrawnCheck size={16} /> Added
+      </span>
+    </>
+  );
   const add = () => {
+    if (holding) return; // the row is only showing Added; nothing can be pressed twice
+    const lastUnit = room - n <= 0;
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
-    onToast(addedMessage(`${n > 1 ? `${n} × ` : ""}${p.name} added to cart`, cartSubtotal, cartSubtotal + p.priceCents * n, a.currency));
+    if (lastUnit && livelyCalm()) {
+      setHold(n);
+      setZone(true);
+    }
+    const what = `${n > 1 ? `${n} × ` : ""}${p.name}`;
+    onToast(
+      addedToast(
+        `${what} added to cart`,
+        cartSubtotal,
+        cartSubtotal + p.priceCents * n,
+        a.currency,
+        onViewCart,
+        s === "pre" ? `Pre-order: ${what} is on your shelf.` : `${what} is on your shelf.`,
+      ),
+    );
   };
   const share = async () => {
     const url = window.location.origin + productPath(p);
@@ -738,24 +821,88 @@ function BuyBox({
     }
   };
 
+  const buyRow = (
+    <div className="sf-pp__buyrow" data-state={rowLayer.closing ? "closing" : undefined} inert={rowLayer.closing || undefined}>
+      <div className="sf-pp__qty" role="group" aria-label="Quantity" inert={holding || undefined}>
+        <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
+          −
+        </button>
+        <span aria-live="polite">{n}</span>
+        <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
+          +
+        </button>
+      </div>
+      <button
+        type="button"
+        className={`sf-buy sf-pp__cta ${lively ? "sf-swap" : ""}`}
+        data-added={added.on || undefined}
+        aria-label={added.on ? "Added to cart" : undefined}
+        aria-disabled={holding || undefined}
+        onClick={() => {
+          add();
+          added.flash();
+        }}
+      >
+        {lively ? (
+          swap(`${buyLabel} · ${price(p.priceCents * n, a.currency)}`)
+        ) : (
+          <>
+            {buyLabel} · {price(p.priceCents * n, a.currency)}
+          </>
+        )}
+      </button>
+      <button type="button" className="sf-buy sf-buy--now sf-pp__now" inert={holding || undefined} onClick={() => onBuyNow(p, n)}>
+        {s === "pre" ? "Pre-order now" : "Buy now"}
+      </button>
+    </div>
+  );
+  const boxInZone = justAdded && zone && room === 0 && !holding;
+  useEffect(() => {
+    if (!boxInZone || !focusBox.current) return;
+    focusBox.current = false;
+    boxRef.current?.focus({ preventScroll: true });
+  }, [boxInZone]);
+  const addedBox = (
+    <div ref={boxRef} tabIndex={-1} className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
+      <span>
+        ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
+        {room === 0 ? " · that's the limit" : ""}
+      </span>
+      <span className="sf-pp__added-links">
+        <button type="button" className="sf-link" onClick={onViewCart}>
+          View cart
+        </button>
+        <a className="sh-btn sf-pp__checkout" href="/checkout">
+          Checkout →
+        </a>
+      </span>
+    </div>
+  );
+
   return (
     <div className="sf-pp__buy">
-      <div className="sf-pp__eyebrow">
-        {p.series && (
-          <Link className="sf-link" to={seriesPath(p.series)}>
-            {p.series}
-          </Link>
-        )}
-        {p.category &&
-          (onCategory ? (
-            <button type="button" className="sf-link" onClick={onCategory}>
-              {p.category}
-            </button>
-          ) : (
-            <span>{p.category}</span>
-          ))}
-      </div>
-      <h1 className="sh-display sf-pp__name">{p.name}</h1>
+      {isOn("productHeading") ? (
+        <ProductHeading p={p} />
+      ) : (
+        <>
+          <div className="sf-pp__eyebrow">
+            {p.series && (
+              <Link className="sf-link" to={seriesPath(p.series)}>
+                {p.series}
+              </Link>
+            )}
+            {p.category &&
+              (onCategory ? (
+                <button type="button" className="sf-link" onClick={onCategory}>
+                  {p.category}
+                </button>
+              ) : (
+                <span>{p.category}</span>
+              ))}
+          </div>
+          <h1 className="sh-display sf-pp__name">{p.name}</h1>
+        </>
+      )}
       <RatingLine summary={reviews} />
       {p.janCode && <div className="sf-pp__sku">JAN {p.janCode}</div>}
 
@@ -769,21 +916,25 @@ function BuyBox({
           {off > 0 && !noPrice(p) && <s>{price(p.compareAtCents, a.currency, { code: false })}</s>}
           {off > 0 && <span className="sf-pp__off">Save {off}%</span>}
         </div>
-        <div className="sf-pp__status" style={{ color: meta.color }}>
+        <div
+          className={`sf-pp__status${isOn("trustLine") && (s === "in" || s === "low") && p.stockCount === 1 ? " sf-pp__status--single" : ""}`}
+          style={{ color: meta.color }}
+        >
           <span className="sf-dot" style={{ background: meta.color }} />
-          {statusLabel(p)}
+          {stockText}
         </div>
       </div>
 
       {isOn("rewards") && <ProductPointsLine productId={p.id} />}
 
-      {(s === "in" || s === "low") && !noPrice(p) && (
-        // the same transit days checkout shows for the shop's Standard (5–7) and Express (2–3) shipping, plus handling
+      {!isOn("trustLine") && (s === "in" || s === "low") && !noPrice(p) && (
+        // the same transit days checkout shows for the shop's Standard and Express shipping (SHOP_TRANSIT), plus handling
         <p className="sf-pp__arrival">
           Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
           <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
         </p>
       )}
+      {(s === "in" || s === "low") && !noPrice(p) && isOn("holidayNotice") && <HolidayNotice where="product" />}
 
       {s === "pre" && (
         <div className="sf-pp__notice sf-pp__notice--pre">
@@ -828,57 +979,51 @@ function BuyBox({
             <button type="button" className="sf-buy sf-pp__cta" onClick={() => a.onNotify(p)}>
               Notify me when it's back
             </button>
+            {isOn("soldSimilar") && <SoldSimilar p={p} a={a} />}
             <AskToFind product={p} className="sf-pp__ask" />
           </div>
-        ) : room === 0 && !justAdded ? (
+        ) : room === 0 && !justAdded && !rowLayer.mounted ? (
           <div className="sf-pp__notice">
             You already have the most you can buy ({inCartQty}) in your cart.{" "}
             <button type="button" className="sf-link" onClick={onViewCart}>
               View cart
             </button>
           </div>
-        ) : room === 0 ? null : (
-          <div className="sf-pp__buyrow">
-            <div className="sf-pp__qty" role="group" aria-label="Quantity">
-              <button type="button" onClick={() => setQty(Math.max(1, n - 1))} disabled={n <= 1} aria-label="Decrease quantity">
-                −
-              </button>
-              <span aria-live="polite">{n}</span>
-              <button type="button" onClick={() => setQty(Math.min(room, n + 1))} disabled={n >= room} aria-label="Increase quantity">
-                +
-              </button>
-            </div>
-            <button type="button" className="sf-buy sf-pp__cta" onClick={add}>
-              {buyLabel} · {price(p.priceCents * n, a.currency)}
-            </button>
-            <button type="button" className="sf-buy sf-buy--now sf-pp__now" onClick={() => onBuyNow(p, n)}>
-              {s === "pre" ? "Pre-order now" : "Buy now"}
-            </button>
+        ) : lively ? (
+          // flag on: the row and, after the hold, the "In your cart" box share one cell so one fades out while the other rises in
+          <div className="sf-pp__swapzone">
+            {rowLayer.mounted && buyRow}
+            {boxInZone && addedBox}
           </div>
+        ) : room === 0 ? null : (
+          buyRow
         )}
       </div>
 
-      {justAdded && (
-        <div className="sf-pp__added" role="status">
-          <span>
-            ✓ In your cart{inCartQty > 1 ? ` (${inCartQty})` : ""}
-            {room === 0 ? " · that's the limit" : ""}
-          </span>
-          <span className="sf-pp__added-links">
-            <button type="button" className="sf-link" onClick={onViewCart}>
-              View cart
-            </button>
-            <a className="sh-btn sf-pp__checkout" href="/checkout">
-              Checkout →
-            </a>
-          </span>
-        </div>
-      )}
+      {trustShown && <TrustLine preorder={s === "pre"} />}
+
+      {justAdded && !(zone && room === 0) && addedBox}
 
       <div className="sf-pp__secondary">
-        <button type="button" className={`sf-pp__ghost ${wished ? "is-on" : ""}`} onClick={() => a.onWish(p)} aria-pressed={wished}>
+        <button
+          type="button"
+          className={`sf-pp__ghost ${wished ? "is-on" : ""}`}
+          onClick={(e) => {
+            a.onWish(p);
+            if (!wished) markJustOn(e.currentTarget, HEART_ART);
+          }}
+          aria-pressed={wished}
+        >
           <span className="sf-red">
-            <ShopIcon name="heart" size={16} filled={wished} />
+            {lively ? (
+              <>
+                <ShopIcon name="heart" size={16} />
+                <ShopIcon name="heart" size={16} filled className="sf-heart-fill" />
+                <span className="sf-heart-fx" aria-hidden />
+              </>
+            ) : (
+              <ShopIcon name="heart" size={16} filled={wished} />
+            )}
           </span>{" "}
           {wished ? "In your wishlist" : "Add to wishlist"}
         </button>
@@ -911,31 +1056,67 @@ function BuyBox({
             )}
           </div>
         </li>
-        <li>
-          <ShopIcon name="box" size={20} />
-          <div>
-            <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
-            <span>Carefully packed for collectors</span>
-          </div>
-        </li>
-        {/* the promise a collector checks for before buying from a shop they do not know yet */}
-        <li>
-          <ShopIcon name="genuine" size={20} />
-          <div>
-            <b>100% authentic</b>
-            <span>Officially licensed. No bootlegs, ever.</span>
-          </div>
-        </li>
+        {!trustShown && (
+          <li>
+            <ShopIcon name="box" size={20} />
+            <div>
+              <b>{s === "pre" ? "Ships on release" : `Ships in ${handlingLabel()}`}</b>
+              <span>Carefully packed for collectors</span>
+            </div>
+          </li>
+        )}
+        {/* the promise a collector checks for before buying from a shop they do not know yet (the trust line says it when that is on) */}
+        {!trustShown && (
+          <li>
+            <ShopIcon name="genuine" size={20} />
+            <div>
+              <b>100% authentic</b>
+              <span>Officially licensed. No bootlegs, ever.</span>
+            </div>
+          </li>
+        )}
       </ul>
 
-      {!buyVisible && s !== "out" && room > 0 && !noPrice(p) && (
-        <div className="sf-pp__sticky" aria-hidden={buyVisible}>
+      {isOn("shippingEstimate") && s !== "out" && !noPrice(p) && (
+        <ShippingEstimate
+          label={`Estimate shipping for ${n === 1 ? "this item" : `${n} of this item`}`}
+          items={[{ variationId: p.variationId, quantity: n }]}
+          currency={a.currency}
+          besideCart={cartSubtotal > 0}
+        />
+      )}
+
+      {stickyLayer.mounted && (
+        <div
+          ref={stickyRef}
+          className="sf-pp__sticky"
+          aria-hidden={buyVisible}
+          data-state={stickyLayer.closing ? "closing" : undefined}
+          inert={stickyLayer.closing || undefined}
+        >
           <div>
             <b>{p.name}</b>
-            <span>{price(p.priceCents, a.currency)}</span>
+            <span>
+              {price(p.priceCents, a.currency)}
+              {isOn("stickyBuyBar") && (
+                <small className="sf-pp__sticky-stock" style={{ color: meta.color }}>
+                  {stockText}
+                </small>
+              )}
+            </span>
           </div>
-          <button type="button" className="sf-buy" onClick={add}>
-            {buyLabel}
+          <button
+            type="button"
+            className={`sf-buy ${lively ? "sf-swap" : ""}`}
+            data-added={added.on || undefined}
+            aria-label={added.on ? "Added to cart" : undefined}
+            aria-disabled={holding || undefined}
+            onClick={() => {
+              add();
+              added.flash();
+            }}
+          >
+            {lively ? swap(buyLabel) : buyLabel}
           </button>
         </div>
       )}
@@ -960,13 +1141,17 @@ function savedCheckoutEmail(): string | null {
 }
 
 // ---------------------------------------------------------------- details
-function Details({ p, currency }: { p: Product; currency: Currency }) {
+export function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
+    // the breadcrumb cuts a long name short, so a shortened heading leaves the whole of it here
+    ["Full name", isOn("productHeading") && pageHeading(p) !== p.name ? p.name : ""],
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
+    ["Version", isOn("productHeading") ? (p.version ?? "") : ""],
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],
+    ...(isOn("productCondition") ? conditionRows(p) : []),
     ["Category", p.category ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
     ["Order by", normalizeStatus(p.status) === "pre" && p.orderByDate ? dayLabel(p.orderByDate) : ""],

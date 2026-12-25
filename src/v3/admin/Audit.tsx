@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, apiBlob } from "../../lib/api";
 import { dateLabel, money } from "../format";
-import type { OrderStatus } from "../types";
 import {
   Banner,
   Button,
@@ -13,43 +12,47 @@ import {
   SegmentedControl,
   Spinner,
   Stats,
-  StatusBadge,
   Switch,
   Tabs,
   TextField,
   type Column,
 } from "../../components";
-import { ORDER_STATUS } from "./data";
-import type { Ctx } from "./Screens";
+import { OrderStageBadge } from "./OrderStageBadge";
+import type { OrderStatusFields } from "./orderStage";
+import { Receipts } from "./Receipts";
+import { shopDate, shopDay } from "./shopTime";
 
-type AuditTab = "documents" | "sales" | "access";
+type AuditTab = "receipts" | "documents" | "sales" | "access";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 /**
- * Admin > Audit: the shop's audit documents (one Google Drive folder, read through the API) and sales records for a period, for the
- * owner and the staff they allow. The API refuses everyone else, so this screen only decides what to show.
+ * Admin > Audit: the shop's receipts, its audit documents (one Google Drive folder, read through the API) and sales records for a period,
+ * for the owner, the accountant and the staff the owner allows. `canEdit` is off for the accountant, who only looks and downloads. The API
+ * refuses everyone else, so this screen only decides what to show.
  */
-export function AuditScreen({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<AuditTab>("documents");
+export function AuditScreen({ isOwner, canEdit, flash }: { isOwner: boolean; canEdit: boolean; flash: (m: string) => void }) {
+  const [tab, setTab] = useState<AuditTab>("receipts");
   return (
     <>
       <p className="ad-muted" style={{ margin: 0 }}>
-        Records for your accountant or an audit. Only owners and the staff they allow can open this page, and every document opened is
-        logged.
+        Records for your accountant or an audit. Only owners, the accountant and the staff the owner allows can open this page, and every
+        document opened is logged.
       </p>
       <Tabs<AuditTab>
         label="Audit"
         value={tab}
         onChange={setTab}
         items={[
+          { key: "receipts", label: "Receipts" },
           { key: "documents", label: "Documents" },
           { key: "sales", label: "Sales records" },
-          ...(ctx.isOwner ? [{ key: "access" as const, label: "Who can see this" }] : []),
+          ...(isOwner ? [{ key: "access" as const, label: "Who can see this" }] : []),
         ]}
       />
+      {tab === "receipts" && <Receipts isOwner={isOwner} canEdit={canEdit} flash={flash} />}
       {tab === "documents" && <Documents />}
       {tab === "sales" && <Sales />}
-      {tab === "access" && ctx.isOwner && <Access flash={ctx.flash} />}
+      {tab === "access" && isOwner && <Access flash={flash} />}
     </>
   );
 }
@@ -205,10 +208,9 @@ function fileSize(bytes: number | null) {
 
 // ---------------------------------------------------------------- sales records
 
-interface SalesOrder {
+interface SalesOrder extends OrderStatusFields {
   id: number;
   paid_at: string;
-  status: OrderStatus;
   provider: string;
   subtotal_cents: number;
   discount_cents?: number;
@@ -240,11 +242,6 @@ interface SalesReport {
 }
 type Preset = "month" | "lastMonth" | "year" | "custom";
 
-/** A day (YYYY-MM-DD) in the shop's time zone, which is how the API counts days. */
-const shopDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(date);
-/** "Oct 1, 2026" in the shop's time zone, so a sale shows on the day the report counts it, wherever the viewer is. */
-const shopDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "short", day: "numeric" });
 function presetRange(preset: Exclude<Preset, "custom">): [string, string] {
   const [y, m] = shopDay(new Date()).split("-").map(Number);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -304,10 +301,8 @@ function Sales() {
       {
         key: "status",
         header: "Status",
-        width: "120px",
-        render: (o) => (
-          <StatusBadge tone={o.status === "refunded" ? "bad" : "neutral"}>{ORDER_STATUS[o.status]?.label ?? o.status}</StatusBadge>
-        ),
+        width: "150px",
+        render: (o) => <OrderStageBadge order={o} />,
       },
     ],
     [],
@@ -334,7 +329,7 @@ function Sales() {
             <TextField label="To" type="date" value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
           </>
         )}
-        <span className="ad-muted ad-sm">Days in Toronto time · amounts in CAD</span>
+        <span className="ad-muted ad-sm">Days in Calgary time · amounts in CAD</span>
         {report && report.orders.length > 0 && (
           <Button variant="ghost" size="sm" onClick={() => downloadCsv(report)}>
             Download CSV
@@ -432,7 +427,7 @@ function downloadCsv(report: SalesReport) {
 interface Account {
   id: string;
   email: string;
-  role: "staff" | "owner";
+  role: "accountant" | "staff" | "owner";
   can_audit: boolean;
 }
 
@@ -460,16 +455,18 @@ function Access({ flash }: { flash: (m: string) => void }) {
   return (
     <Card title="Who can open Audit" padded>
       <p className="ad-muted" style={{ margin: 0 }}>
-        Owners always can. Turn it on for the staff who help with the books; it takes effect the next time they open the admin.
+        Owners always can. Turn it on for the staff who help with the books; it takes effect the next time they open the admin. For your
+        accountant: they make an account on the website, then set its role to Accountant in Admin &gt; Accounts. An accountant can look and
+        download here, but change nothing, and sees no other admin page.
       </p>
       {!accounts ? (
         <Spinner label="Loading accounts" />
       ) : (
         accounts.map((a) =>
-          a.role === "owner" ? (
+          a.role !== "staff" ? (
             <div key={a.id} className="ad-audit__account">
               <span>{a.email}</span>
-              <span className="ad-muted ad-sm">Owner · always</span>
+              <span className="ad-muted ad-sm">{a.role === "owner" ? "Owner · always" : "Accountant · can only look"}</span>
             </div>
           ) : (
             <Switch key={a.id} checked={a.can_audit} onChange={(v) => set(a, v)} label={a.email} description="Staff" />

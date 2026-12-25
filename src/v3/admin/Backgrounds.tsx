@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useBlended } from "../blend/blend";
+import { adminPhoto, adminResized } from "../photo";
 import { prepareImage } from "./image";
 import type { Ctx } from "./Screens";
 import type { Background, useBackgrounds } from "./photoBackgrounds";
@@ -9,40 +10,69 @@ import { STARTER_BACKGROUNDS, starterUrl, type StarterBackground } from "./start
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
+/** One copy of the background for every preview: wide enough that a landscape one still fills the largest preview's square. */
+const BACKGROUND_WIDTH = 960;
+
+/** The address of a photo's shrunk copy, and the original's once `failed` says that copy did not load. */
+function useSmallCopy(url: string | null, width: number) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const small = url && adminResized(url, width);
+  return { src: small === broken ? url : small, failed: () => setBroken(small) };
+}
+
 /**
  * A transparent product photo as shoppers see it: the cut-out on the shop background (white when there is none), laid out like the server does it
- * (centred inside an 8% margin). Without a cut-out it shows `fallbackUrl`.
+ * (centred inside an 8% margin). Without a cut-out it shows `fallbackUrl`. `width`: how wide a copy of the photo to load, about twice its
+ * size on screen.
  */
 export function BackgroundPreview({
   cutoutUrl,
   background,
   fallbackUrl,
+  width,
   alt,
   onClick,
 }: {
   cutoutUrl: string | null;
   background: Background | null;
   fallbackUrl?: string | null;
+  width: number;
   alt: string;
   onClick?: () => void;
 }) {
+  const cutout = useSmallCopy(cutoutUrl, width);
+  const behind = useSmallCopy(cutoutUrl && (background?.imageUrl ?? null), BACKGROUND_WIDTH);
   // the product blended into the background, as shoppers see it once their copy is made (blend/blendCore.ts)
-  const blendedUrl = useBlended(cutoutUrl, background?.imageUrl ?? null, 480, "pad");
-  if (!cutoutUrl)
+  const blendedUrl = useBlended(cutout.src, behind.src, width, "pad");
+  // a CSS background says nothing when it does not load, so the same address is also tried as a picture
+  useEffect(() => {
+    if (!behind.src) return;
+    const probe = new Image();
+    probe.onerror = behind.failed;
+    probe.src = behind.src;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [behind.src]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!cutout.src)
     return fallbackUrl ? (
-      <img src={fallbackUrl} alt={alt} loading="lazy" onClick={onClick} />
+      <img {...adminPhoto(fallbackUrl, width)} alt={alt} loading="lazy" onClick={onClick} />
     ) : (
       <div className="ad-photoq__none">No photo</div>
     );
   return (
     <div
       className="ad-bgpreview"
-      style={background ? { backgroundImage: `url("${background.imageUrl}")` } : undefined}
+      style={behind.src ? { backgroundImage: `url("${behind.src}")` } : undefined}
       onClick={onClick}
       role="img"
       aria-label={`${alt}, on ${background?.name ?? "white"}`}
     >
-      {blendedUrl ? <img className="is-blended" src={blendedUrl} alt="" /> : <img src={cutoutUrl} alt="" loading="lazy" />}
+      {blendedUrl ? (
+        <img className="is-blended" src={blendedUrl} alt="" />
+      ) : (
+        <img src={cutout.src} alt="" loading="lazy" onError={cutout.failed} />
+      )}
     </div>
   );
 }

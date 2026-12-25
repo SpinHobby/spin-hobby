@@ -20,26 +20,35 @@ export interface CheckoutConfig {
 export function PayPalPay({
   clientId,
   disabled,
+  charging,
   createOrder,
   onApprove,
+  onCancel,
   onError,
 }: {
   clientId: string;
   disabled: boolean;
+  /** The approved payment is being taken: the buttons are off, and say so, until it has answered. */
+  charging: boolean;
   createOrder: () => Promise<string>;
   onApprove: (paypalOrderId: string) => Promise<void>;
+  /** The shopper closed the PayPal window without paying. */
+  onCancel: () => void;
   onError: (message: string) => void;
 }) {
   return (
     <PayPalScriptProvider options={{ clientId, currency: "CAD", intent: "capture", components: "buttons" }}>
       <PayPalButtons
         style={{ layout: "vertical", shape: "rect", label: "pay", height: 46 }}
-        disabled={disabled}
-        forceReRender={[disabled]}
+        disabled={disabled || charging}
+        forceReRender={[disabled]} // not `charging`: turning them off for a payment they started doesn't make them again
         createOrder={() => createOrder()}
         onApprove={(data) => onApprove(data.orderID)}
+        onCancel={() => onCancel()}
         onError={(err) => onError(err instanceof Error ? err.message : "PayPal couldn't complete the payment.")}
       />
+      {/* on the page from the start and empty, so the words put into it are announced */}
+      <div role="status">{charging && <p className="co-note co-hint">Processing your payment…</p>}</div>
     </PayPalScriptProvider>
   );
 }
@@ -105,6 +114,7 @@ function loadScript(src: string) {
 export function SquarePay({
   config,
   disabled,
+  describedBy,
   amountLabel,
   amountCents,
   onMethods,
@@ -114,6 +124,8 @@ export function SquarePay({
 }: {
   config: CheckoutConfig;
   disabled: boolean;
+  /** The id of what says why paying is off (an earlier payment being checked, details missing), for screen readers. */
+  describedBy?: string;
   amountLabel: string;
   /** The order total in cents (null until the quote is in), shown on the Apple Pay / Google Pay sheet. */
   amountCents: number | null;
@@ -260,6 +272,7 @@ export function SquarePay({
             type="button"
             className="co-wallet co-wallet--apple"
             aria-label={`Pay ${amountLabel} with Apple Pay`}
+            aria-describedby={describedBy}
             disabled={disabled || busy}
             onClick={() => payWithWallet(wallets.apple!)}
           />
@@ -288,7 +301,13 @@ export function SquarePay({
       {ENVIRONMENT === "local" && config.squareEnv === "sandbox" && <SandboxTestCard />}
       <div id="sq-card" className="co-square__card" />
       {!ready && <div className="sh-skeleton" style={{ height: 48 }} />}
-      <button type="button" className="sh-btn co-pay-btn" disabled={disabled || !ready || busy} onClick={submit}>
+      <button
+        type="button"
+        className="sh-btn co-pay-btn"
+        disabled={disabled || !ready || busy}
+        aria-describedby={describedBy}
+        onClick={submit}
+      >
         {busy ? "Processing…" : `Pay ${amountLabel}`}
       </button>
     </div>

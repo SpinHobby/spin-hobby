@@ -5,12 +5,12 @@ import { normalizeStatus, price, type Currency } from "../format";
 import { productPhoto } from "../photo";
 import type { Product } from "../types";
 import { productPath } from "./data";
-import { useAddOns, useBoughtTogether } from "./suggestionData";
+import { type ArrivalKind, useAddOns, useArrivalKinds, useBoughtTogether } from "./suggestionData";
 import { PriceTag } from "./ProductViews";
 
 /**
  * Suggestions worked out from the shop's own paid orders (spin-hobby-server: src/modules/catalog/recommendations.service.ts),
- * and the product page's "email me new pre-orders" box (src/modules/reminders).
+ * and the product page's "email me" box for new pre-orders and new arrivals (src/modules/reminders).
  */
 
 /** "Frequently bought together" on a product page: this item plus what was bought with it, ticked, and one button for all. */
@@ -86,7 +86,12 @@ export function CheckoutAddOns({ itemIds, currency, onAdd }: { itemIds: string[]
             </span>
             <span className="sf-pick__name">{p.name}</span>
           </span>
-          <button type="button" className="sf-pick__add" onClick={() => onAdd(p)} aria-label={`Add ${p.name} to this order`}>
+          <button
+            type="button"
+            className="sf-pick__add"
+            onClick={() => onAdd(p)}
+            aria-label={`+ ${price(p.priceCents, currency)}: add ${p.name} to this order`}
+          >
             + {price(p.priceCents, currency)}
           </button>
         </div>
@@ -95,38 +100,59 @@ export function CheckoutAddOns({ itemIds, currency, onAdd }: { itemIds: string[]
   );
 }
 
+/** One tick box of the follow box: the list it joins (the API's path) and what it follows. */
+interface FollowOption {
+  path: "/follows" | "/arrival-follows";
+  kind: ArrivalKind;
+  name: string;
+}
+const optionKey = (o: FollowOption) => `${o.path}/${o.kind}`;
+
+/** What this product offers to follow for new pre-orders: its series and its maker. */
+const preorderOptions = (p: Pick<Product, "series" | "manufacturer">): FollowOption[] => [
+  ...(p.series ? [{ path: "/follows", kind: "series", name: p.series } as const] : []),
+  ...(p.manufacturer ? [{ path: "/follows", kind: "maker", name: p.manufacturer } as const] : []),
+];
+/** And for new arrivals in stock: its series, its maker and its character. */
+const arrivalOptions = (p: Pick<Product, "series" | "manufacturer" | "character">): FollowOption[] => [
+  ...(p.series ? [{ path: "/arrival-follows", kind: "series", name: p.series } as const] : []),
+  ...(p.manufacturer ? [{ path: "/arrival-follows", kind: "maker", name: p.manufacturer } as const] : []),
+  ...(p.character ? [{ path: "/arrival-follows", kind: "character", name: p.character } as const] : []),
+];
+
 /**
  * "Email me new pre-orders from Frieren / Good Smile Company": the series and the maker of this product, ticked, and an email
- * (filled in when known). One email per new pre-order batch; every email has a stop link.
+ * (filled in when known). Where the server offers it, also "Tell me when more Frieren arrives", and new arrivals from the maker or with
+ * the character: a separate yes, so those start unticked. Every email has a stop link.
  */
 export function FollowBox({ p, email }: { p: Product; email: string | null }) {
-  const options = [
-    p.series ? { kind: "series" as const, name: p.series } : null,
-    p.manufacturer ? { kind: "maker" as const, name: p.manufacturer } : null,
-  ].filter((o): o is { kind: "series" | "maker"; name: string } => o !== null);
+  const arrivalKinds = useArrivalKinds();
+  const preorders = preorderOptions(p);
+  const arrivals = arrivalOptions(p).filter((o) => arrivalKinds.includes(o.kind));
   const [value, setValue] = useState(email ?? "");
-  const [picked, setPicked] = useState<Set<string>>(new Set(options.map((o) => o.name)));
+  const [picked, setPicked] = useState<Set<string>>(new Set(preorders.map(optionKey)));
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState("");
   useEffect(() => {
     setState("idle");
     setError("");
-    setPicked(new Set([p.series, p.manufacturer].filter((x): x is string => !!x)));
+    setPicked(new Set(preorderOptions({ series: p.series, manufacturer: p.manufacturer }).map(optionKey)));
   }, [p.id, p.series, p.manufacturer]);
   useEffect(() => {
     if (email) setValue((cur) => cur || email);
   }, [email]);
-  if (!options.length) return null;
+  if (!preorders.length && !arrivals.length) return null;
 
+  const chosen = (options: FollowOption[]) => options.filter((o) => picked.has(optionKey(o)));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const chosen = options.filter((o) => picked.has(o.name));
-    if (!chosen.length) return setError("Tick at least one.");
+    const follows = chosen([...preorders, ...arrivals]);
+    if (!follows.length) return setError("Tick at least one.");
     setState("busy");
     setError("");
     try {
-      for (const o of chosen)
-        await api("/follows", { method: "POST", body: JSON.stringify({ email: value.trim(), kind: o.kind, name: o.name }) });
+      for (const o of follows)
+        await api(o.path, { method: "POST", body: JSON.stringify({ email: value.trim(), kind: o.kind, name: o.name }) });
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save that.");
@@ -134,42 +160,67 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
     }
   };
 
-  if (state === "done")
+  if (state === "done") {
+    const names = (options: FollowOption[]) =>
+      [...new Set(options.map((o) => o.name))].reduce((list, name, i, all) => list + (i < all.length - 1 ? ", " : " and ") + name);
+    const when = [
+      chosen(preorders).length ? `new pre-orders open for ${names(chosen(preorders))}` : "",
+      chosen(arrivals).length ? `something new arrives for ${names(chosen(arrivals))}` : "",
+    ].filter(Boolean);
     return (
       <div className="sf-follow is-done" role="status">
-        ✓ We'll email {value.trim()} when new pre-orders open for{" "}
-        {options
-          .filter((o) => picked.has(o.name))
-          .map((o) => o.name)
-          .join(" and ")}
-        .
+        ✓ We'll email {value.trim()} when {when.join(" and when ")}.
       </div>
     );
+  }
+  const boxes = (options: FollowOption[], labelId: string) => (
+    <div className="sf-follow__options" role="group" aria-labelledby={labelId}>
+      {options.map((o) => (
+        <label key={optionKey(o)}>
+          <input
+            type="checkbox"
+            checked={picked.has(optionKey(o))}
+            onChange={() =>
+              setPicked((cur) => {
+                const next = new Set(cur);
+                if (next.has(optionKey(o))) next.delete(optionKey(o));
+                else next.add(optionKey(o));
+                return next;
+              })
+            }
+          />
+          {o.path === "/arrival-follows" && o.kind === "series" ? (
+            `Tell me when more ${o.name} arrives`
+          ) : (
+            <>
+              {o.name} <span className="sf-muted">({o.kind})</span>
+            </>
+          )}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <form className="sf-follow" onSubmit={submit} aria-labelledby="follow-title">
       <div id="follow-title" className="sf-follow__title">
-        Get new pre-orders first
+        {arrivals.length ? "Hear about new items first" : "Get new pre-orders first"}
       </div>
-      <p className="sf-muted">An email when a new pre-order opens from:</p>
-      <div className="sf-follow__options">
-        {options.map((o) => (
-          <label key={o.kind}>
-            <input
-              type="checkbox"
-              checked={picked.has(o.name)}
-              onChange={() =>
-                setPicked((cur) => {
-                  const next = new Set(cur);
-                  if (next.has(o.name)) next.delete(o.name);
-                  else next.add(o.name);
-                  return next;
-                })
-              }
-            />
-            {o.name} <span className="sf-muted">({o.kind === "series" ? "series" : "maker"})</span>
-          </label>
-        ))}
-      </div>
+      {preorders.length > 0 && (
+        <>
+          <p id="follow-preorders" className="sf-muted">
+            An email when a new pre-order opens from:
+          </p>
+          {boxes(preorders, "follow-preorders")}
+        </>
+      )}
+      {arrivals.length > 0 && (
+        <>
+          <p id="follow-arrivals" className="sf-muted">
+            At most one email a day about new items in stock:
+          </p>
+          {boxes(arrivals, "follow-arrivals")}
+        </>
+      )}
       <div className="sf-follow__row">
         <input
           className="sh-input"
@@ -185,7 +236,9 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
         </button>
       </div>
       {error && <span className="sf-error">{error}</span>}
-      <span className="sf-muted sf-follow__small">Only pre-order news for what you tick. Every email has a link to stop.</span>
+      <span className="sf-muted sf-follow__small">
+        {arrivals.length ? "Only news about what you tick." : "Only pre-order news for what you tick."} Every email has a link to stop.
+      </span>
     </form>
   );
 }

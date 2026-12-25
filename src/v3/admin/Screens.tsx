@@ -2,18 +2,38 @@ import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { dayLabel, discountPct, money, monthLabel, relativeAge, shortDate, statusLabel } from "../format";
+import { dayLabel, discountPct, money, monthLabel, relativeAge, statusLabel } from "../format";
 import { ProductCard, type CardActions } from "../storefront/ProductViews";
 import { HeroRow } from "../storefront/Storefront";
-import { BACKDROP_PHOTOS, MAX_ADS, MAX_PICKED, adTiming, dealBackdrops, type AdBackdrop } from "../../components/shop/adRules";
+import {
+  BACKDROP_PHOTOS,
+  MAX_ADS,
+  MAX_PICKED,
+  PRODUCTS_HERO_ID,
+  SEEN_ADS,
+  adTiming,
+  dealBackdrops,
+  eventHold,
+  isWelcomeAd,
+  productsHero,
+  type AdBackdrop,
+  type BannerAd,
+} from "../../components/shop/adRules";
 import { resized, type PhotoFrame } from "../photo";
+import { AdEventField } from "./AdEventField";
+import { BannerPhotoFocus } from "./BannerPhotoFocus";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
 import { useEscape } from "../hooks";
 import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, StoreSettings } from "../types";
+import { BoxPhotosCheck, ConditionFields } from "./ConditionFields";
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
+import { WeekByWeek } from "./WeekByWeek";
+import { TrafficTests } from "./TrafficTests";
+import { SalesBySource } from "./SalesBySource";
+import { EmailList } from "./EmailList";
 import { EmailUsage } from "./EmailUsage";
 import { SearchMisses } from "./SearchMisses";
 import { GleamshelfStats } from "./GleamshelfStats";
@@ -40,35 +60,53 @@ import {
 } from "./catalog";
 import { CategorySelect } from "./Categories";
 import { buildTree, indentLabel } from "../categoryTree";
-import { addressLine, customerName, ORDER_STATUS, type AdminData, type Screen } from "./data";
+import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, DataTable, Drawer, EmptyState, FilterChips, SearchInput, Skeleton, Toolbar, type Column } from "../../components";
+import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
+import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
+import { ProductShipping } from "./ShippingRange";
+import { PackedSizeCounts } from "./PackedSizeCounts";
+import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize";
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
+import { PhotoSizeCard } from "./PhotoSizeCard";
 import { PageLayoutCard } from "./PageLayout";
+import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
 import { RedoDialog } from "./Redo";
 import { LabelsDialog } from "./Labels";
 import { useSeriesList } from "./seriesList";
+import { useCharacterSuggestions } from "./characterHealth";
+import { OrderPickupAndGift } from "./OrderPickup";
+import { OrderLabel } from "./OrderLabel";
+import { unusedLabel, useShippingLabel, voidLabelWords } from "./shippingLabel";
+import { isPickupOrder, pickupLabel } from "./orderDelivery";
+import { OrderStageBadge } from "./OrderStageBadge";
+import { can, refundedOf, type StagedOrder } from "./orderStage";
+import { shopDate, shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 import { MoveToSquareDialog, SourceBadge, VisibilityToggle } from "./ProductSource";
 import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
+import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
+import { cancelledUnpaidWords, refundErrorToast } from "./orderPayment";
+import { PaymentNotice } from "./PaymentWords";
+import { transitRange } from "../shopTransit";
 
 export interface Ctx {
   data: AdminData;
   setData: Dispatch<SetStateAction<AdminData>>;
   reload: () => void;
   isOwner: boolean;
-  flash: (m: string) => void;
+  flash: (m: ToastInput) => void;
   go: (s: Screen, extra?: { productFilter?: string; orderTab?: string }) => void;
   productFilter: string;
   setProductFilter: (f: string) => void;
@@ -101,7 +139,8 @@ const PREVIEW_ACTIONS: CardActions = {
 
 /** Mirrors the server's product_status() so previews match what shoppers will see after saving. */
 function previewStatus(availability: Availability, stock: number | null, orderBy: string | null, lowThreshold: number): Product["status"] {
-  if (availability === "preorder") return orderBy && Date.parse(orderBy) < Date.now() - 86_400_000 ? "closed" : "pre";
+  // open until the end of the order-by day on the shop's clock, as the server and the storefront say (docs/SHOP-TIME.md)
+  if (availability === "preorder") return orderBy && Date.now() > Date.parse(shopDayEndIso(orderBy) ?? "") ? "closed" : "pre";
   if (stock == null) return "in";
   if (stock <= 0) return "out";
   return stock <= lowThreshold ? "low" : "in";
@@ -123,7 +162,7 @@ function StorefrontPreview({ label, children, className = "" }: { label: string;
 export function DashboardScreen({ ctx }: { ctx: Ctx }) {
   const d = ctx.data.dashboard;
   const loading = ctx.data.loading;
-  const toShip = ctx.data.orders.filter((o) => o.status === "paid" || o.status === "fulfilled");
+  const toShip = ctx.data.orders.filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o));
   const ordersToday = d?.ordersToday ?? 0;
   const kpis = [
     {
@@ -251,9 +290,13 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <ShopperFunnel />
+      <WeekByWeek />
+      <TrafficTests />
+      {ctx.isOwner && <SalesBySource />}
       <GleamshelfStats />
       <SearchMisses flash={ctx.flash} />
       <EmailUsage />
+      {isOn("emailSignup") && ctx.isOwner && <EmailList flash={ctx.flash} />}
     </>
   );
 }
@@ -1071,18 +1114,25 @@ function ProductDrawer({
     compareAt: p.compareAtCents ? (p.compareAtCents / 100).toFixed(2) : "",
     maxPer: p.maxPerCustomer ? String(p.maxPerCustomer) : "",
     series: p.series ?? "",
+    character: p.character ?? "",
+    version: p.version ?? "",
     maker: p.manufacturer ?? "",
     line: p.productLine ?? "",
     type: p.productType ?? "",
     jan: p.janCode ?? "",
+    condition: p.condition ?? "",
+    boxCondition: p.boxCondition ?? "",
+    photosShowBox: p.photosShowBox ?? false,
     categoryId: p.categoryId ?? "",
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  const [size, setSize] = useState(() => packedSizeForm(p));
   const [busy, setBusy] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const { list: seriesList } = useSeriesList();
+  const characterNames = useCharacterSuggestions();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const squareUrl = `https://app.squareup.com/dashboard/items/library/${encodeURIComponent(p.id)}`;
@@ -1100,6 +1150,11 @@ function ProductDrawer({
     }
     if (form.availability === "preorder" && !form.orderBy) {
       ctx.flash("Pre-orders need an order-by date");
+      return;
+    }
+    const packedSize = size && readPackedSize(size);
+    if (size && !packedSize) {
+      ctx.flash("The packed size needs whole numbers above 0, or blanks");
       return;
     }
     const priceCents = Math.round(Number(catalog.price) * 100);
@@ -1128,11 +1183,19 @@ function ProductDrawer({
         compare_at_cents: compare ?? "",
         max_per_customer: maxPer ?? "",
         series: form.series.trim(),
+        character: form.character.trim(),
+        product_version: form.version.trim(),
         manufacturer: form.maker.trim(),
         product_line: form.line.trim(),
         product_type: form.type.trim(),
+        ...(isOn("productCondition") && {
+          condition: form.condition,
+          box_condition: form.boxCondition,
+          photos_show_box: form.photosShowBox,
+        }),
         jan_code: form.jan.trim(),
         category_id: form.categoryId || null,
+        ...(packedSize && packedSizeColumns(packedSize)),
       });
       onSaved({
         availability: form.availability,
@@ -1141,11 +1204,17 @@ function ProductDrawer({
         compareAtCents: compare,
         maxPerCustomer: maxPer,
         series: form.series.trim() || null,
+        character: form.character.trim() || null,
+        version: form.version.trim() || null,
         manufacturer: form.maker.trim() || null,
         productLine: form.line.trim() || null,
         productType: form.type.trim() || null,
+        condition: form.condition || null,
+        boxCondition: form.boxCondition || null,
+        photosShowBox: form.photosShowBox,
         janCode: form.jan.trim() || null,
         categoryId: form.categoryId || null,
+        ...packedSize,
       });
       ctx.flash("Product saved");
       onClose();
@@ -1352,6 +1421,9 @@ function ProductDrawer({
                   ? null
                   : p.category,
               series: form.series.trim() || null,
+              character: form.character.trim() || null,
+              version: form.version.trim() || null,
+              productType: form.type.trim() || null,
               janCode: form.jan.trim() || null,
               compareAtCents: compare && Number.isFinite(compare) ? compare : null,
               releaseMonth: form.release || null,
@@ -1426,6 +1498,32 @@ function ProductDrawer({
             </label>
             <SeriesSelect value={form.series} onChange={(name) => setForm((f) => ({ ...f, series: name }))} list={seriesList} />
             <label className="ad-field">
+              <span className="ad-field__top">
+                Character <small>optional</small>
+              </span>
+              <input
+                className="sh-input"
+                maxLength={120}
+                list="ad-character-suggestions"
+                placeholder="e.g. Hatsune Miku"
+                value={form.character}
+                onChange={set("character")}
+              />
+              <datalist id="ad-character-suggestions">
+                {characterNames.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <small className="ad-muted">Pick a name already in use when one fits, so a character is spelled one way.</small>
+            </label>
+            <label className="ad-field">
+              <span className="ad-field__top">
+                Version <small>optional</small>
+              </span>
+              <input className="sh-input" maxLength={80} placeholder="e.g. Flower Dress" value={form.version} onChange={set("version")} />
+              <small className="ad-muted">The version its box names. A figure's card reads "Character, Version".</small>
+            </label>
+            <label className="ad-field">
               Maker
               <input className="sh-input" maxLength={120} placeholder="e.g. Banpresto" value={form.maker} onChange={set("maker")} />
             </label>
@@ -1445,11 +1543,33 @@ function ProductDrawer({
               />
               <ProductTypeOptions />
             </label>
+            {isOn("productCondition") && (
+              <>
+                <ConditionFields
+                  condition={form.condition}
+                  boxCondition={form.boxCondition}
+                  onChange={(picked) => setForm((f) => ({ ...f, ...picked }))}
+                />
+                <BoxPhotosCheck checked={form.photosShowBox} onChange={(photosShowBox) => setForm((f) => ({ ...f, photosShowBox }))} />
+              </>
+            )}
             <label className="ad-field">
               JAN code
               <input className="sh-input" inputMode="numeric" value={form.jan} onChange={set("jan")} />
             </label>
           </div>
+          {size && (
+            <ProductShipping
+              productId={p.id}
+              size={size}
+              onChange={setSize}
+              unsaved={
+                JSON.stringify(size) !== JSON.stringify(packedSizeForm(p)) ||
+                form.categoryId !== (p.categoryId ?? "") ||
+                (manual && Math.round(Number(catalog.price) * 100) !== p.priceCents)
+              }
+            />
+          )}
           {isOn("rewards") && <ProductPoints productId={p.id} isOwner={ctx.isOwner} />}
           {p.alertsWaiting !== undefined && (
             <div className="ad-callout">
@@ -1481,123 +1601,36 @@ function ProductDrawer({
 }
 
 // ================================================================ Orders
-const ORDER_TABS: Record<string, (o: Order) => boolean> = {
-  All: () => true,
-  "To ship": (o) => o.status === "paid" || o.status === "fulfilled",
-  "Pre-order": (o) => o.status === "preorder_reserved",
-  Shipped: (o) => o.status === "shipped",
-  Refunded: (o) => o.status === "refunded",
-};
-
-export function OrdersScreen({ ctx }: { ctx: Ctx }) {
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const handler = (e: Event) => setOpenId((e as CustomEvent<number>).detail);
-    window.addEventListener("ad:open-order", handler);
-    return () => window.removeEventListener("ad:open-order", handler);
-  }, []);
-  const orders = ctx.data.orders;
-  const q = query.trim().toLowerCase().replace(/^#/, "");
-  const rows = orders
-    .filter(ORDER_TABS[ctx.orderTab] ?? (() => true))
-    .filter((o) => !q || String(o.id).includes(q) || o.billing_email.includes(q) || customerName(o).toLowerCase().includes(q));
-  const open = orders.find((o) => o.id === openId) ?? null;
-  const columns: Column<Order>[] = [
-    { key: "id", header: "Order", width: "80px", render: (o) => <span style={{ fontWeight: 800 }}>#{o.id}</span> },
-    {
-      key: "customer",
-      header: "Customer",
-      width: "1.6fr",
-      render: (o) => (
-        <>
-          <div className="ui-ellipsis" style={{ fontWeight: 600 }}>
-            {customerName(o)}
-          </div>
-          <div className="ui-muted ui-sm ui-ellipsis">{o.billing_email}</div>
-        </>
-      ),
-    },
-    {
-      key: "items",
-      header: "Items",
-      width: "1.4fr",
-      render: (o) => (
-        <span className="ui-text2 ui-ellipsis" style={{ display: "block" }}>
-          {(o.order_items ?? []).map((i) => i.name).join(", ") || "—"}
-        </span>
-      ),
-    },
-    { key: "placed", header: "Placed", width: "110px", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
-    {
-      key: "pay",
-      header: "Pay",
-      width: "80px",
-      render: (o) => <span className="ui-text2 ui-sm">{o.provider === "square" ? "Square" : "PayPal"}</span>,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: "110px",
-      render: (o) => {
-        const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-        return (
-          <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-            {st.label}
-          </span>
-        );
-      },
-    },
-    {
-      key: "total",
-      header: "Total",
-      width: "100px",
-      align: "right",
-      render: (o) => <span style={{ fontWeight: 800 }}>{money(o.total_cents)}</span>,
-    },
-  ];
-
-  return (
-    <>
-      <Toolbar>
-        <SearchInput label="Search orders" placeholder="Search order #, email or name…" value={query} onChange={setQuery} />
-        <FilterChips
-          label="Order status"
-          value={ctx.orderTab}
-          onChange={ctx.setOrderTab}
-          options={Object.keys(ORDER_TABS).map((n) => ({ key: n, label: n, count: orders.filter(ORDER_TABS[n]).length }))}
-        />
-      </Toolbar>
-      <DataTable
-        label="Orders"
-        columns={columns}
-        rows={rows}
-        rowKey={(o) => o.id}
-        onRowClick={(o) => setOpenId(o.id)}
-        selectedKey={openId}
-        loading={ctx.data.loading}
-        minWidth={780}
-        roomy
-        empty={orders.length ? "No orders in this view." : "No orders yet. Paid web orders appear here automatically."}
-      />
-      {open && <OrderDrawer key={open.id} ctx={ctx} o={open} onClose={() => setOpenId(null)} />}
-    </>
-  );
-}
-
+// The Orders list is OrdersScreen.tsx (pages, refresh, batch slips, export); one order's drawer is here.
 const CARRIERS = ["Canada Post", "UPS", "Purolator", "FedEx", "USPS", "Other"];
 
-function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
+export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => void }) {
   const [tracking, setTracking] = useState(o.tracking_number ?? "");
   const [carrier, setCarrier] = useState(o.carrier ?? "Canada Post");
   const [busy, setBusy] = useState<"" | "ship" | "refund" | "slip">("");
   const [confirmRefund, setConfirmRefund] = useState(false);
-  const st = ORDER_STATUS[o.status] ?? ORDER_STATUS.pending;
-  const canShip = o.status === "paid" || o.status === "fulfilled";
-  const canRefund = ["paid", "preorder_reserved", "shipped", "fulfilled"].includes(o.status);
+  // the order's one status and what can be done with it are the server's (orderStage.ts): never Mark shipped or tracking for a pickup,
+  // never Refund or Mark shipped on a cancelled or fully refunded order
+  const stage = (o as StagedOrder).stage;
+  const canShip = can(o, "ship");
+  const canRefund = can(o, "refund");
+  const refunded = refundedOf(o);
   const provider = o.provider === "square" ? "Square" : "PayPal";
-  const update = (patch: Partial<Order>) =>
+  const label = unusedLabel(o, useShippingLabel(o).data?.label);
+  const patchOrder = (patch: Partial<StagedOrder>) =>
     ctx.setData((d) => ({ ...d, orders: d.orders.map((x) => (x.id === o.id ? { ...x, ...patch } : x)) }));
+  /** Shows a change at once, then reads the order again, so its stage and actions are the server's after every step. */
+  const update = (patch: Partial<StagedOrder>) => {
+    patchOrder(patch);
+    api<{ order: StagedOrder }>(`/admin/orders/${o.id}`)
+      .then((r) => patchOrder(r.order))
+      .catch(() => undefined);
+  };
+
+  const fillFromLabel = useCallback((labelCarrier: string, trackingNumber: string) => {
+    setCarrier(labelCarrier);
+    setTracking(trackingNumber);
+  }, []);
 
   const ship = async () => {
     if (!tracking.trim()) {
@@ -1630,11 +1663,11 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
       });
       update({ status: res.status });
       ctx.flash(
-        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+        `Refund issued via ${provider}${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}${label ? ` · ${voidLabelWords(label)}` : ""}`,
       );
-      onClose();
+      if (!label) onClose();
     } catch (e) {
-      ctx.flash(errMsg(e));
+      ctx.flash(refundErrorToast(e));
       setConfirmRefund(false);
     } finally {
       setBusy("");
@@ -1669,34 +1702,49 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
       footerSpread
       footer={
         <>
-          <button
-            type="button"
-            className="sh-btn sh-btn--danger"
-            onClick={refund}
-            disabled={!canRefund || !ctx.isOwner || busy !== ""}
-            title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
-          >
-            {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
-          </button>
+          {isOn("orderRefundTools") ? (
+            <OrderMoneyActions
+              order={o}
+              label={label}
+              isOwner={ctx.isOwner}
+              disabled={busy !== ""}
+              flash={ctx.flash}
+              update={update}
+              onClose={onClose}
+            />
+          ) : (
+            canRefund && (
+              <button
+                type="button"
+                className="sh-btn sh-btn--danger"
+                onClick={refund}
+                disabled={!ctx.isOwner || busy !== ""}
+                title={!ctx.isOwner ? "Only the owner can issue refunds" : undefined}
+              >
+                {busy === "refund" ? "Refunding…" : confirmRefund ? `Confirm refund ${money(o.total_cents)}` : "Refund"}
+              </button>
+            )
+          )}
           <div className="ad-row-gap">
             <button type="button" className="sh-btn sh-btn--ghost" onClick={packingSlip} disabled={busy !== ""}>
               Packing slip
             </button>
-            <button type="button" className="sh-btn" onClick={ship} disabled={!canShip || busy !== ""}>
-              {busy === "ship" ? "Saving…" : "Mark shipped"}
-            </button>
+            {canShip && (
+              <button type="button" className="sh-btn" onClick={ship} disabled={busy !== ""}>
+                {busy === "ship" ? "Saving…" : "Mark shipped"}
+              </button>
+            )}
           </div>
         </>
       }
     >
       <div className="ad-between">
-        <span className="sh-badge" style={{ background: st.bg, color: st.fg }}>
-          {st.label}
-        </span>
+        <OrderStageBadge order={o} />
         <span className="ad-muted" style={{ fontSize: 13 }}>
-          {shortDate(o.created_at)} · via {provider}
+          {shopDate(o.created_at)} · via {provider}
         </span>
       </div>
+      <PaymentNotice o={o} />
       <div>
         <div className="ad-label">Customer</div>
         <div className="ad-strong">{customerName(o)}</div>
@@ -1717,6 +1765,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
       </div>
+      <OrderPickupAndGift o={o} flash={ctx.flash} update={update} />
       <div>
         <div className="ad-label">Items</div>
         {(o.order_items ?? []).map((it) => (
@@ -1737,7 +1786,7 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           </div>
         )}
         <div className="ad-between ad-text2" style={{ paddingTop: 10, fontSize: 13.5 }}>
-          <span>Shipping ({o.shipping_method === "express" ? "Express" : "Standard"})</span>
+          <span>{pickupLabel(o) ?? `Shipping (${o.shipping_method === "express" ? "Express" : "Standard"})`}</span>
           <span>{o.shipping_cents ? money(o.shipping_cents) : "Free"}</span>
         </div>
         {o.tax_cents > 0 && (
@@ -1750,19 +1799,33 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
           <span>Total</span>
           <span>{money(o.total_cents)}</span>
         </div>
+        {isOn("orderRefundTools") && <RefundedSoFar order={o} />}
       </div>
-      {o.status === "shipped" && o.tracking_number ? (
+      {(stage === "cancelled" || stage === "refunded") && (
+        <div className="ad-callout">
+          <span>
+            <b>{stage === "cancelled" ? "Cancelled" : "Refunded"}</b>
+            {refunded > 0
+              ? ` · ${money(refunded)} refunded to the buyer`
+              : o.status === "cancelled"
+                ? cancelledUnpaidWords(o) // let go unpaid: never paid, or while its payment was unanswered (orderPayment.ts)
+                : " · refunded before amounts were recorded here"}
+          </span>
+        </div>
+      )}
+      {isOn("shippingLabels") && <OrderLabel o={o} isOwner={ctx.isOwner} flash={ctx.flash} onLabel={fillFromLabel} />}
+      {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
         <div className="ad-callout">
           <span>
             Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
           </span>
         </div>
-      ) : (
+      ) : canShip ? (
         <div className="ad-grid2 ad-grid2--track">
           <label className="ad-field">
             Carrier
-            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)} disabled={!canShip}>
-              {CARRIERS.map((c) => (
+            <select className="sh-input" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
+              {(CARRIERS.includes(carrier) ? CARRIERS : [...CARRIERS, carrier]).map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -1774,11 +1837,10 @@ function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: () => v
               placeholder="Canada Post / UPS tracking"
               value={tracking}
               onChange={(e) => setTracking(e.target.value)}
-              disabled={!canShip}
             />
           </label>
         </div>
-      )}
+      ) : null}
     </Drawer>
   );
 }
@@ -1789,6 +1851,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   headline: "headline",
   subheading: "subheading",
   image_url: "imageUrl",
+  photo_focus: "photoFocus",
   link_url: "linkUrl",
   is_visible: "isVisible",
   sort_order: "sortOrder",
@@ -1796,6 +1859,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   button_text: "buttonText",
   starts_at: "startsAt",
   ends_at: "endsAt",
+  event_id: "eventId",
   backdrop: "backdrop",
   product_ids: "productIds",
 };
@@ -1818,6 +1882,9 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
       ctx.flash("Ad saved");
     } catch (e) {
       ctx.flash(errMsg(e));
+      // the event decides whether the ad reads "Showing now", so a refused choice goes back to what the shop still has
+      if ("event_id" in patch)
+        ctx.setData((d) => ({ ...d, slides: d.slides.map((x) => (x.id === s.id ? { ...x, event_id: s.event_id } : x)) }));
     }
   };
 
@@ -1867,8 +1934,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     }
   };
 
-  // What shoppers see now: switched on and inside its dates, with the pictures the shop would put behind each (adRules.ts).
-  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live");
+  // What shoppers see now: switched on, inside its dates and not waiting for its event, with the pictures the shop would put behind
+  // each (adRules.ts).
+  const savedEvents = ctx.data.events.filter(isSavedEvent);
+  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live" && !eventHold(sl, savedEvents));
   const recent = useMemo(
     () =>
       ctx.data.products
@@ -1882,12 +1951,17 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     (productId: string, focus: Record<string, PhotoFrame>) => setFaces((f) => ({ ...f, [productId]: focus })),
     [],
   );
-  const visibleSlides = useMemo(() => {
+  const visibleSlides = useMemo((): BannerAd[] => {
+    const framed = (products: Product[]) => products.map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p));
+    const welcome = ctx.data.previewSlides.filter(isWelcomeAd).flatMap((sl) => sl.products ?? []);
+    const hero = liveSlides.length ? null : productsHero(framed([...welcome, ...recent]));
+    if (hero) return [hero];
     const shown = liveSlides.length ? liveSlides : ctx.data.previewSlides;
     const dealt = dealBackdrops(shown, ctx.data.products, recent);
-    return shown.map((sl, i) => ({ ...sl, products: dealt[i].map((p) => (faces[p.id] ? { ...p, focus: faces[p.id] } : p)) }));
+    return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  }, [slides, ctx.data.events, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
   const moveFeatured = async (i: number, dir: number) => {
@@ -1911,13 +1985,14 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
         label={
           liveSlides.length
             ? `Home page banner · ${liveSlides.length} ad${liveSlides.length === 1 ? "" : "s"} showing now`
-            : "Home page banner · no ad is showing, so the default welcome ads show"
+            : `Home page banner · no ad is showing, so ${showsProductsHero ? "a few items in stock" : "the default welcome ads"} show`
         }
         className="ad-preview--hero"
       >
         <HeroRow
           key={visibleSlides.map((sl) => sl.id).join("|") + JSON.stringify(faces)}
           slides={visibleSlides}
+          currency="CAD"
           closingSoon={closingSoon}
           maxOff={maxOff}
           onPreorders={() => {}}
@@ -1946,7 +2021,16 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             first ad is seen the most, so put the most important one first. Each ad can have a button, dates to show between, and its own
             pictures behind it.
           </p>
-          {slides.length === 0 && <Empty>No ads yet. The home page shows its default welcome ads until you add one.</Empty>}
+          {liveSlides.length > SEEN_ADS && (
+            <p className="ad-muted ad-sm ad-ads__help">
+              {liveSlides.length} ads are showing at once. Few shoppers stay long enough to see the ones after the first {SEEN_ADS}.
+            </p>
+          )}
+          {slides.length === 0 && (
+            <Empty>
+              No ads yet. The home page shows {showsProductsHero ? "a few items in stock" : "its default welcome ads"} until you add one.
+            </Empty>
+          )}
           {slides.map((s, i) => (
             <SlideRow
               key={s.id}
@@ -1954,6 +2038,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
               first={i === 0}
               last={i === slides.length - 1}
               onMove={(d) => move(i, d)}
+              events={savedEvents}
               products={ctx.data.products}
               onFaces={onFaces}
               onSave={(patch) => saveSlide(s, patch)}
@@ -2008,6 +2093,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             </div>
           </Card>
           <EventsCard ctx={ctx} />
+          {(isOn("eventsBand") || isOn("soldBoothPhotos") || isOn("organizerPage")) && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
         </div>
       </div>
@@ -2015,14 +2101,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
-/** A day ("2026-12-01") as the moment it starts or ends here, and back. */
-const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : null);
-const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59`).toISOString() : null);
-const dayOf = (at: string | null | undefined) => {
-  if (!at) return "";
-  const d = new Date(at);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** A day ("2026-12-01") as the moment it starts or ends on the shop's clock, and back. */
+const dayStart = (day: string) => shopDayStartIso(day);
+const dayEnd = (day: string) => shopDayEndIso(day);
+const dayOf = (at: string | null | undefined) => (at ? shopDay(new Date(at)) : "");
 const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "products", label: "Product photos", help: "The shop picks recent products with photos. Nothing to keep up to date." },
   { value: "photo", label: "My photo", help: "One photo you upload, for example the booth at an event." },
@@ -2033,6 +2115,7 @@ function SlideRow({
   s,
   first,
   last,
+  events,
   products,
   onFaces,
   onMove,
@@ -2042,6 +2125,7 @@ function SlideRow({
   s: HeroSlide;
   first: boolean;
   last: boolean;
+  events: StoreEvent[];
   products: Product[];
   /** Tells the screen a product's face points (loaded, or just saved), for the preview. */
   onFaces: (productId: string, focus: Record<string, PhotoFrame>) => void;
@@ -2072,6 +2156,8 @@ function SlideRow({
   );
   // the picked product whose face is being marked; the points already saved for the picked ones are loaded for the preview
   const [facing, setFacing] = useState<string | null>(null);
+  // the ad's own photo while the point to keep in view is being marked on it
+  const [framing, setFraming] = useState<string | null>(null);
   const pickedKey = picked.join("|");
   useEffect(() => {
     if (backdrop !== "chosen") return;
@@ -2081,19 +2167,20 @@ function SlideRow({
         .catch(() => undefined); // without them the preview shows the shop's guess
   }, [backdrop, pickedKey, onFaces]);
   const timing = adTiming(s);
+  const hold = eventHold(s, events);
+  const live = s.is_visible && timing === "live" && !hold;
+  // the event comes before the first day: it needs someone to act, the day comes by itself
   const state = !s.is_visible
     ? "Hidden"
-    : timing === "waiting"
-      ? `Waiting: shows from ${dayOf(s.starts_at)}`
-      : timing === "ended"
-        ? `Ended ${dayOf(s.ends_at)}: no longer showing`
-        : "Showing now";
+    : timing === "ended"
+      ? `Ended ${dayOf(s.ends_at)}: no longer showing`
+      : (hold ?? (timing === "waiting" ? `Waiting: shows from ${dayOf(s.starts_at)}` : "Showing now"));
   const saveDates = (starts: string | null, ends: string | null) => {
     if (starts && ends && new Date(ends) <= new Date(starts)) return window.alert("The last day must be after the first day.");
     onSave({ starts_at: starts, ends_at: ends });
   };
   return (
-    <div className={`ad-slide ad-ads ${s.is_visible && timing === "live" ? "" : "is-off"}`}>
+    <div className={`ad-slide ad-ads ${live ? "" : "is-off"}`}>
       <div className="ad-slide__order">
         <button type="button" onClick={() => onMove(-1)} disabled={first} aria-label="Move up">
           ▲
@@ -2103,7 +2190,7 @@ function SlideRow({
         </button>
       </div>
       <div className="ad-slide__fields">
-        <span className={`ad-ads__state ${s.is_visible && timing === "live" ? "is-live" : ""}`}>{state}</span>
+        <span className={`ad-ads__state ${live ? "is-live" : ""}`}>{state}</span>
         <div className="ad-slide__urls">
           <input
             className="sh-input ad-slide__sub"
@@ -2173,6 +2260,8 @@ function SlideRow({
           </label>
           <span className="ad-muted ad-sm">Leave empty to show always. With dates, the ad switches on and off by itself.</span>
         </div>
+        {/* a shop older than event ads does not send the field, and would not keep it */}
+        {s.event_id !== undefined && <AdEventField eventId={s.event_id} events={events} onSave={onSave} />}
         <div className="ad-ads__behind">
           <b>Pictures behind the ad</b>
           <div className="ad-seg" role="group" aria-label="Pictures behind the ad">
@@ -2195,10 +2284,25 @@ function SlideRow({
                 single
                 folder="slides"
                 urls={s.image_url ? [s.image_url] : []}
-                onChange={(urls) => onSave({ image_url: urls[0] ?? null })}
+                onChange={(urls) => onSave({ image_url: urls[0] ?? null, photo_focus: null })}
               />
-              {!s.image_url && <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>}
+              {s.image_url ? (
+                <button
+                  type="button"
+                  className="ad-ads__face"
+                  aria-pressed={framing === s.image_url}
+                  title="Mark the point the banner keeps in view, for example a character's face"
+                  onClick={() => setFraming(framing === s.image_url ? null : s.image_url)}
+                >
+                  ◎ Keep in view
+                </button>
+              ) : (
+                <span className="ad-muted ad-sm">No photo yet: product photos show until you add one.</span>
+              )}
             </div>
+          )}
+          {backdrop === "photo" && s.image_url && framing === s.image_url && (
+            <BannerPhotoFocus url={s.image_url} saved={s.photo_focus} onSave={onSave} onClose={() => setFraming(null)} />
           )}
           {backdrop === "chosen" && (
             <div className="ad-ads__pick">
@@ -2297,6 +2401,9 @@ function SlideRow({
   );
 }
 
+/** Whether the shop has the event: one just added has a made-up id until its name is saved. */
+const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
+
 function EventsCard({ ctx }: { ctx: Ctx }) {
   const events = ctx.data.events;
   const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
@@ -2316,9 +2423,11 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       boothInfo: next.booth_info,
       isVisible: next.is_visible,
       sortOrder: next.sort_order,
+      // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
+      isConfirmed: patch.is_confirmed,
     });
     try {
-      if (e.id.startsWith("default-") || e.id.startsWith("new-")) {
+      if (!isSavedEvent(e)) {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
         setEvents(events.map((x) => (x.id === e.id ? res.event : x)));
       } else {
@@ -2327,12 +2436,15 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash("Event saved");
     } catch (err) {
       ctx.flash(errMsg(err));
+      // same for the mark: the ads tied to the event read it
+      if (patch.is_confirmed !== undefined)
+        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
     }
   };
 
   const remove = async (e: StoreEvent) => {
     setEvents(events.filter((x) => x.id !== e.id));
-    if (e.id.startsWith("default-") || e.id.startsWith("new-")) return;
+    if (!isSavedEvent(e)) return;
     try {
       await api(`/admin/events/${e.id}`, { method: "DELETE" });
       ctx.flash("Event removed");
@@ -2371,7 +2483,9 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
         <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
       ))}
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Drives the storefront “Meet us at the con” strip. Events without dates show as “dates TBA”.
+        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
+        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
+        change.
       </div>
     </Card>
   );
@@ -2416,6 +2530,14 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
       <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
         ×
       </button>
+      {e.is_confirmed !== undefined && (
+        <CheckboxField
+          label="Confirmed"
+          aria-label={`Confirmed: ${e.name}`}
+          checked={e.is_confirmed}
+          onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
+        />
+      )}
     </div>
   );
 }
@@ -2623,11 +2745,11 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           <section className="ad-card ad-pad">
             <div className="ad-h3">Shipping (CAD)</div>
             <label className="ad-kv">
-              <span>Standard (5–7 days)</span>
+              <span>Standard ({transitRange("standard")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("standard")} />
             </label>
             <label className="ad-kv">
-              <span>Express (2–3 days)</span>
+              <span>Express ({transitRange("express")} days)</span>
               <input className="sh-input" inputMode="decimal" {...field("express")} />
             </label>
             <label className="ad-kv">
@@ -2680,6 +2802,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
+            <PackedSizeCounts />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
@@ -2719,6 +2842,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               it, and the player stays visible, as YouTube requires. Use playlists of official uploads. Leave blank to hide the button.
             </p>
           </section>
+          <PhotoSizeCard ctx={ctx} />
           <SettingsPreview form={form} liveFx={ctx.data.liveFx?.cadUsd ?? null} />
           {ctx.isOwner && (
             <div className="ad-save-bar">

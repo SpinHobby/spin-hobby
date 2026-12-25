@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Card, PanelLayout, Spinner, useTheme } from "@/components";
+import { Addresses } from "./Addresses";
+import { Orders } from "./Orders";
 import { Profile } from "./Profile";
 import { Wishlist } from "./Wishlist";
 import { useAuth } from "../hooks";
@@ -27,7 +29,7 @@ export default function Account() {
       tabs={TABS}
       active={selectedTab}
       onSelect={setSelectedTab}
-      title={selectedTab.toUpperCase()}
+      title={TABS.find((t) => t.key === selectedTab)?.label ?? selectedTab}
       topActions={
         <>
           <button type="button" className="ui-theme" onClick={toggle} aria-label="Toggle dark mode">
@@ -42,7 +44,7 @@ export default function Account() {
       {/* A saved session shows the page straight away; with none, wait for the sign-in check before offering to sign in. */}
       {!user ? (
         ready ? (
-          <Card title="Sign in to see your account" padded>
+          <Card title="Sign in to see your orders, wishlist and addresses" padded>
             <SignInPanel returnPath="/account" allowSignup />
           </Card>
         ) : (
@@ -50,7 +52,9 @@ export default function Account() {
         )
       ) : (
         <>
-          {import.meta.env.DEV && selectedTab === "wishlist" && <Wishlist />}
+          {selectedTab === "orders" && <Orders />}
+          {selectedTab === "wishlist" && <Wishlist />}
+          {selectedTab === "addresses" && <Addresses userId={user.id} />}
           {selectedTab === "profile" && <Profile user={user} onSignOut={() => void signOut()} />}
         </>
       )}

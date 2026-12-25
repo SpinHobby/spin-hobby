@@ -1,0 +1,96 @@
+// Orders tab: a DataTable on wider screens, a LineList on phones (same breakpoint as the header's own phone switch).
+.acct-orders__table {
+  display: block;
+}
+.acct-orders__lines {
+  display: none;
+}
+@media (max-width: 640px) {
+  .acct-orders__table {
+    display: none;
+  }
+  .acct-orders__lines {
+    display: block;
+  }
+}
+.acct-orders__list-total,
+.acct-orders__line-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.acct-orders__skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acct-orders__drawer-head {
+  margin-bottom: 18px;
+}
+
+.acct-orders__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.acct-orders__item-name {
+  flex: 1;
+  min-width: 0;
+  small {
+    color: var(--muted);
+    font-weight: 500;
+  }
+}
+
+.acct-orders__totals {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text2);
+}
+.acct-orders__total {
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--text);
+  padding-top: 6px;
+}
+
+.acct-orders__next {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+}
+.acct-orders__tracking {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+  a {
+    color: var(--blue);
+    font-weight: 700;
+  }
+}
+
+.acct-orders__timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  li {
+    display: flex;
+    gap: 8px;
+  }
+}

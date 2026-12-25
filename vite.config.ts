@@ -1,7 +1,8 @@
-import { defineConfig, type Alias, type Plugin } from "vite";
+import { defineConfig, type Alias, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { existsSync } from "fs";
 import { resolve } from "path";
+import { fontLoading } from "./scripts/font-loading.mjs";
 
 /**
  * `npm run dev:gleamshelf`: the admin runs the editor straight from a Gleamshelf checkout (../gleamshelf, or GLEAMSHELF_DIR), not from the
@@ -29,7 +30,7 @@ function liveGleamshelf(mode: string, command: string): { alias: Alias[]; dir: s
 /**
  * Local stand-in for Netlify's image service (/.netlify/images): passes Square's photo through unchanged (no resizing), from this
  * site's own address. That lets the browser read the photo's pixels locally as on the live site, where photo.ts finds white bars
- * around a picture. Only Square's photo host, as netlify.toml allows; dev server only.
+ * around a picture. Only Square's photo host; the admin's other photos (netlify.toml) fall back to their originals. Dev server only.
  */
 function localImageService(): Plugin {
   const allowed = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
@@ -66,7 +67,7 @@ export default defineConfig(({ mode, command }) => {
     // No Netlify dev plugin: the site has no functions, edge functions or database, and the plugin's only use was emulating
     // the image service (/.netlify/images) locally, now done by localImageService above. It pulled in 12 high-severity advisories,
     // some with no fixed release.
-    plugins: [react(), localImageService()],
+    plugins: [react(), localImageService(), fontLoading()],
     // the deployed commit (Netlify sets COMMIT_REF), sent with browser error reports so they say which release broke
     define: {
       "import.meta.env.VITE_RELEASE": JSON.stringify((process.env.COMMIT_REF ?? "").slice(0, 7)),
@@ -92,7 +93,10 @@ export default defineConfig(({ mode, command }) => {
     },
     build: {
       outDir: "dist",
-      assetsDir: "assets",
+      // Built files (code, styles, imported pictures and fonts) all carry a content hash in their names, so they get a folder of their
+      // own that netlify.toml lets browsers keep for a year. Not plain /assets: public/assets holds unhashed files (the mascot,
+      // the email icons) that can be replaced under the same name.
+      assetsDir: "assets/build",
       sourcemap: false,
       rollupOptions: {
         output: {
@@ -108,6 +112,12 @@ export default defineConfig(({ mode, command }) => {
       port: 3000,
       open: true,
       ...(live ? { fs: { allow: [__dirname, live.dir] } } : {}),
+    },
+    // Tests: `npm test`. Specs sit next to the code they cover, as in the server repo.
+    test: {
+      environment: "jsdom",
+      include: ["src/**/*.spec.{ts,tsx}"],
+      restoreMocks: true,
     },
   };
 });

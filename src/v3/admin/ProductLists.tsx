@@ -8,6 +8,7 @@ import { dateLabel, money } from "../format";
 import { photo } from "../photo";
 import { checkUpc } from "./barcode";
 import { useDebounced } from "./catalog";
+import { dayWords, shopDay } from "./shopTime";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import type { Ctx } from "./Screens";
 
@@ -121,11 +122,6 @@ function parseShare(raw: string): number | null {
   return n > 0 && n <= 100 ? n : null;
 }
 
-/** Today in this computer's time zone, as YYYY-MM-DD. */
-function localDay(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** A partner's name made safe for a file name on Windows (no \ / : * ? " < > | or control characters, no trailing dot). */
 function fileSafe(name: string) {
   const kept = Array.from(name)
@@ -138,7 +134,7 @@ function fileSafe(name: string) {
 }
 
 /** Only when the server's own file name can't be read: the server's matches the date and partner printed in the sheet. */
-const catalogueFileName = (partner: string) => `Spin Hobby - ${fileSafe(partner) || "Partner"} Product Catalogue - ${localDay()}.xlsx`;
+const catalogueFileName = (partner: string) => `Spin Hobby - ${fileSafe(partner) || "Partner"} Product Catalogue - ${shopDay()}.xlsx`;
 
 /** The file name from a Content-Disposition header: the UTF-8 filename* first, then the plain filename="…". */
 function dispositionFileName(header: string | null): string | null {
@@ -158,9 +154,10 @@ function dispositionFileName(header: string | null): string | null {
 }
 /** The most characters a saved list's name can have (the server's limit too). */
 const MAX_LIST_NAME = 80;
-/** "Partner – Dec 2026", with a long partner name cut so the whole name still fits. */
+/** "Partner – Dec 2026" (the shop's month), with a long partner name cut so the whole name still fits. */
 function suggestedListName(partner: string) {
-  const month = ` – ${new Date().toLocaleString("en-CA", { month: "short" }).replace(".", "")} ${new Date().getFullYear()}`;
+  const today = shopDay();
+  const month = ` – ${dayWords(today, { month: "short" }).replace(".", "")} ${today.slice(0, 4)}`;
   return `${(partner.trim() || "Partner").slice(0, MAX_LIST_NAME - month.length).trim()}${month}`;
 }
 

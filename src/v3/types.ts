@@ -43,6 +43,8 @@ export interface Product {
   squareCreatedAt?: string | null;
   /** Admin list: when the product reached our database (its first sync, or the day it was entered here). */
   addedHereAt?: string | null;
+  /** Wishlist only: when the shopper saved it (GET /wishlist's own field; absent elsewhere). */
+  addedAt?: string | null;
   // Admin-only enrichments (present on /admin/products).
   janCode?: string | null;
   /** The entry in the series list this product belongs to (admin catalog list). */
@@ -64,12 +66,21 @@ export interface Product {
   manufacturer?: string | null;
   /** The product line ("Relax Time", "Luminasta"). */
   productLine?: string | null;
+  /** The item's condition and its box's, as stored (productConditions.ts has their words), and whether the photos show the very box sold. */
+  condition?: string | null;
+  boxCondition?: string | null;
+  photosShowBox?: boolean;
   isActive?: boolean;
   isVisible?: boolean;
   sellable?: boolean;
   sku?: string | null;
   variationCount?: number;
   variations?: ProductVariation[];
+  /** Its own packed size (grams, cm) for courier rates; null uses its category's or the shop's. Absent from an API older than it. */
+  parcelWeightG?: number | null;
+  parcelLengthCm?: number | null;
+  parcelWidthCm?: number | null;
+  parcelHeightCm?: number | null;
   updatedAt?: string | null;
   syncedAt?: string | null;
 }
@@ -113,6 +124,22 @@ export interface ProductPage {
   closeMatches?: boolean;
   /** Filters the server read out of a search's words ("under $50", "in stock"), to show next to the results. */
   understood?: string[];
+  /** The series a search's results fall in ("miku": Vocaloid and The Quintessential Quintuplets), most items first. Only for a search's
+   *  first page, with two or more series, and not when the search is already narrowed to one series. */
+  seriesMatches?: SeriesMatch[];
+  /** For a list of one series (?series=): how the shop writes its name, and its Japanese title if its alternate names have one.
+   *  Older servers send nothing. */
+  seriesNames?: { name: string; japanese: string | null };
+}
+
+/** One series a search's results fall in: how many of them, the character the search named (if it named one) and one item's photo. */
+export interface SeriesMatch {
+  name: string;
+  /** The series' address form ("the-quintessential-quintuplets"), for ?series= and /series/<slug>. */
+  slug: string;
+  count: number;
+  character: string | null;
+  image: string | null;
 }
 
 export interface HeroSlide {
@@ -128,7 +155,11 @@ export interface HeroSlide {
   button_text?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
+  /** The event the ad waits for (its id stays when the event is deleted); null is an ad tied to none. */
+  event_id?: string | null;
   backdrop?: "products" | "photo" | "chosen";
+  /** The point of the photo in `image_url` to keep in view (0-100 % across and down), and how far in. */
+  photo_focus?: { x: number; y: number; zoom: number } | null;
   product_ids?: string[];
   /** The products whose photos show behind the ad (home page only). */
   products?: Product[];
@@ -141,6 +172,8 @@ export interface StoreEvent {
   start_date: string | null;
   end_date: string | null;
   booth_info: string | null;
+  /** Staff marked the event as certain, so a banner ad tied to it may show; absent until saved, and from a shop older than it. */
+  is_confirmed?: boolean;
   is_visible: boolean;
   sort_order: number;
 }
@@ -176,14 +209,15 @@ export interface Homepage {
   promos?: { closingSoon: number; maxDiscountPct: number };
 }
 
-export type Role = "customer" | "staff" | "owner";
+/** `accountant` only looks at Admin > Audit. */
+export type Role = "customer" | "accountant" | "staff" | "owner";
 export interface AppUser {
   id: string;
   email: string;
   role: Role;
   firstName?: string | null;
   lastName?: string | null;
-  /** May open Admin > Audit: every owner, and staff the owner allowed. */
+  /** May open Admin > Audit: every owner and accountant, and staff the owner allowed. */
   canAudit?: boolean;
   /** Confirmed their email with a code (or signed in with Google/Discord). Needed to use points and buy limited items, not to shop. */
   emailVerified?: boolean;
@@ -193,6 +227,10 @@ export interface AppUser {
 }
 
 export type OrderStatus = "pending" | "paid" | "preorder_reserved" | "fulfilled" | "shipped" | "cancelled" | "refunded";
+
+/** An order's stage by the shop's own rule (the server's order-stage.ts), which tells pickups and cancelled orders apart. */
+export type OrderStage =
+  "pending" | "to_ship" | "to_pick_up" | "ready_for_pickup" | "picked_up" | "shipped" | "preorder" | "cancelled" | "refunded";
 
 export interface OrderItem {
   id: number;
@@ -222,7 +260,9 @@ export interface Address {
 export interface Order {
   id: number;
   status: OrderStatus;
-  provider: "paypal" | "square";
+  /** Staff only: a shopper's own orders come without it. */
+  provider?: "paypal" | "square";
+  currency?: "CAD";
   subtotal_cents: number;
   /** What a discount code took off (0 without one); total = subtotal - discount + shipping + tax. */
   discount_code?: string | null;
@@ -231,15 +271,44 @@ export interface Order {
   tax_cents: number;
   total_cents: number;
   shipping_method: "standard" | "express";
+  /** The courier option chosen at checkout; null on older orders and flat-price ones. */
+  shipping_carrier?: string | null;
+  shipping_service?: string | null;
+  shipping_days?: number | null;
+  /** "pickup": collected in Calgary, so nothing is shipped (shipping_address then only says who collects it). */
+  delivery_method?: "ship" | "pickup" | null;
+  gift_message?: string | null;
+  gift_hide_prices?: boolean | null;
   tracking_number: string | null;
   carrier: string | null;
   shipped_at: string | null;
+  /** When the payment was confirmed; null for a checkout that was never paid. */
+  paid_at?: string | null;
   billing_email: string;
   billing_address?: Address | null;
   shipping_address?: Address | null;
   created_at: string;
+  /** The order's stage by the shop's own rule (OrderStage). Staff opening an order of their own get it in the list only. */
+  stage?: OrderStage;
+  /** What the shopper got back so far (sent where `stage` is). */
+  refunded_cents?: number;
+  /** Paid after it had been cancelled, and the shop is still checking its items (sent where `stage` is). */
+  after_cancel?: boolean;
+  /** Not on GET /orders: a shopper's list has no items. */
   order_items?: OrderItem[];
 }
+
+/** One step in an order's history (placed, paid, shipped...), as GET /orders/:id returns them. */
+export interface OrderEvent {
+  id: number;
+  event_type: string;
+  /** On a "refunded" step, what went back. */
+  data?: { amount_cents?: number } | null;
+  created_at: string;
+}
+
+/** GET /orders/:id: an order with its items and status history. */
+export type OrderDetail = Order & { order_items: OrderItem[]; order_events: OrderEvent[] };
 
 export interface Dashboard {
   success: true;
@@ -272,6 +341,9 @@ export interface Dashboard {
   }[];
 }
 
+/** The sizes product photos can be kept at: the longest side, in pixels. */
+export type PhotoSide = 2048 | 3072 | 4096;
+
 export interface StoreSettings {
   payment_provider: "paypal" | "square";
   shipping_standard_cents: number;
@@ -300,6 +372,8 @@ export interface StoreSettings {
   storefront_layout?: StorefrontLayout;
   /** The storefront's look (Admin > Homepage > Theme). */
   storefront_theme?: string;
+  /** The longest side product photos are kept at (Admin > Settings > Photo size): null until chosen, missing from a server older than the setting. */
+  photo_max_side?: PhotoSide | null;
 }
 
 export interface Readiness {

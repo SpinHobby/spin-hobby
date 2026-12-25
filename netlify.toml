@@ -5,9 +5,26 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Netlify's image service may shrink Square's product photos (see src/v3/photo.ts).
+# Netlify's image service may shrink Square's product photos and the photos in the shop's own storage (see src/v3/photo.ts, which names
+# the same addresses). The second address is the live shop's Supabase project and its public product-images folder only: a wildcard host
+# would let anyone use the service for any project's pictures.
 [images]
-  remote_images = ["https://items-images-[a-z]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com/.*"]
+  remote_images = [
+    "https://items-images-[a-z]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com/.*",
+    "^https://zmlltsytckexrmybvnof\\.supabase\\.co/storage/v1/object/public/product-images/[A-Za-z0-9/_-]+\\.(webp|jpe?g|png)$",
+  ]
+
+# Netlify reads public/_redirects (copied to dist) before these rules, and the first rule that matches wins; a rule without ! only
+# applies when no file exists at the address. So public/_redirects carries the same two rules below in the same order, and these
+# are kept in step with it.
+
+# A file under /assets/ that doesn't exist (an old release's code asked for by a tab left open) is a real 404, not the app's page
+# with 200: the browser then fails the download cleanly (src/lib/staleRelease.ts reloads once) and no cache keeps the page under
+# the file's name. Files that exist are served as normal. Must come before the catch-all.
+[[redirects]]
+  from = "/assets/*"
+  to = "/app.html"
+  status = 404
 
 # Addresses with a page written at build time (scripts/generate-seo.mjs: the home page, sections, categories, series, products)
 # are served from it; everything else gets the plain app. index.html is the home page, so it can't be the fallback.
@@ -18,15 +35,36 @@
 
 # Security headers on every page. frame-ancestors / X-Frame-Options: no other site may show the shop (checkout, admin) inside a
 # frame to trick clicks; the shop itself still embeds Square, PayPal and YouTube. Camera and microphone stay allowed for the site
-# itself (Admin's barcode scanner, the avatar). No full Content-Security-Policy yet: payments load scripts from several hosts.
+# itself (Admin's barcode scanner, the avatar); USB, serial, HID and Bluetooth devices are never asked for. X-Permitted-Cross-
+# Domain-Policies: no Flash or PDF plug-in may read the site's data.
+# The full Content-Security-Policy is not here: scripts/csp.mjs writes it into dist/_headers at the end of the build (report-only
+# for now), because the API's address differs between the live site and staging and its hashes must match the built pages. See
+# docs/SECURITY.md. HSTS is Netlify's own (max-age one year); includeSubDomains is the owner's call (docs/SECURITY.md).
 [[headers]]
   for = "/*"
   [headers.values]
     X-Frame-Options = "SAMEORIGIN"
     Content-Security-Policy = "frame-ancestors 'self'"
     X-Content-Type-Options = "nosniff"
+    X-Permitted-Cross-Domain-Policies = "none"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=(), usb=(), serial=(), hid=(), bluetooth=()"
+
+# The built code, styles, pictures and fonts (vite.config.ts: assetsDir) have a content hash in every name: a changed file gets a new
+# name, so browsers may keep each one for a year without asking again. Only that folder: the pages, manifest.json, sitemap.xml, the
+# feed and the unhashed pictures in public/assets keep Netlify's default (always check for a newer copy).
+[[headers]]
+  for = "/assets/build/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# The shop's own copies of its fonts (scripts/fetch-fonts.mjs, flag "fontLoading"): every font file's address carries the font's version
+# (mplusrounded1c/v22/...) and fonts.css is asked for with a hash of its content (?v=...), so a changed file always has a new address and
+# browsers may keep these for a year too. Only this folder: the rest of public/assets keeps Netlify's default.
+[[headers]]
+  for = "/assets/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 # Staging: the `staging` branch is deployed as its own Netlify site, https://spin-hobby-staging.netlify.app
 # (a branch deploy of the main site would be https://staging--spinhobby.netlify.app). Either way it talks

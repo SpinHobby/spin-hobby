@@ -86,6 +86,8 @@ const PATHS = {
     </>
   ),
   arrow: <path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5" />,
+  // corners pulled apart: see the whole photo
+  expand: <path d="M14.5 4.5h5v5M19.5 4.5l-6 6M9.5 19.5h-5v-5M4.5 19.5l6-6" />,
   // four tiles and nine tiles: the Grid and Compact views of a product list
   grid: <path d="M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z" />,
   gridDense: (

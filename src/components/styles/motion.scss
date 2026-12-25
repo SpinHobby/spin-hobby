@@ -14,7 +14,7 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     visibility 0s 0.28s;
   &.is-open {
     grid-template-rows: 1fr;
-    visibility: visible;
+    visibility: inherit; // not visible: an open branch inside something hidden (a closed sheet) stays hidden with it
     transition:
       grid-template-rows 0.28s $ease-out,
       visibility 0s;
@@ -154,8 +154,12 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   padding-top: 4px;
   margin-top: -4px;
   mask-image: linear-gradient(to right, transparent 0, #000 var(--ui-fade-start), #000 calc(100% - var(--ui-fade-end)), transparent 100%);
+  // the fade would hide the focus ring too, so the box round the track shows it
   &:focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 0;
+  }
+  .ui-scrollrow:has(> &:focus-visible) {
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }
@@ -175,7 +179,7 @@ $ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   color: var(--text);
   font-size: 26px;
   line-height: 1;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 6px 20px var(--shade-25);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;

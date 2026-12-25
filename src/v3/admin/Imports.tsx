@@ -2,17 +2,23 @@ import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inUse } from "./inUse";
+import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
+import { adminPhoto } from "../photo";
 import type { ShopCategory } from "../types";
+import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
+import { shopPhotoSide } from "./photoSize";
 import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
 import { preparePhoto } from "./preparePhoto";
+import { priceFromTag } from "./priceTag";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
+import { shopDate } from "./shopTime";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -93,7 +99,8 @@ const LABEL: Record<Status, string> = { draft: "To review", added: "Added", reje
 
 /**
  * Drafts sent by Gleamshelf, the photo studio app (it cuts out, cleans and describes a product photo on the shop's own computer). Gleamshelf never
- * guesses a price or stock: a person types them here, then adds the product (the same add as Products) or rejects the draft.
+ * guesses a price or stock: a person types them here (or checks the price it read from the shop's own tag on the box), then adds the product (the
+ * same add as Products) or rejects the draft.
  */
 export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const [status, setStatus] = useState<Status>("draft");
@@ -507,10 +514,12 @@ function DraftCard({
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
+  const [conditions, setConditions] = useState({ condition: "", boxCondition: "" });
   const [maker, setMaker] = useState(draft.details.maker ?? "");
   const [line, setLine] = useState(draft.details.line ?? "");
   const [productType, setProductType] = useState(draft.details.productType ?? "");
-  const [price, setPrice] = useState("");
+  const tagPrice = priceFromTag(draft.details.lookup?.detail);
+  const [price, setPrice] = useState(tagPrice ?? "");
   // one in stock and on the website straight away: the shop adds what it has in hand (tick "Keep off the website" to check it first)
   const [stock, setStock] = useState("1");
   const [hidden, setHidden] = useState(false);
@@ -570,6 +579,8 @@ function DraftCard({
           manufacturer: maker.trim() || null,
           productLine: line.trim() || null,
           productType: productType.trim() || null,
+          condition: conditions.condition || null,
+          boxCondition: conditions.boxCondition || null,
           priceCents: cents,
           stockCount: stockNum,
           hidden,
@@ -637,6 +648,8 @@ function DraftCard({
         {offered.length ? (
           <DraftPhotos
             draftId={draft.id}
+            // without Square the draft becomes a product of our database only
+            shopSide={ctx.data.readiness?.appAndLocationConnected ? shopPhotoSide(ctx.data.settings) : null}
             onEdited={(d) => onEdited(d as Draft)}
             offered={offered}
             picks={currentPicks}
@@ -715,6 +728,11 @@ function DraftCard({
             <ProductTypeOptions />
           </label>
         </div>
+        {isOn("productCondition") && (
+          <div className="ad-imports__row">
+            <ConditionFields {...conditions} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
+          </div>
+        )}
         {!categoryId && (
           <NewCategory
             key={draft.suggestedCategory?.name ?? ""}
@@ -749,7 +767,7 @@ function DraftCard({
             of making a second listing.
             {draft.matches!.map((m) => (
               <div key={m.id} className="ad-imports__dupe">
-                {m.imageUrl ? <img src={m.imageUrl} alt="" /> : <span className="ad-imports__dupe-noimg" />}
+                {m.imageUrl ? <img {...adminPhoto(m.imageUrl, 88)} alt="" /> : <span className="ad-imports__dupe-noimg" />}
                 <span className="ad-imports__dupe-name">
                   {m.name}
                   <small className="ad-muted">
@@ -775,9 +793,15 @@ function DraftCard({
               inputMode="decimal"
               placeholder="e.g. 45.00"
               value={price}
+              aria-describedby={tagPrice ? `price-tag-${draft.id}` : undefined}
               onChange={(e) => setPrice(e.target.value)}
             />
           </label>
+          {tagPrice && (
+            <span id={`price-tag-${draft.id}`} className="ad-imports__tagprice ad-muted ad-sm">
+              ${tagPrice} was read from the price tag on the box. Check it against the tag.
+            </span>
+          )}
           <label className={`ad-field ${shown("stock") ? "has-error" : ""}`}>
             <span className="ad-field__top">In stock {shown("stock") && <small>{errors.stock}</small>}</span>
             <input className="sh-input" inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} />
@@ -850,7 +874,7 @@ function DoneCard({ draft }: { draft: Draft }) {
         <b>{draft.title}</b>
         <div className="ad-muted ad-sm">
           {draft.status === "added" ? "Added to the shop" : `Rejected${draft.rejectReason ? `: ${draft.rejectReason}` : ""}`} ·{" "}
-          {new Date(draft.createdAt).toLocaleDateString()}
+          {shopDate(draft.createdAt)}
           {draft.status === "added" && draft.productId && (
             <>
               {" · "}
