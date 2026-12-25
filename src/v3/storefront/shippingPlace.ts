@@ -12,9 +12,7 @@ export const NO_PLACE: ShippingPlace = { country: "CA", province: "", postalCode
 
 /** The provinces a complete Canadian postal code can be in: one, two for the territories that share a letter, or none. */
 const servedBy = (postalCode: string) =>
-  POSTAL_RE.CA.test(postalCode.trim())
-    ? PROVINCES.filter(([province]) => !regionMismatch({ country: "CA", province, postalCode }))
-    : [];
+  POSTAL_RE.CA.test(postalCode.trim()) ? PROVINCES.filter(([province]) => !regionMismatch({ country: "CA", province, postalCode })) : [];
 
 /** The states or territories the shopper has to choose from; none when the postal code already says the province. */
 export function regionChoices({ country, postalCode }: ShippingPlace): [string, string][] {
