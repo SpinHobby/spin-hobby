@@ -386,7 +386,7 @@
 }
 /* a transparent cut-out photo sits on white here rather than on the card's own colour */
 .co-line .sh-thumb img {
-  background: #fff;
+  background: var(--white);
 }
 .co-line {
   display: flex;
