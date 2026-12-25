@@ -30,9 +30,9 @@ export interface BroadcastOverview {
   off: string | null;
   /** How many people a new email would go to now. */
   recipients: number;
-  /** Confirmed people left out because they once pressed a stop link. */
+  /** Confirmed people left out because they have pressed a stop link since. */
   stopped: number;
-  /** How many news emails still fit in the limits now; null: no limit. */
+  /** How many emails to the list still fit in their share of the limits now; null: no limit. */
   roomNow: number | null;
   broadcasts: Broadcast[];
 }
@@ -62,5 +62,5 @@ export function progressLine(b: Broadcast) {
 /** What the limits mean for sending to `count` people now; null when all of them fit. */
 export function limitLine(count: number, roomNow: number | null) {
   if (roomNow === null || count <= roomNow) return null;
-  return `The email limit has room for ${roomNow.toLocaleString("en-CA")} now. The rest wait and go out by themselves as it resets, after order emails and sign-in codes.`;
+  return `The email limit has room for ${roomNow.toLocaleString("en-CA")} now. The rest wait and go out by themselves as it resets. Order emails and sign-in codes go first. Each day also keeps some room for emails shoppers asked for, such as restock alerts, new arrivals and cart reminders; when there are more of those than fit, they wait for the next day too.`;
 }
