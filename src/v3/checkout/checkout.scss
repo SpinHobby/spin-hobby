@@ -332,6 +332,13 @@
   }
   &__text {
     margin: 0 0 10px;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+  // the way forward while Pay is off: the usual hairline can't be made out on the box's tint, in either mode
+  .sh-btn--ghost {
+    border-color: color-mix(in srgb, var(--text) 60%, transparent);
   }
   &--error {
     background: color-mix(in srgb, var(--red) 12%, var(--surface));
@@ -549,6 +556,9 @@
   }
   &.co-success img {
     width: 180px;
+  }
+  .co-signin-again {
+    width: min(100%, 420px);
   }
   // an earlier payment's news; on the page from the start so it is announced, and taking no room while there is none
   &__news {
