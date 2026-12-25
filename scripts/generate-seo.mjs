@@ -115,7 +115,7 @@ async function getAll(params, max = 2000) {
 // loaded. A preload in the head lets a phone fetch it at once, with the same choices the page will make (src/v3/photo.ts: resized(),
 // PHOTO_WIDTHS, photoSources(); ProductPage.tsx Slide), so the page finds it already there. Keep these in step with photo.ts.
 const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
-const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
+const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072, 4096];
 const resizedPhoto = (url, width) =>
   SQUARE_PHOTOS.test(url) ? `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78` : url;
 /** How wide the main photo is on a phone (one column, inside the page's 20 px side margins: .sf-wrap), where the preload is used. */

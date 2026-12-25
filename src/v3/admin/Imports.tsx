@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import type { ShopCategory } from "../types";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
+import { shopPhotoSide } from "./photoSize";
 import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
@@ -641,6 +642,8 @@ function DraftCard({
         {offered.length ? (
           <DraftPhotos
             draftId={draft.id}
+            // without Square the draft becomes a product of our database only
+            shopSide={ctx.data.readiness?.appAndLocationConnected ? shopPhotoSide(ctx.data.settings) : null}
             onEdited={(d) => onEdited(d as Draft)}
             offered={offered}
             picks={currentPicks}

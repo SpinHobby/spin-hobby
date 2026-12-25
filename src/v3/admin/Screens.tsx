@@ -74,6 +74,7 @@ import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
+import { PhotoSizeCard } from "./PhotoSizeCard";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -2806,6 +2807,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               it, and the player stays visible, as YouTube requires. Use playlists of official uploads. Leave blank to hide the button.
             </p>
           </section>
+          <PhotoSizeCard ctx={ctx} />
           <SettingsPreview form={form} liveFx={ctx.data.liveFx?.cadUsd ?? null} />
           {ctx.isOwner && (
             <div className="ad-save-bar">

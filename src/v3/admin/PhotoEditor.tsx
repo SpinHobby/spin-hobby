@@ -1,29 +1,60 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { GleamEditorModal, type GleamResult } from "@gleamshelf/react";
 import "@gleamshelf/react/style.css";
+import type { PhotoSide } from "../types";
+import { PHOTO_SIZES, WEBSITE_ONLY_SIDE } from "./photoSize";
 
 /**
  * The Gleamshelf photo editor, full screen. Loaded on demand from PhotoUploader so shoppers never download it.
- * Exports within the upload limits: WebP, 1200 px (1600 for homepage slides), under 5 MB.
+ * Exports WebP: a product photo at the shop's photo size, or at another one picked here for this photo only; a homepage slide at 1600 px.
+ * The upload limit is kept by whoever saves the result (preparedFromBlob), which can say so.
  */
 export default function PhotoEditor({
   url,
   folder,
+  shopSide,
+  inSquare = false,
   onDone,
   onCancel,
 }: {
   url: string;
   folder: "products" | "slides";
-  onDone: (result: GleamResult) => void;
+  /** The size the shop keeps product photos at: what the choice starts from. Null when there is no choice: a photo that only the website uses, or no size chosen yet. */
+  shopSide: PhotoSide | null;
+  /** The photo is saved straight in Square, at the size picked. Any other goes there later, when the product does, at the shop's size. */
+  inSquare?: boolean;
+  onDone: (result: GleamResult, maxSide: PhotoSide | null) => void;
   onCancel: () => void;
 }) {
+  const [side, setSide] = useState(shopSide);
   return (
-    <GleamEditorModal
-      open
-      source={url}
-      exportOptions={{ maxSize: folder === "slides" ? 1600 : 1200, type: "image/webp", quality: 0.82, maxBytes: 5_000_000 }}
-      doneLabel="Save photo"
-      onDone={onDone}
-      onCancel={onCancel}
-    />
+    <>
+      <GleamEditorModal
+        open
+        source={url}
+        exportOptions={{ maxSize: folder === "slides" ? 1600 : (side ?? WEBSITE_ONLY_SIDE), type: "image/webp", quality: 0.82 }}
+        doneLabel="Save photo"
+        onDone={(result) => onDone(result, side)}
+        onCancel={onCancel}
+      />
+      {folder === "products" &&
+        shopSide !== null &&
+        side !== null &&
+        createPortal(
+          <label className="sh ad-editor-size">
+            Save at
+            <select className="sh-input" value={side} onChange={(e) => setSide(Number(e.target.value) as PhotoSide)}>
+              {PHOTO_SIZES.map((s) => (
+                <option key={s.side} value={s.side}>
+                  {s.name} ({s.side} px)
+                </option>
+              ))}
+            </select>
+            {!inSquare && side > shopSide && <span>In Square it is kept at {shopSide} px, the shop&apos;s photo size.</span>}
+          </label>,
+          document.body,
+        )}
+    </>
   );
 }

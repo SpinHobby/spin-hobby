@@ -360,8 +360,8 @@ export function focusPhoto(p: { id?: string; cutouts?: string[]; focus?: Record<
 export const isCutout = (p: { cutouts?: string[] }, url: string | null | undefined) => !!url && !!p.cutouts?.includes(url);
 
 /** The address of `url` shrunk to `width` pixels wide (or `url` itself when it is not a Square photo). */
-/** The widths a product photo is offered at, for the browser to choose from (the shop keeps photos up to 3072 px: spin-hobby-server). */
-export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
+/** The widths a product photo is offered at, for the browser to choose from (the shop can keep them at up to 4096 px: Admin > Settings). */
+export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072, 4096];
 
 /** How many times wider than its square the photo's file is drawn, once its bars are cropped and its frame zoomed (1 for a square photo). */
 export function frameScale(fit: PhotoFit | undefined | null, frame: PhotoFrame | undefined | null): number {
