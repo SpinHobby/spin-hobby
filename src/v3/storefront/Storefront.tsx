@@ -482,9 +482,15 @@ export default function Storefront() {
   const facets = store.facets;
   const results = useProducts(filters, wishOnly ? wishlist.list : null);
 
+  // the server's own name for the series, there even when every piece has sold; the last list stays on screen while a new one loads,
+  // so its name counts only for this address
+  const seriesNames =
+    landing?.kind === "series" && results.seriesNames && slugify(results.seriesNames.name) === landing.slug ? results.seriesNames : null;
   const seriesName =
     landing?.kind === "series"
-      ? (results.items.find((p) => p.series && slugify(p.series) === landing.slug)?.series ?? titleFromSlug(landing.slug))
+      ? (seriesNames?.name ??
+        results.items.find((p) => p.series && slugify(p.series) === landing.slug)?.series ??
+        titleFromSlug(landing.slug))
       : null;
   const page =
     landing?.kind === "section"
@@ -494,7 +500,7 @@ export default function Storefront() {
           ? categoryCopy(tree, landingCategory.id)
           : null
         : landing?.kind === "series"
-          ? seriesCopy(seriesName!, landing.slug)
+          ? seriesCopy(seriesName!, landing.slug, seriesNames?.japanese)
           : urlPrice
             ? priceCopy(urlPrice)
             : null;
