@@ -3,6 +3,7 @@ import { normalizeStatus, priceParts, statusShort, type Currency } from "../../v
 import { focusPhoto, focusStyle, type PhotoFrame } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
 import { isOn } from "../../features";
+import { versionOf } from "../../lib/experiments";
 import { backdropOf, type BannerAd } from "./adRules";
 import { noPrice } from "./priceOnRequest";
 import { useSwipe } from "./useSwipe";
@@ -86,6 +87,7 @@ function Backdrop({ ad, currency, leaving = false }: { ad: BannerAd; currency: C
  * On a touch screen a sideways swipe changes the ad too (flag "livelyMotion", or "cloverTheme", whose phone layout has no arrows).
  * A Pause button (the first control, WCAG 2.2.2) stops it for good; Play starts it again. A change it makes by itself is not read out
  * (the words are a live region only once the shopper is choosing ads by hand).
+ * In version b of the banner traffic test it never moves by itself, so it has no Pause button.
  */
 export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading?: string; currency: Currency }) {
   const [index, setIndex] = useState(0);
@@ -93,6 +95,7 @@ export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading
   const [autoplay, setAutoplay] = useState(true);
   const [held, setHeld] = useState(false);
   const lively = isOn("livelyMotion");
+  const still = versionOf("banner_rotation") === "b";
   // lively: what is holding it still (a pointer, a finger, keyboard focus), whether it is on screen, whether the tab is showing
   const holds = useRef({ pointer: false, touch: false, focus: false });
   const hold = (kind: "pointer" | "touch" | "focus", on: boolean) => {
@@ -138,14 +141,14 @@ export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading
   }, [count]);
 
   useEffect(() => {
-    if (!autoplay || held || count < 2 || lessMotion()) return;
+    if (still || !autoplay || held || count < 2 || lessMotion()) return;
     if (lively && (!onScreen || !tabShown || steps.current >= count)) return;
     const timer = window.setTimeout(() => {
       steps.current += 1;
       goRef.current(atRef.current + 1);
     }, STAY_MS);
     return () => window.clearTimeout(timer);
-  }, [autoplay, held, count, at, lively, onScreen, tabShown]);
+  }, [still, autoplay, held, count, at, lively, onScreen, tabShown]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -159,7 +162,7 @@ export function BannerAds({ ads, heading, currency }: { ads: BannerAd[]; heading
   if (!ad) return null;
   const button = ad.button_text?.trim();
   // the Pause / Play control exists only where it can move by itself
-  const canMove = count > 1 && !lessMotion();
+  const canMove = count > 1 && !still && !lessMotion();
   const swipes = count > 1 && (lively || isOn("cloverTheme"));
 
   return (
