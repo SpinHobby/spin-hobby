@@ -177,6 +177,10 @@ const FEATURES = {
    *  open category's tab is marked. Needs the server that sends each category's buyable count. On staging for testing, not on the live
    *  site until the owner has checked the names of the shop's top-level categories, which shoppers then read there. */
   categoryTabs: { local: true, staging: true, production: false },
+  /** The Classic theme's phone buy bar and cart drawer let the page show through, blurred, like its header (storefront.scss); solid in a
+   *  browser without the blur and for "reduce transparency". The storefront root carries data-glass="on". On staging for testing, not on
+   *  the live site until the owner has scrolled a product page and an open cart on a low-cost Android phone. */
+  classicGlass: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
