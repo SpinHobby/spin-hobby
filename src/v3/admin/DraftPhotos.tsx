@@ -2,6 +2,7 @@ import { Suspense, lazy, useState } from "react";
 import { loadPhotoEditor } from "./photoEditorChunk";
 import type { GleamResult } from "@gleamshelf/react";
 import { api, apiBlob } from "../../lib/api";
+import { adminPhoto } from "../photo";
 import { BackgroundPreview } from "./Backgrounds";
 import { preparedFromBlob } from "./image";
 import { EditorBoundary } from "./EditorBoundary";
@@ -13,6 +14,9 @@ import type { OfferedPhoto, PhotoKey, PhotoPick } from "./photoPicks";
 
 const PhotoEditor = lazy(loadPhotoEditor);
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+
+/** Twice the 96 px a photo is shown at (.ad-draftphotos__pic). */
+const PHOTO_WIDTH = 192;
 
 const LABELS: Record<"clean" | "studio" | "background" | "cropped" | "original" | "official", { title: string; hint: string }> = {
   clean: {
@@ -195,12 +199,13 @@ export function DraftPhotos({
                 <BackgroundPreview
                   cutoutUrl={src}
                   background={shopBackground}
+                  width={PHOTO_WIDTH}
                   alt={`${title}, on the shop background`}
                   onClick={() => src && setZoom({ url: src, key: p.key })}
                 />
               ) : src ? (
                 <img
-                  src={src}
+                  {...adminPhoto(src, PHOTO_WIDTH)}
                   alt={`${title}: ${label.title}`}
                   loading="lazy"
                   onClick={() => setZoom({ url: src, key: p.key })}
