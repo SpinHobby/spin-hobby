@@ -1,5 +1,5 @@
 /*
- * What checkout does when this tab's earlier payment had no certain answer (a card charge whose answer was lost, a 504
+ * What checkout does when this browser's earlier payment had no certain answer (a card charge whose answer was lost, a 504
  * PAYMENT_UNCONFIRMED) and the shop's payment check then settles it. The server's POST /cart/quote says it, for a buyer who proves
  * the order is theirs (the tab's holdToken or their account): `paymentChecking` while it is still being checked, then `paymentSettled`
  * once it went through or didn't (the API's QuoteService.ownSettled). Kept free of imports so `npm run test:checkout` runs it as it is.
@@ -149,10 +149,15 @@ export function checksItemsFirst(payment: Pick<SettledPayment, "afterCancel"> | 
 
 /** Said once, when the earlier payment did not go through. */
 export const NOT_PAID = "Your earlier payment didn't go through, so you haven't been charged. You can pay now.";
-/** NOT_PAID on the empty cart, where there is nothing to pay. */
+/** NOT_PAID while something else in the cart sold or changed: "Update my cart", above the Pay button, comes first. */
+export const NOT_PAID_UPDATE_FIRST =
+  "Your earlier payment didn't go through, so you haven't been charged. You can pay once you've updated your cart.";
+/** NOT_PAID with nothing to pay (the empty cart), or while the cart couldn't be priced, which the page says itself. */
 export const NOT_PAID_EMPTY = "Your earlier payment didn't go through, so you haven't been charged.";
 /** NOT_PAID while the tab still waits on another payment, which may have gone through: only this one is called not charged. */
 export const ONE_NOT_PAID = "One of your earlier payments didn't go through, so you haven't been charged for that one.";
+/** Said beside a checkout of other items, when a payment asked for in another tab went through. A link to its order follows. */
+export const PAID_BESIDE = "Your earlier payment went through.";
 /** Said once, when the earlier payment went through and was given back in full: neither its confirmation nor "you haven't been charged". */
 export const REFUNDED = "Your earlier payment went through and has since been refunded in full.";
 /** Said once, when a check the tab can't follow by order or items ended and the server didn't say how (see Outcome "ended"). */
@@ -180,3 +185,6 @@ export const UNANSWERED_EMPTY =
 /** Shown, with Pay off for those items, to a buyer signed out (or whose session was lost) while their payment was being checked. */
 export const SIGNED_OUT_WHILE_CHECKING =
   "You were signed out while we were checking your earlier payment for an item in this cart. Sign in again to see how it ended, and please don't pay again for it until then: if it went through, your receipt is in your email. To pay for the rest of the cart now, remove that item.";
+/** The same on the empty cart. */
+export const SIGNED_OUT_EMPTY =
+  "You were signed out while we were checking your earlier payment. Sign in again to see how it ended, and please don't pay for the same items again until then: if it went through, your receipt will be in your email.";
