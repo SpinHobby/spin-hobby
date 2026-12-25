@@ -1405,6 +1405,7 @@ export default function Storefront() {
       className="sh sf"
       data-motion={isOn("actionMotion") ? "on" : undefined}
       data-lively={isOn("livelyMotion") ? "on" : undefined}
+      data-glass={isOn("classicGlass") ? "on" : undefined}
       data-view={view}
       // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
       data-currency={currency}

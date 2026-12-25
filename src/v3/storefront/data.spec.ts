@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { purchaseCap, startBuyNow, useBuyNow, useCart, type CartLine } from "./data";
+import { adoptSharedBuyNow } from "./savedLines";
 import type { Product } from "../types";
 
 let nextId = 0;
@@ -234,6 +235,37 @@ describe("Buy now, one item for each tab", () => {
     startBuyNow(p, 2);
     expect(Object.values(localStorage).join()).not.toContain(p.variationId);
     expect(held(await reloaded())).toEqual([[p.variationId, 2]]);
+  });
+
+  const BUY_NOW = "spinhobby-buy-now-v1";
+  /** An earlier version of the site kept this item for every tab. */
+  const keptByEarlierVersion = (p: Product, qty: number) => {
+    startBuyNow(p, qty);
+    localStorage.setItem(BUY_NOW, sessionStorage.getItem(BUY_NOW)!);
+    sessionStorage.clear();
+  };
+
+  it("takes over the item an earlier version kept for every tab, once", async () => {
+    const p = product();
+    keptByEarlierVersion(p, 2);
+    adoptSharedBuyNow();
+    expect(localStorage.getItem(BUY_NOW)).toBeNull();
+    expect(held(await reloaded())).toEqual([[p.variationId, 2]]);
+    sessionStorage.clear(); // another tab
+    adoptSharedBuyNow();
+    expect(held(await reloaded())).toEqual([]);
+  });
+
+  it("keeps its own item, or none once that was removed, whatever an earlier version left", async () => {
+    const [old, mine] = [product(), product()];
+    keptByEarlierVersion(old, 1);
+    const { result } = renderHook(() => useBuyNow());
+    act(() => startBuyNow(mine));
+    adoptSharedBuyNow();
+    expect(held(await reloaded())).toEqual([[mine.variationId, 1]]);
+    act(() => result.current.setQty(mine.variationId, 0));
+    adoptSharedBuyNow();
+    expect(held(await reloaded())).toEqual([]);
   });
 
   it("loses only the units an order took, whichever tab placed it", () => {
