@@ -83,6 +83,41 @@ $display-sizes: (
   // a picture behind the whole page (themes; none in the classic look)
   --bg-art: none;
   --bg-art-size: auto;
+  // colours that stay the same in every theme, light and dark: what lies on a photo, on a dark block or under a shadow does not follow
+  // the page. The number is the strength in percent.
+  --white: #ffffff;
+  --black: #000000;
+  --ink: #171a2b; // letters on --white
+  --navy: #1d2a53; // letters on the gold labels of the panel pages
+  --shade-8: rgba(0, 0, 0, 0.08);
+  --shade-12: rgba(0, 0, 0, 0.12);
+  --shade-15: rgba(0, 0, 0, 0.15);
+  --shade-16: rgba(0, 0, 0, 0.16);
+  --shade-18: rgba(0, 0, 0, 0.18);
+  --shade-22: rgba(0, 0, 0, 0.22);
+  --shade-25: rgba(0, 0, 0, 0.25);
+  --shade-30: rgba(0, 0, 0, 0.3);
+  --shade-35: rgba(0, 0, 0, 0.35);
+  --shade-40: rgba(0, 0, 0, 0.4);
+  --shade-45: rgba(0, 0, 0, 0.45);
+  --shade-55: rgba(0, 0, 0, 0.55);
+  --shine-6: rgba(255, 255, 255, 0.06);
+  --shine-8: rgba(255, 255, 255, 0.08);
+  --shine-12: rgba(255, 255, 255, 0.12);
+  --shine-14: rgba(255, 255, 255, 0.14);
+  --shine-20: rgba(255, 255, 255, 0.2);
+  --shine-22: rgba(255, 255, 255, 0.22);
+  --shine-24: rgba(255, 255, 255, 0.24);
+  --shine-25: rgba(255, 255, 255, 0.25);
+  --shine-35: rgba(255, 255, 255, 0.35);
+  --shine-60: rgba(255, 255, 255, 0.6);
+  --shine-92: rgba(255, 255, 255, 0.92);
+  --photo-note: rgba(23, 26, 43, 0.7); // behind a hint written on a photo
+  --lightbox: rgba(8, 10, 20, 0.92); // behind an enlarged photo
+  --dialog-dim: rgba(10, 14, 30, 0.45); // the page behind a dialog
+  // the panel pages' sidebar (components.scss): its letters, and those of a tab that is not chosen
+  --side-text: #d6dae7;
+  --side-tab: #b8bed3;
   --font-ui: "Plus Jakarta Sans", "Plus Jakarta Sans Fallback", system-ui, -apple-system, sans-serif;
   --font-display: "M PLUS Rounded 1c", "M PLUS Rounded 1c Fallback", "Plus Jakarta Sans", system-ui, sans-serif;
 
@@ -152,6 +187,7 @@ html[data-theme="dark"] .sh {
   --primary: #93aae0;
   --on-primary: #121319;
   --block: #182036;
+  --side-block: #161c2f; // --block on the panel pages (components.scss)
   --red: #f06a6e;
   --teal: #3fbf92;
   --on-red: #2a0508;
