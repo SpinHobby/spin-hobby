@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BannerAd } from "../../components/shop/adRules";
 import { BannerAds } from "../../components/shop/BannerAds";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
@@ -107,12 +108,13 @@ describe("homeClickOf", () => {
   });
 
   it("counts the banner's photos, and its button only when that leads to a product", () => {
-    const ad = { id: "ad-1", headline: "New", subheading: null, image_url: null, button_text: "Look" };
-    expect(press(<BannerAds ads={[{ ...ad, link_url: "/pre-orders", products: [p] }]} />).links).toEqual(["home_click_banner", null]);
+    const ad: BannerAd = { id: "ad-1", headline: "New", subheading: null, image_url: null, link_url: null, button_text: "Look" };
+    const linksOf = (over: Partial<BannerAd>) => press(<BannerAds ads={[{ ...ad, ...over }]} currency="CAD" />).links;
+    expect(linksOf({ link_url: "/pre-orders", products: [p] })).toEqual(["home_click_banner", null]);
     cleanup();
-    expect(press(<BannerAds ads={[{ ...ad, link_url: "/product/item-9" }]} />).links).toEqual(["home_click_banner"]);
+    expect(linksOf({ link_url: "/product/item-9" })).toEqual(["home_click_banner"]);
     cleanup();
-    expect(press(<BannerAds ads={[{ ...ad, link_url: "https://example.test/product/item-9" }]} />).links).toEqual([null]);
+    expect(linksOf({ link_url: "https://example.test/product/item-9" })).toEqual([null]);
   });
 
   it("counts a series tile, which opens a series and not a product", () => {

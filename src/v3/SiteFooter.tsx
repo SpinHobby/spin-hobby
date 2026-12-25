@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import "./siteFooter.scss";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE } from "./links";
 import { ShopLogo } from "./ShopLogo";
+import { FOOTER_LINE } from "./footerLine";
 import { isOn } from "../features";
 import { EmailSignup } from "./email/EmailSignup";
 import { useFooterReady } from "./email/signupTerms";
@@ -16,7 +17,7 @@ export default function SiteFooter() {
       <div className="sh-footer__grid">
         <div className="sh-footer__brand">
           <ShopLogo />
-          <p>Official anime figures, plushies &amp; more. We bring the fun to everyone — since 2022.</p>
+          <p>{FOOTER_LINE}</p>
         </div>
         <nav className="sh-footer__col" aria-label="Shop">
           <span className="sh-footer__h">Shop</span>

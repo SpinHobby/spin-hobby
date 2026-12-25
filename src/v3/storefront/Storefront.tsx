@@ -51,7 +51,7 @@ import { ShopIcon, type ShopIconName } from "../../components/shop/Icons";
 import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
-import type { BannerAd } from "../../components/shop/adRules";
+import { bannerAds, type BannerAd } from "../../components/shop/adRules";
 import { freeShippingLabel, useStoreConfig } from "../storeConfig";
 import { DEFAULT_LAYOUT, homeSections, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
@@ -78,6 +78,7 @@ import {
 import { AccountMenu, CartDrawer, NotifyDialog, WelcomeCard } from "./Overlays";
 import { useCartArrival } from "./cartArrival";
 import { AnnouncementSlot } from "./AnnouncementBar";
+import { SponsorBadge } from "./SponsorBadge";
 import { ProductPage } from "./ProductPage";
 import { consumeSignupFlag } from "../../lib/api";
 import { CategoryNav } from "./CategoryNav";
@@ -101,7 +102,9 @@ import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
 import { hashTarget } from "./keepPlace.js";
 import { SearchEmpty } from "./SearchEmpty";
-import { useHeaderTuck } from "./headerTuck";
+import { useHeaderTuck, usePhoneHeader } from "./headerTuck";
+import { categoryTabs, tabPathOfCategory, type CategoryTab } from "./navTabs";
+import { ShopFacts } from "./ShopFacts";
 import { seriesOfSearch, startFilters } from "./startFilters";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
@@ -127,6 +130,7 @@ import {
 import { slugify } from "./data";
 import { SearchSeries } from "./SearchSeries";
 import { ShopLogo } from "../ShopLogo";
+import { FOOTER_LINE } from "../footerLine";
 import { EmailSignup } from "../email/EmailSignup";
 import { useFooterReady } from "../email/signupTerms";
 
@@ -200,6 +204,7 @@ export default function Storefront() {
   const headerRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLFormElement>(null);
   const headerTuck = useHeaderTuck(headerRef, searchRef);
+  const phoneHeader = usePhoneHeader();
 
   // The cart button gives a little bounce whenever something is added, so the shopper sees where it went.
   const [bump, setBump] = useState(0);
@@ -542,10 +547,12 @@ export default function Storefront() {
     }, 30);
   }, []);
 
-  const setNav = (nav: NavKey) => {
+  /** Open the page of a tab, or of a link to the same page. */
+  const openTab = (path: string) => {
     setWishOnly(false);
-    go(sectionPath(nav));
+    go(path);
   };
+  const setNav = (nav: NavKey) => openTab(sectionPath(nav));
   /** value: ALL, "id:<shop category id>", or a Square category name (flat fallback). */
   const setCategory = (value: string) => {
     setWishOnly(false);
@@ -647,6 +654,18 @@ export default function Storefront() {
     if (emptyNav) setLastEmptyNav(emptyNav);
   }, [emptyNav, setLastEmptyNav]);
   const navShown = (n: NavKey) => filters.nav === n || !(emptyNav ?? lastEmptyNav).includes(n);
+  // flag categoryTabs: the entries from the shop's category list, remembered on this device in the same way until the list arrives; when it
+  // can't be loaded, only the fixed ones show. An older API sends no buyable counts, so no category has an entry then.
+  const [lastCategoryTabs, setLastCategoryTabs] = useLocalState<CategoryTab[]>("sf-category-tabs", []);
+  const loadedCategoryTabs = useMemo(() => {
+    if (!isOn("categoryTabs")) return null;
+    const buyable = facets && new Map((facets.shopCategories ?? []).map((c) => [c.id, c.buyable ?? 0]));
+    return categoryTabs(tree, buyable);
+  }, [tree, facets]);
+  useEffect(() => {
+    if (loadedCategoryTabs) setLastCategoryTabs(loadedCategoryTabs);
+  }, [loadedCategoryTabs, setLastCategoryTabs]);
+  const shownCategoryTabs = isOn("categoryTabs") ? (loadedCategoryTabs ?? (store.error ? [] : lastCategoryTabs)) : [];
 
   /** "Buy now": checkout for just this item; the cart stays as it is for later. */
   const buyNow = (p: Product, qty = 1) => {
@@ -758,7 +777,12 @@ export default function Storefront() {
   // Motion: the section underline glides to the chosen tab; a new page fades up (a whole product page, or only the shop column
   // when the address changes inside the shop, so the sidebar stays put).
   const activeNav = !wishOnly && !productId && !filters.query && !filters.series && !priceEntry ? filters.nav : null;
-  const navInd = useSlidingIndicator<HTMLElement>(activeNav);
+  const categoryTabPath =
+    isOn("categoryTabs") && activeNav === "Category" ? tabPathOfCategory(shownCategoryTabs, tree, filters.categoryId) : undefined;
+  // (placed again when the tabs move in or out of the header: they are a new element then; and when the category tabs change)
+  const navInd = useSlidingIndicator<HTMLElement>(
+    `${activeNav}|${phoneHeader}|${categoryTabPath}|${shownCategoryTabs.map((tab) => tab.name).join()}`,
+  );
   // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
   const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true, isOn("livelyMotion"));
   const segPill = isOn("livelyMotion");
@@ -862,8 +886,9 @@ export default function Storefront() {
   const homeReady = isHome && !!home;
   // the home rows are still loading and some of them sit above the grid (unless the owner put the grid first)
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
-  // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
-  const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
+  const heroAds = home ? bannerAds(home.slides, home.newInStock) : [];
+  // the banner (BannerAds) carries the home page's h1, so it only exists with ads and the hero block shown
+  const heroHasH1 = homeReady && heroAds.length > 0 && layout.sections.some((s) => s.id === "hero" && s.visible);
   // the home page promotes Discord once: beside the banner while nothing is on sale (HeroRow), otherwise in the sidebar. Until the home
   // page's data says which, neither shows.
   const sidebarDiscord = !isHome || (home ? !(heroHasH1 && maxOff === 0) : !!store.error);
@@ -892,13 +917,14 @@ export default function Storefront() {
   const firstBlock = sections.find((s) => s.visible)?.id;
   const firstHeld = rows.waiting ? heldFrom(sections) : -1;
   // flag "denseHome": the banner above the category panel, as wide as the page; not while the page has a message to show first
-  const canTop = useBannerOnTop(layout.sections, home?.slides);
+  const canTop = useBannerOnTop(layout.sections, home ? heroAds : undefined);
   const onTop = canTop && isHome && !notFound && !store.error;
   const cloverShown = useCloverShown();
   const banner = homeReady && home && (
     <HeroRow
       heading={intro.h1}
-      slides={home.slides}
+      slides={heroAds}
+      currency={currency}
       closingSoon={closingSoon}
       maxOff={maxOff}
       onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
@@ -1273,6 +1299,7 @@ export default function Storefront() {
               {sct.h1}
             </a>
           ))}
+          <CategoryTabLinks tabs={shownCategoryTabs} onOpen={openTab} />
         </div>
         {popularSeries.length > 0 && (
           <div className="sf-about__links">
@@ -1349,16 +1376,54 @@ export default function Storefront() {
     ),
   };
 
+  const navTab = (name: string, path: string, on: boolean, current: "page" | "true" | undefined) => (
+    <a
+      key={path}
+      href={path}
+      className={on ? "is-active" : ""}
+      data-on={on}
+      aria-current={current}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        openTab(path);
+      }}
+    >
+      {name}
+    </a>
+  );
+  // the tabs scroll on small screens; the music buttons sit beside them, outside the scroll, so their glow isn't clipped
+  const navRow = (
+    <div className="sf-wrap sf-navrow">
+      <nav ref={navInd.ref} className="sf-nav" aria-label="Shop sections">
+        <span className={`sf-nav__ind ${navInd.ready ? "is-ready" : ""}`} style={navInd.style} aria-hidden />
+        {NAV.filter(navShown).map((n) => {
+          const holdsCategory = categoryTabPath === sectionPath(n);
+          const current = filters.nav === n && !productId ? "page" : holdsCategory ? "true" : undefined;
+          return navTab(n, sectionPath(n), activeNav === n || holdsCategory, current);
+        })}
+        {/* after the fixed tabs, so none of those moves when the category list arrives */}
+        {shownCategoryTabs.map((tab) => {
+          const on = tab.path === categoryTabPath;
+          return navTab(tab.name, tab.path, on, on ? (filters.categoryId === tab.id ? "page" : "true") : undefined);
+        })}
+      </nav>
+      {config?.musicPlaylistId && <ShopPlaylistNav />}
+    </div>
+  );
+
   return (
     <div
       ref={rootRef}
       className="sh sf"
       data-motion={isOn("actionMotion") ? "on" : undefined}
       data-lively={isOn("livelyMotion") ? "on" : undefined}
+      data-glass={isOn("classicGlass") ? "on" : undefined}
       data-view={view}
       // the currency the shopper picked: Compact cards on a phone drop the "CAD" beside a price, never the "USD" of an estimate
       data-currency={currency}
       data-ready={config ? "" : undefined}
+      data-phone-header={phoneHeader ? "" : undefined}
       // the owner's sidebar choice (Admin > Homepage > Page layout) applies to every shop page, the homepage included: without
       // the category bar the homepage looked lopsided (user, 2026-11-14)
       {...layoutAttrs(layout)}
@@ -1374,22 +1439,28 @@ export default function Storefront() {
             {/* the owner's own message while it is live (Admin > Homepage > Page layout), in place of the free-shipping line */}
             <AnnouncementSlot announcement={isOn("announcement") ? layout.announcement : null}>
               {/* once the cart has something, say how close it is to free shipping (a goal close at hand is motivating) */}
-              <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
-                {!cart.count ? (
-                  <>
-                    <span className="sf-gold">●</span> Free shipping on orders over {freeShippingLabel()} · Canada &amp; US
-                  </>
-                ) : gap ? (
-                  <>
-                    <span className="sf-gold">●</span> You're <b>{price(gap, currency)}</b> away from free shipping
-                  </>
-                ) : (
-                  <>
-                    <span className="sf-gold">✓</span> Your order ships free
-                  </>
-                )}
-              </span>
+              {phoneHeader && !cart.count ? (
+                <ShopFacts />
+              ) : (
+                <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
+                  {!cart.count ? (
+                    <>
+                      <span className="sf-gold">●</span> Free shipping <span className="sf-utility__extra">on orders </span>over{" "}
+                      {freeShippingLabel()} · Canada &amp; US
+                    </>
+                  ) : gap ? (
+                    <>
+                      <span className="sf-gold">●</span> You're <b>{price(gap, currency)}</b> away from free shipping
+                    </>
+                  ) : (
+                    <>
+                      <span className="sf-gold">✓</span> Your order ships free
+                    </>
+                  )}
+                </span>
+              )}
             </AnnouncementSlot>
+            <SponsorBadge sponsor={isOn("sponsorBadge") ? layout.sponsor : null} />
             {/* two site links; eBay, Discord and Instagram are in the footer, so the top of the page stays calm */}
             <div className="sf-utility__links">
               <Link to="/events">Events</Link>
@@ -1505,34 +1576,9 @@ export default function Storefront() {
             </button>
           </div>
         </div>
-        {/* the tabs scroll on small screens; the music buttons sit beside them, outside the scroll, so their glow isn't clipped */}
-        <div className="sf-wrap sf-navrow">
-          <nav ref={navInd.ref} className="sf-nav" aria-label="Shop sections">
-            <span className={`sf-nav__ind ${navInd.ready ? "is-ready" : ""}`} style={navInd.style} aria-hidden />
-            {NAV.filter(navShown).map((n) => (
-              <a
-                key={n}
-                href={sectionPath(n)}
-                className={activeNav === n ? "is-active" : ""}
-                data-on={activeNav === n}
-                aria-current={filters.nav === n && !productId ? "page" : undefined}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                  e.preventDefault();
-                  setNav(n);
-                }}
-              >
-                {n}
-              </a>
-            ))}
-          </nav>
-          {config?.musicPlaylistId && (
-            <>
-              <ShopPlaylistNav />
-            </>
-          )}
-        </div>
+        {!phoneHeader && navRow}
       </header>
+      {phoneHeader && navRow}
 
       {/* one listener for every home page block; a middle click only fires auxclick */}
       <div ref={pageRef} onClickCapture={countHomeClick} onAuxClickCapture={countHomeClick}>
@@ -1746,7 +1792,14 @@ export default function Storefront() {
         )}
       </div>
 
-      <Footer currency={currency} onCurrency={setCurrency} onNav={setNav} navShown={navShown} />
+      <Footer
+        currency={currency}
+        onCurrency={setCurrency}
+        onNav={setNav}
+        navShown={navShown}
+        tabs={shownCategoryTabs}
+        onOpenTab={openTab}
+      />
 
       {cartLayer.mounted && (
         <CartDrawer
@@ -1976,6 +2029,7 @@ const HERO_INTRO_KEY = "sf-hero-intro";
 export function HeroRow({
   heading = homeCopy().h1,
   slides,
+  currency,
   closingSoon,
   maxOff,
   onPreorders,
@@ -1983,6 +2037,7 @@ export function HeroRow({
 }: {
   heading?: string;
   slides: BannerAd[];
+  currency: Currency;
   closingSoon: number;
   maxOff: number;
   /** Opens the pre-orders; without it (none open) there is no pre-orders card. */
@@ -2038,7 +2093,7 @@ export function HeroRow({
 
   return (
     <div ref={hero} className="sf-hero">
-      <BannerAds ads={slides} heading={heading} />
+      <BannerAds ads={slides} heading={heading} currency={currency} />
       <div className="sf-promos">
         {onPreorders && (
           <button type="button" className="sf-promo" onClick={onPreorders}>
@@ -2068,17 +2123,43 @@ export function HeroRow({
   );
 }
 
+/** The header's category tabs (flag "categoryTabs") as plain links, for the home page's "Shop by type" and the footer. */
+function CategoryTabLinks({ tabs, onOpen }: { tabs: CategoryTab[]; onOpen: (path: string) => void }) {
+  return (
+    <>
+      {tabs.map((tab) => (
+        <a
+          key={tab.path}
+          href={tab.path}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            onOpen(tab.path);
+          }}
+        >
+          {tab.name}
+        </a>
+      ))}
+    </>
+  );
+}
+
 function Footer({
   currency,
   onCurrency,
   onNav,
   navShown,
+  tabs,
+  onOpenTab,
 }: {
   currency: Currency;
   onCurrency: (c: Currency) => void;
   onNav: (n: NavKey) => void;
   /** Whether a section's link is shown (Sale and Pre-Orders are hidden while empty). */
   navShown: (n: NavKey) => boolean;
+  /** The category tabs shown in the header, linked here too. */
+  tabs: CategoryTab[];
+  onOpenTab: (path: string) => void;
 }) {
   const go = (n: NavKey) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -2092,7 +2173,7 @@ function Footer({
       <div className="sf-wrap sf-footer__grid">
         <div className="sf-footer__brand">
           <ShopLogo />
-          <p>Official anime figures, plushies &amp; more. We bring the fun to everyone — since 2022.</p>
+          <p>{FOOTER_LINE}</p>
         </div>
         <div className="sf-footer__col">
           <span className="sf-footer__h">Shop</span>
@@ -2101,6 +2182,7 @@ function Footer({
               {sct.h1}
             </a>
           ))}
+          <CategoryTabLinks tabs={tabs} onOpen={onOpenTab} />
           {SHOW_EBAY_STORE && (
             <a href={EBAY_URL} target="_blank" rel="noreferrer">
               eBay store
