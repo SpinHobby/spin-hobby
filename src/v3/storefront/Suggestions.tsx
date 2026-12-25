@@ -5,7 +5,7 @@ import { normalizeStatus, price, type Currency } from "../format";
 import { productPhoto } from "../photo";
 import type { Product } from "../types";
 import { productPath } from "./data";
-import { useAddOns, useArrivalsOpen, useBoughtTogether } from "./suggestionData";
+import { type ArrivalKind, useAddOns, useArrivalKinds, useBoughtTogether } from "./suggestionData";
 import { PriceTag } from "./ProductViews";
 
 /**
@@ -103,7 +103,7 @@ export function CheckoutAddOns({ itemIds, currency, onAdd }: { itemIds: string[]
 /** One tick box of the follow box: the list it joins (the API's path) and what it follows. */
 interface FollowOption {
   path: "/follows" | "/arrival-follows";
-  kind: "series" | "maker" | "character";
+  kind: ArrivalKind;
   name: string;
 }
 const optionKey = (o: FollowOption) => `${o.path}/${o.kind}`;
@@ -113,21 +113,22 @@ const preorderOptions = (p: Pick<Product, "series" | "manufacturer">): FollowOpt
   ...(p.series ? [{ path: "/follows", kind: "series", name: p.series } as const] : []),
   ...(p.manufacturer ? [{ path: "/follows", kind: "maker", name: p.manufacturer } as const] : []),
 ];
-/** And for new arrivals in stock: its maker and its character. */
-const arrivalOptions = (p: Pick<Product, "manufacturer" | "character">): FollowOption[] => [
+/** And for new arrivals in stock: its series, its maker and its character. */
+const arrivalOptions = (p: Pick<Product, "series" | "manufacturer" | "character">): FollowOption[] => [
+  ...(p.series ? [{ path: "/arrival-follows", kind: "series", name: p.series } as const] : []),
   ...(p.manufacturer ? [{ path: "/arrival-follows", kind: "maker", name: p.manufacturer } as const] : []),
   ...(p.character ? [{ path: "/arrival-follows", kind: "character", name: p.character } as const] : []),
 ];
 
 /**
  * "Email me new pre-orders from Frieren / Good Smile Company": the series and the maker of this product, ticked, and an email
- * (filled in when known). Where the server offers it, also new arrivals from the maker or with the character: a separate yes, so those
- * start unticked. Every email has a stop link.
+ * (filled in when known). Where the server offers it, also "Tell me when more Frieren arrives", and new arrivals from the maker or with
+ * the character: a separate yes, so those start unticked. Every email has a stop link.
  */
 export function FollowBox({ p, email }: { p: Product; email: string | null }) {
-  const arrivalsOpen = useArrivalsOpen();
+  const arrivalKinds = useArrivalKinds();
   const preorders = preorderOptions(p);
-  const arrivals = arrivalsOpen ? arrivalOptions(p) : [];
+  const arrivals = arrivalOptions(p).filter((o) => arrivalKinds.includes(o.kind));
   const [value, setValue] = useState(email ?? "");
   const [picked, setPicked] = useState<Set<string>>(new Set(preorders.map(optionKey)));
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
@@ -160,7 +161,8 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
   };
 
   if (state === "done") {
-    const names = (options: FollowOption[]) => options.map((o) => o.name).join(" and ");
+    const names = (options: FollowOption[]) =>
+      [...new Set(options.map((o) => o.name))].reduce((list, name, i, all) => list + (i < all.length - 1 ? ", " : " and ") + name);
     const when = [
       chosen(preorders).length ? `new pre-orders open for ${names(chosen(preorders))}` : "",
       chosen(arrivals).length ? `something new arrives for ${names(chosen(arrivals))}` : "",
@@ -187,7 +189,13 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
               })
             }
           />
-          {o.name} <span className="sf-muted">({o.kind})</span>
+          {o.path === "/arrival-follows" && o.kind === "series" ? (
+            `Tell me when more ${o.name} arrives`
+          ) : (
+            <>
+              {o.name} <span className="sf-muted">({o.kind})</span>
+            </>
+          )}
         </label>
       ))}
     </div>
@@ -208,7 +216,7 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
       {arrivals.length > 0 && (
         <>
           <p id="follow-arrivals" className="sf-muted">
-            An email, at most one a day, when something new arrives in stock for:
+            At most one email a day about new items in stock:
           </p>
           {boxes(arrivals, "follow-arrivals")}
         </>

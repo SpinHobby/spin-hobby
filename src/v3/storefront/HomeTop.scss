@@ -1,0 +1,50 @@
+// The banner above the category panel, on a computer (HomeTop.tsx, bannerPlace.ts, flag "denseHome")
+.sf-top {
+  position: relative;
+  isolation: isolate; // the tint stays behind the banner and in front of the page colour, as in .sf-main
+  padding-top: 18px; // as .sf-body, which is the page's top without a banner here
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 360px;
+    max-height: 100%;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--block) 9%, transparent), transparent);
+  }
+  + .sf-body {
+    padding-top: 36px; // the distance between home blocks (.sf-main)
+    .sf-main::before {
+      content: none; // the page's tint is at the top of the page, behind the banner
+    }
+    .sf-wall {
+      margin-top: 0;
+    }
+  }
+}
+
+// the long words take two lines on a phone, so the sort menu beside them keeps its width
+@media (max-width: 640px) {
+  .sf-filter-btn--long {
+    width: 100px;
+    padding: 4px 10px;
+    line-height: 1.2;
+    text-align: left;
+  }
+}
+// most phones: all a little tighter, so the longest sort order ("Price: low to high") is still whole from 360px up, in Clover too
+@media (max-width: 410px) {
+  .sf .sf-shop__tools:has(.sf-filter-btn--long) {
+    gap: 6px;
+  }
+  .sf .sf-shop__tools .sf-filter-btn--long {
+    width: 92px;
+    padding-inline: 6px;
+    ~ .sf-select {
+      padding-left: 4px;
+      padding-right: 0;
+      font-size: 13px;
+    }
+  }
+}
