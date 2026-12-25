@@ -269,6 +269,7 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     closeMatches: first?.closeMatches,
     understood: first?.understood,
     seriesMatches: first?.seriesMatches,
+    seriesNames: first?.seriesNames,
     loading,
     loadingMore: isFetchingNextPage,
     error: loading ? null : errorMessage(list.error),
