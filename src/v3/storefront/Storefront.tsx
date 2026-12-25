@@ -52,7 +52,7 @@ import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import type { BannerAd } from "../../components/shop/adRules";
 import { freeShippingLabel, useStoreConfig } from "../storeConfig";
-import { DEFAULT_LAYOUT, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
+import { DEFAULT_LAYOUT, homeSections, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
   ALL,
   AVAIL,
@@ -87,7 +87,13 @@ import { MiniRow, PreorderCard, ProductCard, ProductRow, type CardActions } from
 import { RecentlyViewed } from "./RecentlyViewed";
 import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
+import { PriceEntries } from "./PriceEntries";
+import { heldFrom, useHomeRows } from "./homeRows";
+import { HeroWait, ShopBody } from "./HomeTop";
+import { ShopColumn, useBannerOnTop, useCloverShown } from "./bannerPlace";
+import { priceEntryNamed, priceOfAddress } from "./priceRanges";
 import { VarietyWall } from "./VarietyWall";
+import { EventsBand } from "./EventsBand";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
@@ -109,6 +115,7 @@ import {
   categoryPath,
   homeCopy,
   landingFromPath,
+  priceCopy,
   sectionCopy,
   sectionPath,
   seriesCopy,
@@ -127,6 +134,8 @@ const Welcome = lazy(() => import("../welcome/Welcome").then((m) => ({ default: 
 /** How long a list put back by Back stays marked data-restoring: longer than any entrance it holds back (the longest is about 0.7 s). */
 const RESTORE_MS = 500;
 const MASCOT = "/assets/transparent%20mascot%20chibi%20rotated.png";
+/** The phone button that opens the category panel, and that panel's own title. */
+const FILTERS_LABEL = isOn("denseHome") ? "Categories and filters" : "Filters";
 const EVENT_COLORS = ["var(--red)", "var(--blue)", "var(--gold)", "var(--teal)"];
 
 export default function Storefront() {
@@ -444,9 +453,12 @@ export default function Storefront() {
   // A search lives in the address (/?q=miku), so it can be shared, bookmarked and undone with Back.
   const urlQuery = productId || landing ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
   const urlSeries = productId || landing ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
+  const urlPrice = productId || landing ? null : priceOfAddress(new URLSearchParams(location.search));
   useEffect(() => {
     if (productId) return;
     setWishOnly(false);
+    // a home page price entry is only on at its own address; a range picked in the sidebar stays, as before
+    setFilters((f) => ({ ...f, price: urlPrice?.name ?? (priceEntryNamed(f.price) ? "Any" : f.price) }));
     if (landing?.kind === "section")
       setFilters((f) => ({ ...f, nav: landing.nav, category: ALL, categoryId: null, query: "", series: null }));
     else if (landing?.kind === "series")
@@ -465,14 +477,20 @@ export default function Storefront() {
         series: urlSeries,
       }));
     }
-  }, [productId, landing, landingCategory, urlQuery, urlSeries]);
+  }, [productId, landing, landingCategory, urlQuery, urlSeries, urlPrice]);
 
   const facets = store.facets;
   const results = useProducts(filters, wishOnly ? wishlist.list : null);
 
+  // the server's own name for the series, there even when every piece has sold; the last list stays on screen while a new one loads,
+  // so its name counts only for this address
+  const seriesNames =
+    landing?.kind === "series" && results.seriesNames && slugify(results.seriesNames.name) === landing.slug ? results.seriesNames : null;
   const seriesName =
     landing?.kind === "series"
-      ? (results.items.find((p) => p.series && slugify(p.series) === landing.slug)?.series ?? titleFromSlug(landing.slug))
+      ? (seriesNames?.name ??
+        results.items.find((p) => p.series && slugify(p.series) === landing.slug)?.series ??
+        titleFromSlug(landing.slug))
       : null;
   const page =
     landing?.kind === "section"
@@ -482,8 +500,10 @@ export default function Storefront() {
           ? categoryCopy(tree, landingCategory.id)
           : null
         : landing?.kind === "series"
-          ? seriesCopy(seriesName!, landing.slug)
-          : null;
+          ? seriesCopy(seriesName!, landing.slug, seriesNames?.japanese)
+          : urlPrice
+            ? priceCopy(urlPrice)
+            : null;
   const intro = homeCopy();
   // An address the shop has no page for (a mistyped link, an old category): the shop is shown with a note, and search engines are told
   // not to index it, so it can't sit in Google as a copy of the home page. Netlify answers every address with the app, so this is the 404.
@@ -497,7 +517,7 @@ export default function Storefront() {
     description: page?.description ?? intro.description,
     path: notFound ? bare : page ? (page.canonical ?? page.crumbs[page.crumbs.length - 1].path) : "/",
     jsonLd: page && !notFound ? breadcrumbJsonLd(page.crumbs) : null,
-    noindex: notFound || !!urlQuery, // search results are for shoppers, not search engines
+    noindex: notFound || !!urlQuery || !!urlPrice, // search results and price ranges are for shoppers, not search engines
   });
 
   // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
@@ -573,6 +593,14 @@ export default function Storefront() {
     if (location.pathname !== "/" || location.search) go("/");
   };
 
+  const priceEntry = priceEntryNamed(filters.price);
+  /** A range picked in the sidebar. On a price entry's page it takes the place of the entry, so it leaves that address too. */
+  const pickPrice = (price: Filters["price"]) => {
+    setFilters((f) => ({ ...f, price }));
+    if (!priceEntry || price === priceEntry.name) return;
+    go(price === "Any" ? "/" : "/#shop"); // the results are below the home page's rows
+  };
+
   const hasTree = tree.flat.length > 0;
   const categoryTotals = useMemo(() => new Map((facets?.shopCategories ?? []).map((c) => [c.id, c.total])), [facets]);
   const categories = useMemo(() => (facets?.categories ?? []).map((c) => [c.name, c.count] as [string, number]), [facets]);
@@ -583,16 +611,21 @@ export default function Storefront() {
   };
 
   const isHome =
-    filters.nav === "Home" && filters.category === ALL && !filters.categoryId && !filters.query.trim() && !filters.series && !wishOnly;
+    filters.nav === "Home" &&
+    filters.category === ALL &&
+    !filters.categoryId &&
+    !filters.query.trim() &&
+    !filters.series &&
+    !priceEntry &&
+    !wishOnly;
   const hasFilters =
     filters.price !== "Any" ||
     AVAIL.some((a) => filters.avail[a.name] !== DEFAULT_AVAIL[a.name]) ||
     filters.category !== ALL ||
     !!filters.categoryId;
 
-  const preorders = home?.preorders ?? [];
-  const ranking = home?.ranking ?? [];
-  const arrived = home?.newInStock ?? [];
+  const rows = useHomeRows(isHome && !productId, home, layout.sections);
+  const { preorders, ranking, arrived } = rows;
   const closingSoon = home?.promos?.closingSoon ?? 0;
   const maxOff = home?.promos?.maxDiscountPct ?? 0;
   const storeEmpty = facets !== null && facets.total === 0;
@@ -722,7 +755,7 @@ export default function Storefront() {
 
   // Motion: the section underline glides to the chosen tab; a new page fades up (a whole product page, or only the shop column
   // when the address changes inside the shop, so the sidebar stays put).
-  const activeNav = !wishOnly && !productId && !filters.query && !filters.series ? filters.nav : null;
+  const activeNav = !wishOnly && !productId && !filters.query && !filters.series && !priceEntry ? filters.nav : null;
   const navInd = useSlidingIndicator<HTMLElement>(activeNav);
   // Grid / Compact: a pill that glides between the two (flag "livelyMotion"; without it the chosen button keeps its own fill)
   const segInd = useSlidingIndicator<HTMLDivElement>(`${view}|${location.pathname}`, "x", true, isOn("livelyMotion"));
@@ -732,7 +765,7 @@ export default function Storefront() {
   // Changing tab, category, search or wishlist: the old products fade out, then the new ones rise in one after another.
   // A product page is not another list: the list's name stays as it was, so Back from a product finds the list as it was left.
   const listKey = useRef("");
-  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}|${filters.series}`;
+  if (!productId) listKey.current = `${location.pathname}|${wishOnly}|${filters.query}|${filters.series}|${priceEntry?.slug}`;
   const swap = useContentSwap(listKey.current, results.items);
   // The old list is only hidden while its replacement is really on the way. A list kept from before (Back, Forward) is
   // there at once, and hiding it then would leave an empty space until the swap gave up waiting.
@@ -829,6 +862,9 @@ export default function Storefront() {
   const homeWaiting = isHome && !home && !store.error && layout.sections.find((s) => s.visible)?.id !== "shop";
   // the banner (BannerAds) carries the home page's h1, so it only exists with slides and the hero block shown
   const heroHasH1 = homeReady && !!home?.slides.length && layout.sections.some((s) => s.id === "hero" && s.visible);
+  // the home page promotes Discord once: beside the banner while nothing is on sale (HeroRow), otherwise in the sidebar. Until the home
+  // page's data says which, neither shows.
+  const sidebarDiscord = !isHome || (home ? !(heroHasH1 && maxOff === 0) : !!store.error);
   // flag "lazyRows": every block is in a LazyBlock, the first one in Page layout included (it never waits), so a block is the same
   // kind of element whatever loads and whichever block is first (the saved layout and the shop's own can differ on a first visit), and
   // no block, the product grid above all, is ever drawn twice. They wait only on the plain home page, and not on the way to a place on it
@@ -840,29 +876,48 @@ export default function Storefront() {
   // a jump to another #place on the home page is held there from the moment the address changes (placeHold.ts)
   useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
-  const firstBlock = layout.sections.find((s) => s.visible)?.id;
+  const sections = isHome ? homeSections(layout.sections) : layout.sections;
+  const eventsBand = isHome && isOn("eventsBand");
+  // the band and the events block of the other pages are two elements, so going to a category does not move the grid's own element
+  const blockKey = (id: LayoutSection) => (id === "events" && eventsBand ? "eventsBand" : id);
+  const firstBlock = sections.find((s) => s.visible)?.id;
+  const firstHeld = rows.waiting ? heldFrom(sections) : -1;
+  // flag "denseHome": the banner above the category panel, as wide as the page; not while the page has a message to show first
+  const canTop = useBannerOnTop(layout.sections, home?.slides);
+  const onTop = canTop && isHome && !notFound && !store.error;
+  const cloverShown = useCloverShown();
+  const banner = homeReady && home && (
+    <HeroRow
+      heading={intro.h1}
+      slides={home.slides}
+      closingSoon={closingSoon}
+      maxOff={maxOff}
+      onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
+      onSale={() => setNav("Sale")}
+    />
+  );
+  // `ready`: the page's data is here, so the photos may show; before that the wall only holds its place
+  const wall = (ready: boolean) =>
+    wallOn &&
+    !results.error && (
+      <VarietyWall
+        items={ready ? results.items : []}
+        count={isOn("homeCounts") && typeof home?.buyableCount === "number" ? home.buyableCount : 0}
+        currency={currency}
+        a={actions}
+        waiting={!ready || (results.loading && results.items.length === 0)}
+      />
+    );
   const blocks: Record<LayoutSection, React.ReactNode> = {
-    hero: homeReady && home && (
-      <Opening on={isOn("cloverTheme")}>
-        <HeroRow
-          heading={intro.h1}
-          slides={home.slides}
-          closingSoon={closingSoon}
-          maxOff={maxOff}
-          onPreorders={navShown("Pre-Orders") ? () => setNav("Pre-Orders") : undefined}
-          onSale={() => setNav("Sale")}
-        />
-        {wallOn && !results.error && (
-          <VarietyWall
-            items={results.items}
-            count={isOn("homeCounts") && typeof home.buyableCount === "number" ? home.buyableCount : 0}
-            currency={currency}
-            a={actions}
-            waiting={results.loading && results.items.length === 0}
-          />
-        )}
-      </Opening>
-    ),
+    // with the banner on top, the wall stays beside the panel, except in Clover, whose banner and wall share one field
+    hero: onTop
+      ? homeReady && !cloverShown && wall(true)
+      : homeReady && (
+          <Opening on={isOn("cloverTheme")}>
+            {banner}
+            {wall(true)}
+          </Opening>
+        ),
     trust: homeReady && <TrustStrip events={pastEvents.length} when={pastWhen} />,
     preorders: homeReady && preorders.length > 0 && (
       // few pre-orders: the email box sits beside the cards, not under a mostly empty row (storefront.scss "sf-preorders")
@@ -930,10 +985,13 @@ export default function Storefront() {
       </section>
     ),
     recent: homeReady && <RecentlyViewed a={actions} />,
-    under35: homeReady && isOn("under35") && <Under35 a={actions} />,
-    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} />,
-    series: homeReady && !!home?.topSeries?.length && (
-      <SeriesTiles series={home.topSeries} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
+    under35: homeReady && isOn("under35") && <Under35 a={actions} items={rows.under35} />,
+    fresh: homeReady && isOn("freshRow") && <Fresh a={actions} items={rows.fresh} wide={rows.freshWide} onOpen={go} />,
+    series: homeReady && (!!home?.topSeries?.length || isOn("priceEntries")) && (
+      <>
+        <SeriesTiles series={home?.topSeries ?? []} hrefFor={seriesPath} onOpen={(name) => go(seriesPath(name))} />
+        {isOn("priceEntries") && <PriceEntries onOpen={go} />}
+      </>
     ),
     sold: homeReady && !!home?.recentlySold?.length && <RecentlySold items={home.recentlySold} onOpen={openProduct} />,
     shop: (
@@ -1008,8 +1066,13 @@ export default function Storefront() {
               />
             )}
           <div className="sf-shop__tools">
-            <button type="button" className="sf-filter-btn" onClick={() => setFiltersOpen(true)}>
-              Filters{hasFilters ? " •" : ""}
+            <button
+              type="button"
+              className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
+              onClick={() => setFiltersOpen(true)}
+            >
+              {FILTERS_LABEL}
+              {hasFilters ? " •" : ""}
             </button>
             <label className="sf-muted sf-sort-label" htmlFor="sf-sort">
               Sort
@@ -1221,7 +1284,9 @@ export default function Storefront() {
         )}
       </section>
     ),
-    events: (
+    events: eventsBand ? (
+      <EventsBand past={pastEvents.length} when={pastWhen} next={upcomingEvents[0]} />
+    ) : (
       <section id="events" className="sf-panel sf-events" aria-labelledby="events-title">
         <div className="sf-events__head">
           <h2 id="events-title" className="sh-display">
@@ -1483,7 +1548,16 @@ export default function Storefront() {
             />
           </main>
         ) : (
-          <div className="sf-wrap sf-body">
+          <ShopBody
+            top={
+              onTop && (
+                <Opening on={isOn("cloverTheme")}>
+                  {banner || <HeroWait />}
+                  {cloverShown && wall(homeReady)}
+                </Opening>
+              )
+            }
+          >
             {/* Sidebar (becomes a slide-over sheet on small screens) */}
             {filtersLayer.mounted && (
               <div
@@ -1497,12 +1571,12 @@ export default function Storefront() {
             <aside
               ref={sidebarRef}
               className={`sf-sidebar ui-scroll-fade ${filtersOpen ? "is-open" : ""}`}
-              aria-label="Filters"
+              aria-label={FILTERS_LABEL}
               role={filtersOpen ? "dialog" : undefined}
               aria-modal={filtersOpen || undefined}
             >
               <div className="sf-sidebar__mobile-head">
-                <strong>Filters</strong>
+                <strong>{FILTERS_LABEL}</strong>
                 <button type="button" className="sh-icon-btn" onClick={() => setFiltersOpen(false)} aria-label="Close filters">
                   ×
                 </button>
@@ -1544,13 +1618,13 @@ export default function Storefront() {
                 ))}
                 <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
                 <div className="sf-pills">
-                  {PRICES.map((pr) => (
+                  {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
                     <button
                       key={pr.name}
                       type="button"
                       className={filters.price === pr.name ? "is-active" : ""}
                       aria-pressed={filters.price === pr.name}
-                      onClick={() => setFilters((f) => ({ ...f, price: pr.name }))}
+                      onClick={() => pickPrice(pr.name)}
                     >
                       {pr.name}
                     </button>
@@ -1562,14 +1636,16 @@ export default function Storefront() {
                   </button>
                 )}
               </div>
-              <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
-                <img src={MASCOT} alt="" />
-                <strong>Join our Discord community</strong>
-                <span>Chat with fellow fans →</span>
-              </a>
+              {sidebarDiscord && (
+                <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
+                  <img src={MASCOT} alt="" />
+                  <strong>Join our Discord community</strong>
+                  <span>Chat with fellow fans →</span>
+                </a>
+              )}
             </aside>
 
-            <main ref={mainRef} className="sf-main">
+            <ShopColumn ref={mainRef} className="sf-main">
               {store.error && (
                 <div className="sf-demo-note" role="alert">
                   <b>Can't reach the shop right now.</b> {store.error}{" "}
@@ -1631,7 +1707,7 @@ export default function Storefront() {
               {homeWaiting && (
                 <div className="sf-home-wait" role="status" aria-busy="true">
                   <span className="sh-visually-hidden">Loading the shop</span>
-                  <div className="sh-skeleton sf-home-wait__banner" aria-hidden />
+                  {!onTop && <div className="sh-skeleton sf-home-wait__banner" aria-hidden />}
                   <div className="sf-grid" aria-hidden>
                     {Array.from({ length: 4 }, (_, i) => (
                       <SkeletonCard key={i} n={lively ? i : undefined} />
@@ -1639,24 +1715,24 @@ export default function Storefront() {
                   </div>
                 </div>
               )}
-              {layout.sections.map((s) =>
+              {sections.map((s, i) =>
                 !s.visible || !blocks[s.id] ? null : lazyRows ? (
                   // flag "lazyRows": laid out and drawn only once the visitor nears it (LazyBlock.tsx); the first block never waits
                   <LazyBlock
-                    key={s.id}
+                    key={blockKey(s.id)}
                     id={s.id}
                     wait={lazyWait && s.id !== firstBlock}
-                    hold={homeWaiting}
+                    hold={homeWaiting || (firstHeld >= 0 && i >= firstHeld)}
                     size={s.id === "shop" && view !== "list" ? (w) => gridGuess(w, results.items.length, view === "compact") : undefined}
                   >
                     {blocks[s.id]}
                   </LazyBlock>
                 ) : (
-                  <Fragment key={s.id}>{blocks[s.id]}</Fragment>
+                  <Fragment key={blockKey(s.id)}>{blocks[s.id]}</Fragment>
                 ),
               )}
-            </main>
-          </div>
+            </ShopColumn>
+          </ShopBody>
         )}
       </div>
 
