@@ -61,6 +61,7 @@ import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
 import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
+import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -92,7 +93,7 @@ import { isShown, setVisible } from "./sourceState";
 import { ZeroHideButton, type ZeroHideResult } from "./ZeroHideButton";
 import { GlossaryCard } from "../glossary/GlossaryCard";
 import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
-import { cancelledUnpaidWords } from "./orderPayment";
+import { cancelledUnpaidWords, refundErrorToast } from "./orderPayment";
 import { PaymentNotice } from "./PaymentWords";
 import { transitRange } from "../shopTransit";
 
@@ -101,7 +102,7 @@ export interface Ctx {
   setData: Dispatch<SetStateAction<AdminData>>;
   reload: () => void;
   isOwner: boolean;
-  flash: (m: string) => void;
+  flash: (m: ToastInput) => void;
   go: (s: Screen, extra?: { productFilter?: string; orderTab?: string }) => void;
   productFilter: string;
   setProductFilter: (f: string) => void;
@@ -1626,7 +1627,7 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
       );
       if (!label) onClose();
     } catch (e) {
-      ctx.flash(errMsg(e));
+      ctx.flash(refundErrorToast(e));
       setConfirmRefund(false);
     } finally {
       setBusy("");

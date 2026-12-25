@@ -27,7 +27,7 @@ import { SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
 import { useStoreConfigState } from "../storeConfig";
 import { BUY_NOW_PATH, lineCap, useBuyNow, useCart } from "../storefront/data";
-import { takenOut } from "../storefront/savedLines";
+import { adoptSharedBuyNow, takenOut } from "../storefront/savedLines";
 import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Payments";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
@@ -283,6 +283,7 @@ export default function Checkout() {
   accountRef.current = account;
   // "Buy now" (/checkout/now) checks out its one item instead of the cart, and the cart is left as it is.
   const buyingNow = location.pathname.startsWith(BUY_NOW_PATH);
+  if (buyingNow) adoptSharedBuyNow();
   const fullCart = useCart();
   const single = useBuyNow();
   const cart = buyingNow ? single : fullCart;
