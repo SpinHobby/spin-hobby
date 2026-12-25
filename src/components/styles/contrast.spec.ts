@@ -53,7 +53,12 @@ describe.each(Object.entries(SETS))("Classic colours, %s", (_name, set) => {
 
 /** The see-through panel colour written in the block that starts with `opening`: its colour and how solid it is (0 to 1). */
 function glassOf(opening: string) {
-  const [red, green, blue, solid] = Array.from(blockOf(themes, opening).match(/--glass: rgba\(([^)]+)\)/)![1].split(","), Number);
+  const [red, green, blue, solid] = Array.from(
+    blockOf(themes, opening)
+      .match(/--glass: rgba\(([^)]+)\)/)![1]
+      .split(","),
+    Number,
+  );
   return { colour: [red, green, blue], solid };
 }
 
