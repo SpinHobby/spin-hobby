@@ -214,7 +214,8 @@
 
 // Clover: logo green on warm paper, white wells round the photos, gold only on the buttons that ask for the sale. --gold is the quiet
 // green accent here (fills, underline, focus ring); --cta is the one real gold. The extra names (--frame-deep, --logo, --glow, --well, --well-pad,
-// --glass, --drawer, --scrim, --e1..--e3, --grain, --bar) are set only here, so they exist only under Clover (theme-clover.scss uses them).
+// --drawer, --scrim, --e1..--e3, --grain, --bar) are set only here, so they exist only under Clover (theme-clover.scss uses them);
+// --glass exists under Classic too.
 @mixin clover-light {
   --bg: #fffaf0;
   --surface: color-mix(in srgb, var(--bg) 95%, var(--logo));
@@ -322,12 +323,20 @@
   --ph1: #1f2957;
   --ph2: #263163;
   --shadow-card: 0 12px 28px -16px rgba(4, 8, 28, 0.7);
+  --glass: rgba(28, 37, 80, 0.86);
+  --glass-red: #ff989c;
+  --glass-teal: #5ad8ac;
 }
-// The classic look in light and dark: the logo's amber on the buttons that ask for the sale.
+// The classic look in light and dark: the logo's amber on the buttons that ask for the sale. --glass is --surface let through a
+// little, for the parts that float over the page (flag classicGlass, storefront.scss), and --glass-red and --glass-teal are the small
+// coloured words on it: 4.5:1 whatever photo passes behind.
 html[data-shop-theme="classic"] .sh,
 .sh-theme-sample[data-sample="classic"] {
   --cta: var(--gold);
   --on-cta: var(--on-gold);
+  --glass: rgba(255, 255, 255, 0.84);
+  --glass-red: #b01f26;
+  --glass-teal: #156048;
 }
 html[data-theme="dark"][data-shop-theme="classic"] .sh,
 html[data-theme="dark"] .sh-theme-sample[data-sample="classic"] {

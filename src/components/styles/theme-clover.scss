@@ -6,6 +6,7 @@
 html[data-shop-theme="clover"] .sh {
   // text and marks that sit on the green frame: mint, not the accent (which is the frame's own green)
   .sf-utility__links a:hover,
+  a.sf-utility__sponsor:hover,
   .sf-footer a:hover,
   .sh-footer a:hover,
   .sf-footer__h,
@@ -1729,6 +1730,10 @@ html[data-shop-theme="clover"] .sh {
       .sf-ads__tile:nth-child(n + 5) {
         display: none;
       }
+      // flag "productsHero": three, so the overlap leaves each price in view
+      .sf-ads__tiles[data-prices] .sf-ads__tile:nth-child(4) {
+        display: none;
+      }
     }
   }
   @media (min-width: 901px) {
@@ -1785,12 +1790,29 @@ html[data-shop-theme="clover"] .sh {
       letter-spacing: -0.04em;
       margin-bottom: 8px;
     }
-    // the slides change by swipe and by the dots
-    .sf-opening .sf-ads__arrow {
+    // the slides change by swipe and by the dots; Pause stays, 32px drawn and 44px to hit
+    .sf-opening .sf-ads__arrow:not(.sf-ads__pause) {
       display: none;
+    }
+    .sf-opening .sf-ads__pause {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -7px -5px; // inside the border; short of the first dot's own target
+      }
     }
     .sf-opening .sf-ads__nav {
       margin-top: 0;
+      width: auto;
+      gap: 20px; // the first dot's target reaches this way
+    }
+    // eight ads or more: the dots take a second line instead of running off the screen
+    .sf-opening .sf-hero__dots {
+      flex-wrap: wrap;
+      row-gap: 20px;
     }
     .sf-opening .sf-ads[data-back="products"] {
       .sf-ads__tiles {
