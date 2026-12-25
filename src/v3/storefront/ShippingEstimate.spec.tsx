@@ -239,7 +239,7 @@ describe("the product page's estimate", () => {
     rank: null,
     maxPerCustomer: null,
   };
-  const buyBox = (p: Product = FIGURE_PAGE) =>
+  const buyBox = (p: Product = FIGURE_PAGE, cartSubtotal = 0) =>
     render(
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
@@ -255,7 +255,7 @@ describe("the product page's estimate", () => {
               onOpen: vi.fn(),
             }}
             inCartQty={0}
-            cartSubtotal={0}
+            cartSubtotal={cartSubtotal}
             onAddQty={vi.fn()}
             onBuyNow={vi.fn()}
             onViewCart={vi.fn()}
@@ -278,6 +278,37 @@ describe("the product page's estimate", () => {
     press();
     await screen.findByText("About $14.00 CAD to T2P 1J9");
     expect(asked().map((body) => body.items)).toEqual([[{ variationId: "var-1", quantity: 2 }]]);
+  });
+
+  describe("beside a cart", () => {
+    const ALONE = "This price is for this item alone. Your cart may ship for less.";
+    async function estimateWith(cartSubtotal: number) {
+      flag(true);
+      buyBox(FIGURE_PAGE, cartSubtotal);
+      fireEvent.click(screen.getByRole("button", { name: "Estimate shipping for this item" }));
+      await screen.findByLabelText("Postal code");
+      type("Postal code", "T2P 1J9");
+      press();
+    }
+
+    it("says the price is for this item alone", async () => {
+      await estimateWith(12000);
+      await screen.findByText("About $14.00 CAD to T2P 1J9");
+      screen.getByText(ALONE);
+    });
+
+    it("does not say so when the cart is empty", async () => {
+      await estimateWith(0);
+      await screen.findByText("About $14.00 CAD to T2P 1J9");
+      expect(screen.queryByText(ALONE)).toBeNull();
+    });
+
+    it("does not say so when this item already ships free", async () => {
+      answer(() => Promise.resolve({ ...QUOTE, shippingOptions: [{ ...LIVE[0], cents: 0 }, LIVE[1]] }));
+      await estimateWith(12000);
+      await screen.findByText("Shipping to T2P 1J9 is free");
+      expect(screen.queryByText(ALONE)).toBeNull();
+    });
   });
 
   it("is absent for a sold-out product, one with no price, and with the flag off", () => {
