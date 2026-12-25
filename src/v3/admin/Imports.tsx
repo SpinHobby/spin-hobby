@@ -5,6 +5,7 @@ import { inUse } from "./inUse";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
+import { adminPhoto } from "../photo";
 import type { ShopCategory } from "../types";
 import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
@@ -766,7 +767,7 @@ function DraftCard({
             of making a second listing.
             {draft.matches!.map((m) => (
               <div key={m.id} className="ad-imports__dupe">
-                {m.imageUrl ? <img src={m.imageUrl} alt="" /> : <span className="ad-imports__dupe-noimg" />}
+                {m.imageUrl ? <img {...adminPhoto(m.imageUrl, 88)} alt="" /> : <span className="ad-imports__dupe-noimg" />}
                 <span className="ad-imports__dupe-name">
                   {m.name}
                   <small className="ad-muted">

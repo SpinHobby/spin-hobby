@@ -5,9 +5,14 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Netlify's image service may shrink Square's product photos (see src/v3/photo.ts).
+# Netlify's image service may shrink Square's product photos and the photos in the shop's own storage (see src/v3/photo.ts, which names
+# the same addresses). The second address is the live shop's Supabase project and its public product-images folder only: a wildcard host
+# would let anyone use the service for any project's pictures.
 [images]
-  remote_images = ["https://items-images-[a-z]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com/.*"]
+  remote_images = [
+    "https://items-images-[a-z]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com/.*",
+    "^https://zmlltsytckexrmybvnof\\.supabase\\.co/storage/v1/object/public/product-images/[A-Za-z0-9/_-]+\\.(webp|jpe?g|png)$",
+  ]
 
 # Netlify reads public/_redirects (copied to dist) before these rules, and the first rule that matches wins; a rule without ! only
 # applies when no file exists at the address. So public/_redirects carries the same two rules below in the same order, and these
