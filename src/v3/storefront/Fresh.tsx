@@ -1,5 +1,4 @@
 import { ScrollRow } from "../../components/layout/ScrollRow";
-import { track } from "../../lib/analytics";
 import { isOn } from "../../features";
 import type { Product } from "../types";
 import { sectionPath } from "./landing";
@@ -42,15 +41,7 @@ export function Fresh({ a, items, wide, onOpen }: { a: CardActions; items: Produ
       </div>
       <ScrollRow className={`sf-pre-row${rows ? " sf-fresh__track" : ""}`} label={title}>
         {items.map((x) => (
-          // the wrapper only listens for the click
-          <div
-            key={x.id}
-            className="sf-fresh__card"
-            onClickCapture={(e) => {
-              // only opening the product counts, not the heart or Add to cart
-              if ((e.target as Element).closest(".sf-card__open")) track("home_click_fresh", x.id);
-            }}
-          >
+          <div key={x.id} className="sf-fresh__card">
             <span className="sf-fresh__new">New</span>
             <ProductCard p={x} a={a} />
           </div>
