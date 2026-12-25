@@ -161,6 +161,10 @@ const FEATURES = {
    *  box, and the fields staff set them with (the product drawer and the draft card). What search engines are told uses a stored condition
    *  with or without this. On staging for testing, not on the live site until the owner approves the words (productConditions.ts). */
   productCondition: { local: true, staging: true, production: false },
+  /** "Estimate shipping" in the cart drawer and on a product page: a postal code or ZIP gives the prices checkout would show for the same
+   *  items (ShippingEstimate.tsx), asked for only on a press. On staging for testing, not on the live site until the owner approves the
+   *  words, the US duties note's among them. */
+  shippingEstimate: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

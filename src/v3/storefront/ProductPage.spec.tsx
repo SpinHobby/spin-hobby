@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
-import { Gallery, Slide } from "./ProductPage";
+import { Details, Gallery, Slide } from "./ProductPage";
 
 const SIDE = 400;
 /** Each test has a photo of its own: what is known about a photo's shape is kept by its address. */
@@ -150,6 +150,23 @@ describe("the full photo over the product page", () => {
     fireEvent.scroll(strip);
     expect(screen.getByRole("button", { name: "Enlarge photo 1" }).className).toContain("is-active");
     Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+  });
+});
+
+describe("the condition in the product page's details", () => {
+  const card = (): Product => ({ ...figure(), productType: "Trading card", condition: "like_new", boxCondition: null });
+
+  it("has a row for what staff said, and none for what they did not", () => {
+    render(<Details p={card()} currency="CAD" />);
+    expect(screen.getByText("Condition").nextElementSibling?.textContent).toBe("Like new");
+    expect(screen.queryByText("Box condition")).toBeNull();
+  });
+
+  it("is absent with the flag off", () => {
+    vi.spyOn(features, "isOn").mockReturnValue(false);
+    render(<Details p={card()} currency="CAD" />);
+    expect(screen.getByText("Trading card")).toBeTruthy();
+    expect(screen.queryByText("Condition")).toBeNull();
   });
 });
 
