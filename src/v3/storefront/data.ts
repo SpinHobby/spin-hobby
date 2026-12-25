@@ -132,7 +132,9 @@ export async function countAtPrice(price: PriceEntry["name"]) {
 export interface Facets {
   total: number;
   categories: { name: string; count: number }[];
-  shopCategories: (ShopCategory & { total: number })[];
+  /** `total` counts every item, sold out included; `buyable` those in stock or open for pre-order (an older API doesn't send it). Both
+   *  include the subcategories' items. */
+  shopCategories: (ShopCategory & { total: number; buyable?: number })[];
   status: { in: number; pre: number; out: number };
 }
 

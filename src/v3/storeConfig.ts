@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { joinTest } from "../lib/experiments";
 import { queryClient } from "../lib/query";
 import { priceParts, storeFormat } from "./format";
 import { setProductBackgrounds, setShopBackground } from "./photo";
@@ -41,9 +42,11 @@ const storeConfigQuery = {
     // with the settings: which products show on a background of their own (a failure only means they show on the shop background)
     const [c, own] = await Promise.all([
       api<StoreConfig & { success: true }>("/checkout/config"),
-      api<{ items: Record<string, string | null> }>("/product-photos/backgrounds").catch(() => null),
+      api<{ items: Record<string, string | null>; boxArt?: string[] }>("/product-photos/backgrounds").catch(() => null),
     ]);
-    setProductBackgrounds(own?.items ?? {});
+    // no product on its box art, or an older API that does not say which: there is nothing to compare, so the test does not run
+    if (own?.boxArt?.length) joinTest("box_art");
+    setProductBackgrounds(own?.items ?? {}, own?.boxArt);
     Object.assign(storeFormat, {
       fxCadUsd: Number(c.fxCadUsd) || storeFormat.fxCadUsd,
       handlingDaysMin: c.handlingDaysMin ?? storeFormat.handlingDaysMin,
