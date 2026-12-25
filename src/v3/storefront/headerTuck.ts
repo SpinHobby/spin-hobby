@@ -1,6 +1,15 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { isOn } from "../../features";
 
 const PHONE = "(max-width: 640px)";
+const watchWidth = (changed: () => void) => {
+  const query = window.matchMedia?.(PHONE);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+};
+/** Flag "phoneHeader": whether the shop shows the phone's two-row header, with the section tabs under it instead of inside it. */
+export const usePhoneHeader = () => useSyncExternalStore(watchWidth, () => isOn("phoneHeader") && !!window.matchMedia?.(PHONE).matches);
+
 /** Scrolled this far down before the logo row tucks away, so the top of the page always shows the whole header. */
 const TUCK_AFTER = 240;
 /** Pixels of scroll in one direction before the header changes, so a shaky thumb doesn't make it flicker. */
@@ -8,8 +17,8 @@ const JITTER = 6;
 
 /**
  * Phones: the header (logo, cart, search, sections) is a quarter of the screen. Scrolling down slides the logo row away and keeps
- * the search and sections; scrolling up brings it back. Returns the header's style: `--tuck` is the logo row's height, and
- * `tucked` adds the class that slides it up.
+ * the search and sections (only the search with the flag "phoneHeader"); scrolling up brings it back. Returns the header's style:
+ * `--tuck` is the logo row's height, and `tucked` adds the class that slides it up.
  */
 export function useHeaderTuck(header: RefObject<HTMLElement | null>, search: RefObject<HTMLElement | null>) {
   const [tucked, setTucked] = useState(false);

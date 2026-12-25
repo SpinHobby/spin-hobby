@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
+import { versionOf } from "../lib/experiments";
 import { blendInto } from "./blend/blend";
 
 /**
@@ -25,15 +26,23 @@ export function setShopBackground(url: string | null) {
 
 /**
  * The products that show on a background of their own instead (Admin > Backgrounds, or a product's Photos): product id to the background's
- * address, null for plain white. A product not listed shows on the shop background. Set with the store settings.
+ * address, null for plain white. A product not listed shows on the shop background. `boxArt`: the ones whose background is their box art.
+ * Set with the store settings.
  */
 let ownBackgrounds: Record<string, string | null> = {};
-export function setProductBackgrounds(items: Record<string, string | null>) {
+let onBoxArt: ReadonlySet<string> = new Set();
+export function setProductBackgrounds(items: Record<string, string | null>, boxArt: string[] = []) {
   ownBackgrounds = items;
+  onBoxArt = new Set(boxArt);
 }
-/** The background behind a product's transparent photos: its own when it has one, else the shop background (null: plain white). */
-export const backgroundOf = (productId: string | null | undefined): string | null =>
-  productId && productId in ownBackgrounds ? ownBackgrounds[productId]! : shopBackground;
+/**
+ * The background behind a product's transparent photos: its own when it has one, else the shop background (null: plain white). Version b
+ * of the box art traffic test shows the shop background in place of box art.
+ */
+export const backgroundOf = (productId: string | null | undefined): string | null => {
+  if (!productId || !(productId in ownBackgrounds)) return shopBackground;
+  return onBoxArt.has(productId) && versionOf("box_art") === "b" ? shopBackground : ownBackgrounds[productId]!;
+};
 
 /**
  * Where a photo sits in its square. Product photos always fill their square (cropped, never shrunk with a margin); an admin can move one
@@ -357,8 +366,8 @@ export function focusPhoto(p: { id?: string; cutouts?: string[]; focus?: Record<
 export const isCutout = (p: { cutouts?: string[] }, url: string | null | undefined) => !!url && !!p.cutouts?.includes(url);
 
 /** The address of `url` shrunk to `width` pixels wide (or `url` itself when it is not a Square photo). */
-/** The widths a product photo is offered at, for the browser to choose from (the shop keeps photos up to 3072 px: spin-hobby-server). */
-export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
+/** The widths a product photo is offered at, for the browser to choose from (the shop can keep them at up to 4096 px: Admin > Settings). */
+export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072, 4096];
 
 /** How many times wider than its square the photo's file is drawn, once its bars are cropped and its frame zoomed (1 for a square photo). */
 export function frameScale(fit: PhotoFit | undefined | null, frame: PhotoFrame | undefined | null): number {

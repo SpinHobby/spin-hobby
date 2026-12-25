@@ -132,7 +132,7 @@ export default function Sold() {
         ← Back to the store
       </a>
       <h1>Sold pieces</h1>
-      <p className={isOn("soldPageAsk") ? "ev-lead sold-lead" : "ev-lead"}>
+      <p className="ev-lead sold-lead">
         Most of what we bring from Japan is one of a kind. These pieces have found a home, at our convention tables and online. New finds
         arrive for every event: see <Link to="/events">where we will be next</Link> or <a href="/new-arrivals">what just came in</a>.
         {isOn("soldPageAsk") && " Missed one? Ask, and we'll look for another."}

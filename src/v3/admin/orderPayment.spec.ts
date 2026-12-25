@@ -6,6 +6,8 @@ import {
   chargeMayHaveMoved,
   paidAfterCancelOf,
   providerName,
+  REFUND_OPEN_MS,
+  refundErrorToast,
   unansweredOf,
 } from "./orderPayment";
 import type { PaidAfterCancel, PaymentUnanswered, StagedOrder } from "./orderStage";
@@ -106,6 +108,22 @@ describe("chargeMayHaveMoved", () => {
     expect(chargeMayHaveMoved(order({ provider_metadata: null }))).toBe(false);
     expect(chargeMayHaveMoved(order())).toBe(false);
     expect(chargeMayHaveMoved(order({ status: "paid", provider_metadata: asked }))).toBe(false);
+  });
+});
+
+describe("refundErrorToast", () => {
+  /** An error as lib/api.ts throws it for the server's answer. */
+  const refused = (code?: string) => Object.assign(new Error("What to do next."), { status: 409, payload: { code } });
+
+  it.each(["REFUND_UNCONFIRMED", "REFUND_PENDING"])("stays long enough to read when the refund's end isn't known (%s)", (code) => {
+    expect(refundErrorToast(refused(code))).toEqual({ text: "What to do next.", ms: REFUND_OPEN_MS });
+  });
+
+  it("is an ordinary message for any other error", () => {
+    expect(refundErrorToast(refused("REFUND_FAILED"))).toBe("What to do next.");
+    expect(refundErrorToast(refused())).toBe("What to do next.");
+    expect(refundErrorToast(new Error("No connection"))).toBe("No connection");
+    expect(refundErrorToast(null)).toBe("Something went wrong");
   });
 });
 

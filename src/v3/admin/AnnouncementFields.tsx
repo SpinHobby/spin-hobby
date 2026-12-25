@@ -1,50 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { CheckboxField, FormRow, StatusBadge, TextField } from "../../components";
-import { adTiming } from "../../components/shop/adRules";
-import { SHOP_TIME_LABEL, formatShopTime, shopDateTime, shopDateTimeToIso } from "../../shopTime.js";
+import { CheckboxField, FormRow, TextField } from "../../components";
 import { AnnouncementLine } from "../storefront/AnnouncementBar";
-import { announcementCleanText, announcementHasText, announcementProblems } from "../storefront/announcement";
+import { announcementProblems } from "../storefront/announcement";
 import { ANNOUNCEMENT_MAX_TEXT, type Announcement } from "../storefront/layout";
-import "./announcementFields.scss";
+import { BarPreview } from "./BarPreview";
+import { fromBarDraft, toBarDraft, useBarDraft, type BarDraft } from "./barDraft";
 
-/** What the owner is typing; the times as the date-and-time boxes hold them, on the shop's clock (Calgary, "2026-12-22T23:59"). */
-interface Draft {
-  text: string;
-  link: string;
-  startsAt: string;
-  endsAt: string;
+interface Draft extends BarDraft {
   countdown: boolean;
 }
 
-/** An ISO time as a date-and-time box value on the shop's clock (src/shopTime.js), wherever the owner's computer is. */
-const toLocal = (iso: string | null) => (iso ? shopDateTime(iso) : "");
-/** A date-and-time box value, read on the shop's clock, as an ISO time. */
-const fromLocal = (value: string) => shopDateTimeToIso(value);
+const toDraft = (a: Announcement | null | undefined): Draft => ({ ...toBarDraft(a), countdown: a?.countdown ?? false });
 
-const toDraft = (a: Announcement | null | undefined): Draft => ({
-  text: a?.text ?? "",
-  link: a?.link ?? "",
-  startsAt: toLocal(a?.startsAt ?? null),
-  endsAt: toLocal(a?.endsAt ?? null),
-  countdown: a?.countdown ?? false,
-});
-
-/** The announcement the draft makes; blank text (or only invisible characters) is no announcement: the free-shipping line stays,
- *  as the server would store it. */
-const fromDraft = (d: Draft): Announcement | null =>
-  announcementHasText(d.text)
-    ? {
-        text: announcementCleanText(d.text),
-        link: d.link.trim() || null,
-        startsAt: fromLocal(d.startsAt),
-        endsAt: fromLocal(d.endsAt),
-        countdown: d.countdown && !!d.endsAt,
-      }
-    : null;
-
-/** A time as the shop's own clock reads it (Calgary), as the bar's end date is told to shoppers wherever they are. */
-const when = (iso: string) =>
-  `${formatShopTime(iso, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
+/** The announcement the draft makes; blank text is no announcement: the free-shipping line stays. */
+const fromDraft = (d: Draft): Announcement | null => {
+  const line = fromBarDraft(d);
+  return line && { ...line, countdown: d.countdown && !!d.endsAt };
+};
 
 /**
  * Admin > Homepage > Page layout: the owner's own message for the shop's top bar, its dates, an optional countdown, and a preview
@@ -62,27 +33,9 @@ export function AnnouncementFields({
   /** Whether the top bar itself is switched on: off, the message cannot show either. */
   barOn: boolean;
 }) {
-  const [draft, setDraft] = useState(() => toDraft(value));
-  // what this form last reported: a different value from above (Reset, Use the default, a save) replaces the draft
-  const sent = useRef(JSON.stringify(value ?? null));
-  useEffect(() => {
-    const now = JSON.stringify(value ?? null);
-    if (now !== sent.current) {
-      sent.current = now;
-      setDraft(toDraft(value));
-    }
-  }, [value]);
-  const edit = (patch: Partial<Draft>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    const a = fromDraft(next);
-    sent.current = JSON.stringify(a);
-    onChange(a);
-  };
-
+  const [draft, edit] = useBarDraft(value, onChange, toDraft, fromDraft);
   const a = fromDraft(draft);
   const problems = announcementProblems(a);
-  const timing = a ? adTiming({ starts_at: a.startsAt, ends_at: a.endsAt }) : null;
 
   return (
     <div className="ad-annc">
@@ -133,27 +86,9 @@ export function AnnouncementFields({
         onChange={(e) => edit({ countdown: e.target.checked })}
       />
       {a && (
-        <div className="ad-annc__preview">
-          <div className="ad-annc__status">
-            <span className="ad-muted ad-sm">Preview</span>
-            {!barOn ? (
-              <StatusBadge tone="warn">Top bar is off</StatusBadge>
-            ) : timing === "live" ? (
-              <StatusBadge tone="good">{a.endsAt ? `Showing until ${when(a.endsAt)}` : "Showing now"}</StatusBadge>
-            ) : timing === "waiting" ? (
-              <StatusBadge tone="info">{`Starts ${when(a.startsAt!)}`}</StatusBadge>
-            ) : (
-              <StatusBadge tone="neutral">Ended: the free-shipping line shows</StatusBadge>
-            )}
-          </div>
-          {/* the shop's own top bar, so the owner sees the words, the link and the countdown as shoppers will (a picture only: its
-              link would leave this unsaved form) */}
-          <div className="sf-utility ad-annc__bar" inert>
-            <div className="sf-utility__inner">
-              <AnnouncementLine announcement={a} key={JSON.stringify(a)} />
-            </div>
-          </div>
-        </div>
+        <BarPreview line={a} barOn={barOn} off="Top bar is off" ended="Ended: the free-shipping line shows">
+          <AnnouncementLine announcement={a} key={JSON.stringify(a)} />
+        </BarPreview>
       )}
     </div>
   );
