@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { isOn } from "../../features";
+import { track } from "../../lib/analytics";
 import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "../../components/styles/tokens.scss";
@@ -90,6 +91,7 @@ import { Fresh } from "./Fresh";
 import { Under35 } from "./Under35";
 import { PriceEntries } from "./PriceEntries";
 import { heldFrom, useHomeRows } from "./homeRows";
+import { homeClickOf } from "./homeClicks";
 import { HeroWait, ShopBody } from "./HomeTop";
 import { ShopColumn, useBannerOnTop, useCloverShown } from "./bannerPlace";
 import { priceEntryNamed, priceOfAddress } from "./priceRanges";
@@ -900,6 +902,13 @@ export default function Storefront() {
   useEffect(() => (lazyRows && onHome ? waitAgain : undefined), [lazyRows, onHome]);
   // a jump to another #place on the home page is held there from the moment the address changes (placeHold.ts)
   useEffect(() => (onHome ? followHashJumps() : undefined), [onHome]);
+  /** Counts which block a product was opened from. An address without a page, or one whose category is still loading, shows the home
+   *  blocks too but is not the home page. The left and middle buttons open a link; the right one does not. */
+  const countHomeClick = (e: React.MouseEvent) => {
+    if (!onHome || landing || notFound || e.button > 1) return;
+    const click = homeClickOf(e.target);
+    if (click) track(click);
+  };
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
   const sections = isHome ? homeSections(layout.sections) : layout.sections;
   const eventsBand = isHome && isOn("eventsBand");
@@ -987,7 +996,7 @@ export default function Storefront() {
     lists: homeReady && (ranking.length > 0 || arrived.length > 0) && (
       <section className="sf-duo">
         {ranking.length > 0 && (
-          <div className="sf-panel sf-list-card">
+          <div className="sf-panel sf-list-card" data-list="ranking">
             <div className="sf-list-card__head">
               <h2 className="sh-display">Weekly ranking</h2>
               <span className="sf-muted sf-small">Updated Mondays</span>
@@ -998,7 +1007,7 @@ export default function Storefront() {
           </div>
         )}
         {arrived.length > 0 && (
-          <div className="sf-panel sf-list-card">
+          <div className="sf-panel sf-list-card" data-list="arrived">
             <div className="sf-list-card__head">
               <h2 className="sh-display">Just arrived</h2>
               <span className="sf-muted sf-small">Ready to ship</span>
@@ -1571,7 +1580,8 @@ export default function Storefront() {
       </header>
       {phoneHeader && navRow}
 
-      <div ref={pageRef}>
+      {/* one listener for every home page block; a middle click only fires auxclick */}
+      <div ref={pageRef} onClickCapture={countHomeClick} onAuxClickCapture={countHomeClick}>
         {productId ? (
           <main id="product" className="sf-wrap">
             <ProductPage
