@@ -71,5 +71,73 @@
       "description": "Discounted anime figures, plushies and goods at Spin Hobby. Authentic and officially licensed, shipped across Canada and the US.",
       "intro": "Authentic anime merch at reduced prices, while stock lasts. Every item is genuine and officially licensed, shipped with tracking across Canada and the US."
     }
+  ],
+  "categories": [
+    {
+      "path": "/category/figures-scale-figures",
+      "title": "Anime Scale Figures in Canada | Spin Hobby",
+      "description": "Anime scale figures, such as 1/7 and 1/8 scale, from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Scale figures are sculpted to a set fraction of the character's height, such as 1/7 or 1/8, and are made for display. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/figures-prize-figures",
+      "title": "Anime Prize Figures in Canada | Spin Hobby",
+      "description": "Japanese crane-game prize figures of anime and game characters, from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Prize figures are made for Japan's crane games, where they are won rather than sold. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/figures-kuji-prize-figures",
+      "title": "Kuji & Prize Figures in Canada | Spin Hobby",
+      "description": "Anime figures from Japan's crane games and kuji lotteries, from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "These figures were made as prizes in Japan, for crane games and for kuji, the lotteries where a ticket wins an item. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/figures-bishoujo-figures",
+      "title": "Bishoujo & Anime Girl Figures in Canada | Spin Hobby",
+      "description": "Bishoujo figures: the heroines of anime, games and manga, from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Bishoujo means \"beautiful girl\": these are figures of the heroines of anime, games and manga. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/figures-action-figures",
+      "title": "Anime Action Figures in Canada | Spin Hobby",
+      "description": "Poseable anime and game action figures from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Action figures have joints, so you can pose them the way you remember the scene. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/figures-nendoroids",
+      "title": "Nendoroid Figures in Canada | Spin Hobby",
+      "description": "Nendoroids, the small chibi figures by Good Smile Company, from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Nendoroids are Good Smile Company's small chibi figures, made with faces and parts that swap. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/character-goods-plush",
+      "title": "Anime Plush & Plushies in Canada | Spin Hobby",
+      "description": "Anime plush toys and character plushies from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Soft versions of characters from anime and games, for a shelf, a desk or a bag. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/character-goods-acrylic-stands-keychains",
+      "title": "Anime Acrylic Stands & Keychains in Canada | Spin Hobby",
+      "description": "Anime acrylic stands, keychains and straps from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Small ways to keep a favourite character close: acrylic stands for a desk or shelf, keychains and straps for keys and bags. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/goods-acrylic-stands",
+      "title": "Anime Acrylic Stands in Canada | Spin Hobby",
+      "description": "Anime acrylic stands and standees from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Acrylic stands are printed character art on clear acrylic, with a base to stand on a desk or shelf. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/goods-keychains",
+      "title": "Anime Keychains in Canada | Spin Hobby",
+      "description": "Anime keychains and straps from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Keychains and straps of anime and game characters, for keys, bags and phones. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    },
+    {
+      "path": "/category/model-kits",
+      "title": "Anime Model Kits in Canada | Spin Hobby",
+      "description": "Anime and mecha model kits from a Canadian anime shop. Authentic, shipped across Canada & the US, free shipping over {freeShipping}.",
+      "intro": "Model kits come in parts, for you to build and finish yourself. Authentic pieces, priced in Canadian dollars and shipped with tracking across Canada and the US."
+    }
   ]
 }
