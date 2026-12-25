@@ -8,6 +8,7 @@ import { lineCap, type CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
 import { PriceTag } from "./ProductViews";
 import { useShippingPicks } from "./shippingPicks";
+import { ShippingEstimate } from "./ShippingEstimate";
 import { isOn } from "../../features";
 import { MASCOTS } from "../mascots";
 import { ShipCheer } from "./MascotMoments";
@@ -223,6 +224,7 @@ export function CartDrawer({
                   <PriceTag cents={l.unitPriceCents * l.quantity} currency={currency} />
                 </div>
               ))}
+              {isOn("shippingEstimate") && <ShippingEstimate items={lines} currency={currency} />}
               {picks.length > 0 && (
                 <section className="sf-picks" aria-labelledby="picks-title">
                   <div id="picks-title" className="sf-picks__title">

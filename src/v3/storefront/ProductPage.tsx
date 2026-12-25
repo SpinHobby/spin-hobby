@@ -56,6 +56,7 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { relatedPicks, relatedSearches } from "./relatedPicks";
 import { SoldSimilar } from "./SoldSimilar";
 import { ReachRow } from "./ReachRow";
+import { ShippingEstimate } from "./ShippingEstimate";
 import { TrustLine } from "./TrustLine";
 import { ProductHeading } from "./ProductHeading";
 import { Lightbox } from "./Lightbox";
@@ -653,7 +654,7 @@ export function Gallery({ p }: { p: Product }) {
 }
 
 // ---------------------------------------------------------------- buy box
-function BuyBox({
+export function BuyBox({
   p,
   a,
   inCartQty,
@@ -1076,6 +1077,14 @@ function BuyBox({
         )}
       </ul>
 
+      {isOn("shippingEstimate") && s !== "out" && !noPrice(p) && (
+        <ShippingEstimate
+          label={`Estimate shipping for ${n === 1 ? "this item" : `${n} of this item`}`}
+          items={[{ variationId: p.variationId, quantity: n }]}
+          currency={a.currency}
+        />
+      )}
+
       {stickyLayer.mounted && (
         <div
           ref={stickyRef}
@@ -1131,7 +1140,7 @@ function savedCheckoutEmail(): string | null {
 }
 
 // ---------------------------------------------------------------- details
-function Details({ p, currency }: { p: Product; currency: Currency }) {
+export function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
     // the breadcrumb cuts a long name short, so a shortened heading leaves the whole of it here
     ["Full name", isOn("productHeading") && pageHeading(p) !== p.name ? p.name : ""],
