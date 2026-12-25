@@ -2,6 +2,7 @@
 // unanswered, and a payment that arrived after a cancel (spin-hobby-server src/modules/admin/orders/payment-facts.ts). The server
 // decides each one from its single rule for an unsure charge; the website only puts it into words. An older server sends none of
 // these fields: the list and drawer then look as before, and the Cancel dialog falls back on whether a charge was asked for.
+import type { ToastInput } from "../../components/hooks";
 import type { Order } from "../types";
 import type { StagedOrder } from "./orderStage";
 
@@ -34,6 +35,17 @@ export function chargeMayHaveMoved(o: Order) {
   if (s.payment_unanswered !== undefined) return !!s.payment_unanswered;
   const meta = (o as { provider_metadata?: { capture_started_at?: unknown } | null }).provider_metadata;
   return o.status === "pending" && !!meta?.capture_started_at;
+}
+
+/** The server's codes for a refund whose end isn't known yet (order-refunds.service.ts). */
+const REFUND_OPEN = ["REFUND_UNCONFIRMED", "REFUND_PENDING"];
+/** Time to read the several sentences that come with them: the only place that says what to do next. */
+export const REFUND_OPEN_MS = 30_000;
+/** The toast after a refund that didn't succeed. */
+export function refundErrorToast(e: unknown): ToastInput {
+  const text = e instanceof Error ? e.message : "Something went wrong";
+  const code = (e as { payload?: { code?: string } } | null)?.payload?.code;
+  return code && REFUND_OPEN.includes(code) ? { text, ms: REFUND_OPEN_MS } : text;
 }
 
 /** The drawer's line under a cancelled order that was let go before any payment was recorded. */

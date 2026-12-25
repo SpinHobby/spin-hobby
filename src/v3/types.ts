@@ -155,7 +155,11 @@ export interface HeroSlide {
   button_text?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
+  /** The event the ad waits for (its id stays when the event is deleted); null is an ad tied to none. */
+  event_id?: string | null;
   backdrop?: "products" | "photo" | "chosen";
+  /** The point of the photo in `image_url` to keep in view (0-100 % across and down), and how far in. */
+  photo_focus?: { x: number; y: number; zoom: number } | null;
   product_ids?: string[];
   /** The products whose photos show behind the ad (home page only). */
   products?: Product[];
@@ -168,6 +172,8 @@ export interface StoreEvent {
   start_date: string | null;
   end_date: string | null;
   booth_info: string | null;
+  /** Staff marked the event as certain, so a banner ad tied to it may show; absent until saved, and from a shop older than it. */
+  is_confirmed?: boolean;
   is_visible: boolean;
   sort_order: number;
 }
@@ -335,6 +341,9 @@ export interface Dashboard {
   }[];
 }
 
+/** The sizes product photos can be kept at: the longest side, in pixels. */
+export type PhotoSide = 2048 | 3072 | 4096;
+
 export interface StoreSettings {
   payment_provider: "paypal" | "square";
   shipping_standard_cents: number;
@@ -363,6 +372,8 @@ export interface StoreSettings {
   storefront_layout?: StorefrontLayout;
   /** The storefront's look (Admin > Homepage > Theme). */
   storefront_theme?: string;
+  /** The longest side product photos are kept at (Admin > Settings > Photo size): null until chosen, missing from a server older than the setting. */
+  photo_max_side?: PhotoSide | null;
 }
 
 export interface Readiness {

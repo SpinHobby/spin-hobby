@@ -3371,6 +3371,35 @@
   gap: 10px;
   padding: 16px;
 }
+
+/* the size of the edited photo: in the strip the full-screen editor leaves free below its sheet (its own layer is 2147483000) */
+.ad-editor-size {
+  position: fixed;
+  z-index: 2147483001;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  min-height: 0; // .sh, here for its colours, is as high as the page
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+
+  .sh-input {
+    width: auto;
+    padding: 5px 8px;
+  }
+}
 .ad-viewer__bar {
   display: flex;
   flex-wrap: wrap;
@@ -4396,7 +4425,8 @@
 .ad-ads__picked li.is-extra {
   opacity: 0.6;
 }
-.ad-ads__picked .ad-ads__face {
+.ad-ads__picked .ad-ads__face,
+.ad-slide__photo .ad-ads__face {
   flex: none;
   font-size: 12px;
   font-weight: 700;
@@ -4494,6 +4524,16 @@
     transform: scale(var(--fz, 1));
     transition: transform 0.2s;
   }
+}
+// a banner ad's own photo, in the shape the banner has on a phone
+.ad-focus__banner {
+  position: relative;
+  display: block;
+  width: min(220px, 100%);
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--block);
 }
 
 // ------------------------------------------------------------ requests (Requests.tsx): "Ask us to find one" on sold items
