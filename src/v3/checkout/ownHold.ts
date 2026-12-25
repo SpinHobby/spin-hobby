@@ -18,7 +18,7 @@
  *    a change of account can't lose it), and one a quote said `paymentChecking` about. A second one, for other items, is kept beside the
  *    first, and each is forgotten when it is settled, in whichever tab that is heard first (onWaitsChange tells the others). One the
  *    server has nothing to say about (staff cancelled it unanswered, the charge never reached the shop) is kept too, with since when
- *    (`unansweredSince`): it may still go through. None is kept longer than WAIT_KEPT_MS;
+ *    (`unansweredSince`): it may still go through. One older than WAIT_KEPT_MS goes when the list is next read;
  *  - whose each is, so nobody is shown another person's payment: a buyer signed out (or whose session was lost) while a payment of
  *    theirs is checked has it set aside, sent nowhere, so the page can say so and keep Pay off for those items; signing in again as them
  *    takes it back, anyone else drops it. A guest who signs in while a payment is checked keeps the wait and its proof, since their
@@ -153,7 +153,7 @@ interface SharedWait extends WaitingOn {
   account: string;
   since: number;
 }
-function sharedOf(kept: string | null): SharedWait[] {
+function sharedOf(kept: string | null, keptMs = WAIT_KEPT_MS): SharedWait[] {
   try {
     const list: unknown = JSON.parse(kept ?? "[]");
     if (!Array.isArray(list)) return [];
@@ -163,12 +163,18 @@ function sharedOf(kept: string | null): SharedWait[] {
         account: typeof w?.account === "string" ? w.account : "",
         since: typeof w?.since === "number" ? w.since : 0,
       }))
-      .filter((w) => Date.now() - w.since < WAIT_KEPT_MS);
+      .filter((w) => Date.now() - w.since < keptMs);
   } catch {
     return [];
   }
 }
-const shared = () => sharedOf(read(WAITING_KEY));
+/** The waits still within their day. One past it leaves the storage here too: it names a buyer, and nothing else may rewrite the list. */
+function shared(): SharedWait[] {
+  const kept = read(WAITING_KEY);
+  const list = sharedOf(kept);
+  if (list.length < sharedOf(kept, Infinity).length) write(WAITING_KEY, list.length ? JSON.stringify(list) : null);
+  return list;
+}
 /**
  * The waits this page ended. Another tab that saves the list at the same moment may not have seen that yet and puts one back, which nobody
  * would end again: onWaitsChange takes it out. The same order asked for again later is a wait of its own (its `since` differs).

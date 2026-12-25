@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { isOn } from "../features";
 
-/** A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. */
-export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number };
+/**
+ * A toast with a button ("View cart"). A plain string is still accepted everywhere and means text only. `ms`: how long it stays, for a
+ * text too long to read in the usual time.
+ */
+export type ToastInput = string | { text: string; actionLabel?: string; onAction?: () => void; progress?: number; ms?: number };
 
 /** How long a toast with a button stays: long enough to read it and reach the button. */
 const ACTION_TOAST_MS = 5000;
@@ -28,7 +31,7 @@ export function useToast(duration = 2200) {
   const flash = useCallback(
     (message: ToastInput) => {
       const t = typeof message === "string" ? { text: message } : message;
-      const ms = t.actionLabel && t.onAction ? Math.max(duration, ACTION_TOAST_MS) : duration;
+      const ms = t.ms ?? (t.actionLabel && t.onAction ? Math.max(duration, ACTION_TOAST_MS) : duration);
       lastMs.current = ms;
       // a toast that was not on screen cannot still be hovered (its mouse-leave never came)
       if (!shown.current) held.current = false;
