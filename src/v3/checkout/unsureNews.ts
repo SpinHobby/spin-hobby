@@ -1,5 +1,6 @@
 /*
- * How checkout follows EVERY unsure payment of this tab, not only the first (the list in ./ownHold.ts). Two sources of news:
+ * How checkout follows EVERY unsure payment of this browser, whichever tab asked for it, not only the first (the list in ./ownHold.ts).
+ * Two sources of news:
  *  - the cart's own quote (POST /cart/quote for what is in the cart): its `paymentChecking` keeps Pay off for this cart, and its
  *    `paymentSettled` is taken when it names an order the tab waits on (cartNews);
  *  - one quote per payment waited on, of that payment's own items (askAbout), asked every 30 seconds while it is waited on: it names
@@ -21,6 +22,7 @@ import {
   checkingNow,
   NOT_PAID,
   NOT_PAID_EMPTY,
+  NOT_PAID_UPDATE_FIRST,
   ONE_NOT_PAID,
   outcomeOf,
   REFUNDED,
@@ -218,10 +220,13 @@ export function emptyCartWords(list: WaitingOn[]): string {
   return list.every((w) => cantTell(w)) ? UNANSWERED_EMPTY : CHECKING_EMPTY;
 }
 
-/** The sentence said once (NewsAction.note), in words that hold for the other payments still waited on and for an empty cart. */
-export function noteWords(note: string, list: WaitingOn[], emptyCart: boolean): string {
+/** What stands between the cart and paying for it: nothing, a change to take in first ("Update my cart"), or no items or no price. */
+export type CartStanding = "payable" | "changed" | "unpayable";
+/** The sentence said once (NewsAction.note), in words that hold for the other payments still waited on and for the cart as it is now. */
+export function noteWords(note: string, list: WaitingOn[], cart: CartStanding): string {
   if (note !== NOT_PAID) return note;
-  return list.length ? ONE_NOT_PAID : emptyCart ? NOT_PAID_EMPTY : NOT_PAID;
+  if (list.length) return ONE_NOT_PAID;
+  return { payable: NOT_PAID, changed: NOT_PAID_UPDATE_FIRST, unpayable: NOT_PAID_EMPTY }[cart];
 }
 
 /**
