@@ -53,8 +53,7 @@ describe("weekRows", () => {
     const daily = days(from, today);
     const rows = weekRows({ daily, countingFrom: from }, 4, today);
     expect(rows[3].from).toBe(from);
-    for (const { key } of STEPS)
-      expect(rows.reduce((sum, r) => sum + r.steps[key]!, 0)).toBe(daily.reduce((sum, d) => sum + d[key], 0));
+    for (const { key } of STEPS) expect(rows.reduce((sum, r) => sum + r.steps[key]!, 0)).toBe(daily.reduce((sum, d) => sum + d[key], 0));
   });
 
   it("shows the weeks before counting began as not counted, and a quiet week after it as zero", () => {
@@ -65,8 +64,14 @@ describe("weekRows", () => {
   });
 
   it("does not call a week short when counting began on its Monday, or before the weeks shown", () => {
-    expect(weekRows({ daily: [], countingFrom: "2026-12-21" }, 1, "2026-12-25")[0]).toMatchObject({ stepsBegan: null, steps: { visit: 0 } });
-    expect(weekRows({ daily: [], countingFrom: "2026-01-05" }, 1, "2026-12-25")[0]).toMatchObject({ stepsBegan: null, steps: { visit: 0 } });
+    expect(weekRows({ daily: [], countingFrom: "2026-12-21" }, 1, "2026-12-25")[0]).toMatchObject({
+      stepsBegan: null,
+      steps: { visit: 0 },
+    });
+    expect(weekRows({ daily: [], countingFrom: "2026-01-05" }, 1, "2026-12-25")[0]).toMatchObject({
+      stepsBegan: null,
+      steps: { visit: 0 },
+    });
   });
 
   it("shows nothing as counted while nothing was", () => {

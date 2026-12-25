@@ -9,7 +9,8 @@ type Weeks = "8" | "26" | "52";
 type View = "steps" | "clicks";
 
 const words = (day: string) => dayWords(day, { year: "numeric", month: "short", day: "numeric" });
-const count = (n: number | null | undefined) => (n == null ? <span className="ad-muted ad-sm">Not counted</span> : n.toLocaleString("en-CA"));
+const count = (n: number | null | undefined) =>
+  n == null ? <span className="ad-muted ad-sm">Not counted</span> : n.toLocaleString("en-CA");
 
 /**
  * Admin > Dashboard: the shopping steps week by week, and which home page block products were opened from, to compare the shop before and
@@ -63,15 +64,13 @@ export function WeekByWeek() {
         );
       },
     },
-    ...shown.map(
-      ({ key, label }): Column<WeekRow> => ({
-        key,
-        header: label,
-        width: "108px",
-        align: "right",
-        render: (r) => count((view === "steps" ? r.steps : r.clicks)?.[key]),
-      }),
-    ),
+    ...shown.map(({ key, label }): Column<WeekRow> => ({
+      key,
+      header: label,
+      width: "108px",
+      align: "right",
+      render: (r) => count((view === "steps" ? r.steps : r.clicks)?.[key]),
+    })),
   ];
   return (
     <Card

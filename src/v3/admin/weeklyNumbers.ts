@@ -112,12 +112,6 @@ export function weeksCsv(rows: WeekRow[]): string {
       .join("; ");
   const head = ["Week from", "Week to", "Note", ...STEPS.map((s) => s.label)];
   if (withClicks) head.push(...HOME_BLOCKS.map((b) => `Home page clicks: ${b.label}`));
-  const lines = rows.map((r) => [
-    r.from,
-    r.to,
-    note(r),
-    ...cells(STEPS, r.steps),
-    ...(withClicks ? cells(HOME_BLOCKS, r.clicks) : []),
-  ]);
+  const lines = rows.map((r) => [r.from, r.to, note(r), ...cells(STEPS, r.steps), ...(withClicks ? cells(HOME_BLOCKS, r.clicks) : [])]);
   return [head, ...lines].map((line) => line.join(",")).join("\n");
 }

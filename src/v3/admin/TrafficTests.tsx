@@ -99,8 +99,8 @@ export function TrafficTests() {
               </p>
               {result && began && tooSmall(result.versions) && (
                 <Banner>
-                  Too early to compare: wait until each version has at least {num(MIN_VISITS)} visits and {MIN_CARTS} adds to cart. Until then a
-                  difference may be chance.
+                  Too early to compare: wait until each version has at least {num(MIN_VISITS)} visits and {MIN_CARTS} adds to cart. Until
+                  then a difference may be chance.
                 </Banner>
               )}
               <DataTable
