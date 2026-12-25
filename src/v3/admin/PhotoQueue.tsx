@@ -90,6 +90,7 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ queued: number; alreadyQueued: number; skipped: SkippedProduct[] } | null>(null);
   useEscape(onClose);
+  const queryClient = useQueryClient();
 
   const send = async () => {
     setBusy(true);
@@ -104,6 +105,8 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
       ctx.flash(errMsg(e));
     } finally {
       setBusy(false);
+      // "Go to Photos" opens the list of older photos, which must not still offer the ones just sent
+      void queryClient.invalidateQueries({ queryKey: MISSING_KEY });
     }
   };
 
@@ -441,6 +444,12 @@ function ReviewScreen({
   const working = running || !!jobs?.some((j) => j.status === "queued");
   // a photo being worked on has a progress bar to move, so its news may come more often
   useJobNews("photos", load, { active: working, every: running ? 15_000 : 30_000 });
+  const queryClient = useQueryClient();
+  // a photo used, turned down, tried again or taken out also changes the list of older photos, which is read again on going back
+  const changed = () => {
+    void load();
+    void queryClient.invalidateQueries({ queryKey: MISSING_KEY });
+  };
 
   const ready = useMemo(() => (jobs ?? []).filter((j) => j.status === "done"), [jobs]);
   const shown = (jobs ?? []).filter((j) => !onlyLook || j.flags.length > 0 || j.status === "failed");
@@ -460,7 +469,7 @@ function ReviewScreen({
       ctx.flash(errMsg(e));
     } finally {
       setBusy(null);
-      void load();
+      changed();
     }
   };
   const applyAll = async () => {
@@ -495,7 +504,7 @@ function ReviewScreen({
       ctx.flash(errMsg(e));
     } finally {
       setBusy(null);
-      void load();
+      changed();
     }
   };
   const cancel = async () => {
@@ -505,7 +514,7 @@ function ReviewScreen({
     } catch (e) {
       ctx.flash(errMsg(e));
     } finally {
-      void load();
+      changed();
     }
   };
 
