@@ -9,8 +9,8 @@ outside the code (see "What only the shop can do").
 | Piece | Where | What it gives Google |
 | --- | --- | --- |
 | A page per section | `/figures`, `/plushies`, `/trading-cards`, `/goods`, `/books-media`, `/new-arrivals`, `/pre-orders`, `/sale` | A page to rank for "anime figures Canada" and the like, with its own heading, intro and title. Copy lives in `src/seo/sections.json`. |
-| A page per category | `/category/figures-scale-figures` | Long-tail searches ("scale figures Canada"). A top-level category named like a section points Google at the section page instead, so the two don't compete. |
-| A page per series | `/series/frieren-beyond-journey-s-end` | Searches for a show's merch. Series with two or more products are in the sitemap; a series with one product gets a page marked `noindex`, so its address still answers. |
+| A page per category | `/category/figures-scale-figures` | Long-tail searches ("scale figures Canada"). A top-level category named like a section points Google at the section page instead, so the two don't compete. The main categories have their own words, under `categories` in `src/seo/sections.json`, found by the page's address; any other gets a general sentence with its name in it. |
+| A page per series | `/series/frieren-beyond-journey-s-end` | Searches for a show's merch. Series with two or more products are in the sitemap; a series with one product gets a page marked `noindex`, so its address still answers. A series with a Japanese title among its alternate names shows the first one in its description and text, and in its Google title when the whole is at most 60 characters. |
 | A page per product | `/product/<id>/<name>` | Product searches, with price, stock, condition and the JAN barcode (GTIN, only when its check digit is right) as structured data, so Google can show price and availability in results. A sold-out product's page says so and links to up to 8 similar pieces in stock (same series, then category, then type, then newest). |
 | Condition | `src/seo/condition.js` | One rule, read from the item's name, category and description, decides new or not: open box, opened, no box, used, pre-owned, junk, damaged, broken and missing parts are `used` for Google (`UsedCondition`, or `DamagedCondition` for junk and damaged), never `new`, and never get the "officially licensed" new-stock blurb. Tests: `npm run test:seo`. |
 | Every in-stock product linked | section, category and series pages | Each hub lists every product that can be bought (sold ones after, at most 60), so a crawler reaches every in-stock product from the home page. `/new-arrivals` lists all in-stock stock. |
@@ -74,6 +74,9 @@ Do these once, in this order. Each needs the shop owner's Google account.
   a change of mind. Enter exactly this in Merchant Center.
 - **Product information.** On 2026-10-21 the live shop had 1,112 products, but only 2 with a real description, none with
   a JAN code and none with a series. Series pages, barcodes and brands only appear once those are filled in.
+- **Japanese titles.** Add a show's Japanese title to its series as an alternate name (リゼロ for Re:Zero). The admin has no
+  screen for alternate names yet; the API takes them (`PUT /admin/series/:id`, `aliases`). Only the first one written in
+  Japanese is made public. The app shows it at once; the page Google reads has it after the next build of the site.
 - **Product descriptions.** Products with their own description (a few sentences: what it is, size, maker, series,
   character) rank far better than the generic fallback. Gleamshelf can draft them.
 - **Maker (brand).** Google Shopping asks for a brand on most products. The maker entered in the admin goes to the feed
@@ -81,7 +84,10 @@ Do these once, in this order. Each needs the shop owner's Google account.
 
 ## When you change things
 
-- New section or different wording: edit `src/seo/sections.json` (both the app and the build read it).
+- New section or different wording: edit `src/seo/sections.json` (both the app and the build read it). A category's own words go under
+  `categories`, with the exact address of its page; an entry whose address no category has is not used. Name only what is true of
+  every item there, used ones too: no stock, prices or "official".
+- The title and description of a series page: `src/seo/seriesText.js`, which both read too.
 - New address scheme: keep `slugify` the same in `src/v3/storefront/data.ts`, `scripts/generate-seo.mjs` and the API's
   `src/modules/catalog/slug.ts`.
 - Check a page the way Google sees it: Search Console → *URL inspection*, or https://search.google.com/test/rich-results
