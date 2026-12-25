@@ -1049,9 +1049,20 @@
   inset: 0 0 0 auto;
   width: 55%;
   height: 100%;
-  object-fit: cover;
+  overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, #000 40%);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%);
+  // framed on the point the owner marked (photo.ts focusStyle). The zoom is on the picture, so the fade and the entrance stay as they
+  // are. Zooming in also moves a point in the faded left 40% towards the clear part, as far as the photo reaches.
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--fx, 50%) var(--fy, 50%);
+    transform-origin: clamp(0%, (var(--fx, 50%) * var(--fz, 1) - 40%) / (var(--fz, 1) - 1), var(--fx, 50%)) var(--fy, 50%);
+    transform: scale(var(--fz, 1));
+  }
 }
 .sf-hero__copy {
   position: relative;
@@ -6644,6 +6655,21 @@ body:has(.sh-drawer) .sa-button {
   from {
     opacity: 0;
     transform: translateY(calc(var(--drop) + 12px)) rotate(var(--tilt));
+  }
+}
+// phones: what stays on screen while the page scrolls is solid. A blur under it is worked out again for every frame, which a weak
+// graphics chip cannot keep up with (Water Glass keeps its glass: that is the theme)
+@media (max-width: 640px) {
+  html:not([data-shop-theme="water-glass"]) .sf[data-lively="on"] {
+    .sf-header::before,
+    .sf-pp__sticky {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .sf-card__chip {
+      backdrop-filter: none;
+    }
   }
 }
 // hover: a 2 px lift and a thin line instead of a shadow that grows (the Manga theme keeps its own flat shadow)

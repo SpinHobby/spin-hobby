@@ -6,7 +6,8 @@ import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type StorefrontLayout } f
 import type { Ctx } from "./Screens";
 import { isOn } from "../../features";
 import { AnnouncementFields } from "./AnnouncementFields";
-import { announcementProblems } from "../storefront/announcement";
+import { SponsorFields } from "./SponsorFields";
+import { announcementProblems, sponsorProblems } from "../storefront/announcement";
 
 /** A block id the website has a label for (the server may know newer ones; those are kept as they are, never shown or dropped). */
 const known = (id: string) => Object.prototype.hasOwnProperty.call(SECTION_LABELS, id);
@@ -57,8 +58,10 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
   const [saving, setSaving] = useState(false);
   useEffect(() => setForm(saved), [saved]);
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
-  // a top-bar message the server would refuse (markup, a bad link, an end before the start) keeps Save off until it is fixed
-  const invalid = isOn("announcement") && Object.keys(announcementProblems(form.announcement)).length > 0;
+  // a top-bar message or sponsor badge the server would refuse (markup, a bad link, an end before the start) keeps Save off until it is fixed
+  const invalid =
+    (isOn("announcement") && Object.keys(announcementProblems(form.announcement)).length > 0) ||
+    (isOn("sponsorBadge") && Object.keys(sponsorProblems(form.sponsor)).length > 0);
   const set = <K extends keyof StorefrontLayout>(key: K, value: StorefrontLayout[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const move = (i: number, dir: -1 | 1) => {
@@ -191,6 +194,9 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
               disabled={!ctx.isOwner}
               barOn={form.announcementBar}
             />
+          )}
+          {isOn("sponsorBadge") && (
+            <SponsorFields value={form.sponsor} onChange={(s) => set("sponsor", s)} disabled={!ctx.isOwner} barOn={form.announcementBar} />
           )}
           <p className="ad-muted ad-sm" style={{ margin: 0 }}>
             Shoppers can still switch between Grid, Compact and List; this picks what they see first. Phones always show two cards per row
