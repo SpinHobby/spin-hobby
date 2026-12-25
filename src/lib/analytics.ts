@@ -6,10 +6,12 @@
 import { API_URL } from "./api";
 import { isOn } from "../features";
 import { optedOut, rememberVisitSource, visitSource } from "./attribution";
+import { joinTest, testsJoined } from "./experiments";
 
 type OldStep = "visit" | "product_view" | "add_to_cart" | "checkout_view";
-// The Finds and Faces names. An older server rejects a whole batch that holds a name it doesn't know, so these are only sent once the
-// "findsEvents" flag is on (the owner turns it on after the server that knows them is released).
+// The Finds and Faces names, and one per home page block a product is opened from (src/v3/storefront/homeClicks.ts). An older server
+// rejects a whole batch that holds a name it doesn't know, so these are only sent once the "findsEvents" flag is on (the owner turns it
+// on after the server that knows them is released).
 const NEW_STEPS = [
   "face_pick",
   "corner_view",
@@ -20,9 +22,19 @@ const NEW_STEPS = [
   "home_click_fresh",
   "home_click_under35",
   "home_click_faces",
+  "home_click_banner",
+  "home_click_wall",
+  "home_click_preorders",
+  "home_click_ranking",
+  "home_click_arrived",
+  "home_click_series",
+  "home_click_recent",
+  "home_click_grid",
+  "home_click_sold",
   "sold_similar_click",
 ] as const;
 type NewStep = (typeof NEW_STEPS)[number];
+export type HomeClick = Extract<NewStep, `home_click_${string}`>;
 type Step = OldStep | NewStep;
 const isNewStep = (name: Step): name is NewStep => (NEW_STEPS as readonly string[]).includes(name);
 
@@ -46,8 +58,8 @@ function send(path: string, body: unknown) {
 function flush() {
   window.clearTimeout(timer);
   timer = undefined;
-  // an older API reads only `events`, so the source costs it nothing
-  while (queue.length) send("/analytics/events", { events: queue.splice(0, 20), source: visitSource() });
+  // an older API reads only `events`, so the source and the traffic tests cost it nothing
+  while (queue.length) send("/analytics/events", { events: queue.splice(0, 20), source: visitSource(), tests: testsJoined() });
 }
 
 /** Counts one shopping step (with its product, for views and add-to-carts). Batched; sent within a few seconds or when the page closes. */
@@ -101,6 +113,8 @@ export function reportError(message: string, stack?: string) {
 export function startAnalytics() {
   // kept even in npm run dev, so a test checkout on a local copy carries a source
   rememberVisitSource();
+  // before the visit is counted, so it counts for the version too (the box art test starts with the store settings: v3/storeConfig.ts)
+  joinTest("banner_rotation");
   if (inDev) return;
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());

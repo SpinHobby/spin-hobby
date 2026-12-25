@@ -14,6 +14,8 @@ import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, S
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
+import { WeekByWeek } from "./WeekByWeek";
+import { TrafficTests } from "./TrafficTests";
 import { SalesBySource } from "./SalesBySource";
 import { EmailList } from "./EmailList";
 import { EmailUsage } from "./EmailUsage";
@@ -270,6 +272,8 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <ShopperFunnel />
+      <WeekByWeek />
+      <TrafficTests />
       {ctx.isOwner && <SalesBySource />}
       <GleamshelfStats />
       <SearchMisses flash={ctx.flash} />
