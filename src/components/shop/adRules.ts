@@ -1,12 +1,15 @@
 import { isOn } from "../../features";
+import { shopDay } from "../../shopTime.js";
 import type { PhotoFrame } from "../../v3/photo";
-import type { Product } from "../../v3/types";
+import type { Product, StoreEvent } from "../../v3/types";
 import { noPrice } from "./priceOnRequest";
 
 /** How many product photos sit behind one ad. Keep in step with spin-hobby-server src/modules/admin/homepage/banner.ts. */
 export const BACKDROP_PHOTOS = 5;
 /** The most ads the banner holds. */
 export const MAX_ADS = 10;
+/** How many ads at once a shopper is likely to see; the Admin says so when more are showing. */
+export const SEEN_ADS = 4;
 /** The most products an admin picks for one ad. */
 export const MAX_PICKED = 12;
 
@@ -83,6 +86,20 @@ export function adTiming(ad: Pick<BannerAd, "starts_at" | "ends_at">, now = new 
   if (ad.ends_at && new Date(ad.ends_at) <= now) return "ended";
   if (ad.starts_at && new Date(ad.starts_at) > now) return "waiting";
   return "live";
+}
+
+/**
+ * Why the event an ad is tied to keeps it off the home page, in words for the Admin; null when it does not (or the ad is tied to
+ * none). Keep in step with homepage() in spin-hobby-server src/modules/catalog/catalog.service.ts, which decides what shoppers get.
+ */
+export function eventHold(ad: { event_id?: string | null }, events: StoreEvent[], now = new Date()): string | null {
+  if (!ad.event_id) return null;
+  const event = events.find((e) => e.id === ad.event_id);
+  if (!event) return "Waiting: its event is no longer in the list";
+  const lastDay = event.end_date ?? event.start_date;
+  if (lastDay && lastDay < shopDay(now)) return "The event is over: no longer showing";
+  if (!event.is_visible) return "Waiting: the event is hidden";
+  return event.is_confirmed ? null : "Waiting: the event is not confirmed";
 }
 
 /**

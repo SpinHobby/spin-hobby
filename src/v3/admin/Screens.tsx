@@ -10,14 +10,17 @@ import {
   MAX_ADS,
   MAX_PICKED,
   PRODUCTS_HERO_ID,
+  SEEN_ADS,
   adTiming,
   dealBackdrops,
+  eventHold,
   isWelcomeAd,
   productsHero,
   type AdBackdrop,
   type BannerAd,
 } from "../../components/shop/adRules";
 import { resized, type PhotoFrame } from "../photo";
+import { AdEventField } from "./AdEventField";
 import { BannerPhotoFocus } from "./BannerPhotoFocus";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
@@ -57,7 +60,7 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, Drawer, EmptyState, Skeleton } from "../../components";
+import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
 import { FrontRank, MoveArrows } from "./FrontPage";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -1782,6 +1785,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   button_text: "buttonText",
   starts_at: "startsAt",
   ends_at: "endsAt",
+  event_id: "eventId",
   backdrop: "backdrop",
   product_ids: "productIds",
 };
@@ -1804,6 +1808,9 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
       ctx.flash("Ad saved");
     } catch (e) {
       ctx.flash(errMsg(e));
+      // the event decides whether the ad reads "Showing now", so a refused choice goes back to what the shop still has
+      if ("event_id" in patch)
+        ctx.setData((d) => ({ ...d, slides: d.slides.map((x) => (x.id === s.id ? { ...x, event_id: s.event_id } : x)) }));
     }
   };
 
@@ -1853,8 +1860,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     }
   };
 
-  // What shoppers see now: switched on and inside its dates, with the pictures the shop would put behind each (adRules.ts).
-  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live");
+  // What shoppers see now: switched on, inside its dates and not waiting for its event, with the pictures the shop would put behind
+  // each (adRules.ts).
+  const savedEvents = ctx.data.events.filter(isSavedEvent);
+  const liveSlides = slides.filter((sl) => sl.is_visible && adTiming(sl) === "live" && !eventHold(sl, savedEvents));
   const recent = useMemo(
     () =>
       ctx.data.products
@@ -1877,7 +1886,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     const dealt = dealBackdrops(shown, ctx.data.products, recent);
     return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  }, [slides, ctx.data.events, ctx.data.previewSlides, ctx.data.products, recent, faces]);
   const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
@@ -1938,6 +1947,11 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
             first ad is seen the most, so put the most important one first. Each ad can have a button, dates to show between, and its own
             pictures behind it.
           </p>
+          {liveSlides.length > SEEN_ADS && (
+            <p className="ad-muted ad-sm ad-ads__help">
+              {liveSlides.length} ads are showing at once. Few shoppers stay long enough to see the ones after the first {SEEN_ADS}.
+            </p>
+          )}
           {slides.length === 0 && (
             <Empty>
               No ads yet. The home page shows {showsProductsHero ? "a few items in stock" : "its default welcome ads"} until you add one.
@@ -1950,6 +1964,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
               first={i === 0}
               last={i === slides.length - 1}
               onMove={(d) => move(i, d)}
+              events={savedEvents}
               products={ctx.data.products}
               onFaces={onFaces}
               onSave={(patch) => saveSlide(s, patch)}
@@ -2026,6 +2041,7 @@ function SlideRow({
   s,
   first,
   last,
+  events,
   products,
   onFaces,
   onMove,
@@ -2035,6 +2051,7 @@ function SlideRow({
   s: HeroSlide;
   first: boolean;
   last: boolean;
+  events: StoreEvent[];
   products: Product[];
   /** Tells the screen a product's face points (loaded, or just saved), for the preview. */
   onFaces: (productId: string, focus: Record<string, PhotoFrame>) => void;
@@ -2076,19 +2093,20 @@ function SlideRow({
         .catch(() => undefined); // without them the preview shows the shop's guess
   }, [backdrop, pickedKey, onFaces]);
   const timing = adTiming(s);
+  const hold = eventHold(s, events);
+  const live = s.is_visible && timing === "live" && !hold;
+  // the event comes before the first day: it needs someone to act, the day comes by itself
   const state = !s.is_visible
     ? "Hidden"
-    : timing === "waiting"
-      ? `Waiting: shows from ${dayOf(s.starts_at)}`
-      : timing === "ended"
-        ? `Ended ${dayOf(s.ends_at)}: no longer showing`
-        : "Showing now";
+    : timing === "ended"
+      ? `Ended ${dayOf(s.ends_at)}: no longer showing`
+      : (hold ?? (timing === "waiting" ? `Waiting: shows from ${dayOf(s.starts_at)}` : "Showing now"));
   const saveDates = (starts: string | null, ends: string | null) => {
     if (starts && ends && new Date(ends) <= new Date(starts)) return window.alert("The last day must be after the first day.");
     onSave({ starts_at: starts, ends_at: ends });
   };
   return (
-    <div className={`ad-slide ad-ads ${s.is_visible && timing === "live" ? "" : "is-off"}`}>
+    <div className={`ad-slide ad-ads ${live ? "" : "is-off"}`}>
       <div className="ad-slide__order">
         <button type="button" onClick={() => onMove(-1)} disabled={first} aria-label="Move up">
           ▲
@@ -2098,7 +2116,7 @@ function SlideRow({
         </button>
       </div>
       <div className="ad-slide__fields">
-        <span className={`ad-ads__state ${s.is_visible && timing === "live" ? "is-live" : ""}`}>{state}</span>
+        <span className={`ad-ads__state ${live ? "is-live" : ""}`}>{state}</span>
         <div className="ad-slide__urls">
           <input
             className="sh-input ad-slide__sub"
@@ -2168,6 +2186,8 @@ function SlideRow({
           </label>
           <span className="ad-muted ad-sm">Leave empty to show always. With dates, the ad switches on and off by itself.</span>
         </div>
+        {/* a shop older than event ads does not send the field, and would not keep it */}
+        {s.event_id !== undefined && <AdEventField eventId={s.event_id} events={events} onSave={onSave} />}
         <div className="ad-ads__behind">
           <b>Pictures behind the ad</b>
           <div className="ad-seg" role="group" aria-label="Pictures behind the ad">
@@ -2307,6 +2327,9 @@ function SlideRow({
   );
 }
 
+/** Whether the shop has the event: one just added has a made-up id until its name is saved. */
+const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
+
 function EventsCard({ ctx }: { ctx: Ctx }) {
   const events = ctx.data.events;
   const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
@@ -2326,9 +2349,11 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       boothInfo: next.booth_info,
       isVisible: next.is_visible,
       sortOrder: next.sort_order,
+      // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
+      isConfirmed: patch.is_confirmed,
     });
     try {
-      if (e.id.startsWith("default-") || e.id.startsWith("new-")) {
+      if (!isSavedEvent(e)) {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
         setEvents(events.map((x) => (x.id === e.id ? res.event : x)));
       } else {
@@ -2337,12 +2362,15 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash("Event saved");
     } catch (err) {
       ctx.flash(errMsg(err));
+      // same for the mark: the ads tied to the event read it
+      if (patch.is_confirmed !== undefined)
+        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
     }
   };
 
   const remove = async (e: StoreEvent) => {
     setEvents(events.filter((x) => x.id !== e.id));
-    if (e.id.startsWith("default-") || e.id.startsWith("new-")) return;
+    if (!isSavedEvent(e)) return;
     try {
       await api(`/admin/events/${e.id}`, { method: "DELETE" });
       ctx.flash("Event removed");
@@ -2381,7 +2409,9 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
         <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
       ))}
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Drives the storefront “Meet us at the con” strip. Events without dates show as “dates TBA”.
+        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
+        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
+        change.
       </div>
     </Card>
   );
@@ -2426,6 +2456,14 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
       <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
         ×
       </button>
+      {e.is_confirmed !== undefined && (
+        <CheckboxField
+          label="Confirmed"
+          aria-label={`Confirmed: ${e.name}`}
+          checked={e.is_confirmed}
+          onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
+        />
+      )}
     </div>
   );
 }
