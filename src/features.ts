@@ -127,7 +127,8 @@ const FEATURES = {
    *  on staging for testing, not on the live site until the owner says. */
   actionMotion: { local: true, staging: true, production: false },
   /** The shop's modern motion layer: calmer old motion, things that enter and leave gracefully (cart drawer, filters, dialogs, toast,
-   *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
+   *  menus, the phone buy bar), and a one-round banner that a finger can swipe. On phones the header and the buy bar are solid, not
+   *  blurred, so scrolling stays smooth. The storefront root carries data-lively="on". Never on its own, off for "reduce
    *  motion": on staging for testing, not on the live site until the owner says. */
   livelyMotion: { local: true, staging: true, production: false },
   /** The Clover shop theme (logo green on warm paper, bright and dark): offered in Admin > Homepage > Theme and by ?theme=clover on
@@ -156,6 +157,13 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** The home page banner shows what is for sale: a price on every product photo, and, while no ad is live, one hero ("One of each. When
+   *  it's gone, it's gone." beside items in stock) in place of the three welcome ads; both footers say "merch", not figures first. On
+   *  staging for testing, not on the live site until the owner confirms the sentence. */
+  productsHero: { local: true, staging: true, production: false },
+  /** The small "Sponsor of ..." badge in the shop's top bar, beside its message, and its fields in Admin > Homepage > Page layout. Shows
+   *  nothing until the owner types a sponsorship the event has allowed. On staging for testing, not on the live site until the owner says. */
+  sponsorBadge: { local: true, staging: true, production: false },
   /** "Shop by price" under the home page's series tiles (Under $30, $30 to $50, ...), each entry's address (/?price=30-50), and no product
    *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
    *  not on the live site until the owner says. */
