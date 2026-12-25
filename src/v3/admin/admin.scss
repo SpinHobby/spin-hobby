@@ -2245,6 +2245,37 @@
     border-radius: 8px;
   }
 }
+/* the products whose main photo is not on the shop background yet */
+.ad-missing {
+  margin-bottom: 12px;
+  p {
+    margin: 0;
+  }
+}
+.ad-missing__options,
+.ad-missing__send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.ad-missing__group,
+.ad-missing__sent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ad-missing__list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.ad-missing__photo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+}
 .ad-photoq-dialog {
   max-width: 520px;
 }
