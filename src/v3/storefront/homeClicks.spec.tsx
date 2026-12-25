@@ -116,7 +116,12 @@ describe("homeClickOf", () => {
   });
 
   it("counts a series tile, which opens a series and not a product", () => {
-    const series = ["One", "Two", "Three", "Four"].map((name) => ({ name, count: 2, productId: name, image: "https://example.test/a.jpg" }));
+    const series = ["One", "Two", "Three", "Four"].map((name) => ({
+      name,
+      count: 2,
+      productId: name,
+      image: "https://example.test/a.jpg",
+    }));
     const counted = press(<SeriesTiles series={series} hrefFor={(name) => `/series/${name}`} />);
     expect(counted.links).toEqual(Array(4).fill("home_click_series"));
   });
