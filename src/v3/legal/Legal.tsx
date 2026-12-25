@@ -1,12 +1,11 @@
-import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./legal.scss";
 import { useDocumentHead } from "../seo";
-import { LAST_UPDATED, PRIVACY_SECTIONS, TERMS_SECTIONS, type LegalSection } from "./content";
+import { PRIVACY_SECTIONS, PRIVACY_UPDATED, TERMS_SECTIONS, TERMS_UPDATED, type LegalSection } from "./content";
 
 export default function Legal() {
   return (
-    <div className="lg-wrap">
+    <main className="lg-wrap">
       <a href="/" className="lg-back">
         ← Back to the store
       </a>
@@ -16,7 +15,7 @@ export default function Legal() {
         <Route path="privacy" element={<LegalTab privacy={true} />} />
         <Route path="*" element={<Navigate to="/legal/terms" replace />} />
       </Routes>
-    </div>
+    </main>
   );
 }
 
@@ -24,16 +23,13 @@ function LegalTab({ privacy }: { privacy: boolean }) {
   const location = useLocation();
   const sections = privacy ? PRIVACY_SECTIONS : TERMS_SECTIONS;
   const title = privacy ? "Privacy Policy" : "Terms of Service";
+  const updated = privacy ? PRIVACY_UPDATED : TERMS_UPDATED;
 
   useDocumentHead({
     title: `${title} | Spin Hobby`,
-    description: `Spin Hobby's ${title.toLowerCase()}, last updated ${LAST_UPDATED}.`,
+    description: `Spin Hobby's ${title.toLowerCase()}, last updated ${updated}.`,
     path: location.pathname,
   });
-
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [privacy]);
 
   return (
     <>
@@ -47,7 +43,7 @@ function LegalTab({ privacy }: { privacy: boolean }) {
       </div>
 
       <h1>{title}</h1>
-      <p className="lg-updated">Last updated {LAST_UPDATED}</p>
+      <p className="lg-updated">Last updated {updated}</p>
 
       <div className="lg-content">
         {sections.map((section: LegalSection) => (

@@ -1,0 +1,1616 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSession } from "../../lib/api";
+import { queryClient } from "../../lib/query";
+import { useCart, type CartLine } from "../storefront/data";
+import { noteTakenOut, savedLines } from "../storefront/savedLines";
+import { ASK_FOR_MS } from "./unsureNews";
+import Checkout from "./Checkout";
+import {
+  forgetHold,
+  holdAccount,
+  holdProof,
+  keepHold,
+  markWaiting,
+  orderPaid,
+  placedEmail,
+  rememberCode,
+  stopWaiting,
+  waitingList,
+  type WaitingOn,
+} from "./ownHold";
+import {
+  CHARGE_ANSWER_LOST,
+  CHECK_ENDED,
+  CHECKING_HERE,
+  NOT_PAID,
+  NOT_PAID_UPDATE_FIRST,
+  PAID_BESIDE,
+  PAID_AFTER_CANCEL,
+  PAY_AGAIN_RISK,
+  SIGNED_OUT_EMPTY,
+  SIGNED_OUT_WHILE_CHECKING,
+  UNANSWERED_HERE,
+  REFUNDED,
+  type OwnPayment,
+  type PaymentNews,
+  type SettledPayment,
+} from "./paymentSettled";
+
+// The providers' own buttons load their scripts from PayPal and Square; here each is a plain button that calls checkout the same way.
+/** The PayPal window stays open after Pay is pressed, until "Close PayPal"; otherwise it is approved at once. */
+let paypalStaysOpen = false;
+/** Approves the PayPal window opened last, as the page was when it opened. */
+let approvePayPal: () => Promise<void>;
+vi.mock("@paypal/react-paypal-js", () => ({
+  PayPalScriptProvider: ({ children }: { children: React.ReactNode }) => children,
+  PayPalButtons: (p: {
+    disabled: boolean;
+    createOrder: () => Promise<string>;
+    onApprove: (data: { orderID: string }) => Promise<void>;
+    onCancel: () => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        disabled={p.disabled}
+        onClick={() =>
+          void p.createOrder().then(
+            (orderID) => {
+              approvePayPal = () => p.onApprove({ orderID });
+              return paypalStaysOpen ? undefined : approvePayPal();
+            },
+            () => undefined,
+          )
+        }
+      >
+        Pay
+      </button>
+      <button type="button" onClick={p.onCancel}>
+        Close PayPal
+      </button>
+    </>
+  ),
+}));
+vi.mock("./Payments", async (original) => ({
+  ...(await original<typeof import("./Payments")>()),
+  SquarePay: ({ disabled, pay }: { disabled: boolean; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => (
+    <button type="button" disabled={disabled} onClick={() => void pay(() => Promise.resolve({ sourceId: "card-token" }))}>
+      Pay
+    </button>
+  ),
+}));
+
+const TOKEN = "t".repeat(43);
+const ORDER = 149;
+const NEXT_ORDER = 150;
+const REM = { variationId: "v-rem", name: "Rem figure", unitPriceCents: 5000 };
+const MIKU = { variationId: "v-miku", name: "Miku figure", unitPriceCents: 3000 };
+const ASUKA = { variationId: "v-asuka", name: "Asuka figure", unitPriceCents: 2000 };
+const CHECKING = "We're still checking your earlier payment. Please don't pay again yet.";
+
+const STILL: PaymentNews = { paymentChecking: CHECKING, paymentSettled: null };
+const SILENT: PaymentNews = { paymentChecking: null, paymentSettled: null };
+const settled = (paid: boolean, overrides: Partial<SettledPayment> = {}): PaymentNews => ({
+  paymentChecking: null,
+  paymentSettled: {
+    orderId: ORDER,
+    paid,
+    status: paid ? "paid" : "cancelled",
+    items: [{ variationId: REM.variationId, quantity: 1 }],
+    ...overrides,
+  },
+});
+
+interface Asked {
+  items: { variationId: string; quantity: number }[];
+  discountCode?: string;
+  email?: string;
+  holdToken?: string;
+  aboutOrder?: number;
+}
+const asks = (asked: Asked, item: { variationId: string }) => asked.items.some((i) => i.variationId === item.variationId);
+
+/** The shop's totals for what was asked, with nothing to say about any earlier payment. */
+function totals({ items }: Asked) {
+  const lines = items.map(({ variationId, quantity }) => {
+    const item = [REM, MIKU, ASUKA].find((i) => i.variationId === variationId)!;
+    return { ...item, itemId: variationId, imageUrl: null, quantity, isPreorder: false, lineCents: item.unitPriceCents * quantity };
+  });
+  const subtotalCents = lines.reduce((sum, l) => sum + l.lineCents, 0);
+  return {
+    lines,
+    subtotalCents,
+    discountCents: 0,
+    discount: null as { code: string; label: string } | null,
+    discountMessage: null as string | null,
+    shippingCents: 899,
+    taxCents: 0,
+    totalCents: subtotalCents + 899,
+    warnings: [] as { variationId: string; code: string; message: string }[],
+    ...SILENT,
+  };
+}
+
+const json = (status: number, body: object) =>
+  new Response(JSON.stringify({ success: status < 400, ...body }), { status, headers: { "Content-Type": "application/json" } });
+const refusal = (status: number, code: string, error: string) => () => json(status, { code, error });
+
+type Provider = "test" | "square" | "paypal";
+
+/**
+ * The shop's API as checkout meets it. `quote` and `payment` may be changed while the page is open; `quotes` is what it asked for,
+ * `order` the one a press on Pay makes.
+ */
+function fakeShop(provider: Provider = "test") {
+  const shop = {
+    quotes: [] as Asked[],
+    quoteStatus: 200,
+    payments: 0,
+    order: ORDER,
+    quote: (asked: Asked): object => totals(asked),
+    /** The whole answer to a quote, for one that comes late. */
+    answer: (asked: Asked): Response | Promise<Response> => json(shop.quoteStatus, shop.quote(asked)),
+    payment: (): Response | Promise<Response> => json(200, { orderId: ORDER, status: "paid" }),
+  };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    switch (new URL(url).pathname) {
+      case "/checkout/config":
+        return json(200, { provider, paypalClientId: "test-client", freeShippingThresholdCents: 7500 });
+      case "/cart/quote": {
+        const asked = JSON.parse(String(init?.body)) as Asked;
+        shop.quotes.push(asked);
+        return shop.answer(asked);
+      }
+      case "/checkout/intent":
+        return json(200, { orderId: shop.order, provider, paypalOrderId: "PAYPAL-1", holdToken: TOKEN });
+      case "/checkout/test-payment":
+      case "/square/payments":
+      case "/paypal/capture":
+        shop.payments++;
+        return shop.payment();
+      default:
+        return json(404, { error: "Not found" });
+    }
+  });
+  return shop;
+}
+
+const CART = "spinhobby-cart-v3";
+const BUY_NOW = "spinhobby-buy-now-v1";
+function fill(key: string, items: (typeof REM)[]) {
+  const lines: CartLine[] = items.map((i) => ({
+    ...i,
+    itemId: i.variationId,
+    imageUrl: null,
+    quantity: 1,
+    isPreorder: false,
+    maxPerCustomer: null,
+  }));
+  (key === BUY_NOW ? sessionStorage : localStorage).setItem(key, JSON.stringify(lines));
+}
+const fillCart = (...items: (typeof REM)[]) => fill(CART, items);
+const listed = (key: string) => savedLines(key).map((l) => l.variationId);
+const inCart = () => listed(CART);
+/** The cart is saved just after the page shows what changed it, so what it holds is waited for. */
+const cartHolds = (...items: { variationId: string }[]) => waitFor(() => expect(inCart()).toEqual(items.map((i) => i.variationId)));
+
+/** This tab pressed Pay for these items earlier and never heard how it ended. */
+function waitOn(order: number, item: { variationId: string }) {
+  keepHold(TOKEN, order);
+  markWaiting({ order, variationIds: [item.variationId], code: null });
+}
+
+const open = (path = "/checkout") =>
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Checkout />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+const payButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/ });
+/** The same button while it is hidden: out of the tab order and of what a screen reader finds. */
+const hiddenPayButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Pay$|Place order)/, hidden: true });
+const payable = () => waitFor(() => expect(payButton().disabled).toBe(false));
+const confirmed = () => screen.findByRole("heading", { name: `Thank you! Order #${ORDER}` });
+const cantFindOut = new RegExp(UNANSWERED_HERE.slice(0, 80));
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** Signs in or out in another tab, which this one follows. */
+const signedInAs = (email: string) => {
+  const session = email && { accessToken: "a", refreshToken: "r", expiresAt: Date.now() / 1000 + 3600, user: { email } };
+  if (session) localStorage.setItem("spinhobby-session", JSON.stringify(session));
+  else localStorage.removeItem("spinhobby-session");
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "spinhobby-session" })));
+};
+
+beforeEach(() => {
+  paypalStaysOpen = false;
+  // the page asks again every 30 seconds: the tests step over that, while everything else runs at its own pace
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.stubGlobal("scrollTo", vi.fn());
+  localStorage.setItem("spinhobby-checkout-email", JSON.stringify("hana@example.com"));
+  localStorage.setItem(
+    "spinhobby-checkout-address",
+    JSON.stringify({
+      firstName: "Hana",
+      lastName: "Sato",
+      address1: "100 8 Ave SE",
+      address2: "",
+      city: "Calgary",
+      province: "AB",
+      postalCode: "T2G 0K6",
+      country: "CA",
+      phone: "",
+    }),
+  );
+  fillCart(REM);
+});
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  // what the tab keeps also lives in ownHold's memory: another account drops what was set aside, then the rest is forgotten
+  holdAccount("next-test@example.com");
+  forgetHold();
+  localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Checkout, once an earlier payment with no certain answer is settled", () => {
+  it("keeps Pay off while it is checked, and opens it with one sentence once it didn't go through", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...STILL });
+    waitOn(ORDER, REM);
+    open();
+    const said = await screen.findByText(new RegExp(CHECKING));
+    expect(said.textContent).toContain("This page updates by itself.");
+    expect(payButton().disabled).toBe(true);
+    expect(shop.quotes.every((asked) => asked.holdToken === TOKEN)).toBe(true);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(false) });
+    await pass(30_000);
+    await screen.findByText(NOT_PAID);
+    await payable();
+    expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
+    expect(waitingList()).toEqual([]);
+    await cartHolds(REM);
+  });
+
+  it("says that paying waits for the cart to be updated when it didn't go through and another item has sold", async () => {
+    const shop = fakeShop();
+    const warnings = [{ variationId: MIKU.variationId, code: "sold", message: "Miku figure has sold." }];
+    shop.quote = (asked) => ({
+      ...totals({ items: asked.items.filter((i) => i.variationId !== MIKU.variationId) }),
+      warnings: asks(asked, MIKU) ? warnings : [],
+      ...settled(false),
+    });
+    fillCart(REM, MIKU);
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(NOT_PAID_UPDATE_FIRST);
+    expect(screen.queryByText(NOT_PAID)).toBeNull();
+    expect(payButton().disabled).toBe(true);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Update my cart" })[0]!);
+    await screen.findByText(NOT_PAID);
+    await payable();
+  });
+
+  it("shows the order once it went through, with nothing more to pay", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    screen.getByText("Your earlier payment went through,");
+    screen.getByText(/so there's nothing more to pay/);
+    await cartHolds();
+    expect(shop.payments).toBe(0);
+    expect(holdProof()).toBeNull();
+  });
+
+  it("takes only what that order bought from the cart, and leads back to the rest", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    fillCart(REM, MIKU);
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    screen.getByText(/Another item is still in your cart and not paid yet/);
+    await cartHolds(MIKU);
+
+    fireEvent.click(screen.getByRole("link", { name: "Back to checkout" }));
+    await payable();
+    screen.getByText(MIKU.name);
+    expect(screen.queryByText(REM.name)).toBeNull();
+  });
+
+  it("doesn't call an item unpaid while another payment for it is still being checked", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : STILL) });
+    fillCart(REM, MIKU);
+    waitOn(ORDER, REM);
+    waitOn(150, MIKU);
+    open();
+    await confirmed();
+    screen.getByText(/We're still checking your payment for another item in your cart, so please don't pay again for it yet/);
+    expect(screen.queryByText(/not paid yet/)).toBeNull();
+    expect(waitingList().map((w) => w.order)).toEqual([150]);
+  });
+
+  it("promises no packing for an order paid only after it had been cancelled", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true, { afterCancel: true }) });
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    screen.getByText(new RegExp(PAID_AFTER_CANCEL));
+    expect(screen.queryByText(/packing it up/)).toBeNull();
+  });
+
+  it("claims neither way when the shop has nothing to say: it asks for a while, then says so and where to ask, with Pay still off", async () => {
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    await pass(ASK_FOR_MS + 30_000);
+    const said = await screen.findByText(cantFindOut);
+    expect(said.textContent).toContain(`(order #${ORDER})`);
+    expect(within(said).getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
+    expect(screen.queryByText(NOT_PAID)).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
+    expect(payButton().disabled).toBe(true);
+
+    // it may still go through: the page keeps asking, less often, and late news leads to the confirmation
+    const asked = shop.quotes.length;
+    await pass(120_000);
+    expect(shop.quotes).toHaveLength(asked);
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    await pass(180_000);
+    await confirmed();
+  });
+
+  it("lets the buyer pay again, told of the risk, once the shop can't tell how the earlier payment ended", async () => {
+    const shop = fakeShop();
+    shop.order = NEXT_ORDER;
+    shop.payment = () => json(200, { orderId: NEXT_ORDER, status: "paid" });
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    expect((await screen.findByText(cantFindOut)).textContent).toContain(PAY_AGAIN_RISK);
+    fireEvent.click(screen.getByRole("button", { name: "Let me pay again" }));
+    await payable();
+    expect(screen.queryByText(cantFindOut)).toBeNull();
+    fireEvent.click(payButton());
+    await screen.findByRole("heading", { name: `Thank you! Order #${NEXT_ORDER}` });
+    expect(shop.payments).toBe(1);
+  });
+
+  /** The shop's quotes say nothing by themselves (settled long ago, or a later order came since), only of the order named. */
+  const saysOnlyOf = (state: OwnPayment["state"]) => (asked: Asked) => ({
+    ...totals(asked),
+    ...(asked.aboutOrder === ORDER
+      ? {
+          aboutOrder: {
+            orderId: ORDER,
+            state,
+            status: state,
+            items: [{ variationId: REM.variationId, quantity: 1 }],
+          },
+        }
+      : {}),
+  });
+
+  it("shows the order it named once the shop says it was paid, however little a quote says by itself", async () => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf("paid");
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    await cartHolds();
+    expect(shop.payments).toBe(0);
+  });
+
+  it.each<[OwnPayment["state"], string]>([
+    ["unpaid", NOT_PAID],
+    ["refunded", REFUNDED],
+  ])("opens Pay at once when the order it named turns out %s, and says so", async (state, words) => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf(state);
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(words);
+    await payable();
+    await cartHolds(REM);
+    expect(waitingList()).toEqual([]);
+  });
+
+  it("never offers to pay again while the order it named is still being checked", async () => {
+    const shop = fakeShop();
+    shop.quote = saysOnlyOf("checking");
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 60_000);
+    screen.getByText(new RegExp(CHECKING_HERE));
+    expect(screen.queryByRole("button", { name: "Let me pay again" })).toBeNull();
+    expect(payButton().disabled).toBe(true);
+  });
+
+  it("stops at the press on Pay when the earlier payment turns out to have gone through", async () => {
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    fireEvent.click(await screen.findByRole("button", { name: "Let me pay again" }));
+    await payable();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+    await cartHolds();
+  });
+
+  it("lets a cart of other items be paid while the earlier payment is still checked, and still hears how it ended", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? STILL : SILENT) });
+    fillCart(MIKU);
+    waitOn(ORDER, REM);
+    open();
+    await payable();
+    expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
+    expect(waitingList().map((w) => w.order)).toEqual([ORDER]);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    await pass(30_000);
+    await confirmed();
+    await cartHolds(MIKU);
+  });
+
+  it("tells a buyer who was signed out meanwhile to sign in again, and keeps Pay off for that item", async () => {
+    fakeShop();
+    holdAccount("hana@example.com");
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    screen.getByRole("button", { name: "Sign in again" });
+    await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(hiddenPayButton().disabled).toBe(true);
+    expect(screen.queryByText(new RegExp(CHECK_ENDED.slice(0, 50)))).toBeNull();
+  });
+
+  it("follows a payment answered 504 from the press to its confirmation, without a second charge", async () => {
+    const words = "We couldn't confirm your payment in time. Please don't pay again yet.";
+    const shop = fakeShop();
+    shop.payment = refusal(504, "PAYMENT_UNCONFIRMED", words);
+    open();
+    await payable();
+    shop.quote = (asked) => ({ ...totals(asked), ...(shop.payments ? STILL : SILENT) });
+    fireEvent.click(payButton());
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(waitingList()).toEqual([{ order: ORDER, email: "hana@example.com", variationIds: [REM.variationId], code: null }]);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
+    expect(shop.payments).toBe(1);
+  });
+});
+
+describe("Checkout, on news of an earlier payment beside another payment, Buy now or an empty cart", () => {
+  /** A shop asked to check REM's payment; `settle` gives its news, and resolves once the page has asked and been answered. */
+  function checkingRem(provider: Provider = "test") {
+    const shop = fakeShop(provider);
+    shop.order = NEXT_ORDER;
+    let rem = STILL;
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? rem : SILENT) });
+    waitOn(ORDER, REM);
+    const settle = async (paid: boolean) => {
+      rem = settled(paid);
+      const before = shop.quotes.length;
+      await pass(31_000);
+      await waitFor(() => expect(shop.quotes.slice(before).some((asked) => asks(asked, REM))).toBe(true));
+      await pass(1000);
+    };
+    return { shop, settle };
+  }
+  const thanked = () => screen.queryByRole("heading", { name: /^Thank you!/ });
+
+  it("waits until the payment under way has answered, and then keeps both apart", async () => {
+    const { shop, settle } = checkingRem();
+    let answer!: (r: Response) => void;
+    shop.payment = () => new Promise((resolve) => (answer = resolve));
+    fillCart(MIKU);
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    await settle(true);
+    expect(thanked()).toBeNull();
+
+    answer(refusal(504, "PAYMENT_UNCONFIRMED", "We couldn't confirm your payment.")());
+    await confirmed();
+    screen.getByText(/We're still checking your payment for another item/);
+    expect(screen.queryByText(/not paid yet/)).toBeNull();
+    expect(waitingList().map((w) => w.order)).toEqual([NEXT_ORDER]);
+  });
+
+  it("waits while a PayPal window is open, and is told once it is closed", async () => {
+    const { settle } = checkingRem("paypal");
+    paypalStaysOpen = true;
+    fillCart(MIKU);
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await settle(true);
+    expect(thanked()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close PayPal" }));
+    await confirmed();
+  });
+
+  it("takes what it bought out of the cart while the buyer is on Buy now", async () => {
+    const { settle } = checkingRem();
+    fillCart(REM, ASUKA);
+    fill(BUY_NOW, [MIKU]);
+    open("/checkout/now");
+    await payable();
+    await settle(true);
+    await confirmed();
+    screen.getByText(/Another item is still in your cart and not paid yet/);
+    await cartHolds(ASUKA);
+    expect(listed(BUY_NOW)).toEqual([MIKU.variationId]);
+  });
+
+  it("is said on the empty cart: being checked, then how it ended", async () => {
+    const { settle } = checkingRem();
+    fillCart();
+    open();
+    await screen.findByText(/We're still checking whether your earlier payment went through/);
+    await settle(false);
+    await screen.findByText(/Your earlier payment didn't go through, so you haven't been charged\./);
+    expect(screen.queryByText(/still checking/)).toBeNull();
+    expect(waitingList()).toEqual([]);
+  });
+});
+
+describe("Checkout, after a payment is refused", () => {
+  const SOLD = "Sorry, an item in your order has just sold.";
+  const sold = (asked: Asked) => ({
+    ...totals(asked),
+    warnings: [{ variationId: REM.variationId, code: "sold", message: "Rem figure has sold." }],
+  });
+
+  /** Opens checkout and presses Pay; from the payment on, the shop's totals are `after`. */
+  async function payAndBeRefused(provider: Provider, payment: () => Response, after: (asked: Asked) => object) {
+    const shop = fakeShop(provider);
+    const before = shop.quote;
+    shop.quote = (asked) => (shop.payments ? after(asked) : before(asked));
+    shop.payment = payment;
+    open();
+    await payable();
+    await screen.findByText("$58.99 CAD", { selector: ".co-row--total span" });
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    return shop;
+  }
+
+  it.each<Provider>(["square", "paypal", "test"])("asks for the totals again at once when an item sold (%s)", async (provider) => {
+    await payAndBeRefused(provider, refusal(409, "ORDER_EXPIRED", SOLD), sold);
+    await screen.findByText(SOLD);
+    // the fresh totals say what sold: by the Pay button, with the way forward, and in the order summary
+    const byPay = await waitFor(() => {
+      const box = screen.getAllByRole("alert").find((a) => a.textContent?.includes("Rem figure has sold."));
+      if (!box) throw new Error("no cart warning by the Pay button yet");
+      return box;
+    });
+    within(byPay).getByRole("button", { name: "Update my cart" });
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(SOLD);
+    expect(screen.getAllByText("Rem figure has sold.")).toHaveLength(2);
+    // the folded summary is marked, not opened: on a phone, opening it would push Pay off the screen
+    const toggle = screen.getByRole("button", { name: /order summary/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    within(toggle).getByRole("img", { name: "Needs your attention" });
+    // the summary's own "Update my cart" ends the refusal as the one by Pay does
+    const inSummary = screen.getAllByRole("button", { name: "Update my cart" }).find((b) => !byPay.contains(b));
+    fireEvent.click(inSummary!);
+    await waitFor(() => expect(screen.queryByText(SOLD)).toBeNull());
+  });
+
+  it("takes a code off that another buyer has just used up, and shows the total without it", async () => {
+    const usedUp = "The code ONCE1 has just been used up.";
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      if (!asked.discountCode) return plain;
+      if (shop.payments) return { ...plain, discountMessage: "That code has been used up." };
+      return { ...plain, discount: { code: "ONCE1", label: "$10 off" }, discountCents: 1000, totalCents: plain.totalCents - 1000 };
+    };
+    shop.payment = refusal(409, "DISCOUNT_USED_UP", usedUp);
+    rememberCode("ONCE1");
+    open();
+    await payable();
+    await screen.findByText("$48.99 CAD", { selector: ".co-row--total span" });
+    fireEvent.click(payButton());
+    await screen.findByText(usedUp);
+    await screen.findByText("That code has been used up.");
+    await screen.findByText("$58.99 CAD", { selector: ".co-row--total span" });
+    await waitFor(() => expect(shop.quotes.at(-1)).not.toHaveProperty("discountCode"));
+  });
+
+  it.each<[string, () => Response]>([
+    [
+      "the connection dropped",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+    ["the provider failed", refusal(502, "PROVIDER_ERROR", "Square didn't answer.")],
+  ])("asks again when nobody knows whether money moved, so Pay goes off if it is being checked: %s", async (_why, payment) => {
+    await payAndBeRefused("square", payment, (asked) => ({ ...totals(asked), ...STILL }));
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+  });
+
+  it("leaves the totals as they are after a declined card", async () => {
+    const shop = await payAndBeRefused("square", refusal(402, "PAYMENT_DECLINED", "Your card was declined."), sold);
+    expect((await screen.findByRole("alert")).textContent).toBe("Your card was declined.");
+    const asked = shop.quotes.length;
+    await pass(30_000);
+    expect(shop.quotes).toHaveLength(asked);
+    expect(payButton().disabled).toBe(false);
+  });
+});
+
+describe("Checkout, while a charge is under way and when its answer is lost", () => {
+  const dropped = (): Response => {
+    throw new TypeError("Failed to fetch");
+  };
+  const declined = refusal(402, "PAYMENT_DECLINED", "Your card was declined.");
+
+  /** A shop that charges when `answer` is called: until then the charge is under way, and its quotes say so once it has the request. */
+  async function pressPay(provider: Provider = "test", path?: string) {
+    const shop = fakeShop(provider);
+    let respond!: (r: () => Response) => void;
+    shop.payment = () => new Promise<() => Response>((resolve) => (respond = resolve)).then((r) => r());
+    shop.quote = (asked) => ({ ...totals(asked), ...(shop.payments && asks(asked, REM) ? STILL : SILENT) });
+    const page = open(path);
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    /** The charge ends: what its answer is, and what the shop's quotes about its item say from then on. */
+    const answer = async (response: () => Response, news: PaymentNews | null) => {
+      shop.quote = (asked) => {
+        if (!news) throw new TypeError("Failed to fetch");
+        return { ...totals(asked), ...(asks(asked, REM) ? news : SILENT) };
+      };
+      respond(response);
+      await pass(100);
+    };
+    return { shop, page, answer };
+  }
+  /** The news of an order that bought one of each. */
+  const both = settled(true, {
+    items: [REM, MIKU].map(({ variationId }) => ({ variationId, quantity: 1 })),
+  });
+  const paidAnswer = () => json(200, { orderId: ORDER, status: "paid" });
+
+  it("says nothing new and asks nothing more during an ordinary purchase", async () => {
+    const { shop, answer } = await pressPay();
+    const asked = shop.quotes.length;
+    await pass(5000);
+    expect(shop.quotes).toHaveLength(asked);
+    expect(screen.queryByText(/earlier payment|still checking/)).toBeNull();
+    await answer(paidAnswer, SILENT);
+    await confirmed();
+    expect(shop.quotes).toHaveLength(asked);
+    expect(screen.queryByText(/earlier payment/)).toBeNull();
+    expect(waitingList()).toEqual([]);
+    expect(holdProof()).toBeNull();
+    await cartHolds();
+  });
+
+  it("turns PayPal's buttons off, and says so, while the approved payment is being taken", async () => {
+    const { answer } = await pressPay("paypal");
+    await screen.findByText("Processing your payment…");
+    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByText(/earlier payment/)).toBeNull();
+    await answer(declined, SILENT);
+    await screen.findByText("Your card was declined.");
+    await payable();
+    expect(screen.queryByText("Processing your payment…")).toBeNull();
+  });
+
+  it("after Back and Forward, offers no Pay for it and leads to its confirmation as soon as it is paid", async () => {
+    fill(BUY_NOW, [REM]);
+    fillCart(MIKU);
+    const { shop, page, answer } = await pressPay("test", "/checkout/now");
+    page.unmount();
+    open("/checkout/now");
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    await answer(paidAnswer, settled(true));
+    await confirmed();
+    expect(shop.payments).toBe(1);
+    await waitFor(() => expect(listed(BUY_NOW)).toEqual([]));
+    expect(inCart()).toEqual([MIKU.variationId]);
+  });
+
+  it("answered while the buyer is elsewhere in the shop: leaves that page alone, and the next checkout shows the order", async () => {
+    const { shop, page, answer } = await pressPay();
+    page.unmount();
+    window.history.replaceState(null, "", "/product/rem");
+    await answer(paidAnswer, settled(true));
+    expect(window.location.pathname).toBe("/product/rem");
+    open();
+    await confirmed();
+    expect(shop.payments).toBe(1);
+    await cartHolds();
+  });
+
+  const quantities = () => (JSON.parse(localStorage.getItem(CART)!) as CartLine[]).map((l) => [l.variationId, l.quantity]);
+
+  it("paid after the buyer left the page: leaves the cart at once, and only once", async () => {
+    fillCart(REM, MIKU);
+    const { page, answer } = await pressPay();
+    page.unmount();
+    const shopPage = renderHook(() => useCart()); // the shop page open now
+    act(() => shopPage.result.current.setQty(MIKU.variationId, 3));
+    await answer(paidAnswer, null);
+    expect(quantities()).toEqual([[MIKU.variationId, 2]]);
+    expect(shopPage.result.current.count).toBe(2);
+
+    // wanting another one: the confirmation, whenever it comes, takes nothing more
+    fillCart(MIKU, REM);
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? both : SILENT) });
+    open();
+    await confirmed();
+    expect(quantities()).toEqual([
+      [MIKU.variationId, 1],
+      [REM.variationId, 1],
+    ]);
+  });
+
+  it("is taken out once when two tabs hear that the same payment went through", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fillCart(REM);
+    const extra = renderHook(() => useCart());
+    act(() => extra.result.current.setQty(REM.variationId, 3));
+    // the second round stands for the other tab: it still waits on the order, and shares the cart
+    for (const tab of ["first", "second"]) {
+      waitOn(ORDER, REM);
+      const page = open();
+      await confirmed();
+      expect(quantities(), tab).toEqual([[REM.variationId, 2]]);
+      page.unmount();
+      queryClient.clear();
+    }
+  });
+
+  it("is not taken out again by its own answer when the page open now heard of it first", async () => {
+    const { shop, page, answer } = await pressPay();
+    page.unmount();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    open();
+    await confirmed();
+    await cartHolds();
+    fillCart(REM);
+    await answer(paidAnswer, settled(true));
+    expect(inCart()).toEqual([REM.variationId]);
+  });
+
+  it("declined after the buyer left the page: leaves the cart as it was", async () => {
+    const { page, answer } = await pressPay();
+    page.unmount();
+    await answer(declined, settled(false));
+    expect(inCart()).toEqual([REM.variationId]);
+  });
+
+  it("refused after the buyer left the page: the page open now says so, or simply opens Pay when no payment was made", async () => {
+    const first = await pressPay();
+    first.page.unmount();
+    const second = open();
+    await screen.findByText(new RegExp(CHECKING));
+    await first.answer(declined, settled(false));
+    await screen.findByText(NOT_PAID);
+    await payable();
+    second.unmount();
+    queryClient.clear();
+
+    const next = await pressPay();
+    next.page.unmount();
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    await next.answer(refusal(409, "ORDER_EXPIRED", "It has just sold."), SILENT);
+    await payable();
+    expect(waitingList()).toEqual([]);
+  });
+
+  it("charges nothing when the buyer leaves before the charge is asked for", async () => {
+    const shop = fakeShop("square");
+    const page = open();
+    await payable();
+    fireEvent.click(payButton());
+    page.unmount();
+    await pass(1000);
+    expect(shop.payments).toBe(0);
+  });
+
+  it.each<[string, Provider, () => Response]>([
+    ["the connection dropped", "square", dropped],
+    ["the connection dropped", "paypal", dropped],
+    ["a proxy answered 502", "square", () => new Response("Bad gateway", { status: 502 })],
+    ["the answer was cut off", "test", () => new Response('{"orderId":', { status: 200 })],
+    ["the provider had not completed it", "square", refusal(402, "", "Square did not complete this payment.")],
+  ])("waits for the shop's word, with Pay off, when %s (%s)", async (_why, provider, response) => {
+    const { shop, answer } = await pressPay(provider);
+    await answer(response, null); // the totals can't be asked for either
+    await screen.findByText(new RegExp(CHARGE_ANSWER_LOST));
+    expect(payButton().disabled).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await pass(60_000);
+    expect(payButton().disabled).toBe(true);
+
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
+    expect(shop.payments).toBe(1);
+  });
+
+  it("keeps Pay off for the item when it is removed and put back after its answer was lost", async () => {
+    const { answer } = await pressPay();
+    await answer(dropped, null);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await cartHolds();
+    expect(holdProof()).toBe(TOKEN);
+    cleanup();
+    fillCart(REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(payButton().disabled).toBe(true);
+  });
+
+  it("remembers the charge when a guest signs in during it and its answer is lost", async () => {
+    const { shop, answer } = await pressPay();
+    signedInAs("hana@example.com");
+    await answer(dropped, STILL);
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    const asked = shop.quotes.length;
+    shop.quote = (about) => ({ ...totals(about), ...settled(true) });
+    await pass(30_000);
+    await confirmed();
+    expect(shop.quotes[asked]!.holdToken).toBe(TOKEN);
+    signedInAs("");
+  });
+
+  it("remembers the charge when the sign-in is lost with its answer, until the buyer signs in again", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs("");
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    expect(hiddenPayButton().disabled).toBe(true);
+    await answer(dropped, settled(true));
+    signedInAs("hana@example.com");
+    await confirmed();
+    signedInAs("");
+  });
+
+  it("puts the keyboard on the way back in when the sign-in is lost, and brings Pay back once the check has ended", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs("");
+    const signIn = await screen.findByRole("button", { name: "Sign in again" });
+    await waitFor(() => expect(document.activeElement).toBe(signIn));
+    fireEvent.click(signIn);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Sign in again" }));
+
+    await answer(dropped, settled(false));
+    signedInAs("hana@example.com");
+    await screen.findByText(NOT_PAID);
+    await payable();
+    signedInAs("");
+  });
+
+  it("never calls what that payment holds sold, signed in or out, and leaves it alone when the rest of the cart is updated", async () => {
+    signedInAs("hana@example.com");
+    fillCart(REM, MIKU);
+    const shop = fakeShop();
+    shop.quote = (asked) => ({
+      ...totals({ items: [] }),
+      warnings: [REM, MIKU].filter((i) => asks(asked, i)).map((i) => ({ ...i, code: "sold", message: `${i.name} has sold.` })),
+      ...(getSession() ? STILL : SILENT),
+    });
+    holdAccount("hana@example.com");
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    await screen.findByText("Miku figure has sold.");
+    expect(screen.queryByText("Rem figure has sold.")).toBeNull();
+
+    signedInAs("");
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    await screen.findByText("Miku figure has sold.");
+    expect(screen.queryByText("Rem figure has sold.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Update my cart" }));
+    await cartHolds(REM);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Update my cart" })).toBeNull());
+  });
+
+  it("still leads back in from the empty cart after the sign-in was lost, and then shows the order", async () => {
+    signedInAs("hana@example.com");
+    const { answer } = await pressPay();
+    await answer(dropped, SILENT);
+    signedInAs("");
+    await screen.findByText(new RegExp(SIGNED_OUT_WHILE_CHECKING.slice(0, 60)));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await screen.findByText(new RegExp(SIGNED_OUT_EMPTY));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Sign in again" }));
+
+    await answer(dropped, settled(true));
+    signedInAs("hana@example.com");
+    await confirmed();
+    signedInAs("");
+  });
+
+  it("never calls an item not paid yet when its own charge has just lost its answer", async () => {
+    fillCart(MIKU);
+    const shop = fakeShop();
+    waitOn(ORDER, REM);
+    shop.order = NEXT_ORDER;
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? STILL : SILENT) });
+    let drop!: () => void;
+    shop.payment = () => new Promise<Response>((_, reject) => (drop = () => reject(new TypeError("Failed to fetch"))));
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    await pass(31_000);
+    drop();
+    await confirmed();
+    screen.getByText(/We're still checking your payment for another item/);
+    expect(screen.queryByText(/not paid yet/)).toBeNull();
+  });
+
+  it("keeps a decline on screen, with Pay on, when the cart was changed while the card was being charged", async () => {
+    const { answer } = await pressPay("square");
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(1000);
+    await answer(declined, settled(false));
+    expect((await screen.findByRole("alert")).textContent).toBe("Your card was declined.");
+    await payable();
+    screen.getByText("Your card was declined.");
+    expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
+  });
+
+  it("takes only what it bought when the quantity was raised while the PayPal window was open", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.quotes).toHaveLength(2));
+    await pass(100);
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(1000);
+    await act(() => approvePayPal());
+    await confirmed();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(CART)!)).toMatchObject([{ variationId: REM.variationId, quantity: 1 }]));
+  });
+});
+
+/** What the buyer types over the email in the form. */
+const typeEmail = (value: string) => fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value } });
+const total = (dollars: string) => screen.findByText(`$${dollars} CAD`, { selector: ".co-row--total span" });
+
+describe("Checkout, left open while another tab changes the cart", () => {
+  /** Another tab leaves these items in the list, and the browser tells this one. */
+  const otherTabLeaves = (key: string, ...items: (typeof REM)[]) =>
+    act(() => {
+      fill(key, items);
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+
+  it("no longer lists, or offers Pay for, an item another tab has paid for", async () => {
+    const shop = fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    otherTabLeaves(CART, MIKU);
+    expect(screen.queryByText(REM.name)).toBeNull();
+    await total("38.99");
+    await payable();
+    otherTabLeaves(CART);
+    screen.getByRole("heading", { name: "Your cart is empty" });
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(shop.payments).toBe(0);
+  });
+
+  /** Another tab's "Buy now" order of this item is paid. */
+  const otherTabOrders = (item: typeof REM, orderId = 900) =>
+    act(() => {
+      const key = "spinhobby-buy-now-taken";
+      localStorage.setItem(key, JSON.stringify([{ orderId, items: [{ variationId: item.variationId, quantity: 1 }] }]));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+
+  it("stays a Buy now of its own item, and buys that, when another tab presses Buy now on something else and orders it", async () => {
+    const shop = fakeShop();
+    fillCart(ASUKA);
+    fill(BUY_NOW, [REM]);
+    open("/checkout/now");
+    await payable();
+    act(() => {
+      localStorage.setItem(BUY_NOW, JSON.stringify([{ ...savedLines(BUY_NOW)[0], ...MIKU }]));
+      window.dispatchEvent(new StorageEvent("storage", { key: BUY_NOW }));
+    });
+    otherTabOrders(MIKU);
+    await pass(1000);
+    screen.getByText(REM.name);
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.quotes.every((asked) => asks(asked, REM) && asked.items.length === 1)).toBe(true);
+    expect(inCart()).toEqual([ASUKA.variationId]);
+  });
+
+  it("says a Buy now item was ordered in another tab, and doesn't turn into a checkout of the cart", async () => {
+    const shop = fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    const page = open("/checkout/now");
+    await payable();
+    otherTabOrders(REM);
+    screen.getByRole("heading", { name: "You've already ordered this item" });
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Place order/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check out your cart" }).getAttribute("href")).toBe("/checkout");
+    page.unmount();
+    open("/checkout/now"); // a reload says the same
+    screen.getByRole("heading", { name: "You've already ordered this item" });
+    expect(shop.payments).toBe(0);
+  });
+
+  it("keeps a Buy now item an earlier version saved for every tab, and leaves it alone on the cart's checkout", async () => {
+    fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    localStorage.setItem(BUY_NOW, sessionStorage.getItem(BUY_NOW)!);
+    sessionStorage.removeItem(BUY_NOW);
+    const cartPage = open();
+    await payable();
+    expect(localStorage.getItem(BUY_NOW)).not.toBeNull();
+    cartPage.unmount();
+    open("/checkout/now");
+    await payable();
+    screen.getByText(REM.name);
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    expect(localStorage.getItem(BUY_NOW)).toBeNull();
+  });
+
+  it("leads to the cart's checkout when the Buy now item is removed on the page", async () => {
+    fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    open("/checkout/now");
+    await payable();
+    fireEvent.click(screen.getByRole("button", { name: "Decrease" }));
+    await screen.findByText(MIKU.name);
+    expect(screen.queryByText(REM.name)).toBeNull();
+  });
+
+  it("takes its Buy now item out on late news of its own order, though another tab heard of that order first", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    keepHold(TOKEN, ORDER);
+    markWaiting({ order: ORDER, variationIds: [REM.variationId], code: null, buyNow: true });
+    noteTakenOut(ORDER);
+    open("/checkout/now");
+    await confirmed();
+    expect(listed(BUY_NOW)).toEqual([]);
+    expect(inCart()).toEqual([MIKU.variationId]);
+  });
+
+  it("ends on its own confirmation when the list empties during its own charge", async () => {
+    fill(BUY_NOW, [REM]);
+    for (const [path, empty] of [
+      ["/checkout", () => otherTabLeaves(CART)],
+      ["/checkout/now", () => otherTabOrders(REM)],
+    ] as const) {
+      const shop = fakeShop();
+      let answer!: () => void;
+      shop.payment = () => new Promise((resolve) => (answer = () => resolve(json(200, { orderId: ORDER, status: "paid" }))));
+      const page = open(path);
+      await payable();
+      fireEvent.click(payButton());
+      await waitFor(() => expect(shop.payments).toBe(1));
+      empty();
+      await pass(1000);
+      expect(screen.queryByText("Your cart is empty")).toBeNull();
+      expect(screen.queryByText("You've already ordered this item")).toBeNull();
+      act(answer);
+      await confirmed();
+      page.unmount();
+      queryClient.clear();
+    }
+  });
+
+  it("keeps an open PayPal window, and its proof, until that payment has answered", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(holdProof()).toBe(TOKEN));
+    await pass(100);
+    otherTabLeaves(CART);
+    await pass(1000);
+    expect(payButton().disabled).toBe(true);
+    expect(holdProof()).toBe(TOKEN);
+    await act(() => approvePayPal());
+    await confirmed();
+    expect(shop.payments).toBe(1);
+  });
+
+  it("makes no order for an item that left the cart after Pay was pressed", async () => {
+    const shop = fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    otherTabLeaves(CART, MIKU);
+    expect((await screen.findByRole("alert")).textContent).toBe("Your cart changed. Check the new total, then pay again.");
+    expect(shop.payments).toBe(0);
+    expect(holdProof()).toBeNull();
+    await payable();
+  });
+});
+
+describe("Checkout, while another tab of the browser pays or waits for its answer", () => {
+  const OTHER_TOKEN = "o".repeat(43);
+  const OTHERS: WaitingOn = { order: ORDER, variationIds: [REM.variationId], code: null, email: "other@example.com" };
+  const WAITS = "spinhobby-checkout-waiting";
+
+  /** Runs `change` as another tab: with none of what this tab keeps, and the browser then tells this one. */
+  const inOtherTab = (change: () => void) =>
+    act(() => {
+      const mine = Object.entries({ ...sessionStorage });
+      const oldValue = localStorage.getItem(WAITS);
+      sessionStorage.clear();
+      change();
+      sessionStorage.clear();
+      for (const [key, value] of mine) sessionStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key: WAITS, oldValue, newValue: localStorage.getItem(WAITS) }));
+    });
+  const otherTabCharges = (on = OTHERS) =>
+    inOtherTab(() => {
+      holdAccount(getSession()?.user.email ?? "");
+      keepHold(OTHER_TOKEN, on.order, on);
+      markWaiting(on);
+    });
+  /** The other tab's payment is answered: its order's items leave the shared cart, and it waits no longer. */
+  const otherTabPaid = (...left: (typeof REM)[]) => {
+    act(() => {
+      fillCart(...left);
+      noteTakenOut(ORDER);
+      window.dispatchEvent(new StorageEvent("storage", { key: CART }));
+    });
+    inOtherTab(() => orderPaid(ORDER, OTHERS.variationIds));
+  };
+  /** How the shop says that order stands, to whoever names it with its proof; its quotes by themselves say nothing of it. */
+  const stands = (state: OwnPayment["state"]) => (asked: Asked) => ({
+    ...totals(asked),
+    aboutOrder:
+      asked.aboutOrder === ORDER && asked.holdToken === OTHER_TOKEN
+        ? { orderId: ORDER, state, status: state, items: [{ variationId: REM.variationId, quantity: 1 }] }
+        : null,
+  });
+
+  it("holds Pay from the moment the other tab pays until it is told the payment didn't go through", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    shop.quote = stands("checking");
+    otherTabCharges();
+    screen.getByText(new RegExp(CHECKING_HERE));
+    expect(payButton().disabled).toBe(true);
+    await pass(60_000);
+    expect(payButton().disabled).toBe(true);
+
+    shop.quote = stands("unpaid");
+    inOtherTab(() => stopWaiting(OTHERS));
+    await payable();
+    await screen.findByText(NOT_PAID);
+    expect(screen.queryByText(new RegExp(CHECKING_HERE))).toBeNull();
+    expect(shop.payments).toBe(0);
+  });
+
+  it("brings Pay back without a word when the other tab's card was simply declined", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    otherTabCharges();
+    inOtherTab(() => stopWaiting(OTHERS));
+    await payable();
+    await pass(1000);
+    expect(screen.queryByText(/earlier payment/)).toBeNull();
+    expect(shop.payments).toBe(0);
+  });
+
+  it("opened after the tab that paid was closed: says what that one said, then shows the order", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asked.holdToken === OTHER_TOKEN ? STILL : SILENT) });
+    otherTabCharges();
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    expect(payButton().disabled).toBe(true);
+    shop.quote = stands("paid");
+    await pass(30_000);
+    await confirmed();
+    await cartHolds();
+    expect(waitingList()).toEqual([]);
+    expect(placedEmail(ORDER)).toBe("other@example.com");
+    expect(shop.payments).toBe(0);
+  });
+
+  it.each([
+    ["a guest", ""],
+    ["a signed-in buyer", "hana@example.com"],
+  ])("shows %s the order once the other tab's payment went through, though the shop's quotes never speak of it", async (_who, account) => {
+    signedInAs(account);
+    const shop = fakeShop();
+    open();
+    await payable();
+    shop.quote = stands("checking");
+    otherTabCharges();
+    await pass(1000);
+    shop.quote = stands("paid");
+    otherTabPaid();
+    await confirmed();
+    expect(screen.queryByText(/still checking|couldn't find out|no longer checking/)).toBeNull();
+    expect(placedEmail(ORDER)).toBe("other@example.com");
+    signedInAs("");
+  });
+
+  it("drops an answer asked for before the other tab heard how its payment ended", async () => {
+    const shop = fakeShop();
+    let late!: () => void;
+    open();
+    await payable();
+    otherTabCharges();
+    await pass(1000);
+    const asking = shop.quotes.length;
+    const answer = shop.answer;
+    shop.answer = (asked) => new Promise((resolve) => (late = () => resolve(json(200, { ...totals(asked), ...STILL }))));
+    await pass(30_000);
+    expect(shop.quotes.length).toBeGreaterThan(asking);
+    shop.answer = answer;
+    inOtherTab(() => stopWaiting(OTHERS));
+    late();
+    await payable();
+    expect(waitingList()).toEqual([]);
+    expect(screen.queryByText(new RegExp(CHECKING))).toBeNull();
+  });
+
+  it("opened after that tab was closed, may pay again like the first one could, and still hears that the first payment went through", async () => {
+    const shop = fakeShop();
+    otherTabCharges();
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(ASK_FOR_MS + 30_000);
+    fireEvent.click(await screen.findByRole("button", { name: "Let me pay again" }));
+    await payable();
+    // the first checkout is let go with its own proof, so it doesn't hold the item against its buyer
+    expect(shop.quotes.at(-1)!.holdToken).toBe(OTHER_TOKEN);
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+  });
+
+  it("leaves a Buy now of another item as it is, and says beside it that the other tab's payment went through", async () => {
+    const shop = fakeShop();
+    fill(BUY_NOW, [MIKU]);
+    otherTabCharges();
+    open("/checkout/now");
+    await payable();
+    shop.quote = stands("paid");
+    await pass(30_000);
+    expect((await screen.findByText(new RegExp(PAID_BESIDE))).querySelector("a")!.getAttribute("href")).toBe(
+      `/checkout/success?order=${ORDER}`,
+    );
+    screen.getByText(MIKU.name);
+    await payable();
+    await cartHolds();
+  });
+
+  it("asks for no second payment when the other tab's began after Pay was pressed here", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    otherTabCharges();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(payButton().disabled).toBe(true);
+    expect(shop.payments).toBe(0);
+    expect(waitingList().map((w) => w.order)).toEqual([ORDER]);
+  });
+
+  it("doesn't take the payment of a PayPal window approved while the other tab pays for the same item", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    shop.order = NEXT_ORDER;
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(holdProof()).toBe(TOKEN));
+    await pass(100);
+    otherTabCharges();
+    await act(() => approvePayPal());
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(shop.payments).toBe(0);
+  });
+
+  it("doesn't take the payment of a PayPal window approved after the other tab paid for the same item, and shows that order", async () => {
+    paypalStaysOpen = true;
+    const shop = fakeShop("paypal");
+    shop.order = NEXT_ORDER;
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(holdProof()).toBe(TOKEN));
+    await pass(100);
+    shop.quote = stands("paid");
+    otherTabCharges();
+    otherTabPaid();
+    await pass(1000);
+    await act(() => approvePayPal());
+    await confirmed();
+    expect(shop.payments).toBe(0);
+  });
+
+  it("takes the order's items out of the cart once when another tab heard it was paid before this one's own answer", async () => {
+    const shop = fakeShop();
+    let answer!: (r: Response) => void;
+    shop.payment = () => new Promise((resolve) => (answer = resolve));
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await waitFor(() => expect(shop.payments).toBe(1));
+    otherTabPaid(REM); // another one of the same item is wanted
+    answer(json(200, { orderId: ORDER, status: "paid" }));
+    await confirmed();
+    expect(inCart()).toEqual([REM.variationId]);
+  });
+});
+
+describe("Checkout, with a discount code for one use per customer", () => {
+  const USED = "You've already used this code.";
+  const CODE = "FIRST1";
+  /** A shop where hana@example.com has already used the code: her quotes are priced without it, and say so. */
+  function shopWithCode() {
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      if (!asked.discountCode) return plain;
+      if (asked.email === "hana@example.com") return { ...plain, discountMessage: USED };
+      return { ...plain, discount: { code: CODE, label: "$10 off" }, discountCents: 1000, totalCents: plain.totalCents - 1000 };
+    };
+    return shop;
+  }
+  const apply = () => {
+    fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: CODE } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  };
+
+  it("tells a guest who has used it before Pay is pressed", async () => {
+    const shop = shopWithCode();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(""));
+    open();
+    await total("58.99");
+    apply();
+    await total("48.99");
+    expect(shop.quotes.at(-1)).not.toHaveProperty("email");
+
+    typeEmail(" Hana@Example.com");
+    await screen.findByText(USED);
+    await total("58.99");
+    // said by the Pay button with the new total, and marked on the folded summary; paying stays possible
+    await screen.findByText(`The code ${CODE} has been taken off. ${USED} Your total is now $58.99 CAD.`);
+    within(screen.getByRole("button", { name: /order summary/ })).getByRole("img", { name: "Needs your attention" });
+    await payable();
+    expect(shop.quotes.find((asked) => asked.email)).toMatchObject({ email: "hana@example.com", discountCode: CODE });
+    await waitFor(() => expect(shop.quotes.at(-1)).not.toHaveProperty("email"));
+    expect(shop.payments).toBe(0);
+  });
+
+  it("takes the code again as soon as the email is corrected", async () => {
+    shopWithCode();
+    rememberCode(CODE);
+    open();
+    await screen.findByText(USED);
+    typeEmail("hanako@example.com");
+    apply();
+    await total("48.99");
+    expect(screen.queryByText(new RegExp(USED))).toBeNull();
+    await payable();
+  });
+
+  it("answers a code refused as it is typed beside its box only", async () => {
+    shopWithCode();
+    open();
+    await payable();
+    apply();
+    await screen.findByText(USED);
+    await payable();
+    expect(screen.queryByText(/has been taken off/)).toBeNull();
+    expect(screen.queryByRole("img", { name: "Needs your attention" })).toBeNull();
+  });
+
+  it("asks once for an email typed at a stretch, and not at all for an unfinished one", async () => {
+    const shop = shopWithCode();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(""));
+    rememberCode(CODE);
+    open();
+    await total("48.99");
+    await pass(1000);
+    const asked = shop.quotes.length;
+    typeEmail("aki@example");
+    await pass(1000);
+    expect(shop.quotes).toHaveLength(asked);
+    for (const value of ["aki@example.c", "aki@example.co", "aki@example.com"]) typeEmail(value);
+    await pass(1000);
+    expect(shop.quotes.slice(asked).map((q) => q.email)).toEqual(["aki@example.com"]);
+  });
+
+  it("prices nothing again, with Pay left on, when an email is typed with no code applied", async () => {
+    const shop = shopWithCode();
+    open();
+    await payable();
+    const asked = shop.quotes.length;
+    typeEmail("aki@example.com");
+    expect(payButton().disabled).toBe(false);
+    await pass(1000);
+    expect(shop.quotes).toHaveLength(asked);
+    expect(shop.quotes.some((q) => "email" in q)).toBe(false);
+  });
+
+  it("asks about an earlier payment without the email", async () => {
+    const shop = shopWithCode();
+    rememberCode(CODE);
+    keepHold(TOKEN, ORDER);
+    markWaiting({ order: ORDER, variationIds: [MIKU.variationId], code: CODE });
+    open();
+    await waitFor(() => expect(shop.quotes.some((asked) => asks(asked, MIKU))).toBe(true));
+    for (const asked of shop.quotes.filter((q) => asks(q, MIKU))) expect(asked).not.toHaveProperty("email");
+  });
+});
+
+describe("Checkout, telling only what it knows about the money and the order", () => {
+  it("shows no $0.00 and no shipping-only total when the one item left was refused", async () => {
+    const shop = fakeShop();
+    shop.quote = () => ({
+      ...totals({ items: [] }),
+      warnings: [{ variationId: REM.variationId, code: "OUT_OF_STOCK", message: "Rem figure is in another checkout." }],
+    });
+    open();
+    // said by the Pay button and in the order summary
+    expect(await screen.findAllByText("Rem figure is in another checkout.")).toHaveLength(2);
+    expect(payButton().textContent).toContain("Place order: —");
+    expect(payButton().disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /order summary/ }).textContent).toContain("—");
+    const row = (label: string) => screen.getByText(label, { selector: ".co-row > span" }).nextSibling?.textContent;
+    expect(row("Subtotal")).toBe("$50.00 CAD");
+    for (const label of ["Shipping", "Tax", "Total"]) expect(row(label)).toBe("—");
+    screen.getByText("Add $25.00 CAD more for free shipping.");
+    expect(document.querySelector(".co-meter")?.textContent).toContain("Add $25.00 CAD more");
+    expect(document.body.textContent).not.toMatch(/\$(0\.00|8\.99|75\.00)/);
+  });
+
+  it("speaks of pre-orders only to a cart that holds one", async () => {
+    fakeShop();
+    const page = open();
+    await payable();
+    screen.getByText("Charged in CAD.");
+    page.unmount();
+    const [line] = JSON.parse(localStorage.getItem(CART)!) as CartLine[];
+    localStorage.setItem(CART, JSON.stringify([{ ...line, isPreorder: true }]));
+    open();
+    screen.getByText("Charged in CAD. Pre-order items are charged now and ship on release.");
+  });
+
+  /** An order sent with hana@example.com, whose payment went through after the form came to say something else. */
+  async function confirmedAfterEdit(keep: () => void) {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...settled(true) });
+    keep();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify("typed-since@example.com"));
+    const page = open();
+    await confirmed();
+    return page;
+  }
+  const kept = { order: ORDER, variationIds: [REM.variationId], code: null };
+
+  it("names the email sent with the order on a late confirmation, also after a reload of it, until someone else signs in", async () => {
+    const page = await confirmedAfterEdit(() => {
+      keepHold(TOKEN, ORDER, { ...kept, email: "hana@example.com" });
+      markWaiting({ ...kept, email: "hana@example.com" });
+    });
+    screen.getByText("hana@example.com");
+    expect(waitingList()).toEqual([]);
+    page.unmount();
+    const reloaded = open(`/checkout/success?order=${ORDER}`);
+    await screen.findByText("hana@example.com");
+    expect(screen.queryByText("typed-since@example.com")).toBeNull();
+    reloaded.unmount();
+    holdAccount("someone@example.com");
+    expect(placedEmail(ORDER)).toBeNull();
+  });
+
+  it("falls back to the form's email for a payment kept without one", async () => {
+    await confirmedAfterEdit(() => waitOn(ORDER, REM));
+    screen.getByText("typed-since@example.com");
+  });
+});
+
+describe("Checkout, when the totals can't be loaded", () => {
+  const unreachable = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("says so by the Pay button until the shop answers again, which it finds out by itself", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Can't reach the shop server.");
+    expect(payButton().getAttribute("aria-describedby")).toBe(alert.id);
+    await pass(10_000);
+    expect(screen.getByRole("alert")).toBe(alert); // the same message through each try: it is announced once
+    shop.quote = totals;
+    await pass(10_000);
+    await payable();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tries again at once when asked to", async () => {
+    const shop = fakeShop();
+    shop.quote = unreachable;
+    open();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    shop.quote = totals;
+    fireEvent.click(again);
+    await payable();
+  });
+
+  it("leaves a refusal that asking again won't change to the buyer", async () => {
+    const shop = fakeShop();
+    shop.quoteStatus = 400;
+    open();
+    await screen.findByRole("button", { name: "Try again" });
+    const asked = shop.quotes.length;
+    await pass(30_000);
+    expect(shop.quotes).toHaveLength(asked);
+  });
+});

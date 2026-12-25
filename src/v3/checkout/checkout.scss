@@ -46,6 +46,10 @@
   justify-content: space-between;
   gap: 16px;
 }
+.co-logo {
+  display: block; // as wide and high as the logo, so the focus ring goes round it
+  width: fit-content;
+}
 .co-logo img {
   height: 46px;
   width: auto;
@@ -105,7 +109,7 @@
     span {
       background: var(--teal);
       border-color: var(--teal);
-      color: #fff;
+      color: var(--on-teal);
     }
   }
 }
@@ -308,6 +312,10 @@
   font-weight: 600;
   color: var(--text2);
 }
+// the sign-in form under the message for a buyer signed out while their payment was checked
+.co-signin-again {
+  margin-top: 12px;
+}
 .co-alert {
   border-radius: 12px;
   padding: 12px 14px;
@@ -321,6 +329,16 @@
   ul {
     margin: 6px 0 10px;
     padding-left: 18px;
+  }
+  &__text {
+    margin: 0 0 10px;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+  // the way forward while Pay is off: the usual hairline can't be made out on the box's tint, in either mode
+  .sh-btn--ghost {
+    border-color: color-mix(in srgb, var(--text) 60%, transparent);
   }
   &--error {
     background: color-mix(in srgb, var(--red) 12%, var(--surface));
@@ -368,7 +386,7 @@
 }
 /* a transparent cut-out photo sits on white here rather than on the card's own colour */
 .co-line .sh-thumb img {
-  background: #fff;
+  background: var(--white);
 }
 .co-line {
   display: flex;
@@ -405,7 +423,7 @@
   align-self: flex-start;
   font-size: 10.5px;
   font-weight: 800;
-  color: #fff;
+  color: var(--on-primary);
   background: var(--blue);
   padding: 2px 7px;
   border-radius: 6px;
@@ -539,6 +557,18 @@
   &.co-success img {
     width: 180px;
   }
+  .co-signin-again {
+    width: min(100%, 420px);
+  }
+  // an earlier payment's news; on the page from the start so it is announced, and taking no room while there is none
+  &__news {
+    display: grid;
+    gap: 10px;
+    max-width: 480px;
+    &:empty {
+      margin-top: -10px;
+    }
+  }
   h1 {
     margin: 0;
     font-size: 28px;
@@ -548,6 +578,10 @@
     color: var(--text2);
     max-width: 460px;
     line-height: 1.55;
+    // a link in the page's sentences (the late confirmation's "back to checkout") looks like the other links on it
+    a {
+      color: var(--blue);
+    }
   }
   .sh-btn {
     margin-top: 8px;
@@ -593,6 +627,21 @@
       color: var(--text);
       font-size: 17px;
     }
+  }
+  // on the toggle while something in the folded summary needs the shopper
+  .co-aside__flag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-left: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    color: var(--on-red);
+    font-size: 12px;
+    font-style: normal;
+    line-height: 1;
   }
   .co-aside__body {
     display: none;
@@ -674,6 +723,10 @@
   margin: 6px 0 0;
   font-size: 13px;
   color: var(--red);
+}
+// under an applied code: that the code is what loses the free shipping (checkoutTruth)
+.co-code__note {
+  margin: -6px 0 12px;
 }
 .co-link {
   background: none;
@@ -858,6 +911,12 @@
   li:nth-child(3) span {
     mask-image: co-icon(
       "%3Cpath d='M4 11h16v9H4zM3 7.5h18V11H3zM12 7.5V20'/%3E%3Cpath d='M12 7.5C10.5 4 7 4 7 6s2.5 1.5 5 1.5zM12 7.5C13.5 4 17 4 17 6s-2.5 1.5-5 1.5z'/%3E"
+    );
+  }
+  // a pickup order's second line: a map pin instead of the truck
+  li.co-trust__pickup span {
+    mask-image: co-icon(
+      "%3Cpath d='M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E"
     );
   }
 }

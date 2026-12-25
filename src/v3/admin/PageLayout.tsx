@@ -2,8 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
 import type { StoreSettings } from "../types";
-import { DEFAULT_LAYOUT, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
+import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
 import type { Ctx } from "./Screens";
+import { isOn } from "../../features";
+import { AnnouncementFields } from "./AnnouncementFields";
+import { SponsorFields } from "./SponsorFields";
+import { announcementProblems, sponsorProblems } from "../storefront/announcement";
+
+/** A block id the website has a label for (the server may know newer ones; those are kept as they are, never shown or dropped). */
+const known = (id: string) => Object.prototype.hasOwnProperty.call(SECTION_LABELS, id);
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -51,11 +58,19 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
   const [saving, setSaving] = useState(false);
   useEffect(() => setForm(saved), [saved]);
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+  // a top-bar message or sponsor badge the server would refuse (markup, a bad link, an end before the start) keeps Save off until it is fixed
+  const invalid =
+    (isOn("announcement") && Object.keys(announcementProblems(form.announcement)).length > 0) ||
+    (isOn("sponsorBadge") && Object.keys(sponsorProblems(form.sponsor)).length > 0);
   const set = <K extends keyof StorefrontLayout>(key: K, value: StorefrontLayout[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const move = (i: number, dir: -1 | 1) => {
+    // swap with the next block this screen shows, stepping over any it has no label for
+    let j = i + dir;
+    while (form.sections[j] && !known(form.sections[j].id)) j += dir;
+    if (!form.sections[j]) return;
     const next = [...form.sections];
-    [next[i], next[i + dir]] = [next[i + dir], next[i]];
+    [next[i], next[j]] = [next[j], next[i]];
     set("sections", next);
   };
   const toggle = (i: number) =>
@@ -117,42 +132,44 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
           <p className="ad-muted ad-sm" style={{ margin: 0 }}>
             The order of the homepage, top to bottom. Use the arrows to move a block, the switch to show or hide it.
           </p>
-          {form.sections.map((s, i) => (
-            <div key={s.id} className={`ad-line ad-layout__block ${s.visible ? "" : "is-hidden"}`}>
-              <span className="ad-slide__order ad-slide__order--row">
-                <button
-                  type="button"
-                  onClick={() => move(i, -1)}
-                  disabled={!ctx.isOwner || i === 0}
-                  aria-label={`Move ${SECTION_LABELS[s.id].name} up`}
-                >
-                  ▲
-                </button>
-                <button
-                  type="button"
-                  onClick={() => move(i, 1)}
-                  disabled={!ctx.isOwner || i === form.sections.length - 1}
-                  aria-label={`Move ${SECTION_LABELS[s.id].name} down`}
-                >
-                  ▼
-                </button>
-              </span>
-              <span className="ad-line__main">
-                <b>{SECTION_LABELS[s.id].name}</b>
-                <span className="ad-muted ad-sm">{SECTION_LABELS[s.id].hint}</span>
-              </span>
-              <label className="ad-layout__show">
-                <input
-                  type="checkbox"
-                  checked={s.visible}
-                  disabled={!ctx.isOwner || s.id === "shop"}
-                  onChange={() => toggle(i)}
-                  aria-label={`Show ${SECTION_LABELS[s.id].name}`}
-                />
-                {s.visible ? "Shown" : "Hidden"}
-              </label>
-            </div>
-          ))}
+          {form.sections.map((s, i) =>
+            !known(s.id) ? null : (
+              <div key={s.id} className={`ad-line ad-layout__block ${s.visible ? "" : "is-hidden"}`}>
+                <span className="ad-slide__order ad-slide__order--row">
+                  <button
+                    type="button"
+                    onClick={() => move(i, -1)}
+                    disabled={!ctx.isOwner || !form.sections.slice(0, i).some((o) => known(o.id))}
+                    aria-label={`Move ${SECTION_LABELS[s.id].name} up`}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => move(i, 1)}
+                    disabled={!ctx.isOwner || !form.sections.slice(i + 1).some((o) => known(o.id))}
+                    aria-label={`Move ${SECTION_LABELS[s.id].name} down`}
+                  >
+                    ▼
+                  </button>
+                </span>
+                <span className="ad-line__main">
+                  <b>{SECTION_LABELS[s.id].name}</b>
+                  <span className="ad-muted ad-sm">{SECTION_LABELS[s.id].hint}</span>
+                </span>
+                <label className="ad-layout__show">
+                  <input
+                    type="checkbox"
+                    checked={s.visible}
+                    disabled={!ctx.isOwner || s.id === "shop"}
+                    onChange={() => toggle(i)}
+                    aria-label={`Show ${SECTION_LABELS[s.id].name}`}
+                  />
+                  {s.visible ? "Shown" : "Hidden"}
+                </label>
+              </div>
+            ),
+          )}
         </div>
         <div className="ad-layout__col">
           {select("productView", "Products are listed as")}
@@ -170,6 +187,17 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
               onChange={(e) => set("announcementBar", e.target.checked)}
             />
           </label>
+          {isOn("announcement") && (
+            <AnnouncementFields
+              value={form.announcement}
+              onChange={(a) => set("announcement", a)}
+              disabled={!ctx.isOwner}
+              barOn={form.announcementBar}
+            />
+          )}
+          {isOn("sponsorBadge") && (
+            <SponsorFields value={form.sponsor} onChange={(s) => set("sponsor", s)} disabled={!ctx.isOwner} barOn={form.announcementBar} />
+          )}
           <p className="ad-muted ad-sm" style={{ margin: 0 }}>
             Shoppers can still switch between Grid, Compact and List; this picks what they see first. Phones always show two cards per row
             and keep the filters behind a button.
@@ -181,7 +209,7 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
               <button type="button" className="sh-btn sh-btn--ghost" disabled={!dirty || saving} onClick={() => setForm(saved)}>
                 Reset
               </button>
-              <button type="button" className="sh-btn" disabled={!dirty || saving} onClick={() => save(form)}>
+              <button type="button" className="sh-btn" disabled={!dirty || saving || invalid} onClick={() => save(form)}>
                 {saving ? "Saving…" : "Save layout"}
               </button>
             </div>
@@ -205,7 +233,7 @@ function LayoutSketch({ layout }: { layout: StorefrontLayout }) {
       <div className={`ad-sketch__body ${layout.sidebar === "right" ? "is-right" : ""}`}>
         {sidebar}
         <div className="ad-sketch__main">
-          {layout.sections
+          {homeSections(layout.sections)
             .filter((s) => s.visible)
             .map((s) =>
               s.id === "shop" ? (
@@ -229,7 +257,7 @@ function LayoutSketch({ layout }: { layout: StorefrontLayout }) {
                     ),
                   )}
                 </div>
-              ) : (
+              ) : !known(s.id) ? null : (
                 <div key={s.id} className={`ad-sketch__block ad-sketch__block--${s.id}`}>
                   {SECTION_LABELS[s.id].name}
                 </div>

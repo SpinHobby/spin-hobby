@@ -1,0 +1,53 @@
+// The shop's facts in the strip above the phone header (ShopFacts.tsx): one line that scrolls sideways.
+$strip-line: 16px; // the strip's text line, as in announcementBar.scss, so the strip keeps its height whatever it says
+$strip-padding: 5px; // the strip's own padding above and below (.sf-utility__inner)
+
+.sf-utility .sf-facts {
+  flex: 1 1 0;
+  min-width: 0;
+  // over the strip's padding, so the link can be pressed anywhere in the strip's height
+  margin-block: -$strip-padding;
+  .sf-facts__track {
+    display: block;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  // the row's buttons are taller than the strip; a mouse in a narrow window can still scroll the line, and Tab reaches it
+  .ui-scrollrow__btn {
+    display: none;
+  }
+  // drawn inside: the sticky header covers what is below the strip
+  .ui-scrollrow:has(> .sf-facts__track:focus-visible) {
+    outline-offset: -2px;
+  }
+  ul {
+    display: flex;
+    width: max-content;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: $strip-line + 2 * $strip-padding;
+    white-space: nowrap;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    + li::before {
+      content: "";
+      width: 4px;
+      height: 4px;
+      margin-inline: 9px;
+      border-radius: 50%;
+      background: var(--on-block-muted);
+    }
+  }
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    // drawn inside: the scrolling line clips what is outside it
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+}

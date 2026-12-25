@@ -209,10 +209,10 @@ export function ShopTab({ onDone }: { onDone: (m: string) => void }) {
 
       <Sample
         name="BannerAds"
-        note="The home page banner: one to ten ads set in Admin > Homepage. Arrows and dots switch between them; it moves on by itself every seven seconds and waits while pointed at. Behind each ad go product photos (they arrive one after another, and each opens its product), one uploaded photo, or the mascot when there is nothing to show, as here. An ad with a button links from the button; one without is a link as a whole. One ad shows no arrows."
+        note="The home page banner: one to ten ads set in Admin > Homepage. Arrows and dots switch between them; it moves on by itself every seven seconds and waits while pointed at. Behind each ad go product photos (they arrive one after another, and each opens its product and shows its price), one uploaded photo, or the mascot when there is nothing to show, as here. An ad with a button links from the button; one without is a link as a whole. One ad shows no arrows."
       >
         <div className="sf-hero" id="ads">
-          <BannerAds ads={ADS} />
+          <BannerAds ads={ADS} currency={a.currency} />
         </div>
       </Sample>
 
