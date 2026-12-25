@@ -26,7 +26,8 @@ const uploaded = (path: string) =>
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
   sent = [];
-  vi.stubGlobal("fetch", async (url: string) => new Response(url.replace(SHOP, ""), { headers: { "content-type": "image/webp" } }));
+  // not a Response: on some versions of Node its blob is Node's own, which jsdom's File does not take as a file
+  vi.stubGlobal("fetch", async (url: string) => ({ blob: async () => new Blob([url.replace(SHOP, "")], { type: "image/webp" }) }));
   vi.stubGlobal("createImageBitmap", async (blob: Blob) => {
     const [width, height] = await sizeIn(blob);
     return { width, height, close: () => {} };
