@@ -197,6 +197,25 @@ test("no payment is waited on for longer than a day, so a leftover never keeps P
   assert.deepEqual(waitingList(), [MIKU]);
 });
 
+test("a payment past its day leaves the browser's storage when the list is read, and the others stay as they were", (t) => {
+  const key = "spinhobby-checkout-waiting";
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  holdAccount("");
+  keepHold(TOKEN, 7, REM);
+  markWaiting(REM);
+  t.mock.timers.tick(WAIT_KEPT_MS - 1);
+  markWaiting(MIKU);
+  const both = browser.get(key);
+  waitingList();
+  assert.equal(browser.get(key), both);
+  t.mock.timers.tick(1);
+  waitingList();
+  assert.deepEqual(JSON.parse(browser.get(key)), [{ ...MIKU, holdToken: TOKEN, account: "", since: 1_000_000 + WAIT_KEPT_MS - 1 }]);
+  t.mock.timers.tick(WAIT_KEPT_MS);
+  waitingList();
+  assert.equal(browser.has(key), false);
+});
+
 test("whose a payment is goes with it: set aside for a tab opened after they signed out, dropped once someone else signs in", () => {
   holdAccount("hana@example.com");
   keepHold(TOKEN, 7, REM);
