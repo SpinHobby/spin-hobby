@@ -23,8 +23,8 @@ const SOURCE_LABEL: Record<string, string> = {
 
 /**
  * Admin > Dashboard (owner only): the shop's email list. How many have confirmed, are waiting to confirm, or unsubscribed, by where they
- * signed up, and a CSV of the confirmed ones (each row with its consent record and its own unsubscribe link). Admin > Send news emails
- * them (Broadcasts.tsx). Server: src/modules/mailing-list, docs/EMAIL.md.
+ * signed up, and a CSV of the confirmed ones (each row with its consent record and its own unsubscribe link): the same people Admin >
+ * Send news emails (Broadcasts.tsx). Pressing any stop link after confirming counts as unsubscribed. Server: src/modules/mailing-list, docs/EMAIL.md.
  */
 export function EmailList({ flash }: { flash: (m: string) => void }) {
   const counts = useQuery({ queryKey: ["admin", "mailing-list"], queryFn: () => api<Counts>("/admin/mailing-list") });
@@ -63,7 +63,7 @@ export function EmailList({ flash }: { flash: (m: string) => void }) {
         items={[
           { label: "Confirmed", value: c.confirmed, note: "on the list" },
           { label: "Waiting to confirm", value: c.pending, note: "not on the list yet" },
-          { label: "Unsubscribed", value: c.unsubscribed },
+          { label: "Unsubscribed", value: c.unsubscribed, note: "with any stop link" },
         ]}
       />
       {c.bySource.length ? (
