@@ -1090,6 +1090,23 @@ describe("Checkout, left open while another tab changes the cart", () => {
     expect(shop.payments).toBe(0);
   });
 
+  it("keeps a Buy now item an earlier version saved for every tab, and leaves it alone on the cart's checkout", async () => {
+    fakeShop();
+    fillCart(MIKU);
+    fill(BUY_NOW, [REM]);
+    localStorage.setItem(BUY_NOW, sessionStorage.getItem(BUY_NOW)!);
+    sessionStorage.removeItem(BUY_NOW);
+    const cartPage = open();
+    await payable();
+    expect(localStorage.getItem(BUY_NOW)).not.toBeNull();
+    cartPage.unmount();
+    open("/checkout/now");
+    await payable();
+    screen.getByText(REM.name);
+    expect(screen.queryByText(MIKU.name)).toBeNull();
+    expect(localStorage.getItem(BUY_NOW)).toBeNull();
+  });
+
   it("leads to the cart's checkout when the Buy now item is removed on the page", async () => {
     fakeShop();
     fillCart(MIKU);

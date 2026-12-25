@@ -1,9 +1,37 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { useCloseWhenDocked, useModalFocus } from "./hooks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useCloseWhenDocked, useModalFocus, useToast } from "./hooks";
 
 afterEach(cleanup);
+
+describe("useToast", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  it("shows a message for a moment, and one that asks for longer until its own time is up", () => {
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.flash("Saved"));
+    expect(result.current.toast).toBe("Saved");
+    pass(2200);
+    expect(result.current.toast).toBe("");
+
+    act(() => result.current.flash({ text: "Several sentences", ms: 30_000 }));
+    pass(29_999);
+    expect(result.current.toast).toBe("Several sentences");
+    pass(1);
+    expect(result.current.toast).toBe("");
+  });
+
+  it("gives the message after a long one its usual time", () => {
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.flash({ text: "Several sentences", ms: 30_000 }));
+    act(() => result.current.flash("Saved"));
+    pass(2200);
+    expect(result.current.toast).toBe("");
+  });
+});
 
 /** A page with an opener, and a layer that can take the opener out of use while it is open (a photo swapped for the next one). */
 function Page() {
