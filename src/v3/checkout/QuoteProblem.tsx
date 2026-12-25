@@ -26,9 +26,13 @@ export function CartChanged({ warnings, onUpdate }: { warnings: QuoteWarning[]; 
   );
 }
 
-/** Above the Pay button: the quote's warnings, or why the cart couldn't be priced with "Try again". Nothing when the quote is fine. */
+/**
+ * Above the Pay button: that the code was taken off, and the quote's warnings, or why the cart couldn't be priced with "Try again".
+ * Nothing when the quote is fine.
+ */
 export function QuoteProblem({
   id,
+  codeOff,
   warnings,
   error,
   onUpdate,
@@ -36,23 +40,28 @@ export function QuoteProblem({
 }: {
   /** The pay button points at this with aria-describedby. */
   id: string;
+  /** Why the total rose when a code that applied was taken off, or "". Paying stays possible. */
+  codeOff: string;
   warnings: QuoteWarning[];
   error: string;
   onUpdate: () => void;
   onRetry: () => void;
 }) {
-  if (!warnings.length && !error) return null;
+  if (!codeOff && !warnings.length && !error) return null;
   return (
-    <div id={id} className={`co-alert ${warnings.length ? "co-alert--warn" : "co-alert--error"}`} role="alert">
-      {warnings.length ? (
+    <div id={id} className={`co-alert ${error && !warnings.length ? "co-alert--error" : "co-alert--warn"}`} role="alert">
+      {codeOff && <p className="co-alert__text">{codeOff}</p>}
+      {warnings.length > 0 ? (
         <CartChanged warnings={warnings} onUpdate={onUpdate} />
       ) : (
-        <>
-          <p className="co-alert__text">{error}</p>
-          <button type="button" className="sh-btn sh-btn--ghost" onClick={onRetry}>
-            Try again
-          </button>
-        </>
+        error && (
+          <>
+            <p className="co-alert__text">{error}</p>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={onRetry}>
+              Try again
+            </button>
+          </>
+        )
       )}
     </div>
   );
