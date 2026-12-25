@@ -5,10 +5,19 @@ import { QuoteProblem } from "./QuoteProblem";
 const sold = { variationId: "var-1", code: "SOLD_OUT", message: "Figure just sold out." };
 const fewer = { variationId: "var-2", code: "LOW_STOCK", message: "Only 1 of Keychain is left." };
 
-function show(problem: { warnings?: (typeof sold)[]; error?: string }) {
+function show(problem: { codeOff?: string; warnings?: (typeof sold)[]; error?: string }) {
   const onUpdate = vi.fn();
   const onRetry = vi.fn();
-  render(<QuoteProblem id="why" warnings={problem.warnings ?? []} error={problem.error ?? ""} onUpdate={onUpdate} onRetry={onRetry} />);
+  render(
+    <QuoteProblem
+      id="why"
+      codeOff={problem.codeOff ?? ""}
+      warnings={problem.warnings ?? []}
+      error={problem.error ?? ""}
+      onUpdate={onUpdate}
+      onRetry={onRetry}
+    />,
+  );
   return { onUpdate, onRetry };
 }
 
@@ -31,6 +40,18 @@ describe("QuoteProblem", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update my cart" }));
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it("says a code was taken off with no button of its own, and beside what else changed", () => {
+    show({ codeOff: "The code TEN has been taken off." });
+    expect(screen.getByRole("alert").textContent).toBe("The code TEN has been taken off.");
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+
+    show({ codeOff: "The code TEN has been taken off.", warnings: [sold] });
+    const box = screen.getByRole("alert");
+    expect(box.textContent).toContain("The code TEN has been taken off.");
+    expect(box.textContent).toContain(sold.message);
   });
 
   it("shows a failed price check in one alert, with Try again", () => {

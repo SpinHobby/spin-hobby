@@ -38,6 +38,11 @@ function codeDropped(code: string, why: string): string {
   return `The code ${code} is no longer available, so it has been taken off.${why ? ` ${/[.!?]$/.test(why) ? why : `${why}.`}` : ""}`;
 }
 
+/** By the Pay button, once a code that applied is taken off: the server's own reason, and the total now ("": not known). */
+export function codeTakenOff(code: string, why: string, total: string): string {
+  return `The code ${code.toUpperCase()} has been taken off. ${why}${total && ` Your total is now ${total}.`}`;
+}
+
 /**
  * Why paying stopped, when the server's totals differ from the ones on screen: the code is no longer available, a price changed,
  * an item sold or can't be had in that number, the courier option went. Ends with the new total when the cart can be paid as it
