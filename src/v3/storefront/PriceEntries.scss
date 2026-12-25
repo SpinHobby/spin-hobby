@@ -1,0 +1,59 @@
+// "Shop by price" (PriceEntries.tsx): plain tiles under the series band, two across on a phone
+.sf-lazy > .sf-series + .sf-prices {
+  margin-top: 36px; // the distance between home blocks (.sf-main), as both share one box; without that box (flag lazyRows) .sf-main sets it
+}
+.sf-prices__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.sf-prices__entry {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  transition: border-color 0.2s;
+  &:not(.sh-skeleton) {
+    background: var(--surface); // a waiting tile keeps the skeleton's own moving fill
+  }
+  b {
+    font-family: var(--font-display);
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  small {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  &:hover {
+    border-color: var(--primary);
+  }
+}
+@media (max-width: 640px) {
+  .sf-lazy > .sf-series + .sf-prices {
+    margin-top: 28px;
+  }
+  .sf-prices__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    // an odd entry out takes the whole last line
+    li:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  .sf-prices__entry {
+    padding: 12px;
+    b {
+      font-size: 15px;
+    }
+  }
+}

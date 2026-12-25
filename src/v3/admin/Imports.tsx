@@ -12,6 +12,7 @@ import { defaultPicks, type OfferedPhoto, type PhotoPick } from "./photoPicks";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
 import { preparePhoto } from "./preparePhoto";
+import { priceFromTag } from "./priceTag";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
@@ -96,7 +97,8 @@ const LABEL: Record<Status, string> = { draft: "To review", added: "Added", reje
 
 /**
  * Drafts sent by Gleamshelf, the photo studio app (it cuts out, cleans and describes a product photo on the shop's own computer). Gleamshelf never
- * guesses a price or stock: a person types them here, then adds the product (the same add as Products) or rejects the draft.
+ * guesses a price or stock: a person types them here (or checks the price it read from the shop's own tag on the box), then adds the product (the
+ * same add as Products) or rejects the draft.
  */
 export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const [status, setStatus] = useState<Status>("draft");
@@ -514,7 +516,8 @@ function DraftCard({
   const [maker, setMaker] = useState(draft.details.maker ?? "");
   const [line, setLine] = useState(draft.details.line ?? "");
   const [productType, setProductType] = useState(draft.details.productType ?? "");
-  const [price, setPrice] = useState("");
+  const tagPrice = priceFromTag(draft.details.lookup?.detail);
+  const [price, setPrice] = useState(tagPrice ?? "");
   // one in stock and on the website straight away: the shop adds what it has in hand (tick "Keep off the website" to check it first)
   const [stock, setStock] = useState("1");
   const [hidden, setHidden] = useState(false);
@@ -786,9 +789,15 @@ function DraftCard({
               inputMode="decimal"
               placeholder="e.g. 45.00"
               value={price}
+              aria-describedby={tagPrice ? `price-tag-${draft.id}` : undefined}
               onChange={(e) => setPrice(e.target.value)}
             />
           </label>
+          {tagPrice && (
+            <span id={`price-tag-${draft.id}`} className="ad-imports__tagprice ad-muted ad-sm">
+              ${tagPrice} was read from the price tag on the box. Check it against the tag.
+            </span>
+          )}
           <label className={`ad-field ${shown("stock") ? "has-error" : ""}`}>
             <span className="ad-field__top">In stock {shown("stock") && <small>{errors.stock}</small>}</span>
             <input className="sh-input" inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} />

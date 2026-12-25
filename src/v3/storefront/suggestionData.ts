@@ -30,15 +30,23 @@ export function useAddOns(itemIds: string[]) {
   return data ?? NONE;
 }
 
+export type ArrivalKind = "series" | "maker" | "character";
+const NO_KINDS: ArrivalKind[] = [];
+/** What a server that does not list its kinds takes: it is from before a series could be followed. */
+const FIRST_KINDS: ArrivalKind[] = ["maker", "character"];
+
 /**
- * Whether the server takes follows for new arrivals (its FOLLOW_ARRIVALS switch). No until it says so, and on a server too old to
- * have the address.
+ * What the server lets a shopper follow for new arrivals. Nothing until it says so, while its FOLLOW_ARRIVALS switch is off, and on a
+ * server too old to have the address.
  */
-export function useArrivalsOpen() {
+export function useArrivalKinds() {
   const { data } = useQuery({
-    queryKey: ["arrival-follows", "open"],
-    queryFn: async () => (await api<{ enabled: boolean }>("/arrival-follows")).enabled,
+    queryKey: ["arrival-follows", "kinds"],
+    queryFn: async () => {
+      const { enabled, kinds } = await api<{ enabled: boolean; kinds?: ArrivalKind[] }>("/arrival-follows");
+      return enabled ? (kinds ?? FIRST_KINDS) : NO_KINDS;
+    },
     staleTime: FRESH_MS,
   });
-  return data ?? false;
+  return data ?? NO_KINDS;
 }
