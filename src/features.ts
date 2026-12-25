@@ -66,7 +66,8 @@ const FEATURES = {
   /** A product's 3D model on its page ("3D", turn it round) and "See it on your shelf" (AR at its real size), for a product staff gave a
    *  model in its admin page: on staging for testing, not on the live site until the owner says. */
   product3d: { local: true, staging: true, production: false },
-  /** Sending the Finds and Faces analytics events (face_pick, corner_view...). An older server rejects a whole batch that holds a name it
+  /** Sending the Finds and Faces analytics events (face_pick, corner_view...) and which home page block a product was opened from
+   *  (home_click_wall...; needs the server's 20261225090100 migration). An older server rejects a whole batch that holds a name it
    *  doesn't know, so this stays off on the live site until the owner turns it on after the server is released. */
   findsEvents: { local: true, staging: true, production: false },
   /** "In stock now from <series>" cards on a sold-out product's page, above "Ask us to find one": on staging for testing, not on the live
@@ -127,7 +128,8 @@ const FEATURES = {
    *  on staging for testing, not on the live site until the owner says. */
   actionMotion: { local: true, staging: true, production: false },
   /** The shop's modern motion layer: calmer old motion, things that enter and leave gracefully (cart drawer, filters, dialogs, toast,
-   *  menus, the phone buy bar), and a one-round banner. The storefront root carries data-lively="on". Never on its own, off for "reduce
+   *  menus, the phone buy bar), and a one-round banner that a finger can swipe. On phones the header and the buy bar are solid, not
+   *  blurred, so scrolling stays smooth. The storefront root carries data-lively="on". Never on its own, off for "reduce
    *  motion": on staging for testing, not on the live site until the owner says. */
   livelyMotion: { local: true, staging: true, production: false },
   /** The Clover shop theme (logo green on warm paper, bright and dark): offered in Admin > Homepage > Theme and by ?theme=clover on
@@ -156,6 +158,13 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** The home page banner shows what is for sale: a price on every product photo, and, while no ad is live, one hero ("One of each. When
+   *  it's gone, it's gone." beside items in stock) in place of the three welcome ads; both footers say "merch", not figures first. On
+   *  staging for testing, not on the live site until the owner confirms the sentence. */
+  productsHero: { local: true, staging: true, production: false },
+  /** The small "Sponsor of ..." badge in the shop's top bar, beside its message, and its fields in Admin > Homepage > Page layout. Shows
+   *  nothing until the owner types a sponsorship the event has allowed. On staging for testing, not on the live site until the owner says. */
+  sponsorBadge: { local: true, staging: true, production: false },
   /** "Shop by price" under the home page's series tiles (Under $30, $30 to $50, ...), each entry's address (/?price=30-50), and no product
    *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
    *  not on the live site until the owner says. */
@@ -168,6 +177,28 @@ const FEATURES = {
   /** The home page's events block as a band just above the product grid (EventsBand.tsx): how many events the shop has been at, the next
    *  one, and the owner's booth photos, with the card to upload them in Admin > Homepage. Waiting for the owner's booth photos and word. */
   eventsBand: { local: true, staging: true, production: false },
+  /** Traffic test (src/lib/experiments.ts): half the browser tabs see products that have box art on the shop background instead, and the
+   *  shopping steps are counted per version, shown in Admin > Dashboard while the flag is on. Needs the server's 20261225090200 migration;
+   *  does nothing until a product shows its box art. Off on the live site until the owner chooses when to run it. */
+  testBoxArt: { local: true, staging: true, production: false },
+  /** Traffic test: for half the browser tabs the home page banner stays on its first ad until the shopper moves it. The other half see it
+   *  move as "livelyMotion" says: once round and then at rest with that flag on, for ever with it off (the live site today), so do not
+   *  change that flag during the test. Counted and shown like testBoxArt, with the same migration. Off on the live site until the owner
+   *  chooses when to run it. */
+  testBannerRotation: { local: true, staging: true, production: false },
+  /** The phone header in two rows (logo and buttons, search): the section tabs sit under it and scroll away with the page, and the strip
+   *  above it says four facts about the shop (ShopFacts.tsx) while the cart is empty and no announcement is live. On staging for testing,
+   *  not on the live site until the owner has read the strip's words. */
+  phoneHeader: { local: true, staging: true, production: false },
+  /** An entry for each top-level category that has something to buy and no section page of its own (navTabs.ts), after the fixed ones in
+   *  the header's tabs, the home page's "Shop by type" links and the footer, so a new product type appears without a code change; and the
+   *  open category's tab is marked. Needs the server that sends each category's buyable count. On staging for testing, not on the live
+   *  site until the owner has checked the names of the shop's top-level categories, which shoppers then read there. */
+  categoryTabs: { local: true, staging: true, production: false },
+  /** The Classic theme's phone buy bar and cart drawer let the page show through, blurred, like its header (storefront.scss); solid in a
+   *  browser without the blur and for "reduce transparency". The storefront root carries data-glass="on". On staging for testing, not on
+   *  the live site until the owner has scrolled a product page and an open cart on a low-cost Android phone. */
+  classicGlass: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

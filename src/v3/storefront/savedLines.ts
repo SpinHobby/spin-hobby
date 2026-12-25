@@ -57,6 +57,24 @@ function parse(raw: string | null): CartLine[] {
   }
 }
 
+/**
+ * An earlier version kept the "Buy now" item for all tabs: a tab with none of its own takes that one over, once, so a checkout open while
+ * the site was updated keeps its item. An emptied list ("[]") is the tab's own: what the shopper removed never comes back. Only for the
+ * "Buy now" checkout: a tab on the cart's would take the item from a tab still open on that earlier version.
+ */
+export function adoptSharedBuyNow() {
+  if (readRaw(BUY_NOW_KEY) !== null) return;
+  try {
+    const kept = localStorage.getItem(BUY_NOW_KEY);
+    if (kept === null) return;
+    writeRaw(BUY_NOW_KEY, kept);
+    // held only in this page's memory, a reload would still need the old copy
+    if (!memory.has(BUY_NOW_KEY)) localStorage.removeItem(BUY_NOW_KEY);
+  } catch {
+    /* storage blocked: there is nothing to take over */
+  }
+}
+
 /** The lines saved under this key now (the same array until they change). */
 export function savedLines(key: string): CartLine[] {
   const buyNow = key === BUY_NOW_KEY;

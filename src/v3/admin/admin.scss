@@ -4425,7 +4425,8 @@
 .ad-ads__picked li.is-extra {
   opacity: 0.6;
 }
-.ad-ads__picked .ad-ads__face {
+.ad-ads__picked .ad-ads__face,
+.ad-slide__photo .ad-ads__face {
   flex: none;
   font-size: 12px;
   font-weight: 700;
@@ -4523,6 +4524,16 @@
     transform: scale(var(--fz, 1));
     transition: transform 0.2s;
   }
+}
+// a banner ad's own photo, in the shape the banner has on a phone
+.ad-focus__banner {
+  position: relative;
+  display: block;
+  width: min(220px, 100%);
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--block);
 }
 
 // ------------------------------------------------------------ requests (Requests.tsx): "Ask us to find one" on sold items
