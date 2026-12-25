@@ -15,10 +15,13 @@ export function ShippingEstimate({
   label = "Estimate shipping",
   items,
   currency,
+  besideCart,
 }: {
   label?: string;
   items: { variationId: string; quantity: number }[];
   currency: Currency;
+  /** The shopper has a cart that this estimate leaves out. */
+  besideCart?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const formId = useId();
@@ -35,7 +38,7 @@ export function ShippingEstimate({
       </button>
       <Collapse open={open} id={formId}>
         <Suspense fallback={null}>
-          <ShippingEstimateForm items={items} currency={currency} />
+          <ShippingEstimateForm items={items} currency={currency} besideCart={besideCart} />
         </Suspense>
       </Collapse>
     </div>

@@ -33,7 +33,15 @@ function askEstimate(request: string) {
 }
 
 /** The form behind "Estimate shipping" (ShippingEstimate.tsx). Nothing is asked of the server until its button is pressed. */
-export function ShippingEstimateForm({ items, currency }: { items: { variationId: string; quantity: number }[]; currency: Currency }) {
+export function ShippingEstimateForm({
+  items,
+  currency,
+  besideCart,
+}: {
+  items: { variationId: string; quantity: number }[];
+  currency: Currency;
+  besideCart?: boolean;
+}) {
   // kept on this device only, for the next item
   const [place, setPlace] = useLocalState<ShippingPlace>("spinhobby-shipping-place", NO_PLACE);
   const [showProblem, setShowProblem] = useState(false);
@@ -102,7 +110,7 @@ export function ShippingEstimateForm({ items, currency }: { items: { variationId
         ) : estimate.isError ? (
           <p>Shipping couldn't be estimated. {errorMessage(estimate.error)}</p>
         ) : (
-          <EstimateAnswer estimate={estimate.data} place={place} currency={currency} />
+          <EstimateAnswer estimate={estimate.data} place={place} currency={currency} besideCart={besideCart} />
         )}
       </div>
     </div>
@@ -115,7 +123,17 @@ function transitLabel({ transitMinDays: min, transitMaxDays: max }: DeliveryChoi
   return min === max ? `${min} business day${min === 1 ? "" : "s"}` : `${min}–${max} business days`;
 }
 
-function EstimateAnswer({ estimate, place, currency }: { estimate: Estimate; place: ShippingPlace; currency: Currency }) {
+function EstimateAnswer({
+  estimate,
+  place,
+  currency,
+  besideCart,
+}: {
+  estimate: Estimate;
+  place: ShippingPlace;
+  currency: Currency;
+  besideCart?: boolean;
+}) {
   const options = estimate.shippingOptions ?? [];
   const cheapest = options[0];
   const canada = place.country === "CA";
@@ -141,6 +159,8 @@ function EstimateAnswer({ estimate, place, currency }: { estimate: Estimate; pla
           ? `Shipping to ${place.postalCode} is free`
           : `${about}${price(cheapest.cents, currency)} to ${place.postalCode}`}
       </p>
+      {/* the page's free-shipping line counts the whole cart, so the two can differ; nothing ships for less than free */}
+      {besideCart && cheapest.cents > 0 && <p>This price is for this item alone. Your cart may ship for less.</p>}
       <ul>
         {options.map((o, i) => {
           const transit = transitLabel(choices[i]);

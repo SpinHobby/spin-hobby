@@ -1082,6 +1082,7 @@ export function BuyBox({
           label={`Estimate shipping for ${n === 1 ? "this item" : `${n} of this item`}`}
           items={[{ variationId: p.variationId, quantity: n }]}
           currency={a.currency}
+          besideCart={cartSubtotal > 0}
         />
       )}
 
@@ -1146,7 +1147,7 @@ export function Details({ p, currency }: { p: Product; currency: Currency }) {
     ["Full name", isOn("productHeading") && pageHeading(p) !== p.name ? p.name : ""],
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
-    ["Version", p.version ?? ""],
+    ["Version", isOn("productHeading") ? (p.version ?? "") : ""],
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],

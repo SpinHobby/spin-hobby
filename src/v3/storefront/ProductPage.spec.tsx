@@ -170,6 +170,25 @@ describe("the condition in the product page's details", () => {
   });
 });
 
+describe("the version in the product page's details", () => {
+  const flag = (on: boolean) => vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "productHeading" && on);
+  const dressed = (): Product => ({ ...figure(), version: "Flower Dress" });
+
+  it("has a row with the flag on", () => {
+    flag(true);
+    render(<Details p={dressed()} currency="CAD" />);
+    expect(screen.getByText("Version").nextElementSibling?.textContent).toBe("Flower Dress");
+  });
+
+  it("is absent with the flag off", () => {
+    flag(false);
+    render(<Details p={dressed()} currency="CAD" />);
+    expect(screen.getByText("Character")).toBeTruthy();
+    expect(screen.queryByText("Version")).toBeNull();
+    expect(screen.queryByText("Flower Dress")).toBeNull();
+  });
+});
+
 describe("the line under the photos about the actual box", () => {
   const LINE = "Photos show the actual sealed box you will receive";
   const keychain = (): Product => ({ ...figure(), productType: "Keychain", stockCount: 1, boxCondition: "sealed", photosShowBox: true });
