@@ -47,6 +47,7 @@ import { DeliveryChoice, GiftFields, PickupConfirmation, PickupContact, PickupIn
 import {
   changedReason,
   codeLosesFreeShipping,
+  codeTakenOff,
   declinedBy,
   noCertainAnswer,
   refusedForCertain,
@@ -57,6 +58,7 @@ import { clearPlacedOrder, rememberPlacedOrder } from "./lastOrder";
 import {
   alreadyTaken,
   cartEmptied,
+  chargedHere,
   holdAccount,
   holdProof,
   keepHold,
@@ -68,9 +70,11 @@ import {
   markUnanswered,
   markWaiting,
   onLeftCharge,
+  onWaitsChange,
   orderPaid,
   orderUnsure,
   placedEmail,
+  proofFor,
   rememberCode,
   rememberedCode,
   rememberPlacedEmail,
@@ -79,6 +83,7 @@ import {
   setAsideItems,
   stopWaiting,
   tabOrder,
+  takeOver,
   waitingList,
   wasBuyNow,
   withHold,
@@ -92,7 +97,9 @@ import {
   checksItemsFirst,
   eitherWay,
   PAID_AFTER_CANCEL,
+  PAID_BESIDE,
   PAY_AGAIN_RISK,
+  SIGNED_OUT_EMPTY,
   SIGNED_OUT_WHILE_CHECKING,
   UNANSWERED_EMPTY,
   UNANSWERED_HERE,
@@ -110,6 +117,7 @@ import {
   entryNews,
   leftInCart,
   noteWords,
+  pendingHere,
   unansweredHere,
   waitsHere,
   type NewsAction,
@@ -254,6 +262,9 @@ class AlreadyPaid extends Error {
   }
 }
 
+/** Paying stopped because a payment for these items may still go through: refused() then waits for the shop's word on it. */
+const unconfirmed = (words: string) => Object.assign(new Error(words), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+
 export default function Checkout() {
   useTheme();
   const location = useLocation();
@@ -309,7 +320,7 @@ export default function Checkout() {
     /** It went through only after it had been cancelled (./paymentSettled.ts checksItemsFirst): no packing is promised. */
     checkingItems?: boolean;
   } | null>(null);
-  // the payments this tab waits on live in sessionStorage (./ownHold.ts): a change to them draws the page again
+  // the payments this browser waits on live in its storage (./ownHold.ts): a change to them, here or in another tab, draws the page again
   const [, redraw] = useState(0);
   // signed out while a payment was checked: the sign-in form, opened from the message that says so
   const [signInOpen, setSignInOpen] = useState(false);
@@ -331,6 +342,13 @@ export default function Checkout() {
   }, []);
   // said once when the earlier payment's check ended without it going through (./paymentSettled.ts)
   const [settledNote, setSettledNote] = useState("");
+  // an order whose earlier payment, for nothing on this page, went through: said beside what the buyer is doing here (PAID_BESIDE)
+  const [paidBeside, setPaidBeside] = useState<number | null>(null);
+  // payments another tab stopped waiting on: asked about once more, so this page says how they ended too
+  const [endedElsewhere, setEndedElsewhere] = useState<WaitingOn[]>([]);
+  // as they are now, for a payment window approved after they changed
+  const endedNow = useRef(endedElsewhere);
+  endedNow.current = endedElsewhere;
   const reasonId = useId();
   const payHeadingRef = useRef<HTMLHeadingElement>(null);
   const payErrorRef = useRef<HTMLDivElement>(null);
@@ -348,6 +366,10 @@ export default function Checkout() {
   const [appliedCode, setAppliedCode] = useState(rememberedCode);
   useEffect(() => rememberCode(appliedCode), [appliedCode]);
   const [codeMessage, setCodeMessage] = useState("");
+  // a code that applied and was then taken off raises the total: said by the Pay button too, since phones fold the summary away (one
+  // refused as it is typed in the summary is answered there)
+  const codeApplied = useRef(!!appliedCode);
+  const [codeOff, setCodeOff] = useState<{ code: string; why: string } | null>(null);
   // ship or pick up in Calgary, and the gift note (PickupAndGift.tsx; behind the localPickup flag)
   const [delivery, setDelivery] = useState<Delivery>("ship");
   const [gift, setGift] = useState<Gift>(NO_GIFT);
@@ -397,6 +419,7 @@ export default function Checkout() {
       // unrelated cart must not be tied to that payment by it
       cartEmptied();
       setAppliedCode("");
+      setCodeOff(null);
     }
   }, [hasItems, restoring, paying]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
@@ -499,10 +522,11 @@ export default function Checkout() {
   const priced = useQuery({
     queryKey: ["cart", "quote", askedKey],
     enabled: hasLines && !done && !returning,
-    // with this tab's proof of its own unfinished checkout, which then doesn't hold its items against it (./ownHold.ts)
+    // with the proof of the buyer's own unfinished checkout, which then doesn't hold its items against them (./ownHold.ts)
     queryFn: () => {
       quoteAskedAt.current = Date.now();
-      return sameAccount(() => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(askedKey) }));
+      const ids = (JSON.parse(askedKey) as typeof quoteInput).items.map((i) => i.variationId);
+      return sameAccount(() => api<Quote & { success: true }>("/cart/quote", { method: "POST", body: withHold(askedKey, proofFor(ids)) }));
     },
     staleTime: 0,
     placeholderData: keepPreviousData, // the last totals stay on screen while new ones are worked out
@@ -513,10 +537,10 @@ export default function Checkout() {
     refetchInterval: (q) =>
       noCertainAnswer(q.state.error) ? RETRY_TOTALS_MS : asksAgain.current || (q.state.data?.paymentChecking ? 30_000 : false),
   });
-  // Every payment of this tab still waited on is asked about with a quote of its own items, again and again, whatever the cart
-  // holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
+  // Every payment still waited on, whichever tab asked for it, is asked about with a quote of its own items, again and again,
+  // whatever the cart holds now (./unsureNews.ts): a second unsure payment, or one hidden behind a later one, is never lost.
   const waitList = waitingList().filter((w) => charging === null || w.order !== charging);
-  const toAsk = askable(waitList);
+  const toAsk = askable([...waitList, ...endedElsewhere]);
   const askedAbout = useQuery({
     queryKey: ["cart", "waited", JSON.stringify(toAsk)],
     enabled: toAsk.length > 0 && !done && !returning,
@@ -531,7 +555,7 @@ export default function Checkout() {
       ),
     staleTime: 0,
     refetchOnWindowFocus: false,
-    refetchInterval: () => askEvery(waitingList()),
+    refetchInterval: () => askEvery(toAsk),
   });
   const quote: Quote | null = hasLines ? (priced.data ?? null) : null;
   // why the last try failed, kept through the next one, so the message and its button don't come and go
@@ -552,8 +576,13 @@ export default function Checkout() {
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
       setAppliedCode("");
-    } else if (answer.discount) setCodeMessage("");
-  }, [answer, askedKey, quoteKey]);
+      if (codeApplied.current) setCodeOff({ code: appliedCode, why: answer.discountMessage });
+      codeApplied.current = false;
+    } else if (answer.discount) {
+      setCodeMessage("");
+      codeApplied.current = true;
+    }
+  }, [answer, askedKey, quoteKey, appliedCode]);
 
   const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
   const billErrors = billingSame || pickup ? {} : addressErrors(bill);
@@ -563,7 +592,8 @@ export default function Checkout() {
   // (also while a payment waited on holds an item of this cart, or the buyer was signed out while one was checked: ./unsureNews.ts)
   const cartIds = cart.lines.map((l) => l.variationId);
   const said = charging === null && priced.dataUpdatedAt >= chargeEndedAt.current ? quote : null;
-  const state = checkingState(said, unsure, waitList, cartIds, setAsideItems());
+  const setAside = setAsideItems();
+  const state = checkingState(said, unsure, waitList, cartIds, setAside);
   const { checking, signedOut: signedOutHere } = state;
   asksAgain.current = state.asksAgain;
   // the server's words once its quote says so: they replace what the payment's own answer said
@@ -590,11 +620,14 @@ export default function Checkout() {
           ? "Working out your totals…"
           : "";
 
-  // the cart changed or couldn't be priced: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
+  // the cart changed or couldn't be priced, or its code was taken off: said above the Pay button too (./QuoteProblem.tsx), since phones fold the summary away.
   // Not while a payment is being checked (its own message is the one thing said there), nor while this page's own charge is
   // running (totals asked for meanwhile already count the item as bought).
-  const warnings = quote?.warnings ?? [];
-  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError);
+  // What the buyer's own unsure payment holds may count as sold only because of that payment: it is never called so, nor taken out by
+  // "Update my cart" (removing it stays their choice).
+  const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
+  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
@@ -616,7 +649,7 @@ export default function Checkout() {
     if (!quote) return;
     setPayError(""); // "Update your cart to continue" from a stopped payment is done now
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
-    for (const l of cart.lines) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
+    for (const l of cart.lines) if (!ownHeld(l.variationId)) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
   // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
   const updateByPay = () => {
@@ -660,7 +693,7 @@ export default function Checkout() {
     setPayError("");
     setTouched(true);
     // their earlier payment is still being checked: never a second one (the server refuses it too)
-    if (checking) throw Object.assign(new Error(checkingText), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+    if (checking) throw unconfirmed(checkingText);
     if (!canPay) throw new Error("Complete your details first.");
     clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
@@ -672,7 +705,7 @@ export default function Checkout() {
     });
     if (fresh.paymentChecking) {
       takeServerQuote(fresh);
-      throw Object.assign(new Error(fresh.paymentChecking), { payload: { code: "PAYMENT_UNCONFIRMED" } });
+      throw unconfirmed(fresh.paymentChecking);
     }
     // or it went through after this page last asked: its confirmation, never a second charge
     const paid = cartNews(fresh, { list: waitingList(), order: tabOrder(), unsure: "", about: heldNow() })?.paid;
@@ -683,6 +716,8 @@ export default function Checkout() {
       throw new Error(moved);
     }
     if (gone.current) throw new Error("Checkout was left before paying.");
+    // or another tab has just asked for the payment of one of these items
+    if (pendingHere(waitingList(), cartIds)) throw unconfirmed(CHECKING_HERE);
     // or an item left the cart since Pay was pressed: another tab may just have paid for it
     const { lines } = buyingNow ? lists.current.single : lists.current.fullCart;
     if (quoteInput.items.some((i) => !lines.some((l) => l.variationId === i.variationId)))
@@ -732,11 +767,12 @@ export default function Checkout() {
   /**
    * The order is paid: after the payment's own answer, or (`late`) once the server said so of an earlier payment whose answer never
    * came back. Only what the order bought leaves the list it was bought from (the cart, or the "Buy now" item): the list may have
-   * changed while the payment was under way. `askedIds`: the items late news was asked about.
+   * changed while the payment was under way. `askedIds`: the items late news was asked about; `sentTo`: the email sent with that order,
+   * when it is no longer waited on. Another tab's payment for nothing on this page never replaces what the buyer is doing here.
    */
   const finish = (
     paid: Omit<SettledPayment, "paid">,
-    { late = false, buyNow, askedIds = [] }: { late?: boolean; buyNow?: boolean; askedIds?: string[] },
+    { late = false, buyNow, askedIds = [], sentTo }: { late?: boolean; buyNow?: boolean; askedIds?: string[]; sentTo?: string },
   ) => {
     const { orderId, status } = paid;
     // A late one says nothing the page doesn't know about that order: the form may have changed while it waited (pickup chosen, the
@@ -765,15 +801,18 @@ export default function Checkout() {
     const boughtNow = buyNow ?? wasBuyNow(orderId, orderIds);
     const now = lists.current;
     const from = boughtNow ? now.single : now.fullCart;
-    // late news reaches every tab that waits on the order: one of them may have taken its units out of the shared cart already
-    const taken = alreadyTaken(orderId) || (late && takenOut(orderId));
-    const orderEmail = sentEmail(orderId);
+    // every tab that waits on the order hears of it, some before its own answer comes: one of them may have taken its units out of the
+    // shared cart already (the "Buy now" item is each tab's own, and an order leaves it only once)
+    const taken = alreadyTaken(orderId) || (!boughtNow && takenOut(orderId));
+    const beside = late && hasItems && !askedIds.some((id) => cartIds.includes(id)) && !chargedHere(orderId);
+    const orderEmail = sentEmail(orderId) ?? sentTo ?? null;
     rememberPlacedEmail(orderId, orderEmail);
     rememberPlacedOrder(orderId, !boughtNow); // a page that breaks from here on says the order went through (src/ErrorScreen.tsx)
     orderPaid(orderId, orderIds); // paid: nothing of this tab is waiting any more, unless another payment of it is still being checked
     const after = taken ? from.lines : from.take(orderId, paid.items);
     const left = boughtNow ? now.fullCart.lines : after; // the confirmation leads back to the cart
     if (!late && pickup && offer) rememberPickup(orderId, offer); // a reload of the success page still says pickup
+    if (beside) return setPaidBeside(orderId);
     setDone({ orderId, status, email: orderEmail, late, left: leftInCart(left, waitingList()), checkingItems: checksItemsFirst(paid) });
     // the order took stock: its quotes are history, and the shop's lists and product pages ask again when next shown
     client.removeQueries({ queryKey: ["cart", "quote"] });
@@ -810,6 +849,10 @@ export default function Checkout() {
    * before the shop has said how it ended.
    */
   const charge = async (made: MadeCheckout, path: string, body: object, otherwise: string) => {
+    // another tab asked for a payment of one of these items after this checkout was made: never two at once, nor a second one before
+    // the shop has said here how that one ended
+    const others = [...waitingList(), ...endedNow.current].filter((w) => w.order !== made.order);
+    if (pendingHere(others, made.held.variationIds)) return waitForNews(CHECKING_HERE);
     // its own proof goes with it when the tab's is no longer the one (another PayPal window, an account change while one was open)
     const ownProof = made.holdToken && made.holdToken !== holdProof() ? { holdToken: made.holdToken } : {};
     const on = { order: made.order, email: made.email, ...made.held, ...ownProof };
@@ -843,7 +886,10 @@ export default function Checkout() {
 
   /** The buyer pays for the items of this cart again without knowing how their earlier payment ended (PAY_AGAIN_RISK told them). */
   const payAgain = () => {
-    for (const on of waitsHere(waitList, cartIds)) letGo(on);
+    for (const on of waitsHere(waitList, cartIds)) {
+      takeOver(on);
+      letGo(on);
+    }
     setUnsure("");
     void client.invalidateQueries({ queryKey: ["cart", "quote"] });
     payHeadingRef.current?.focus({ preventScroll: true });
@@ -853,8 +899,8 @@ export default function Checkout() {
    * News of the tab's unsure payments (./unsureNews.ts), from a quote about `askedIds`: a confirmation, or the end of a wait and what to
    * say about it.
    */
-  const takeNews = (news: NewsAction, askedIds: string[]) => {
-    if (news.paid) return finish(news.paid, { late: true, askedIds });
+  const takeNews = (news: NewsAction, askedIds: string[], sentTo?: string) => {
+    if (news.paid) return finish(news.paid, { late: true, askedIds, sentTo });
     if (news.endAll) stopWaiting();
     else for (const on of news.ended) stopWaiting(on);
     if (news.unanswered) markUnanswered(news.unanswered);
@@ -959,10 +1005,17 @@ export default function Checkout() {
   useEffect(() => {
     if (!askedAbout.data || paying || done) return;
     for (const asked of askedAbout.data) {
-      if (!asked || !waitingList().some((w) => sameWait(w, asked.on))) continue; // already settled meanwhile
+      if (!asked) continue;
+      const same = (w: WaitingOn) => sameWait(w, asked.on);
+      const waited = waitingList().some(same);
+      if (!waited && !endedElsewhere.some(same)) continue; // already settled meanwhile
       const news = entryNews(asked.fresh, asked.on);
       if (!news) continue;
-      takeNews(news, asked.on.variationIds);
+      if (!waited) {
+        setEndedElsewhere((list) => list.filter((w) => !same(w)));
+        if (news.unanswered) continue; // the shop doesn't say how it ended: the tab that stopped waiting knows, and Pay is on again
+      }
+      takeNews(news, asked.on.variationIds, asked.on.email);
       if (news.paid || news.endAll) return;
     }
     // takeNews is read as it is when a new answer comes, or when the payment it waited for has answered
@@ -979,6 +1032,24 @@ export default function Checkout() {
     [client],
   );
 
+  // Another tab began to wait on a payment, or stopped: this page holds Pay, or offers it again, with it. How one ended is asked of the
+  // shop, which tells this page what it told that tab; an answer asked for before then may still call it unsettled, so it is dropped.
+  const payingNow = useRef(paying);
+  payingNow.current = paying;
+  useEffect(
+    () =>
+      onWaitsChange((ended) => {
+        redraw((n) => n + 1);
+        if (!ended.length) return;
+        setUnsure("");
+        setEndedElsewhere((list) => [...list, ...ended.filter((w) => !orderUnsure(w)).map((w) => ({ ...w, unansweredSince: undefined }))]);
+        // (a payment under way here is left alone: its own answer asks again)
+        if (!payingNow.current)
+          void client.cancelQueries({ queryKey: ["cart"] }).then(() => client.invalidateQueries({ queryKey: ["cart"] }));
+      }),
+    [client],
+  );
+
   // What this page said about a payment belongs to whoever was signed in: none of it is said to the next person (or, signed out,
   // the page says only that they were signed out). Signed in again as the same person, the totals are asked for again at once.
   const shownFor = useRef(account);
@@ -987,6 +1058,8 @@ export default function Checkout() {
     shownFor.current = account;
     setUnsure("");
     setSettledNote("");
+    setPaidBeside(null);
+    setEndedElsewhere([]);
     setPayError("");
     void client.invalidateQueries({ queryKey: ["cart"] });
   }, [account, client]);
@@ -1019,7 +1092,10 @@ export default function Checkout() {
           setDone(null);
           setUnsure("");
           setSettledNote("");
+          setPaidBeside(null);
+          setEndedElsewhere([]);
           setPayError("");
+          setCodeOff(null);
         }}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
@@ -1058,9 +1134,11 @@ export default function Checkout() {
   const subtotal = totals?.subtotalCents ?? cart.subtotal;
   const totalLabel = totals ? price(totals.totalCents) : "—";
 
-  // Nothing left to buy now (paid already, or opened later): the cart's checkout instead. Not while this page is paying (the list was
-  // emptied from another tab): the card form or PayPal window stays until the payment has answered.
-  if (buyingNow && cart.lines.length === 0 && !paying) return <Navigate to="/checkout" replace />;
+  // Nothing to buy now (removed here, or opened with no item): the cart's checkout instead. Once an order took the item, from this tab
+  // or another, the page says so below: a checkout for one item never turns into one for the whole cart by itself. Neither while this
+  // page is paying: the card form or PayPal window stays until the payment has answered.
+  const ordered = buyingNow && single.ordered;
+  if (buyingNow && cart.lines.length === 0 && !ordered && !paying) return <Navigate to="/checkout" replace />;
   if (restoring) {
     return (
       <div className="sh co">
@@ -1071,6 +1149,19 @@ export default function Checkout() {
       </div>
     );
   }
+  // signed out while a payment was checked: signing in again here is the way to see how it ended
+  const signInButton = !signInOpen && (
+    <button type="button" className="co-link" ref={signInButtonRef} onClick={() => setSignInOpen(true)}>
+      Sign in again
+    </button>
+  );
+  const signInForm = signInOpen && (
+    <div className="co-signin-again" role="group" aria-label="Sign in again" tabIndex={-1} ref={signInFormRef}>
+      <Suspense fallback={null}>
+        <SignInPanel compact returnPath="/checkout" />
+      </Suspense>
+    </div>
+  );
   if (cart.lines.length === 0 && !paying) {
     const waitingWords = emptyCartWords(waitList);
     return (
@@ -1084,19 +1175,35 @@ export default function Checkout() {
         </header>
         <div className="co-empty">
           <img src={MASCOTS.clover} alt="" />
-          <h1 className="sh-display">Your cart is empty</h1>
-          <p>Add something from the shop and come back here to check out.</p>
+          <h1 className="sh-display">{ordered ? "You've already ordered this item" : "Your cart is empty"}</h1>
+          <p>
+            {ordered
+              ? "There's nothing more to pay for it here. To buy another one, press Buy now on its page again."
+              : "Add something from the shop and come back here to check out."}
+          </p>
           <div className="co-empty__news" role="status">
             {waitingWords && (
               <div className="co-alert co-alert--warn">
                 {waitingWords} {waitingWords === UNANSWERED_EMPTY ? <WriteToUs about={waitList} /> : UPDATES_ITSELF}
               </div>
             )}
-            {settledNote && <SettledNote words={noteWords(settledNote, waitList, true)} />}
+            {setAside && (
+              <div className="co-alert co-alert--warn">
+                {SIGNED_OUT_EMPTY} {signInButton}
+              </div>
+            )}
+            {settledNote && <SettledNote words={noteWords(settledNote, waitList, "unpayable")} />}
+            {paidBeside && <PaidBeside order={paidBeside} />}
           </div>
+          {setAside && signInForm}
           <a href="/" className="sh-btn">
             Back to the shop
           </a>
+          {ordered && fullCart.count > 0 && (
+            <a href="/checkout" className="sh-btn sh-btn--ghost">
+              Check out your cart
+            </a>
+          )}
         </div>
       </div>
     );
@@ -1282,6 +1389,7 @@ export default function Checkout() {
                   {quoteProblem && (
                     <QuoteProblem
                       id={`${reasonId}-quote`}
+                      codeOff={codeOff ? codeTakenOff(codeOff.code, codeOff.why, totals ? totalLabel : "") : ""}
                       warnings={warnings}
                       error={quoteError}
                       onUpdate={updateByPay}
@@ -1294,6 +1402,7 @@ export default function Checkout() {
                       <PayPalPay
                         clientId={config.paypalClientId}
                         disabled={!canPay}
+                        charging={charging !== null}
                         createOrder={onPayPalCreate}
                         onApprove={onPayPalApprove}
                         onCancel={() => setPaying(false)}
@@ -1357,11 +1466,7 @@ export default function Checkout() {
                       <div className="co-alert co-alert--warn" id={`${reasonId}-checking`}>
                         {checkingText}{" "}
                         {signedOutHere ? (
-                          !signInOpen && (
-                            <button type="button" className="co-link" ref={signInButtonRef} onClick={() => setSignInOpen(true)}>
-                              Sign in again
-                            </button>
-                          )
+                          signInButton
                         ) : checkingText === UNANSWERED_HERE ? (
                           <>
                             <WriteToUs about={waitsHere(waitList, cartIds)} />
@@ -1377,16 +1482,14 @@ export default function Checkout() {
                         )}
                       </div>
                     )}
-                    {settledNote && !checking && <SettledNote words={noteWords(settledNote, waitList, false)} />}
+                    {settledNote && !checking && (
+                      <SettledNote
+                        words={noteWords(settledNote, waitList, warnings.length ? "changed" : quoteError ? "unpayable" : "payable")}
+                      />
+                    )}
+                    {paidBeside && <PaidBeside order={paidBeside} />}
                   </div>
-                  {/* signed out while the payment was checked: signing in again here is the way to see how it ended */}
-                  {signedOutHere && signInOpen && (
-                    <div className="co-signin-again" role="group" aria-label="Sign in again" tabIndex={-1} ref={signInFormRef}>
-                      <Suspense fallback={null}>
-                        <SignInPanel compact returnPath="/checkout" />
-                      </Suspense>
-                    </div>
-                  )}
+                  {signedOutHere && signInForm}
                   {payError && (
                     <div className="co-alert co-alert--error" role="alert" tabIndex={-1} ref={payErrorRef}>
                       {payError}
@@ -1524,6 +1627,8 @@ export default function Checkout() {
                   const code = codeInput.trim();
                   if (!code) return;
                   setCodeMessage("");
+                  setCodeOff(null);
+                  codeApplied.current = false;
                   setAppliedCode(code);
                 }}
                 onRemove={() => {
@@ -1608,6 +1713,15 @@ function SettledNote({ words }: { words: string }) {
   return (
     <div className="co-alert">
       {words} {words === CHECK_ENDED && <WriteToUs />}
+    </div>
+  );
+}
+
+/** An earlier payment, for nothing on this page, went through: which order it is, and the way to it. */
+function PaidBeside({ order }: { order: number }) {
+  return (
+    <div className="co-alert">
+      {PAID_BESIDE} <a href={`/checkout/success?order=${order}`}>See order #{order}</a>
     </div>
   );
 }

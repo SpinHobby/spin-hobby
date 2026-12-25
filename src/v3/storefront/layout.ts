@@ -1,3 +1,5 @@
+import { isOn } from "../../features";
+
 /**
  * The storefront layout the owner picks in Admin > Homepage > Page layout. The API always sends it complete (defaults filled in), and
  * the server checks every value (spin-hobby-server src/modules/admin/settings/layout.ts); keep the two in step.
@@ -77,13 +79,35 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
   sponsor: null,
 };
 
+/** The order of the blocks, without the two whose place the server's default and this one do not agree on, or that it may leave out. */
+const orderOf = (sections: StorefrontLayout["sections"]) =>
+  sections
+    .map((s) => s.id)
+    .filter((id) => id !== "fresh" && id !== "under35")
+    .join();
+const DEFAULT_ORDER = orderOf(DEFAULT_LAYOUT.sections);
+
+/**
+ * The blocks as the home page shows them. With the flag "eventsBand" on, the events band (EventsBand.tsx) stands just above the product
+ * grid as long as the blocks are in the default order. The server always sends a whole layout, saved or not, so the order is what tells
+ * whether the owner chose it; an order of the owner's own is kept.
+ */
+export function homeSections(sections: StorefrontLayout["sections"]): StorefrontLayout["sections"] {
+  if (!isOn("eventsBand") || orderOf(sections) !== DEFAULT_ORDER) return sections;
+  const band = sections.filter((s) => s.id === "events");
+  return sections.filter((s) => s.id !== "events").flatMap((s) => (s.id === "shop" ? [...band, s] : [s]));
+}
+
 /** What each block is called in the admin. */
 export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string }> = {
   hero: { name: "Hero banner", hint: "The big slides at the top (Hero slides below)" },
   trust: { name: "Why shop with us", hint: "Short reasons to trust the shop" },
   preorders: { name: "New pre-orders", hint: "A scrolling row of the newest pre-orders" },
   lists: { name: "Weekly ranking + Just arrived", hint: "Two side-by-side lists" },
-  series: { name: "Shop by series", hint: "Photo tiles of the series with the most to buy (shows with three series or more)" },
+  series: {
+    name: "Shop by series",
+    hint: "Photo tiles of the series with the most to buy (shows with three series or more), and Shop by price under them (only while the price entries feature is on)",
+  },
   recent: { name: "Recently viewed", hint: "What this shopper looked at lately (only shows once they have)" },
   under35: {
     name: "Under $35",
@@ -96,7 +120,12 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   shop: { name: "Product grid", hint: "The catalog itself; it can move but never hides" },
   sold: { name: "Recently sold", hint: 'Sold items, greyed, each with "Ask us to find one" (only shows once something has sold)' },
   about: { name: "About the shop", hint: "Shop by type and popular series links" },
-  events: { name: "Meet us at the con", hint: "Upcoming events; hiding it hides it on every page" },
+  events: {
+    name: "Meet us at the con",
+    hint: isOn("eventsBand")
+      ? "How many events the shop has been at, the next one and your booth photos. The home page shows it just above the product grid until you change the order of the blocks here; hiding it hides it on every page"
+      : "Upcoming events; hiding it hides it on every page",
+  },
 };
 
 /** The attributes that switch the storefront's layout CSS (storefront.scss, "Page layout"). */

@@ -92,7 +92,8 @@ describe("Admin > Send news", () => {
     refusal = "The list has changed: this would now go to 44, not 43.";
     fireEvent.click(await button("Send…"));
     const confirm = await screen.findByRole("dialog", { name: "Send to 43 people?" });
-    within(confirm).getByText(/The email limit has room for 30 now/);
+    const limit = within(confirm).getByText(/The email limit has room for 30 now/);
+    expect(limit.textContent).toMatch(/some room for emails shoppers asked for, such as restock alerts.*they wait for the next day too/);
     fireEvent.click(within(confirm).getByRole("button", { name: "Send to 43 people" }));
     await screen.findByText(refusal);
     expect(screen.queryByRole("dialog", { name: /Send to/ })).toBeNull();
@@ -124,6 +125,16 @@ describe("Admin > Send news", () => {
     expect(frame.getAttribute("srcdoc")).toBe("<p>The whole email</p>");
     screen.getByText(/1 picked product is left out/);
     await button("Send me a test");
+  });
+
+  it("says how many confirmed people are left out for a later stop, and nothing when there are none", async () => {
+    show();
+    await screen.findByText(/42 people get it now/);
+    expect(screen.queryByText(/left out/)).toBeNull();
+    cleanup();
+    server.stopped = 1;
+    show();
+    await screen.findByText(/1 person confirmed, then pressed a stop link in one of the shop's emails, so they are left out/);
   });
 
   it("keeps what is typed while a save is on its way, and asks to save it too", async () => {
