@@ -168,6 +168,10 @@ const FEATURES = {
   /** The home page's events block as a band just above the product grid (EventsBand.tsx): how many events the shop has been at, the next
    *  one, and the owner's booth photos, with the card to upload them in Admin > Homepage. Waiting for the owner's booth photos and word. */
   eventsBand: { local: true, staging: true, production: false },
+  /** The Classic theme's phone buy bar and cart drawer let the page show through, blurred, like its header (storefront.scss); solid in a
+   *  browser without the blur and for "reduce transparency". The storefront root carries data-glass="on". On staging for testing, not on
+   *  the live site until the owner has scrolled a product page and an open cart on a low-cost Android phone. */
+  classicGlass: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
