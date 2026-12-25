@@ -2,10 +2,11 @@
 // build step (scripts/generate-seo.mjs) and the app can both import it: one rule for the product page's structured data, the
 // Shopping feed and any copy written about the item.
 //
-// The catalogue has no condition field yet, so the condition is read from the item's own name, shop category and description.
-// It is conservative: any sign that the piece is not sealed new stock makes it "used", because telling Google (or a shopper) a
-// used piece is new is a misrepresentation, while the opposite mistake only undersells. The values are the ones Google Merchant
-// Center accepts (new, used, refurbished) and their schema.org itemCondition equivalents:
+// What staff chose for the item and its box (condition, boxCondition: src/v3/productConditions.ts) comes first. Where they chose nothing,
+// or chose "new" or "sealed", the item's own name, shop category and description are read as well: a choice never makes a piece whose own
+// text says otherwise new. Reading the text is conservative: any sign that the piece is not sealed new stock makes it "used", because
+// telling Google (or a shopper) a used piece is new is a misrepresentation, while the opposite mistake only undersells. The values are
+// the ones Google Merchant Center accepts (new, used, refurbished) and their schema.org itemCondition equivalents:
 //   - junk, damaged, broken, defective, missing parts  → used; schema.org DamagedCondition (Google accepts it in structured data)
 //   - box damaged, dented, crushed, torn or worn       → used; UsedCondition (the piece may be fine, but Google's "new" means
 //                                                        original, undamaged packaging, so a damaged box is never sent as new)
@@ -22,24 +23,35 @@ const HARM = String.raw`(?<!\b(?:no|not|without)\s)(?:damage[ds]?|dent(?:ed|s)?|
 const BOX_DAMAGE = new RegExp(String.raw`\b${BOX}\b[^.\n]{0,25}?\b${HARM}\b|\b${HARM}\s+(?:(?:on|to)\s+)?(?:the\s+|its\s+)?${BOX}\b`, "gi");
 
 /**
- * @type {{ rule: string; label: string; schema: string; pattern: RegExp; text?: (fields: string) => string }[]}
- * First match wins: the most serious first.
+ * @type {{ rule: string; label: string; schema: string; field: "condition" | "boxCondition"; stored: string[]; pattern: RegExp; text?: (fields: string) => string }[]}
+ * First match wins: the most serious first. `stored`: the values of `field` that mean the same as the words in `pattern`.
  */
 const RULES = [
   {
     rule: "junk or damaged",
     label: "Junk / damaged",
     schema: "DamagedCondition",
+    field: "condition",
+    stored: ["damaged"],
     pattern:
       /\bjunk\b|(?<!\b(no|not|without)\s(\w+\s(or|and)\s)?)\bdamaged?\b|\bbroken\b|\bdefect(ive|s)?\b|\bmissing (a |some )?(part|piece|accessor)/i,
     // damage to the box alone is the next rule's, so the piece itself is not called damaged
     text: (fields) => fields.replace(BOX_DAMAGE, " "),
   },
-  { rule: "box damaged", label: "Box damaged", schema: "UsedCondition", pattern: new RegExp(BOX_DAMAGE.source, "i") },
+  {
+    rule: "box damaged",
+    label: "Box damaged",
+    schema: "UsedCondition",
+    field: "boxCondition",
+    stored: ["damaged"],
+    pattern: new RegExp(BOX_DAMAGE.source, "i"),
+  },
   {
     rule: "used",
     label: "Used",
     schema: "UsedCondition",
+    field: "condition",
+    stored: ["used", "like_new"],
     // "used" as a condition, not "can be used as a stand" or "never (been) used"; "used to be / used for display" is displayed
     pattern:
       /\bpre[\s-]?(owned|loved)\b|\bsecond[\s-]?hand\b|\blike[\s-]new\b|中古|\bdisplayed\b|\bused\s+(for|as|in|on)\s+(a\s+)?display\b|\b(was|been|be)\s+on\s+display\b|\bdisplay\s+(item|piece|unit|model|sample)\b|(?<!\b(never|not|hasn't|has not|wasn't)\s(been\s)?)\bused\b(?!\s+(to|for|as|in|with|by|on|at)\b)/i,
@@ -48,28 +60,38 @@ const RULES = [
     rule: "open box",
     label: "Open box",
     schema: "UsedCondition",
+    field: "boxCondition",
+    stored: ["opened"],
     pattern: /\bopen(ed)?[\s-]*box(ed)?\b|\bbox[\s-]*opened\b|\bout\s+of\s+(the\s+)?box\b|(?<!\b(never|not|un)\s?)\bopened\b/i,
   },
   {
     rule: "no box",
     label: "No box",
     schema: "UsedCondition",
+    field: "boxCondition",
+    stored: ["no_box"],
     pattern:
       /\b(no|non|without)[\s-]*(the\s+|its\s+|original\s+)*box(ed)?\b|\bw\/o\s+(the\s+)?box\b|\bbox[\s-]?less\b|\bunboxed\b|\bloose\b|箱なし/i,
   },
 ];
 
+/** Whether staff chose a value that a rule names, so the text is not read for that field. */
+const settled = (field, value) => RULES.some((r) => r.field === field && r.stored.includes(value));
+
 /**
- * The condition of a product, from its name, shop category (and its full path) and description.
- * @param {{ name?: string | null; category?: string | null; categoryPath?: string | null; description?: string | null }} p
+ * The condition of a product, from what staff chose for it and its box, else from its name, shop category (and its full path) and description.
+ * @param {{ condition?: string | null; boxCondition?: string | null; name?: string | null; category?: string | null; categoryPath?: string | null; description?: string | null }} p
  * @returns {import("./condition").ItemCondition}
  */
 export function itemCondition(p) {
   const fields = [p.name, p.category, p.categoryPath, p.description].filter(Boolean).join("\n");
   for (const r of RULES) {
+    const value = p[r.field];
+    const found = { condition: "used", isNew: false, label: r.label, rule: r.rule, schema: `https://schema.org/${r.schema}` };
+    if (r.stored.includes(value)) return { ...found, matched: null };
+    if (settled(r.field, value)) continue;
     const m = r.pattern.exec(r.text ? r.text(fields) : fields);
-    if (m)
-      return { condition: "used", isNew: false, label: r.label, rule: r.rule, matched: m[0], schema: `https://schema.org/${r.schema}` };
+    if (m) return { ...found, matched: m[0] };
   }
   return { condition: "new", isNew: true, label: "New", rule: null, matched: null, schema: "https://schema.org/NewCondition" };
 }

@@ -158,6 +158,22 @@ const FEATURES = {
    *  within Canada. The server refuses unless its own switch is on too (SHIPPING_LABELS). Off on the live site until the owner has bought
    *  one with an EasyPost test key on staging and set the shop's return address. */
   shippingLabels: { local: true, staging: true, production: false },
+  /** A product page's heading is the figure's character, line and version ("Rem, Relax Time, Flower Dress") under "Series · Maker", with
+   *  the full name in the details below; a product without them keeps its full name (pageHeading in productName.ts). On staging for
+   *  testing, not on the live site until the owner says. */
+  productHeading: { local: true, staging: true, production: false },
+  /** "Full photo" on a product page's picture, and the enlarged view it opens: the whole photo at its own shape without bars, swiped,
+   *  pinched or double-tapped, and closed with a swipe down (Lightbox.tsx, FullPhoto.tsx). On staging for testing, not on the live site
+   *  until the owner has tried pinch and swipe on a real phone. */
+  fullPhoto: { local: true, staging: true, production: false },
+  /** An item's condition and its box's: the two rows in a product page's details, the line under its photos when they show the actual sealed
+   *  box, and the fields staff set them with (the product drawer and the draft card). What search engines are told uses a stored condition
+   *  with or without this. On staging for testing, not on the live site until the owner approves the words (productConditions.ts). */
+  productCondition: { local: true, staging: true, production: false },
+  /** "Estimate shipping" in the cart drawer and on a product page: a postal code or ZIP gives the prices checkout would show for the same
+   *  items (ShippingEstimate.tsx), asked for only on a press. On staging for testing, not on the live site until the owner approves the
+   *  words, the US duties note's among them. */
+  shippingEstimate: { local: true, staging: true, production: false },
   /** The home page banner shows what is for sale: a price on every product photo, and, while no ad is live, one hero ("One of each. When
    *  it's gone, it's gone." beside items in stock) in place of the three welcome ads; both footers say "merch", not figures first. On
    *  staging for testing, not on the live site until the owner confirms the sentence. */

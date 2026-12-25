@@ -26,6 +26,7 @@ import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { loadFocus } from "./photoFocus";
 import { useEscape } from "../hooks";
 import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, StoreSettings } from "../types";
+import { BoxPhotosCheck, ConditionFields } from "./ConditionFields";
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
@@ -1114,10 +1115,14 @@ function ProductDrawer({
     maxPer: p.maxPerCustomer ? String(p.maxPerCustomer) : "",
     series: p.series ?? "",
     character: p.character ?? "",
+    version: p.version ?? "",
     maker: p.manufacturer ?? "",
     line: p.productLine ?? "",
     type: p.productType ?? "",
     jan: p.janCode ?? "",
+    condition: p.condition ?? "",
+    boxCondition: p.boxCondition ?? "",
+    photosShowBox: p.photosShowBox ?? false,
     categoryId: p.categoryId ?? "",
   });
   const manual = p.source === "manual";
@@ -1179,9 +1184,15 @@ function ProductDrawer({
         max_per_customer: maxPer ?? "",
         series: form.series.trim(),
         character: form.character.trim(),
+        product_version: form.version.trim(),
         manufacturer: form.maker.trim(),
         product_line: form.line.trim(),
         product_type: form.type.trim(),
+        ...(isOn("productCondition") && {
+          condition: form.condition,
+          box_condition: form.boxCondition,
+          photos_show_box: form.photosShowBox,
+        }),
         jan_code: form.jan.trim(),
         category_id: form.categoryId || null,
         ...(packedSize && packedSizeColumns(packedSize)),
@@ -1194,9 +1205,13 @@ function ProductDrawer({
         maxPerCustomer: maxPer,
         series: form.series.trim() || null,
         character: form.character.trim() || null,
+        version: form.version.trim() || null,
         manufacturer: form.maker.trim() || null,
         productLine: form.line.trim() || null,
         productType: form.type.trim() || null,
+        condition: form.condition || null,
+        boxCondition: form.boxCondition || null,
+        photosShowBox: form.photosShowBox,
         janCode: form.jan.trim() || null,
         categoryId: form.categoryId || null,
         ...packedSize,
@@ -1406,6 +1421,9 @@ function ProductDrawer({
                   ? null
                   : p.category,
               series: form.series.trim() || null,
+              character: form.character.trim() || null,
+              version: form.version.trim() || null,
+              productType: form.type.trim() || null,
               janCode: form.jan.trim() || null,
               compareAtCents: compare && Number.isFinite(compare) ? compare : null,
               releaseMonth: form.release || null,
@@ -1499,6 +1517,13 @@ function ProductDrawer({
               <small className="ad-muted">Pick a name already in use when one fits, so a character is spelled one way.</small>
             </label>
             <label className="ad-field">
+              <span className="ad-field__top">
+                Version <small>optional</small>
+              </span>
+              <input className="sh-input" maxLength={80} placeholder="e.g. Flower Dress" value={form.version} onChange={set("version")} />
+              <small className="ad-muted">The version its box names. A figure's card reads "Character, Version".</small>
+            </label>
+            <label className="ad-field">
               Maker
               <input className="sh-input" maxLength={120} placeholder="e.g. Banpresto" value={form.maker} onChange={set("maker")} />
             </label>
@@ -1518,6 +1543,16 @@ function ProductDrawer({
               />
               <ProductTypeOptions />
             </label>
+            {isOn("productCondition") && (
+              <>
+                <ConditionFields
+                  condition={form.condition}
+                  boxCondition={form.boxCondition}
+                  onChange={(picked) => setForm((f) => ({ ...f, ...picked }))}
+                />
+                <BoxPhotosCheck checked={form.photosShowBox} onChange={(photosShowBox) => setForm((f) => ({ ...f, photosShowBox }))} />
+              </>
+            )}
             <label className="ad-field">
               JAN code
               <input className="sh-input" inputMode="numeric" value={form.jan} onChange={set("jan")} />

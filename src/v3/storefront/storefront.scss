@@ -2425,6 +2425,7 @@ h1.sf-hero__eyebrow {
 // gallery: thumbs column + stage (desktop), swipe strip + dots (phones)
 .sf-pp__gallery {
   display: flex;
+  flex-wrap: wrap; // the box caption takes a line of its own under the photos
   gap: 12px;
   position: sticky;
   top: calc(var(--header-h) + 16px);
@@ -2484,6 +2485,9 @@ h1.sf-hero__eyebrow {
   overflow: hidden;
   background: var(--surface2);
   display: grid;
+  // the row is the square's height: left to its content it grew to a tall photo's own height, which was then cut off instead of framed,
+  // and dragging it showed nothing new
+  grid-template-rows: 100%;
   place-items: center;
   position: relative;
 }
@@ -2571,6 +2575,56 @@ h1.sf-hero__eyebrow {
 .sf-pp__stage:hover .sf-pp__zoomhint {
   opacity: 1;
 }
+// flag "fullPhoto": the button that opens the enlarged view, always in sight; the drag hint moves above it
+.sf-pp__zoomhint--drag {
+  bottom: 64px;
+}
+.sf-pp__full {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.sf-pp__boxproof {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text2);
+  svg {
+    flex: none;
+  }
+  // centred under the photo, not under the thumbs beside it (80px and the gap)
+  .sf-pp__thumbs ~ & {
+    padding-left: 92px;
+  }
+}
 
 .sf-lightbox {
   position: fixed;
@@ -2628,6 +2682,72 @@ h1.sf-hero__eyebrow {
     color: var(--white);
     font-size: 13px;
     font-weight: 700;
+  }
+}
+
+// flag "fullPhoto": the photo is moved by the fingers on it (FullPhoto.tsx), and the controls can lie on a bright photo, so they are solid
+.sf-lightbox--full {
+  .sf-lightbox__close,
+  .sf-lightbox__arrow,
+  .sf-lightbox__count {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+  }
+  .sf-lightbox__arrow:hover {
+    background: var(--surface2);
+  }
+  .sf-lightbox__count {
+    padding: 4px 11px;
+    border-radius: 999px;
+  }
+  // phones: beside the count, off the photo
+  @media (max-width: 900px) {
+    .sf-lightbox__arrow {
+      top: auto;
+      bottom: 8px;
+      width: 44px;
+      height: 44px;
+      transform: none;
+    }
+  }
+}
+.sf-full {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  &__photo {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    animation: sh-fade 0.15s;
+    transition: transform 0.2s ease-out;
+    // the size it has until its shape is known, and always for a cut-out (FullPhoto.tsx WIDEST and TALLEST)
+    img {
+      display: block;
+      max-width: min(1200px, 94vw);
+      max-height: calc(100dvh - 128px);
+      border-radius: 0;
+      cursor: inherit;
+    }
+    &.is-fitted img {
+      position: absolute;
+      max-width: none;
+      max-height: none;
+    }
+    &.is-zoomed {
+      cursor: grab;
+    }
+    &.is-held {
+      transition: none;
+    }
+    &.is-held.is-zoomed {
+      cursor: grabbing;
+    }
   }
 }
 
@@ -3111,7 +3231,14 @@ h1.sf-hero__eyebrow {
   }
   .sf-pp__gallery {
     position: static;
-    flex-direction: column-reverse;
+    flex-flow: column-reverse nowrap;
+  }
+  .sf-pp__boxproof {
+    flex: none;
+    order: -1; // the column is reversed: first is under the photos
+    .sf-pp__thumbs ~ & {
+      padding-left: 0;
+    }
   }
   .sf-pp__thumbs {
     display: none;
@@ -3134,6 +3261,10 @@ h1.sf-hero__eyebrow {
   .sf-pp__arrow,
   .sf-pp__zoomhint {
     display: none;
+  }
+  // above the dots, however many there are
+  .sf-pp__full {
+    bottom: 28px;
   }
   .sf-pp__dots {
     display: flex;

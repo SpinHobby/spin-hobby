@@ -5,8 +5,7 @@ import { isOn } from "../../features";
 import { ProductPointsLine } from "../rewards/ProductPointsLine";
 import { HolidayNotice } from "../HolidayNotice";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { CategoryTree } from "../categoryTree";
@@ -25,18 +24,12 @@ import {
 } from "../format";
 import { useAuth } from "../hooks";
 import { HEART_ART } from "../mascots";
-import {
-  markJustOn,
-  useFlash,
-  useImageWait,
-  useModalFocus,
-  usePresence,
-  useSlidingIndicator,
-  type ToastInput,
-} from "../../components/hooks";
+import { markJustOn, useFlash, useImageWait, usePresence, useSlidingIndicator, type ToastInput } from "../../components/hooks";
 import { DrawnCheck } from "../../components/shop/ProductCards";
+import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
+import { conditionRows, showsActualBox } from "../productConditions";
 import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
@@ -45,11 +38,10 @@ import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
 import { ProductCard, type CardActions, PriceTag } from "./ProductViews";
 import { askHref, noPrice } from "../../components/shop/priceOnRequest";
 import {
-  photo,
   isCutout,
   productPhoto,
   frameOf,
-  frameStyle,
+  framedPhoto,
   defaultFrame,
   dragFrame,
   canDrag,
@@ -64,7 +56,10 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { relatedPicks, relatedSearches } from "./relatedPicks";
 import { SoldSimilar } from "./SoldSimilar";
 import { ReachRow } from "./ReachRow";
+import { ShippingEstimate } from "./ShippingEstimate";
 import { TrustLine } from "./TrustLine";
+import { ProductHeading } from "./ProductHeading";
+import { Lightbox } from "./Lightbox";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
 import { useReviews, type ReviewSummary } from "./reviewData";
@@ -74,7 +69,7 @@ import { BOTTOM_ROOM_EVENT } from "./bottomRoom";
 // a product's 3D viewer (flag product3d) is fetched when a shopper opens it, not with every page
 const ModelDialog = lazy(() => import("./ModelDialog").then((m) => ({ default: m.ModelDialog })));
 
-/** The item's condition by the build's rule (src/seo/condition.js), from its name, category (and the category's path) and description. */
+/** The item's condition by the build's rule (src/seo/condition.js), from what staff chose, its name, category (and the category's path) and description. */
 const conditionOf = (p: Product, categoryPathText: string | null) => itemCondition({ ...p, categoryPath: categoryPathText });
 
 // Keep in sync with productJsonLd() in scripts/generate-seo.mjs.
@@ -400,15 +395,17 @@ function ancestorId(tree: CategoryTree, id: string, up: number) {
  * One big product photo. A photo with more picture than its square shows (a tall figure: it starts at the face) can be dragged to see
  * the rest, with a mouse or a finger; a plain click or tap still enlarges it. On phones a sideways swipe still moves between photos.
  */
-function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
-  const fit = usePhotoFit(isCutout(p, src) ? null : src);
+export function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: number; active: boolean; onOpen: () => void }) {
+  const cutout = isCutout(p, src);
+  const fit = usePhotoFit(cutout ? null : src);
   const saved = frameOf(p, src);
   const [moved, setMoved] = useState<PhotoFrame | null>(null);
   const frame = moved ?? saved ?? defaultFrame(fit);
   const drag = useRef<{ x: number; y: number; start: PhotoFrame; far: boolean } | null>(null);
   const can = fit ? canDrag(fit, frame.zoom) : { x: false, y: false };
   const pannable = can.x || can.y;
-  const base = productPhoto(p, src, 1000);
+  // framed as the shopper left it: a larger copy that arrives later (a bigger window, a slow connection) keeps the photo where it was dragged
+  const base = framedPhoto(src, 1000, cutout, moved ?? saved, p.id);
   // how wide the square is on this screen: the photo is fetched big enough for it, its zoom and the screen's pixel density (spin-hobby#110)
   const [shown, setShown] = useState<number | null>(null);
   const measure = useRef<ResizeObserver | null>(null);
@@ -460,9 +457,8 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
       <img
         {...base}
         {...photoSources(src, shown ?? "min(100vw, 760px)", frameScale(fit, frame))}
-        // this photo's position follows the shopper's drag (React state), so the shared on-the-page hook must not reset it
-        ref={undefined}
-        style={{ ...base.style, ...(frameStyle(frame, fit) as CSSProperties) }}
+        // the big photo of a cut-out stays the plain picture over its background, not the blended copy the cards show (photo.ts photo)
+        ref={cutout ? undefined : base.ref}
         alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
         loading={n === 0 ? "eager" : "lazy"}
         // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
@@ -474,7 +470,7 @@ function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; n: numb
   );
 }
 
-function Gallery({ p }: { p: Product }) {
+export function Gallery({ p }: { p: Product }) {
   const images = p.images;
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -508,6 +504,8 @@ function Gallery({ p }: { p: Product }) {
 
   // Phones swipe a scroll-snap strip; keep the dots in step with it.
   const onScroll = () => {
+    // turning the phone moves the strip under the full photo: the photo being looked at stays
+    if (zoom && isOn("fullPhoto")) return;
     const el = stripRef.current;
     if (el) setI(Math.round(el.scrollLeft / el.clientWidth));
   };
@@ -516,6 +514,13 @@ function Gallery({ p }: { p: Product }) {
     setI(n);
     const el = stripRef.current;
     if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: n * el.clientWidth, behavior: "smooth" });
+  };
+
+  const closeZoom = () => {
+    setZoom(false);
+    // the phone's strip of photos comes back at the one last looked at
+    const el = stripRef.current;
+    if (isOn("fullPhoto") && el) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
   };
 
   const s = normalizeStatus(p.status);
@@ -618,109 +623,38 @@ function Gallery({ p }: { p: Product }) {
             </div>
           </>
         )}
-        <span className="sf-pp__zoomhint" aria-hidden>
-          {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
-        </span>
+        {isOn("fullPhoto") ? (
+          <>
+            {canPanAny && (
+              <span className="sf-pp__zoomhint sf-pp__zoomhint--drag" aria-hidden>
+                Drag to see more
+              </span>
+            )}
+            <button type="button" className="sf-pp__full" aria-haspopup="dialog" onClick={() => setZoom(true)}>
+              <ShopIcon name="expand" />
+              Full photo
+            </button>
+          </>
+        ) : (
+          <span className="sf-pp__zoomhint" aria-hidden>
+            {canPanAny ? "Drag to see more · click to enlarge" : "⤢ Click to enlarge"}
+          </span>
+        )}
         {turn}
       </div>
-      {zoom && (
-        <Lightbox
-          images={images}
-          cutouts={p.cutouts}
-          productId={p.id}
-          index={i}
-          name={p.name}
-          onIndex={go}
-          onClose={() => setZoom(false)}
-        />
+      {isOn("productCondition") && showsActualBox(p) && (
+        <p className="sf-pp__boxproof">
+          <ShopIcon name="box" size={18} />
+          Photos show the actual sealed box you will receive
+        </p>
       )}
+      {zoom && <Lightbox images={images} cutouts={p.cutouts} productId={p.id} index={i} name={p.name} onIndex={go} onClose={closeZoom} />}
     </div>
   );
 }
 
-function Lightbox({
-  images,
-  cutouts,
-  productId,
-  index,
-  name,
-  onIndex,
-  onClose,
-}: {
-  images: string[];
-  cutouts?: string[];
-  /** The product, for the background its transparent photos show on. */
-  productId?: string;
-  index: number;
-  name: string;
-  onIndex: (n: number) => void;
-  onClose: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  // opened from one photo and closed on another: the first is hidden by then, so focus goes to the one now showing
-  useModalFocus(box, { onClose, fallback: () => document.querySelector<HTMLElement>(".sf-pp__slide.is-active") });
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") onIndex(index - 1);
-      if (e.key === "ArrowRight") onIndex(index + 1);
-    };
-    window.addEventListener("keydown", keys);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", keys);
-    };
-  }, [index, onIndex]);
-  // drawn at the top of the site's own root, as the 3D view is: inside the sticky photo column the page header covered its Close button
-  return createPortal(
-    <div ref={box} className="sf-lightbox" role="dialog" aria-modal="true" aria-label={`${name} photos`} onClick={onClose}>
-      <img
-        {...photo(images[index], 1600, isCutout({ cutouts }, images[index]), productId)}
-        // the enlarged photo fills up to the whole window: the copy that is sharp at that size on this screen
-        {...photoSources(images[index], "min(100vw, 100vh)")}
-        alt={`${name}, photo ${index + 1} of ${images.length}`}
-        onClick={(e) => e.stopPropagation()}
-      />
-      <button data-autofocus type="button" className="sf-lightbox__close" onClick={onClose} aria-label="Close">
-        ×
-      </button>
-      {images.length > 1 && (
-        <>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--prev"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index - 1);
-            }}
-            aria-label="Previous photo"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="sf-lightbox__arrow sf-lightbox__arrow--next"
-            onClick={(e) => {
-              e.stopPropagation();
-              onIndex(index + 1);
-            }}
-            aria-label="Next photo"
-          >
-            ›
-          </button>
-          <span className="sf-lightbox__count">
-            {index + 1} / {images.length}
-          </span>
-        </>
-      )}
-    </div>,
-    document.querySelector(".sh") ?? document.body,
-  );
-}
-
 // ---------------------------------------------------------------- buy box
-function BuyBox({
+export function BuyBox({
   p,
   a,
   inCartQty,
@@ -947,22 +881,28 @@ function BuyBox({
 
   return (
     <div className="sf-pp__buy">
-      <div className="sf-pp__eyebrow">
-        {p.series && (
-          <Link className="sf-link" to={seriesPath(p.series)}>
-            {p.series}
-          </Link>
-        )}
-        {p.category &&
-          (onCategory ? (
-            <button type="button" className="sf-link" onClick={onCategory}>
-              {p.category}
-            </button>
-          ) : (
-            <span>{p.category}</span>
-          ))}
-      </div>
-      <h1 className="sh-display sf-pp__name">{p.name}</h1>
+      {isOn("productHeading") ? (
+        <ProductHeading p={p} />
+      ) : (
+        <>
+          <div className="sf-pp__eyebrow">
+            {p.series && (
+              <Link className="sf-link" to={seriesPath(p.series)}>
+                {p.series}
+              </Link>
+            )}
+            {p.category &&
+              (onCategory ? (
+                <button type="button" className="sf-link" onClick={onCategory}>
+                  {p.category}
+                </button>
+              ) : (
+                <span>{p.category}</span>
+              ))}
+          </div>
+          <h1 className="sh-display sf-pp__name">{p.name}</h1>
+        </>
+      )}
       <RatingLine summary={reviews} />
       {p.janCode && <div className="sf-pp__sku">JAN {p.janCode}</div>}
 
@@ -1137,6 +1077,15 @@ function BuyBox({
         )}
       </ul>
 
+      {isOn("shippingEstimate") && s !== "out" && !noPrice(p) && (
+        <ShippingEstimate
+          label={`Estimate shipping for ${n === 1 ? "this item" : `${n} of this item`}`}
+          items={[{ variationId: p.variationId, quantity: n }]}
+          currency={a.currency}
+          besideCart={cartSubtotal > 0}
+        />
+      )}
+
       {stickyLayer.mounted && (
         <div
           ref={stickyRef}
@@ -1192,13 +1141,17 @@ function savedCheckoutEmail(): string | null {
 }
 
 // ---------------------------------------------------------------- details
-function Details({ p, currency }: { p: Product; currency: Currency }) {
+export function Details({ p, currency }: { p: Product; currency: Currency }) {
   const rows: [string, string][] = [
+    // the breadcrumb cuts a long name short, so a shortened heading leaves the whole of it here
+    ["Full name", isOn("productHeading") && pageHeading(p) !== p.name ? p.name : ""],
     ["Series", p.series ?? ""],
     ["Character", p.character ?? ""],
+    ["Version", isOn("productHeading") ? (p.version ?? "") : ""],
     ["Maker", p.manufacturer ?? ""],
     ["Product line", p.productLine ?? ""],
     ["Type", p.productType ?? ""],
+    ...(isOn("productCondition") ? conditionRows(p) : []),
     ["Category", p.category ?? ""],
     ["Release", p.releaseMonth ? monthLabel(p.releaseMonth) : ""],
     ["Order by", normalizeStatus(p.status) === "pre" && p.orderByDate ? dayLabel(p.orderByDate) : ""],
