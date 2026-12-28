@@ -20,8 +20,8 @@ import { voidLabelWords, type Label } from "./shippingLabel";
  * but Put items back on sale, and the owner-only ones show disabled for staff.
  * A label already bought for a parcel that has not left (`label`) is not refunded with the order: the dialogs and the message afterwards
  * say so, and the drawer then stays open on the label instead of closing.
- * Each dialog sends one request key for as long as it is open, so a double press or a retry never refunds twice (POST
- * /admin/orders/:id/refund, /cancel and /restock, spin-hobby-server OrderRefundsService).
+ * Each dialog keeps its request key until the server says how that request ended, so a double press or a retry never refunds twice (POST
+ * /admin/orders/:id/refund, /cancel and /restock, spin-hobby-server OrderRefundsService; useRefundRequest).
  */
 
 /** The admin's order with what the server says was refunded so far, and when its items went back on sale. */
@@ -34,6 +34,8 @@ type RefundableOrder = Order & {
 interface RefundAnswer {
   status: Order["status"];
   customerEmailed?: boolean;
+  /** What this refund itself gave back; `refundedCents` is everything so far. */
+  amountCents?: number;
   refundedCents?: number;
   remainingCents?: number;
   restocked?: boolean;
@@ -65,6 +67,33 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went
 const via = (o: RefundableOrder) =>
   o.provider_payment_id === `test-${o.id}` ? "a test payment (no money moved)" : o.provider === "square" ? "Square" : "PayPal";
 
+const codeOf = (e: unknown) => (e as { payload?: { code?: string } } | null)?.payload?.code;
+/** An earlier refund had gone through, so this one was not made: the message names its amount, and what is left has changed. */
+const wasEarlier = (e: unknown) => codeOf(e) === "EARLIER_REFUND_COMPLETED";
+
+/**
+ * Sends a dialog's refund or cancel with its request key. The key changes only once the server says how the request it stands for
+ * ended: refused for certain (no money moved, so this press is sent once more as a new request), or refunded earlier (told to staff,
+ * who decide again). After a lost answer or an unconfirmed refund it stays the same, or the next press could refund twice.
+ */
+function useRefundRequest(path: string) {
+  const [key, setKey] = useState(newKey);
+  const post = (body: object, requestKey: string) =>
+    api<RefundAnswer>(path, { method: "POST", body: JSON.stringify({ ...body, requestKey }) });
+  return async (body: object) => {
+    try {
+      return await post(body, key);
+    } catch (e) {
+      const refused = codeOf(e) === "REFUND_REFUSED";
+      if (!refused && !wasEarlier(e)) throw e;
+      const next = newKey();
+      setKey(next);
+      if (!refused) throw e;
+      return post(body, next);
+    }
+  };
+}
+
 const unitCount = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
 /** Where the units went when some went to waiting orders, one part for each order and one for those on sale; null when none did. */
 function unitsWentParts({ unitsWent }: RefundAnswer) {
@@ -79,6 +108,7 @@ function unitsWentParts({ unitsWent }: RefundAnswer) {
 /** The flash after a refund or cancel: what happened to the money, the stock and the email. */
 function outcome(res: RefundAnswer, what: string, label: Label | null) {
   const parts = [what];
+  if (res.amountCents) parts.push(`${money(res.amountCents)} refunded`);
   if (res.replayed) parts.push("already done, nothing refunded twice");
   const went = unitsWentParts(res);
   if (went) parts.push(...went);
@@ -160,6 +190,7 @@ export function OrderMoneyActions({
           order={order}
           label={label}
           provider={provider}
+          reread={() => update({})}
           onClose={() => setOpen("")}
           onDone={(res) => {
             update({ status: res.status, refunded_cents: res.refundedCents ?? order.refunded_cents });
@@ -188,6 +219,7 @@ export function OrderMoneyActions({
           order={order}
           label={label}
           provider={provider}
+          reread={() => update({})}
           onClose={() => setOpen("")}
           onDone={(res) => {
             update({ status: res.status, refunded_cents: res.refundedCents ?? order.refunded_cents });
@@ -215,21 +247,26 @@ function RefundDialog({
   order,
   label,
   provider,
+  reread,
   onClose,
   onDone,
 }: {
   order: RefundableOrder;
   label: Label | null;
   provider: string;
+  /** Reads the order again, for what is left to refund. */
+  reread: () => void;
   onClose: () => void;
   onDone: (res: RefundAnswer) => void;
 }) {
   const left = leftToRefund(order);
   const refunded = order.refunded_cents ?? 0;
-  const [key] = useState(newKey);
+  const send = useRefundRequest(`/admin/orders/${order.id}/refund`);
   const [how, setHow] = useState<"all" | "part">("all");
   const [amountText, setAmountText] = useState("");
   const [restock, setRestock] = useState(!shipped(order) && !stockWasShort(order));
+  /** The last try's answer may have been lost, so it may have refunded: after this window the order is read again for what is left. */
+  const [unanswered, setUnanswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -251,30 +288,33 @@ function RefundDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<RefundAnswer>(`/admin/orders/${order.id}/refund`, {
-        method: "POST",
-        body: JSON.stringify({
-          // always the amount on the button: if what is left changed meanwhile, the server refuses rather than refund a different sum
-          amountCents: amount,
-          restock: completes && restock,
-          requestKey: key,
-        }),
-      });
-      onDone(res);
+      // always the amount on the button: if what is left changed meanwhile, the server refuses rather than refund a different sum
+      onDone(await send({ amountCents: amount, restock: completes && restock }));
     } catch (e) {
       setError(errMsg(e));
+      setUnanswered(!codeOf(e));
+      if (wasEarlier(e)) {
+        // what was typed was meant before that refund was known: staff type the next amount anew
+        setAmountText("");
+        reread();
+      }
       setBusy(false);
     }
+  };
+
+  const close = () => {
+    if (unanswered) reread();
+    onClose();
   };
 
   return (
     <Dialog
       title={`Refund order #${order.id}`}
-      onClose={busy ? () => undefined : onClose}
+      onClose={busy ? () => undefined : close}
       dismissable={!busy}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={close} disabled={busy}>
             Don't refund
           </Button>
           <Button variant="danger" onClick={submit} disabled={!valid} loading={busy}>
@@ -352,16 +392,19 @@ function CancelDialog({
   order,
   label,
   provider,
+  reread,
   onClose,
   onDone,
 }: {
   order: RefundableOrder;
   label: Label | null;
   provider: string;
+  /** Reads the order again, for what is left to refund. */
+  reread: () => void;
   onClose: () => void;
   onDone: (res: RefundAnswer) => void;
 }) {
-  const [key] = useState(newKey);
+  const send = useRefundRequest(`/admin/orders/${order.id}/cancel`);
   const [restock, setRestock] = useState(!stockWasShort(order));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -372,13 +415,10 @@ function CancelDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<RefundAnswer>(`/admin/orders/${order.id}/cancel`, {
-        method: "POST",
-        body: JSON.stringify(unpaid ? {} : { restock, requestKey: key }),
-      });
-      onDone(res);
+      onDone(await send(unpaid ? {} : { restock }));
     } catch (e) {
       setError(errMsg(e));
+      if (wasEarlier(e)) reread();
       setBusy(false);
     }
   };
