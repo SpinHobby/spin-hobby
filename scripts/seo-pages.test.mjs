@@ -1,7 +1,7 @@
 // Tests for what the prebuilt product pages (scripts/generate-seo.mjs) tell search engines, against the app's own sources.
 // Run with `npm run test:seo`.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,8 +43,9 @@ test("index.html names <title> exactly once, so the prebuilt pages keep their sc
   assert.equal(template.split("</title>").length - 1, 1);
 });
 
-/** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader. */
-async function buildSite(t, { products, categories = [] }) {
+/** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader.
+ *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. */
+async function buildSite(t, { products, categories = [], appEnv = "" }) {
   const answers = {
     "/products/feed": { items: products },
     "/products": { items: products },
@@ -69,12 +70,12 @@ async function buildSite(t, { products, categories = [] }) {
     writeFileSync(join(folder, to), readFileSync(new URL(from, import.meta.url)));
   const build = spawn(process.execPath, [fileURLToPath(new URL("./generate-seo.mjs", import.meta.url))], {
     cwd: folder,
-    env: { ...process.env, VITE_API_URL: `http://127.0.0.1:${api.address().port}`, VITE_APP_ENV: "", VITE_SITE_URL: "", CONTEXT: "" },
+    env: { ...process.env, VITE_API_URL: `http://127.0.0.1:${api.address().port}`, VITE_APP_ENV: appEnv, VITE_SITE_URL: "", CONTEXT: "" },
     stdio: "ignore",
   });
   assert.equal(await new Promise((done) => build.on("close", done)), 0);
-  return (path) => {
-    const html = readFileSync(join(folder, "dist", `${path}.html`), "utf8");
+  const page = (path) => {
+    const html = page.html(path);
     const text = (pattern) => pattern.exec(html)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");
     return {
       title: text(/<title>(.*?)<\/title>/s),
@@ -83,6 +84,10 @@ async function buildSite(t, { products, categories = [] }) {
       intro: text(/<\/h1><p>(.*?)<\/p>/s),
     };
   };
+  page.html = (path) => readFileSync(join(folder, "dist", `${path}.html`), "utf8");
+  page.exists = (path) => existsSync(join(folder, "dist", `${path}.html`));
+  page.sitemap = () => readFileSync(join(folder, "dist", "sitemap.xml"), "utf8");
+  return page;
 }
 
 // src/v3/storefront/landing.spec.ts expects the same titles and descriptions of the app.
@@ -149,3 +154,37 @@ test("a category uses its own copy, any other the general pattern, and a section
   });
   assert.equal(page("/category/figures").canonical, "https://spinhobby.com/figures");
 });
+
+// Flag "organizerPage": what each site's build should do is read from src/features.ts, so turning the flag on for the live site
+// doesn't break these.
+const organizerFlag = /organizerPage: \{ local: \w+, staging: (\w+), production: (\w+) \}/.exec(
+  readFileSync(new URL("../src/features.ts", import.meta.url), "utf8"),
+);
+for (const { site, appEnv, on, address } of [
+  { site: "staging", appEnv: "staging", on: organizerFlag[1] === "true", address: "https://spin-hobby-staging.netlify.app" },
+  { site: "live", appEnv: "", on: organizerFlag[2] === "true", address: "https://spinhobby.com" },
+])
+  test(`${site} site, organizerPage ${on ? "on" : "off"}: /organizers is built and in the sitemap only while on`, async (t) => {
+    const page = await buildSite(t, { products: [product], appEnv });
+    // the other help pages are there either way
+    assert.equal(page.exists("/sold"), true);
+    assert.ok(page.sitemap().includes(`<loc>${address}/sold</loc>`));
+
+    assert.equal(page.exists("/organizers"), on);
+    assert.equal(page.sitemap().includes("/organizers"), on);
+    if (!on) return;
+    assert.ok(page.sitemap().includes(`<loc>${address}/organizers</loc>`));
+    const { title, description, canonical, intro } = page("/organizers");
+    assert.equal(title, "For event organizers | Spin Hobby");
+    assert.equal(canonical, `${address}/organizers`);
+    assert.match(intro, /^We are a shop in Calgary, Alberta\. /);
+    // the rest of its text: the shop's sections, the events and sold pages, and how to write to us
+    const html = page.html("/organizers");
+    const { sections } = JSON.parse(readFileSync(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
+    for (const path of [...sections.map((s) => s.path), "/events", "/sold"]) assert.ok(html.includes(`<a href="${path}">`), path);
+    assert.match(html, /<h2>Talk to us<\/h2><p>[^<]+@[^<]+<\/p>/);
+    // the app sets the same title and description when it starts
+    const app = readFileSync(new URL("../src/v3/organizers/Organizers.tsx", import.meta.url), "utf8");
+    assert.ok(app.includes(`title: "${title}"`));
+    assert.ok(app.includes(`"${description}"`));
+  });
