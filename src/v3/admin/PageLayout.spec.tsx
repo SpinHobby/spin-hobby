@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { api } from "../../lib/api";
-import { DEFAULT_LAYOUT, type StorefrontLayout } from "../storefront/layout";
+import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type LayoutSection, type StorefrontLayout } from "../storefront/layout";
 import { PageLayoutCard } from "./PageLayout";
 import type { Ctx } from "./Screens";
 
@@ -29,6 +29,46 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+});
+
+describe("the order of the blocks in Page layout", () => {
+  const listed = () => screen.getAllByRole("button", { name: /^Move .* up$/ }).map((b) => b.getAttribute("aria-label")!.slice(5, -3));
+  const sentOrder = () => sent().sections.map((s) => s.id);
+  /** The default as shoppers get it with both flags on (homeSections). */
+  const shown = ["hero", "trust", "preorders", "lists", "fresh", "series", "recent", "under35", "events", "shop", "sold", "about"];
+  const flags = (...on: string[]) => vi.spyOn(features, "isOn").mockImplementation((feature) => on.includes(feature));
+
+  it("starts as shoppers see it, with nothing to save", () => {
+    flags("priceEntries", "eventsBand");
+    show();
+    expect(listed()).toEqual(shown.map((id) => SECTION_LABELS[id as LayoutSection].name));
+    expect(save().disabled).toBe(true);
+  });
+
+  it("moves only the block that was moved", async () => {
+    flags("priceEntries", "eventsBand");
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Move Recently sold up" }));
+    fireEvent.click(save());
+    await waitFor(() => expect(api).toHaveBeenCalled());
+    const order = shown.map((id) => (id === "shop" ? "sold" : id === "sold" ? "shop" : id));
+    expect(sentOrder()).toEqual(order);
+    expect(homeSections(sent().sections).map((s) => s.id)).toEqual(order);
+  });
+
+  it("goes back to the order shoppers get with Use the default", () => {
+    flags("priceEntries", "eventsBand");
+    show({ sections: [...DEFAULT_LAYOUT.sections].reverse() });
+    fireEvent.click(screen.getByRole("button", { name: "Use the default" }));
+    expect(listed()).toEqual(shown.map((id) => SECTION_LABELS[id as LayoutSection].name));
+  });
+
+  it("is the saved order while the flags are off", () => {
+    flags();
+    show();
+    expect(listed()).toEqual(DEFAULT_LAYOUT.sections.map((s) => SECTION_LABELS[s.id].name));
+    expect(save().disabled).toBe(true);
+  });
 });
 
 describe("the sponsor badge in Page layout", () => {

@@ -647,7 +647,8 @@
   gap: 8px;
   &__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    // wide enough for four round buttons in a row (__actions); more go on a second row
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     gap: 8px;
     &.is-single {
       grid-template-columns: 1fr;
@@ -683,9 +684,12 @@
   }
   &__actions {
     position: absolute;
+    left: 4px;
     right: 4px;
     top: 4px;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 4px;
     button {
       width: 24px;
@@ -1798,6 +1802,10 @@
 }
 
 // Tick boxes on photos, and the select-all line in the options box.
+// The photo's buttons stay clear of its tick box.
+.ad-photos__pick ~ .ad-photos__actions {
+  left: 34px;
+}
 .ad-photos__pick {
   position: absolute;
   top: 6px;
@@ -2928,11 +2936,6 @@
   gap: 6px 14px;
   font-size: 13px;
 }
-// beside "Transparent": "Positioned" (moved or zoomed in its square on the shop)
-.ad-photos__clear--right {
-  left: auto;
-  right: 6px;
-}
 .ad-photos__clear {
   position: absolute;
   bottom: 6px;
@@ -2945,6 +2948,14 @@
   font:
     700 11px/1.5 system-ui,
     sans-serif;
+}
+// "Positioned" (moved or zoomed in its square on the shop): on the right, above the eBay button when there is one
+.ad-photos__clear--right {
+  left: auto;
+  right: 6px;
+}
+.ad-photos__ebay ~ .ad-photos__clear--right {
+  bottom: 30px;
 }
 .ad-photos__ebay {
   position: absolute;
