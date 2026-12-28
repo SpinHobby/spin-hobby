@@ -45,7 +45,7 @@ export function PayPalPay({
       <PayPalButtons
         style={{ layout: "vertical", shape: "rect", label: "pay", height: 46 }}
         disabled={off}
-        forceReRender={[disabled]} // not `charging`: turning them off for a payment they started doesn't make them again
+        // no forceReRender: the buttons are drawn once, and always call the callbacks of the latest render (Payments.spec.tsx)
         // PayPal still reports a press on buttons that are off: like any button that is off, it does nothing
         onClick={(_data, actions) => (!off && onPress() ? actions.resolve() : actions.reject())}
         createOrder={() => createOrder()}
@@ -120,6 +120,7 @@ function loadScript(src: string) {
 export function SquarePay({
   config,
   disabled,
+  repricing,
   describedBy,
   amountLabel,
   amountCents,
@@ -130,6 +131,8 @@ export function SquarePay({
 }: {
   config: CheckoutConfig;
   disabled: boolean;
+  /** Paying is off only until the fresh totals are in: the button says so. */
+  repricing: boolean;
   /** The id of what says why paying is off (an earlier payment being checked, details missing), for screen readers. */
   describedBy?: string;
   amountLabel: string;
@@ -314,7 +317,7 @@ export function SquarePay({
         aria-describedby={describedBy}
         onClick={submit}
       >
-        {busy ? "Processing…" : `Pay ${amountLabel}`}
+        {busy ? "Processing…" : repricing && ready ? "Updating totals…" : `Pay ${amountLabel}`}
       </button>
     </div>
   );
