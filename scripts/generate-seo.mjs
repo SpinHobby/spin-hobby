@@ -18,7 +18,7 @@ import { seriesText } from "../src/seo/seriesText.js";
 import { shopDay } from "../src/shopTime.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
 import { notFoundRules, withRules } from "./seo-rules.mjs";
-import { titleFonts } from "./font-loading.mjs";
+import { featureOn, titleFonts } from "./font-loading.mjs";
 
 const DIST = join(process.cwd(), "dist");
 // Keep in step with DEFAULT_API in src/lib/api.ts.
@@ -673,6 +673,8 @@ async function main() {
   } catch {
     /* the general sentence below */
   }
+  // flag "organizerPage": while it is off for this build (`vite build`, just before this step) the app has no such page either
+  const organizerPage = await featureOn("organizerPage", { command: "build", mode: "production" });
   const staticPages = [
     {
       path: "/events",
@@ -694,6 +696,17 @@ async function main() {
         "Pieces that found a home: Hololive goods, plushies, keychains, acrylic stands, tapestries and figures sold at our convention tables and online.",
       body: soldBody(products),
     },
+    ...(organizerPage
+      ? [
+          {
+            path: "/organizers",
+            title: "For event organizers | Spin Hobby",
+            description:
+              "Spin Hobby is a Calgary shop for authentic, officially licensed anime goods. See our range by product type, the events we have attended and how to reach us.",
+            body: organizersBody(),
+          },
+        ]
+      : []),
     {
       path: "/support",
       title: "Help & Support | Spin Hobby",
@@ -841,6 +854,17 @@ function soldBody(products) {
     "<h1>Sold pieces</h1>",
     `<p>Most of what we bring from Japan is one of a kind. These pieces have found a home, at our convention tables and online. New finds arrive for every event: see ${link("/events", "where we will be next")} or ${link("/new-arrivals", "what just came in")}.</p>`,
     sold.length ? `<ul>${sold.map((p) => `<li>${link(productPath(p), p.name)}</li>`).join("")}</ul>` : "",
+  ].join("");
+}
+
+/** /organizers (flag "organizerPage"): keep in step with src/v3/organizers/Organizers.tsx, the title and description above too. */
+function organizersBody() {
+  return [
+    "<h1>Spin Hobby, a vendor for your event</h1>",
+    "<p>We are a shop in Calgary, Alberta. Since 2022 we have brought authentic, officially licensed figures, plushies, trading cards, acrylic stands, keychains and more to conventions across Western Canada. <strong>Authentic only. No bootlegs, ever.</strong></p>",
+    `<h2>The range</h2><p>We sell more than figures.</p>${sectionLinks()}`,
+    `<h2>Where we have been</h2><p>${link("/events", "See the events page")} · ${link("/sold", "See all sold pieces")}</p>`,
+    `<h2>Talk to us</h2><p>Running an event and looking for vendors? Write to us with the dates, the venue and the table size: ${escapeHtml(SUPPORT_EMAIL)}.</p>`,
   ].join("");
 }
 
