@@ -1795,6 +1795,14 @@ describe("Checkout's confirmation", () => {
     expect(document.title).toBe(CONFIRMED_TITLE);
   });
 
+  it("puts the keyboard on the thank-you after paying, and leaves it alone on a reload", async () => {
+    const page = await pay(fakeShop(), "paid");
+    expect(document.activeElement).toBe(await confirmed());
+    await reload(page);
+    await pass(1000);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("gives the title back to checkout when the buyer returns to the items left", async () => {
     const shop = fakeShop();
     shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
@@ -1961,6 +1969,28 @@ describe("Checkout, when Pay is pressed with details missing", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
     await pressPay();
     await focused(() => byId("co-billing-firstName"));
+    screen.getByText("Fill in your billing address to pay."); // the billing boxes are below it
+  });
+
+  it("says on the button that the totals are being worked out, and neither pays nor keeps a press made meanwhile", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    const button = payButton();
+    const label = button.textContent;
+    const answers: (() => void)[] = [];
+    shop.answer = (asked) => new Promise((resolve) => answers.push(() => resolve(json(200, shop.quote(asked)))));
+    fireEvent.change(box("Postal code"), { target: { value: "T2P 1J9" } });
+    expect(button.textContent).toBe("Updating totals…");
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(button.textContent).toBe("Updating totals…");
+    answers[0]!();
+    await payable();
+    expect(button.textContent).toBe(label);
+    await pass(1000);
+    expect(shop.payments).toBe(0);
   });
 
   it("goes to the phone and the name of whoever picks the order up", async () => {
