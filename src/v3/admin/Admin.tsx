@@ -31,6 +31,7 @@ import { RequestsScreen } from "./Requests";
 import { SearchScreen } from "./SearchScreen";
 import { AuditScreen } from "./Audit";
 import { CategoriesScreen } from "./Categories";
+import { SeriesNamesScreen } from "./SeriesNames";
 import { ImportsScreen } from "./Imports";
 import { PhotosScreen } from "./PhotoQueue";
 import { DescriptionsScreen } from "./Descriptions";
@@ -220,6 +221,7 @@ export default function Admin() {
       {screen === "Catalog health" && <CatalogHealthScreen ctx={ctx} />}
       {screen === "Product lists" && <ProductListsScreen ctx={ctx} />}
       {screen === "Categories" && <CategoriesScreen ctx={ctx} />}
+      {screen === "Series" && <SeriesNamesScreen ctx={ctx} />}
       {screen === "Orders" && <OrdersScreen ctx={ctx} />}
       {screen === "Reviews" && <ReviewsScreen ctx={ctx} />}
       {screen === "Requests" && <RequestsScreen ctx={ctx} />}

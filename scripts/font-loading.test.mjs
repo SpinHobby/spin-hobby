@@ -1,10 +1,23 @@
 // Tests for scripts/font-loading.mjs (flag "fontLoading": the fonts from the shop's own copies). Run with `npm run test:csp`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { build } from "vite";
 import { buildPolicy, inlineHashes } from "./csp.mjs";
-import { FALLBACK, faces, FIRST_SCREEN, fontHead, FONTS_CSS, GOOGLE_BLOCK, japaneseCss, split, titleFonts } from "./font-loading.mjs";
+import {
+  FALLBACK,
+  faces,
+  FIRST_SCREEN,
+  fontHead,
+  fontLoading,
+  FONTS_CSS,
+  GOOGLE_BLOCK,
+  japaneseCss,
+  split,
+  titleFonts,
+} from "./font-loading.mjs";
 import { afterFirstPaint, FONT_RULES, OWN_WORDS, startFonts, turnOnFonts } from "../src/fontLoading.js";
 import vm from "node:vm";
 
@@ -122,6 +135,46 @@ test("flag on: nothing from Google, no font rule for the first paint, japanese.c
   assert.deepEqual(waiting, FONT_RULES);
   // without JavaScript, the whole of fonts.css
   assert.match(head, /<noscript>\s*<link rel="stylesheet" href="\/assets\/fonts\/fonts\.css\?v=\w+" \/>\s*<\/noscript>/);
+});
+
+/** A small site in a temporary folder: one script, and a public folder with a font file and another picture. */
+function smallSite(t) {
+  const root = mkdtempSync(join(tmpdir(), "font-loading-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "public", "assets", "fonts", "family"), { recursive: true });
+  writeFileSync(join(root, "public", "assets", "fonts", "family", "a.woff2"), "wOF2");
+  writeFileSync(join(root, "public", "assets", "mascot.png"), "png");
+  writeFileSync(join(root, "main.js"), "console.log(1);\n");
+  return root;
+}
+
+test("a build with the flag off leaves the shop's own font files out; the next one with the flag on has them", async (t) => {
+  const root = smallSite(t);
+  const font = join("assets", "fonts", "family", "a.woff2");
+  for (const on of [true, false, true]) {
+    await build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [fontLoading(() => on)],
+      build: { outDir: "out", rollupOptions: { input: join(root, "main.js") } },
+    });
+    assert.equal(existsSync(join(root, "out", font)), on, `flag ${on ? "on" : "off"}: the font file`);
+    assert.equal(existsSync(join(root, "out", "assets", "fonts")), on, `flag ${on ? "on" : "off"}: the folder`);
+    assert.equal(existsSync(join(root, "out", "assets", "fonts", "japanese.css")), on, `flag ${on ? "on" : "off"}: japanese.css`);
+    assert.ok(existsSync(join(root, "out", "assets", "mascot.png")), "the rest of public/assets is still published");
+    assert.ok(existsSync(join(root, "public", font)), "public/ itself is not touched");
+  }
+});
+
+test("the dev server removes nothing, flag on or off", async (t) => {
+  const root = smallSite(t);
+  for (const on of [true, false]) {
+    const plugin = fontLoading(() => on);
+    await plugin.configResolved({ command: "serve", root, build: { outDir: "public" } });
+    plugin.writeBundle();
+    assert.ok(existsSync(join(root, "public", "assets", "fonts", "family", "a.woff2")));
+  }
 });
 
 test("the security policy allows the fonts from wherever the head loads them, flag on and off", () => {

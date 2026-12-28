@@ -7,7 +7,7 @@ import * as features from "../../features";
 import type { Product } from "../types";
 import type { HomeData } from "./data";
 import { heldFrom, useHomeRows, withoutRepeats } from "./homeRows";
-import type { LayoutSection } from "./layout";
+import { DEFAULT_LAYOUT, homeSections, type LayoutSection } from "./layout";
 
 const items = (...ids: number[]) => ids.map((id) => ({ id: `p${id}` }) as Product);
 const range = (from: number, count: number) => items(...Array.from({ length: count }, (_, i) => from + i));
@@ -32,6 +32,15 @@ describe("withoutRepeats", () => {
     expect(ids(rows.fresh)).toEqual([3, 7, 8, 9, 10]);
     expect(rows.under35).toEqual([]); // 4, 5 and 6 are left, fewer than four
     expect(ids(rows.ranking)).toEqual([2]);
+  });
+
+  it("lists the newest items once, above the series tiles, in the default layout", () => {
+    const order = homeSections(DEFAULT_LAYOUT.sections).map((s) => s.id);
+    expect(order.indexOf("fresh")).toBeLessThan(order.indexOf("series"));
+    const rows = withoutRepeats(order, { ...found, arrived: range(1, 5), under35: range(3, 8), fresh: range(1, 5) });
+    expect(ids(rows.fresh)).toEqual([1, 2, 3, 4, 5]);
+    expect(rows.arrived).toEqual([]);
+    expect(ids(rows.under35)).toEqual([6, 7, 8, 9, 10]);
   });
 
   it("shows Just arrived only when Added this week does not", () => {
