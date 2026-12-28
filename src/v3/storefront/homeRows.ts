@@ -7,8 +7,8 @@ import type { HomeData } from "./data";
 import type { LayoutSection, StorefrontLayout } from "./layout";
 
 // The home page's product rows and what is in each. With the flag "priceEntries" on, a product is in one of them only: it stays in the row
-// that comes first in the owner's Page layout, and the newest items are listed once. Left out of that rule: the product grid (the whole
-// shop), the wall that previews it, "Recently viewed" (the shopper's own list) and "Recently sold" (nothing in it can be bought).
+// that comes first on the page (homeSections in layout.ts), and the newest items are listed once. Left out of that rule: the product grid
+// (the whole shop), the wall that previews it, "Recently viewed" (the shopper's own list) and "Recently sold" (nothing in it can be bought).
 
 /** `ranking` and `arrived` share the "lists" block, in this order. */
 type Row = "preorders" | "ranking" | "arrived" | "under35" | "fresh";
@@ -62,7 +62,7 @@ const buyable = (extra: Record<string, string>, limit: number) =>
   api<ProductPage>(`/products?${new URLSearchParams({ limit: String(limit), buyable: "true", ...extra })}`).then((r) => r.items ?? []);
 const NONE: Product[] = [];
 
-/** The home page's product rows. `on`: the home page is on screen. */
+/** The home page's product rows. `on`: the home page is on screen. `sections`: the blocks as the page shows them (homeSections). */
 export function useHomeRows(on: boolean, home: HomeData | null, sections: StorefrontLayout["sections"]) {
   const once = isOn("priceEntries");
   const limit = once ? SPARE : SHOWN;

@@ -1319,6 +1319,13 @@ h1.sf-hero__eyebrow {
       color: var(--on-teal);
     }
   }
+  // flag "smallCardSeries": the series on one line of its own above the name
+  .sf-card__series {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 // ------------------------------------------------------------ catalog

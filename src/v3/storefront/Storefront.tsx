@@ -633,7 +633,9 @@ export default function Storefront() {
     filters.category !== ALL ||
     !!filters.categoryId;
 
-  const rows = useHomeRows(isHome && !productId, home, layout.sections);
+  // the blocks as they stand on the page: which row keeps a product that is in two of them goes by this order
+  const sections = useMemo(() => (isHome ? homeSections(layout.sections) : layout.sections), [isHome, layout.sections]);
+  const rows = useHomeRows(isHome && !productId, home, sections);
   const { preorders, ranking, arrived } = rows;
   const closingSoon = home?.promos?.closingSoon ?? 0;
   const maxOff = home?.promos?.maxDiscountPct ?? 0;
@@ -910,7 +912,6 @@ export default function Storefront() {
     if (click) track(click);
   };
   const lazyWait = isHome && !location.hash && !(navType === "POP" && scrollMemory.has(location.key));
-  const sections = isHome ? homeSections(layout.sections) : layout.sections;
   const eventsBand = isHome && isOn("eventsBand");
   // the band and the events block of the other pages are two elements, so going to a category does not move the grid's own element
   const blockKey = (id: LayoutSection) => (id === "events" && eventsBand ? "eventsBand" : id);

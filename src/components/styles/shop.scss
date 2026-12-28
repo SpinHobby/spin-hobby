@@ -533,6 +533,11 @@ $ad-leave: 0.32s; // keep in step with LEAVE_MS in BannerAds.tsx
   overflow: hidden;
   text-overflow: ellipsis;
 }
+// flag "smallCardSeries": the series, close above the name
+.sf-sold__item .sf-card__series {
+  max-width: 100%;
+  margin-bottom: -4px;
+}
 .sf-ask__open {
   padding: 4px 12px;
   border-radius: 999px;
