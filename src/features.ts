@@ -215,6 +215,10 @@ const FEATURES = {
    *  browser without the blur and for "reduce transparency". The storefront root carries data-glass="on". On staging for testing, not on
    *  the live site until the owner has scrolled a product page and an open cart on a low-cost Android phone. */
   classicGlass: { local: true, staging: true, production: false },
+  /** The series on a small line above the short name on the small cards too (New pre-orders, Weekly ranking, Just arrived, Recently sold
+   *  and back-in-stock alerts), as the main cards have it; nothing for a product without a series (SmallSeries in ProductCards.tsx). On
+   *  staging for testing, not on the live site until the owner says. */
+  smallCardSeries: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

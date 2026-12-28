@@ -1,7 +1,7 @@
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
 import { AskToFind } from "./AskToFind";
-import { ProductImage } from "./ProductCards";
+import { ProductImage, SmallSeries } from "./ProductCards";
 import { shortName } from "./productName";
 
 /** Items across on a computer (shop.scss .sf-sold__list). */
@@ -47,6 +47,7 @@ export function RecentlySold({
               <ProductImage p={p} label={false} />
               <span className="sf-sold__tag">Sold</span>
             </a>
+            <SmallSeries p={p} />
             <span className="sf-sold__name" title={p.name}>
               {shortName(p)}
             </span>

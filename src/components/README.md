@@ -28,7 +28,7 @@ src/components/
   overlays/         Drawer, Dialog, ConfirmDialog, Menu
   feedback/         Banner, EmptyState, Skeleton, Spinner, ProgressBar, StatusBadge
   display/          Avatar, Tag
-  shop/             ProductCard (vertical / horizontal), PreorderCard, ProductRow, MiniRow, CardAction, PriceTag  (ProductCards.tsx)
+  shop/             ProductCard (vertical / horizontal), PreorderCard, ProductRow, MiniRow, SmallSeries, CardAction, PriceTag  (ProductCards.tsx)
   styles/           tokens.scss (the shop's colours, fonts, base controls), components.scss (these pieces),
                     motion.scss (Collapse, ScrollRow, content swaps, scroll fades; light enough for the shop to load),
                     shop.scss (the horizontal card and CardAction; the other cards' styles are in v3/storefront/storefront.scss)
@@ -97,6 +97,7 @@ https://www.figma.com/design/ktDoGrb7ngNJb7U1mbJucY
 | `PreorderCard` | The slim card in the homepage's New pre-orders row | |
 | `ProductRow` | One line in the shop's list view | |
 | `MiniRow` | A small line with a thumbnail (weekly ranking, just arrived) | `rank`, `quickAdd` |
+| `SmallSeries` | The series on a small line above the name on `PreorderCard`, `MiniRow` and `RecentlySold` (flag `smallCardSeries`); nothing without a series | |
 | `PriceTag` | A price with its currency ("$55.00 CAD", "≈ $40.15 USD") | `cents`, `currency` |
 
 **Recipe: a wishlist page.** One horizontal card per saved product; the page decides the extra line and buttons:
