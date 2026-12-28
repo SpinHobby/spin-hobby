@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as features from "../../features";
 import { MiniRow, PreorderCard, ProductCard, type CardActions } from "./ProductCards";
+import { RecentlySold } from "./RecentlySold";
 import type { Product } from "../../v3/types";
 
 function product(overrides: Partial<Product> = {}): Product {
@@ -92,5 +94,37 @@ describe("names hold the words on screen", () => {
     render(<MiniRow p={product()} a={actions({ inCart: () => true, onViewCart: vi.fn() })} quickAdd />);
 
     screen.getByRole("button", { name: "$55.00 CAD. Figure is in your cart. View cart" });
+  });
+});
+
+describe("the series on the small cards", () => {
+  const flag = (on: boolean) => vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "smallCardSeries" && on);
+  const plush = product({ name: "Hololive Usada Pekora Plush", series: "Hololive", character: "Usada Pekora", productType: "Plush" });
+  const seriesLine = (container: HTMLElement) => container.querySelector(".sf-card__series");
+
+  describe.each([
+    ["PreorderCard", (p: Product) => <PreorderCard p={p} a={actions()} />],
+    ["MiniRow", (p: Product) => <MiniRow p={p} a={actions()} />],
+    ["RecentlySold", (p: Product) => <RecentlySold items={[p]} />],
+  ])("%s", (_name, card) => {
+    it("shows the series just above the short name", () => {
+      flag(true);
+      render(card(plush));
+      expect(screen.getByText("Hololive").nextElementSibling).toBe(screen.getByText("Usada Pekora plush"));
+    });
+
+    it.each([null, "", " "])("shows no empty line when the series is %j", (series) => {
+      flag(true);
+      const { container } = render(card({ ...plush, series }));
+      screen.getByText("Usada Pekora plush");
+      expect(seriesLine(container)).toBeNull();
+    });
+
+    it("shows only the name while the flag is off", () => {
+      flag(false);
+      const { container } = render(card(plush));
+      screen.getByText("Usada Pekora plush");
+      expect(seriesLine(container)).toBeNull();
+    });
   });
 });
