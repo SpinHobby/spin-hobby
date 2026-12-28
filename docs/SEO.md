@@ -74,9 +74,9 @@ Do these once, in this order. Each needs the shop owner's Google account.
   a change of mind. Enter exactly this in Merchant Center.
 - **Product information.** On 2026-10-21 the live shop had 1,112 products, but only 2 with a real description, none with
   a JAN code and none with a series. Series pages, barcodes and brands only appear once those are filled in.
-- **Japanese titles.** Add a show's Japanese title to its series as an alternate name (リゼロ for Re:Zero). The admin has no
-  screen for alternate names yet; the API takes them (`PUT /admin/series/:id`, `aliases`). Only the first one written in
-  Japanese is made public. The app shows it at once; the page Google reads has it after the next build of the site.
+- **Japanese titles.** Add a show's Japanese title to its series as an alternate name (リゼロ for Re:Zero) in
+  Admin > Series, one name per line. Only the first one written in Japanese is made public, so put the title shoppers
+  should see before any other Japanese name. The app shows it at once; the page Google reads has it after the next build of the site.
 - **Product descriptions.** Products with their own description (a few sentences: what it is, size, maker, series,
   character) rank far better than the generic fallback. Gleamshelf can draft them.
 - **Maker (brand).** Google Shopping asks for a brand on most products. The maker entered in the admin goes to the feed
