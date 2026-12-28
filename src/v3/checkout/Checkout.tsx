@@ -627,6 +627,8 @@ export default function Checkout() {
     : said?.paymentChecking || unsure || (unansweredHere(waitList, cartIds) ? UNANSWERED_HERE : CHECKING_HERE);
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
   const canPay = formValid && quoteOk && !quoting;
+  // only the fresh totals are waited for: the Pay button says so itself, since a press on it does nothing until they are in
+  const repricing = quoteOk && quoting && !paying && charging === null;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
     !emailOk && "your email",
@@ -640,7 +642,7 @@ export default function Checkout() {
     : quoting && !quoteError
       ? "Updating totals…"
       : missing.length
-        ? `Fill in ${missingText} above to pay.`
+        ? `Fill in ${missingText} to pay.`
         : !quote && !quoteError
           ? "Working out your totals…"
           : "";
@@ -1492,13 +1494,14 @@ export default function Checkout() {
                           aria-describedby={payReason}
                           onClick={() => void onTestPay()}
                         >
-                          Place order: {totalLabel} (test, no money)
+                          {repricing ? "Updating totals…" : `Place order: ${totalLabel} (test, no money)`}
                         </button>
                       </div>
                     ) : config.provider === "square" ? (
                       <SquarePay
                         config={config}
                         disabled={!quoteOk || quoting}
+                        repricing={repricing}
                         describedBy={payReason}
                         amountLabel={totalLabel}
                         amountCents={quote?.totalCents ?? null}
@@ -2030,8 +2033,8 @@ function Success({
   const heading = useRef<HTMLHeadingElement>(null);
   const lateId = useId(); // the focused heading is described by "Your earlier payment went through", so it is heard with it
   useEffect(() => {
-    if (late) heading.current?.focus();
-  }, [late]);
+    if (!reloaded) heading.current?.focus(); // (a page that was loaded is announced by the browser itself)
+  }, [reloaded]);
   // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
   const confirmation = useOrderConfirmation(orderId, email, isOn("checkoutTruth"));
   const confirmed = confirmation.data;
@@ -2058,7 +2061,13 @@ function Success({
         <span className="sh-eyebrow" style={{ color: "var(--teal)" }}>
           Order confirmed
         </span>
-        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined} aria-describedby={late ? `${lateId}-late` : undefined}>
+        <h1
+          className="sh-display"
+          ref={heading}
+          tabIndex={reloaded ? undefined : -1}
+          data-focus-start={reloaded ? undefined : ""}
+          aria-describedby={late ? `${lateId}-late` : undefined}
+        >
           Thank you! Order #{orderId}
         </h1>
         {late && (
