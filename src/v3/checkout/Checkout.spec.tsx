@@ -1,13 +1,15 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RouteAnnouncer } from "../../components/navigation/RouteAnnouncer";
 import { getSession } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import { useCart, type CartLine } from "../storefront/data";
 import { noteTakenOut, savedLines } from "../storefront/savedLines";
 import { ASK_FOR_MS } from "./unsureNews";
 import Checkout from "./Checkout";
+import type { ConfirmedOrder } from "./orderConfirmation";
 import {
   forgetHold,
   holdAccount,
@@ -44,35 +46,46 @@ import {
 let paypalStaysOpen = false;
 /** Approves the PayPal window opened last, as the page was when it opened. */
 let approvePayPal: () => Promise<void>;
+/** How many PayPal windows were opened: none by a press that checkout turned down. */
+let paypalOpened = 0;
 vi.mock("@paypal/react-paypal-js", () => ({
   PayPalScriptProvider: ({ children }: { children: React.ReactNode }) => children,
   PayPalButtons: (p: {
     disabled: boolean;
+    onClick: (data: object, actions: { resolve: () => Promise<void>; reject: () => Promise<void> }) => Promise<void> | void;
     createOrder: () => Promise<string>;
     onApprove: (data: { orderID: string }) => Promise<void>;
     onCancel: () => void;
-  }) => (
-    <>
-      <button
-        type="button"
-        disabled={p.disabled}
-        onClick={() =>
-          void p.createOrder().then(
-            (orderID) => {
-              approvePayPal = () => p.onApprove({ orderID });
-              return paypalStaysOpen ? undefined : approvePayPal();
-            },
-            () => undefined,
-          )
-        }
-      >
-        Pay
-      </button>
-      <button type="button" onClick={p.onCancel}>
-        Close PayPal
-      </button>
-    </>
-  ),
+  }) => {
+    const press = () => {
+      // like PayPal's own: only the answer handed back stops the window, not the call to reject by itself
+      const turnedDown = Promise.resolve();
+      const answer = p.onClick({}, { resolve: () => Promise.resolve(), reject: () => turnedDown });
+      if (answer === turnedDown || p.disabled) return;
+      paypalOpened++;
+      void p.createOrder().then(
+        (orderID) => {
+          approvePayPal = () => p.onApprove({ orderID });
+          return paypalStaysOpen ? undefined : approvePayPal();
+        },
+        () => undefined,
+      );
+    };
+    return (
+      <>
+        <button type="button" disabled={p.disabled} onClick={press}>
+          Pay
+        </button>
+        {/* PayPal's own buttons are only faded while off: a press on them is still reported, though no window opens */}
+        <button type="button" onClick={press}>
+          Faded PayPal
+        </button>
+        <button type="button" onClick={p.onCancel}>
+          Close PayPal
+        </button>
+      </>
+    );
+  },
 }));
 vi.mock("./Payments", async (original) => ({
   ...(await original<typeof import("./Payments")>()),
@@ -148,17 +161,22 @@ function fakeShop(provider: Provider = "test") {
   const shop = {
     quotes: [] as Asked[],
     quoteStatus: 200,
+    /** Settings of the shop beside the usual ones (an offer of local pickup). */
+    settings: {} as { pickupInstructions?: string },
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
     /** The whole answer to a quote, for one that comes late. */
     answer: (asked: Asked): Response | Promise<Response> => json(shop.quoteStatus, shop.quote(asked)),
     payment: (): Response | Promise<Response> => json(200, { orderId: ORDER, status: "paid" }),
+    /** How often the confirmation asked for its order, and what it is told. */
+    lookups: 0,
+    confirmation: (): Response => json(404, { error: "Not found" }),
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     switch (new URL(url).pathname) {
       case "/checkout/config":
-        return json(200, { provider, paypalClientId: "test-client", freeShippingThresholdCents: 7500 });
+        return json(200, { provider, paypalClientId: "test-client", freeShippingThresholdCents: 7500, ...shop.settings });
       case "/cart/quote": {
         const asked = JSON.parse(String(init?.body)) as Asked;
         shop.quotes.push(asked);
@@ -171,6 +189,9 @@ function fakeShop(provider: Provider = "test") {
       case "/paypal/capture":
         shop.payments++;
         return shop.payment();
+      case "/orders/confirmation":
+        shop.lookups++;
+        return shop.confirmation();
       default:
         return json(404, { error: "Not found" });
     }
@@ -230,6 +251,7 @@ const signedInAs = (email: string) => {
 
 beforeEach(() => {
   paypalStaysOpen = false;
+  paypalOpened = 0;
   // the page asks again every 30 seconds: the tests step over that, while everything else runs at its own pace
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.stubGlobal("scrollTo", vi.fn());
@@ -507,6 +529,101 @@ describe("Checkout, once an earlier payment with no certain answer is settled", 
     await pass(30_000);
     await confirmed();
     expect(shop.payments).toBe(1);
+  });
+});
+
+describe("Checkout, where the keyboard is when the page is loaded", () => {
+  const payHeading = () => screen.getByRole("heading", { level: 2, name: /Payment$/ });
+  const emailBox = () => screen.getByPlaceholderText("you@example.com");
+  /** A shop whose first totals wait until `answer` is called, and then say that a payment is still being checked. */
+  async function openWhileAsking() {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...STILL });
+    const atOnce = shop.answer;
+    let answer!: () => void;
+    shop.answer = (asked) => new Promise((resolve) => (answer = () => resolve(atOnce(asked))));
+    open();
+    await waitFor(() => expect(shop.quotes).toHaveLength(1));
+    shop.answer = atOnce;
+    return () => answer();
+  }
+
+  it("starts at the Payment heading, without scrolling, while a payment this browser waits on is being checked", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    fakeShop();
+    waitOn(ORDER, REM);
+    open();
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    expect(document.activeElement).toBe(payHeading());
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+
+    // once only: the box the buyer goes to next keeps the keyboard, however often the page asks again
+    act(() => emailBox().focus());
+    await pass(61_000);
+    screen.getByText(new RegExp(CHECKING_HERE));
+    expect(document.activeElement).toBe(emailBox());
+  });
+
+  it("starts there too when only the shop's totals say that a payment is being checked", async () => {
+    const answer = await openWhileAsking();
+    expect(document.activeElement).toBe(document.body);
+    answer();
+    await screen.findByText(new RegExp(CHECKING));
+    await waitFor(() => expect(document.activeElement).toBe(payHeading()));
+  });
+
+  it("leaves the keyboard in the box the buyer is using when that news comes", async () => {
+    const answer = await openWhileAsking();
+    act(() => emailBox().focus());
+    answer();
+    await screen.findByText(new RegExp(CHECKING));
+    await pass(1000);
+    expect(document.activeElement).toBe(emailBox());
+  });
+
+  it.each<[string, () => void]>([
+    ["pressed a key", () => fireEvent.keyDown(document.body, { key: "PageDown" })],
+    ["clicked", () => fireEvent.click(document.body)],
+    ["scrolled", () => fireEvent.wheel(document.body)],
+  ])("stays where it is when the buyer has %s before that news comes", async (_what, buyerActs) => {
+    const answer = await openWhileAsking();
+    buyerActs();
+    answer();
+    await screen.findByText(new RegExp(CHECKING));
+    await pass(1000);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("stays at the top of the page on a normal load, also when a check begins later", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    expect(document.activeElement).toBe(document.body);
+    shop.quote = (asked) => ({ ...totals(asked), ...STILL });
+    await act(() => queryClient.invalidateQueries({ queryKey: ["cart"] }));
+    await screen.findByText(new RegExp(CHECKING));
+    await pass(1000);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("is left to the site's own page change when checkout is opened from inside the shop", async () => {
+    fakeShop();
+    waitOn(ORDER, REM);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <Routes>
+            <Route path="/" element={<Link to="/checkout">To checkout</Link>} />
+            <Route path="/checkout" element={<Checkout />} />
+          </Routes>
+          <RouteAnnouncer />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "To checkout" }));
+    await screen.findByText(new RegExp(CHECKING_HERE));
+    await pass(1000);
+    expect(document.activeElement).not.toBe(payHeading());
   });
 });
 
@@ -1571,6 +1688,322 @@ describe("Checkout, telling only what it knows about the money and the order", (
   it("falls back to the form's email for a payment kept without one", async () => {
     await confirmedAfterEdit(() => waitOn(ORDER, REM));
     screen.getByText("typed-since@example.com");
+  });
+});
+
+describe("Checkout's confirmation", () => {
+  const CHECKOUT_TITLE = "Checkout | Spin Hobby";
+  const CONFIRMED_TITLE = "Order confirmed | Spin Hobby";
+  /** The server's answer for the order just placed. */
+  const placedAs = (status: string) => (): Response => {
+    const isPreorder = status === "preorder_reserved";
+    const order: ConfirmedOrder = {
+      id: ORDER,
+      status,
+      stage: isPreorder ? "preorder" : "to_ship",
+      subtotalCents: 5000,
+      discountCode: null,
+      discountCents: 0,
+      shippingCents: 899,
+      taxCents: 0,
+      totalCents: 5899,
+      refundedCents: 0,
+      items: [{ name: REM.name, imageUrl: null, quantity: 1, unitPriceCents: 5000, isPreorder }],
+      shipTo: {
+        firstName: "Hana",
+        lastName: "Sato",
+        address1: "100 8 Ave SE",
+        address2: null,
+        city: "Calgary",
+        province: "AB",
+        postalCode: "T2G 0K6",
+        country: "CA",
+      },
+      delivery: { method: "standard", carrier: null, service: null, days: null },
+      pickup: null,
+    };
+    return json(200, { order });
+  };
+  /** Pays for the cart; the shop records the order with this status. */
+  async function pay(shop: ReturnType<typeof fakeShop>, status: string) {
+    shop.payment = () => json(200, { orderId: ORDER, status });
+    const page = open();
+    await payable();
+    expect(document.title).toBe(CHECKOUT_TITLE);
+    fireEvent.click(payButton());
+    await confirmed();
+    return page;
+  }
+  /** Loads the page again at the address it now has, with nothing left of what it had been told. */
+  async function reload(page: ReturnType<typeof open>) {
+    page.unmount();
+    queryClient.clear();
+    open(`/checkout/success?order=${ORDER}`);
+    await confirmed();
+  }
+
+  it("calls a pre-order reserved after paying and after a reload, never packed", async () => {
+    const shop = fakeShop();
+    shop.confirmation = placedAs("preorder_reserved");
+    const saysReserved = async () => {
+      const said = (await screen.findByText("Pre-order reserved.")).closest("p")!;
+      expect(said.textContent).toContain("It ships when it's released");
+      expect(said.textContent).toContain("hana@example.com");
+      expect(document.body.textContent).not.toMatch(/packing it/);
+    };
+    const page = await pay(shop, "preorder_reserved");
+    await saysReserved();
+    await reload(page);
+    await saysReserved();
+    expect(shop.lookups).toBe(2); // once for each time the page was loaded
+    expect(window.location.pathname + window.location.search).toBe(`/checkout/success?order=${ORDER}`);
+  });
+
+  it("says an order of items in stock is paid and being packed", async () => {
+    const shop = fakeShop();
+    shop.confirmation = placedAs("paid");
+    await pay(shop, "paid");
+    expect((await screen.findByText("Paid.")).closest("p")!.textContent).toContain("We're packing it.");
+  });
+
+  it("keeps the thank-you when the shop can't say how the order stands, and doesn't ask again when the buyer comes back", async () => {
+    const shop = fakeShop();
+    const comeBack = async () => {
+      act(() => void window.dispatchEvent(new Event("visibilitychange")));
+      await pass(1000);
+    };
+    const page = await pay(shop, "preorder_reserved");
+    screen.getByText(/Your pre-order is reserved/);
+    await waitFor(() => expect(shop.lookups).toBe(1));
+    await pass(1000);
+    await comeBack();
+    expect(shop.lookups).toBe(1);
+
+    await reload(page);
+    await waitFor(() => expect(shop.lookups).toBe(2));
+    await pass(1000);
+    await comeBack();
+    expect(shop.lookups).toBe(2);
+    screen.getByText(/Your order is in/);
+    expect(document.body.textContent).not.toMatch(/packing it/);
+  });
+
+  it("has its own page title after paying and after a reload", async () => {
+    const page = await pay(fakeShop(), "paid");
+    expect(document.title).toBe(CONFIRMED_TITLE);
+    await reload(page);
+    expect(document.title).toBe(CONFIRMED_TITLE);
+  });
+
+  it("gives the title back to checkout when the buyer returns to the items left", async () => {
+    const shop = fakeShop();
+    shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
+    fillCart(REM, MIKU);
+    waitOn(ORDER, REM);
+    open();
+    await confirmed();
+    expect(document.title).toBe(CONFIRMED_TITLE);
+    fireEvent.click(screen.getByRole("link", { name: "Back to checkout" }));
+    await payable();
+    expect(document.title).toBe(CHECKOUT_TITLE);
+  });
+});
+
+describe("Checkout, when Pay is pressed with details missing", () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockReset();
+    Element.prototype.scrollIntoView = scrolled; // jsdom has none
+  });
+
+  const ADDRESS = "spinhobby-checkout-address";
+  const savedAddress = (changes: object) =>
+    localStorage.setItem(ADDRESS, JSON.stringify({ ...(JSON.parse(localStorage.getItem(ADDRESS)!) as object), ...changes }));
+  const box = (name: string) => screen.getByRole("textbox", { name });
+  const byId = (id: string) => document.getElementById(id)!;
+  /** What a screen reader adds after the box's name: the text of everything it is described by. */
+  const description = (el: HTMLElement) =>
+    (el.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => byId(id).textContent);
+  const pressPay = async () => {
+    await payable();
+    fireEvent.click(payButton());
+  };
+  const focused = (el: () => HTMLElement) => waitFor(() => expect(document.activeElement).toBe(el()));
+  const listedProblems = () => within(screen.getByRole("alert")).getAllByRole("link");
+  /** Presses PayPal's buttons while they are off: no window opens and the shopper is not taken to any box. */
+  const pressFadedPayPal = async () => {
+    expect(payButton().disabled).toBe(true);
+    const opened = paypalOpened;
+    fireEvent.click(screen.getByRole("button", { name: "Faded PayPal" }));
+    await pass(100);
+    expect(paypalOpened).toBe(opened);
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(box("Last name"));
+  };
+
+  it.each<Provider>(["test", "square", "paypal"])(
+    "goes to the empty box, with one alert, and pays once it is filled in (%s)",
+    async (provider) => {
+      const shop = fakeShop(provider);
+      savedAddress({ lastName: "" });
+      open();
+      await pressPay();
+      await focused(() => box("Last name"));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
+      expect(box("Last name").getAttribute("aria-invalid")).toBe("true");
+      expect(description(box("Last name"))).toEqual(["Required"]);
+      expect(box("First name").getAttribute("aria-invalid")).toBeNull();
+      expect(listedProblems().map((a) => a.textContent)).toEqual(["Last name"]); // getByRole: the page has this one alert
+      expect(shop.payments).toBe(0);
+      expect(paypalOpened).toBe(0);
+
+      fireEvent.change(box("Last name"), { target: { value: "Sato" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(box("Last name").getAttribute("aria-invalid")).toBeNull();
+      await pressPay();
+      await confirmed();
+      expect(paypalOpened).toBe(provider === "paypal" ? 1 : 0);
+    },
+  );
+
+  it("keeps PayPal off while the cart can't be priced, also with details missing", async () => {
+    const shop = fakeShop("paypal");
+    shop.quote = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    savedAddress({ lastName: "" });
+    open();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(payButton().disabled).toBe(true);
+    await pressFadedPayPal();
+    expect(box("Last name").getAttribute("aria-invalid")).toBeNull();
+    shop.quote = totals;
+    fireEvent.click(again);
+    await payable();
+  });
+
+  it("keeps PayPal off while an earlier payment is being checked, also with details missing", async () => {
+    const shop = fakeShop("paypal");
+    shop.quote = (asked) => ({ ...totals(asked), ...STILL });
+    waitOn(ORDER, REM);
+    savedAddress({ lastName: "" });
+    open();
+    await screen.findByText(new RegExp(CHECKING));
+    await waitFor(() => expect(screen.queryByText("Updating totals…")).toBeNull());
+    expect(payButton().disabled).toBe(true);
+    await pressFadedPayPal();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box("Last name").getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("leaves the shopper where they are when PayPal is pressed again while the approved payment is being taken", async () => {
+    const shop = fakeShop("paypal");
+    let respond!: (r: Response) => void;
+    shop.payment = () => new Promise<Response>((resolve) => (respond = resolve));
+    open();
+    await pressPay();
+    await screen.findByText("Processing your payment…");
+    fireEvent.change(box("Last name"), { target: { value: "" } });
+    await pressFadedPayPal();
+    expect(shop.payments).toBe(1);
+    respond(json(200, { orderId: ORDER, status: "paid" }));
+    await confirmed();
+  });
+
+  it("brings the box into view without gliding for people who ask for less motion", async () => {
+    fakeShop();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    savedAddress({ city: "" });
+    open();
+    await pressPay();
+    await focused(() => box("City"));
+    expect(scrolled).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+  });
+
+  it("lists every problem in page order, billing included, each a link to its box", async () => {
+    fakeShop();
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(""));
+    savedAddress({ city: "", postalCode: "" });
+    open();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
+    await pressPay();
+    await focused(() => box("Email"));
+    expect(listedProblems().map((a) => a.textContent)).toEqual([
+      "Email",
+      "City",
+      "Postal code",
+      "First name (billing address)",
+      "Last name (billing address)",
+      "Address (billing address)",
+      "City (billing address)",
+      "Postal code (billing address)",
+    ]);
+    for (const link of listedProblems()) {
+      fireEvent.click(link);
+      const target = byId(link.getAttribute("href")!.slice(1));
+      expect(document.activeElement).toBe(target);
+      expect(target.getAttribute("aria-invalid")).toBe("true");
+      expect(description(target)).toHaveLength(1);
+    }
+  });
+
+  it("goes to the billing address when only that one is incomplete", async () => {
+    fakeShop();
+    open();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
+    await pressPay();
+    await focused(() => byId("co-billing-firstName"));
+  });
+
+  it("goes to the phone and the name of whoever picks the order up", async () => {
+    const shop = fakeShop();
+    shop.settings = { pickupInstructions: "Weekdays 4-7 pm" };
+    savedAddress({ firstName: "", lastName: "" });
+    open();
+    fireEvent.click(await screen.findByRole("radio", { name: /Pick up in Calgary/ }));
+    await pressPay();
+    const phone = () => box("Phone number after +1");
+    await focused(phone);
+    expect(listedProblems().map((a) => a.textContent)).toEqual(["Phone", "First name", "Last name"]);
+    for (const el of [phone(), box("First name"), box("Last name")]) {
+      expect(el.getAttribute("aria-required")).toBe("true");
+      expect(el.getAttribute("aria-invalid")).toBe("true");
+    }
+    expect(description(phone())).toEqual(["Required for pickup"]);
+    expect(description(box("First name"))).toEqual(["Required"]);
+
+    fireEvent.change(phone(), { target: { value: "4165550123" } });
+    await pressPay();
+    await focused(() => box("First name"));
+  });
+
+  it("marks the boxes that must be filled in, and not the optional ones", async () => {
+    fakeShop();
+    open();
+    await payable();
+    for (const name of ["Email", "First name", "Last name", "Address", "City", "Postal code"])
+      expect(box(name).getAttribute("aria-required")).toBe("true");
+    for (const name of ["Phone number after +1", "Apartment, suite, etc. (optional)"])
+      expect(box(name).getAttribute("aria-required")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("describes a postal code from another province by its error and by the note that explains it", async () => {
+    fakeShop();
+    savedAddress({ province: "BC" });
+    open();
+    await payable();
+    const [error, note] = description(box("Postal code"));
+    expect(error).toBe("Not in this province");
+    expect(note).toContain("T2G 0K6 is in Alberta");
   });
 });
 

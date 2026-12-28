@@ -350,6 +350,18 @@
     color: var(--text);
   }
 }
+// the fields to correct, each a link to its box: tall enough to press on a phone
+.co-problems {
+  ul {
+    margin: 4px 0 0;
+  }
+  a {
+    display: inline-block;
+    padding: 4px 0;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
 .co-foot {
   display: flex;
   flex-wrap: wrap;
