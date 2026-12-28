@@ -22,11 +22,12 @@
 //
 // The flag decides the page's <head>, which is plain HTML, so it is applied when the HTML is built (the Vite plugin below), not in
 // the app's code: each build (npm run dev, staging, the live site) gets the head its flag says. scripts/generate-seo.mjs then copies
-// that head into every page.
+// that head into every page. A build with the flag off does not publish public/assets/fonts, which no page of it asks for; the files stay
+// in the repository, so the first build with the flag on has them again.
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { loadEnv } from "vite";
@@ -170,13 +171,16 @@ export async function featureOn(name, { command, mode }) {
   return features.isOn(name);
 }
 
-/** The Vite plugin: index.html's font block for this build's "fontLoading" flag, and japanese.css (dev server and builds alike). */
-export function fontLoading() {
+/** The Vite plugin: index.html's font block for this build's "fontLoading" flag, and japanese.css (dev server and builds alike). A build
+ *  with the flag off also leaves the shop's own copies out. `flagOn` is for the tests. */
+export function fontLoading(flagOn = (config) => featureOn("fontLoading", config)) {
   let on = false;
+  let unused = null;
   return {
     name: "font-loading",
     async configResolved(config) {
-      on = await featureOn("fontLoading", config);
+      on = await flagOn(config);
+      unused = !on && config.command === "build" ? resolve(config.root, config.build.outDir, "assets", "fonts") : null;
     },
     configureServer(server) {
       server.middlewares.use(JAPANESE_CSS, (_req, res) => {
@@ -186,6 +190,10 @@ export function fontLoading() {
     },
     generateBundle() {
       if (on) this.emitFile({ type: "asset", fileName: JAPANESE_CSS.slice(1), source: japaneseCss(readFileSync(FONTS_CSS, "utf8")) });
+    },
+    // Vite has copied public/ into the output folder by now; only that copy goes, never public/ itself
+    writeBundle() {
+      if (unused) rmSync(unused, { recursive: true, force: true });
     },
     transformIndexHtml: { order: "pre", handler: (html) => fontHead(html, on) },
   };
