@@ -6119,11 +6119,12 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
 }
 
 // ---- home: "Weekly ranking" and "Just arrived"
-// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns.
+// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns,
+// as many as leave room for the product names.
 @media (min-width: 901px) {
   .sf .sf-duo > .sf-list-card:only-child {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     column-gap: 28px;
     .sf-list-card__head {
       grid-column: 1 / -1;
