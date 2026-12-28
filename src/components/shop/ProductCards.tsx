@@ -13,6 +13,7 @@
  * - ProductRow: one line in the shop's list view.
  * - MiniRow: a small line with a thumbnail (weekly ranking, just arrived).
  * - CardAction: a pill (or round icon) button for a horizontal card's `actions` ("Add a note", "Move", share...).
+ * - SmallSeries: the series above the name on the small cards (PreorderCard, MiniRow, RecentlySold).
  * - PriceTag, ProductImage, ProductLink: the pieces the cards are made of, for building something new.
  */
 import { HEART_ART } from "../../v3/mascots";
@@ -551,6 +552,13 @@ export function ProductRow({ p, a, enter }: { p: Product; a: CardActions; enter?
   );
 }
 
+/** The series above the short name on a small card (flag "smallCardSeries"). No line at all for a product without a series. */
+export function SmallSeries({ p }: { p: Product }) {
+  const series = p.series?.trim();
+  if (!series || !isOn("smallCardSeries")) return null;
+  return <span className="sf-card__series">{series}</span>;
+}
+
 export function PreorderCard({ p, a }: { p: Product; a: CardActions }) {
   return (
     <article className="sf-pre">
@@ -563,6 +571,7 @@ export function PreorderCard({ p, a }: { p: Product; a: CardActions }) {
         <Highlight p={p} />
       </ProductLink>
       <div className="sf-pre__body">
+        <SmallSeries p={p} />
         <ProductLink p={p} a={a} className="sf-pre__name">
           {shortName(p)}
         </ProductLink>
@@ -591,6 +600,7 @@ export function MiniRow({ p, a, rank, quickAdd }: { p: Product; a: CardActions; 
         <Thumb p={p} size={48} />
       </ProductLink>
       <div className="sf-mini__main">
+        <SmallSeries p={p} />
         <ProductLink p={p} a={a} className="sf-mini__name">
           {shortName(p)}
         </ProductLink>
