@@ -182,8 +182,9 @@ const FEATURES = {
    *  nothing until the owner types a sponsorship the event has allowed. On staging for testing, not on the live site until the owner says. */
   sponsorBadge: { local: true, staging: true, production: false },
   /** "Shop by price" under the home page's series tiles (Under $30, $30 to $50, ...), each entry's address (/?price=30-50), and no product
-   *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). On staging for testing,
-   *  not on the live site until the owner says. */
+   *  in two of the home page's rows: "Just arrived" only shows when "Added this week" does not (homeRows.ts). "Added this week" then stands
+   *  just above the series tiles while the blocks are in the default order (homeSections in layout.ts). On staging for testing, not on the
+   *  live site until the owner says. */
   priceEntries: { local: true, staging: true, production: false },
   /** The denser home page: the banner spans the page above the category panel while it is the first block in Page layout (HomeTop.tsx),
    *  "Added this week" is one or two full rows on a computer with a link to all new arrivals (Fresh.scss; needs freshRow), and the phone's
