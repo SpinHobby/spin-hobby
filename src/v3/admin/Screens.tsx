@@ -100,6 +100,7 @@ import { OrderMoneyActions, RefundedSoFar } from "./OrderMoneyActions";
 import { cancelledUnpaidWords, refundErrorToast } from "./orderPayment";
 import { PaymentNotice } from "./PaymentWords";
 import { transitRange } from "../shopTransit";
+import { announcementHref } from "../storefront/announcement";
 
 export interface Ctx {
   data: AdminData;
@@ -2111,7 +2112,7 @@ const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "chosen", label: "Products I pick", help: "Pick the products to show, to promote a series. Up to five show at once." },
 ];
 
-function SlideRow({
+export function SlideRow({
   s,
   first,
   last,
@@ -2136,10 +2137,19 @@ function SlideRow({
   const [headline, setHeadline] = useState(s.headline);
   const [sub, setSub] = useState(s.subheading ?? "");
   const [link, setLink] = useState(s.link_url ?? "");
+  const [badLink, setBadLink] = useState(false);
   const [label, setLabel] = useState(s.label ?? "");
   const [button, setButton] = useState(s.button_text ?? "");
   const [find, setFind] = useState("");
-  const url = (v: string) => v.trim() || null;
+  /** Saves the link as the server stores it (its spaces encoded), or says why not: the server refuses the same ones (slide.dto.ts there). */
+  const saveLink = () => {
+    const typed = link.trim();
+    if (typed === (s.link_url ?? "")) return;
+    const next = typed.replace(/ /g, "%20");
+    if (next && !announcementHref(next)) return setBadLink(true);
+    setLink(next);
+    onSave({ link_url: next || null });
+  };
   const backdrop: AdBackdrop = s.backdrop ?? (s.image_url ? "photo" : "products");
   const picked = s.product_ids ?? [];
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -2232,12 +2242,22 @@ function SlideRow({
           <input
             className="sh-input ad-slide__sub"
             value={link}
-            onChange={(e) => setLink(e.target.value)}
+            onChange={(e) => {
+              setLink(e.target.value);
+              setBadLink(false);
+            }}
             aria-label="Where the ad goes when clicked"
+            aria-invalid={badLink}
             placeholder="Link, e.g. /shop?series=Re:Zero"
-            onBlur={() => url(link) !== s.link_url && onSave({ link_url: url(link) })}
+            maxLength={1000}
+            onBlur={saveLink}
           />
         </div>
+        {badLink && (
+          <p className="ui-error" role="alert">
+            Link not saved. Use a page of the shop (starting with /) or an address starting with https://.
+          </p>
+        )}
         {button.trim() && !link.trim() && <span className="ad-muted ad-sm">The button shows once the ad has a link.</span>}
         <div className="ad-ads__dates">
           <label>
