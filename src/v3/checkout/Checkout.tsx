@@ -627,6 +627,8 @@ export default function Checkout() {
     : said?.paymentChecking || unsure || (unansweredHere(waitList, cartIds) ? UNANSWERED_HERE : CHECKING_HERE);
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
   const canPay = formValid && quoteOk && !quoting;
+  // only the fresh totals are waited for: the Pay button says so itself, since a press on it does nothing until they are in
+  const repricing = quoteOk && quoting && !paying && charging === null;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
     !emailOk && "your email",
@@ -640,7 +642,7 @@ export default function Checkout() {
     : quoting && !quoteError
       ? "Updating totals…"
       : missing.length
-        ? `Fill in ${missingText} above to pay.`
+        ? `Fill in ${missingText} to pay.`
         : !quote && !quoteError
           ? "Working out your totals…"
           : "";
@@ -1492,13 +1494,14 @@ export default function Checkout() {
                           aria-describedby={payReason}
                           onClick={() => void onTestPay()}
                         >
-                          Place order: {totalLabel} (test, no money)
+                          {repricing ? "Updating totals…" : `Place order: ${totalLabel} (test, no money)`}
                         </button>
                       </div>
                     ) : config.provider === "square" ? (
                       <SquarePay
                         config={config}
                         disabled={!quoteOk || quoting}
+                        repricing={repricing}
                         describedBy={payReason}
                         amountLabel={totalLabel}
                         amountCents={quote?.totalCents ?? null}

@@ -120,6 +120,7 @@ function loadScript(src: string) {
 export function SquarePay({
   config,
   disabled,
+  repricing,
   describedBy,
   amountLabel,
   amountCents,
@@ -130,6 +131,8 @@ export function SquarePay({
 }: {
   config: CheckoutConfig;
   disabled: boolean;
+  /** Paying is off only until the fresh totals are in: the button says so. */
+  repricing: boolean;
   /** The id of what says why paying is off (an earlier payment being checked, details missing), for screen readers. */
   describedBy?: string;
   amountLabel: string;
@@ -314,7 +317,7 @@ export function SquarePay({
         aria-describedby={describedBy}
         onClick={submit}
       >
-        {busy ? "Processing…" : `Pay ${amountLabel}`}
+        {busy ? "Processing…" : repricing && ready ? "Updating totals…" : `Pay ${amountLabel}`}
       </button>
     </div>
   );
