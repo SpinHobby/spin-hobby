@@ -2,6 +2,8 @@
 // these in; the server prices pickup (free, Alberta tax) and refuses it unless its own switch is on and the owner's instructions
 // are set, which is also when /checkout/config sends `pickupInstructions`.
 import { useId } from "react";
+import { Field } from "./Field";
+import { fieldId } from "./fields";
 import { GIFT_MESSAGE_MAX, giftOffered, type Delivery, type Gift } from "./pickup";
 import "./pickupAndGift.scss";
 
@@ -66,11 +68,7 @@ export function PickupContact({
   onBlur: (k: "firstName" | "lastName") => void;
 }) {
   const field = (k: "firstName" | "lastName", label: string, autoComplete: string) => (
-    <label className={`co-field co-c3 ${errors(k) ? "has-error" : ""}`}>
-      <span>
-        {label}
-        {errors(k) && <em>{errors(k)}</em>}
-      </span>
+    <Field id={fieldId("shipping", k)} label={label} className="co-c3" error={errors(k)} required>
       <input
         className="sh-input"
         value={value[k]}
@@ -78,7 +76,7 @@ export function PickupContact({
         onBlur={() => onBlur(k)}
         autoComplete={autoComplete}
       />
-    </label>
+    </Field>
   );
   return (
     <div className="co-fields">

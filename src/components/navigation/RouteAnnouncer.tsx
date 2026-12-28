@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { announce, useAnnouncer } from "../hooks";
+import { noteMovedInApp } from "./pageMoves";
 
 /** Where the app has its own way of moving between screens (the admin's tabs, the UI kit), so this stays out of it. */
 const OWN_NAVIGATION = /^\/(admin|ui-kit)(\/|$)/;
@@ -17,6 +18,12 @@ const STEP_MS = 100;
 export function RouteAnnouncer() {
   const { pathname } = useLocation();
   useAnnouncer();
+  const loaded = useRef(pathname);
+  // a layout effect, so the new page's own effects already know it (./pageMoves.ts)
+  useLayoutEffect(() => {
+    if (pathname !== loaded.current) noteMovedInApp(true);
+  }, [pathname]);
+  useLayoutEffect(() => () => noteMovedInApp(false), []);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
