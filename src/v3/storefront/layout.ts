@@ -123,7 +123,7 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   fresh: {
     name: "Added this week",
     hint: isOn("priceEntries")
-      ? "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on). The home page shows it just above Shop by series until you change the order of the blocks here"
+      ? "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on). It starts just above Shop by series"
       : "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on)",
   },
   shop: { name: "Product grid", hint: "The catalog itself; it can move but never hides" },
@@ -132,7 +132,7 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   events: {
     name: "Meet us at the con",
     hint: isOn("eventsBand")
-      ? "How many events the shop has been at, the next one and your booth photos. The home page shows it just above the product grid until you change the order of the blocks here; hiding it hides it on every page"
+      ? "How many events the shop has been at, the next one and your booth photos. It starts just above the product grid; hiding it hides it on every page"
       : "Upcoming events; hiding it hides it on every page",
   },
 };

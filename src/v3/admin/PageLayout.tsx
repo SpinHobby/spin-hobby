@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
 import type { StoreSettings } from "../types";
@@ -48,12 +48,16 @@ const CHOICES = {
   ],
 } as const;
 
+/** The layout with its blocks in the order shoppers see them, so that moving one block and saving moves only that block. */
+const asShown = (layout: StorefrontLayout): StorefrontLayout => ({ ...layout, sections: homeSections(layout.sections) });
+
 /**
  * Admin > Homepage > Page layout: the order and visibility of the homepage blocks, and how the shop lists products (default view,
  * columns, photo shape, where the filters sit, page width, top bar). Owner only; saved for every shopper.
  */
 export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
-  const saved = ctx.data.settings.storefront_layout ?? DEFAULT_LAYOUT;
+  const stored = ctx.data.settings.storefront_layout ?? DEFAULT_LAYOUT;
+  const saved = useMemo(() => asShown(stored), [stored]);
   const [form, setForm] = useState<StorefrontLayout>(saved);
   const [saving, setSaving] = useState(false);
   useEffect(() => setForm(saved), [saved]);
@@ -121,7 +125,12 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
       title="Page layout"
       action={
         ctx.isOwner && (
-          <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" disabled={saving} onClick={() => setForm(DEFAULT_LAYOUT)}>
+          <button
+            type="button"
+            className="sh-btn sh-btn--ghost ad-btn-sm"
+            disabled={saving}
+            onClick={() => setForm(asShown(DEFAULT_LAYOUT))}
+          >
             Use the default
           </button>
         )
