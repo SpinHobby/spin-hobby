@@ -45,7 +45,7 @@ export function PayPalPay({
       <PayPalButtons
         style={{ layout: "vertical", shape: "rect", label: "pay", height: 46 }}
         disabled={off}
-        forceReRender={[disabled]} // not `charging`: turning them off for a payment they started doesn't make them again
+        // no forceReRender: the buttons are drawn once, and always call the callbacks of the latest render (Payments.spec.tsx)
         // PayPal still reports a press on buttons that are off: like any button that is off, it does nothing
         onClick={(_data, actions) => (!off && onPress() ? actions.resolve() : actions.reject())}
         createOrder={() => createOrder()}
