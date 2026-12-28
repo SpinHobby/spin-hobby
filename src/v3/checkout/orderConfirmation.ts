@@ -36,7 +36,10 @@ export interface ConfirmedOrder {
 /** Where the order stands and what happens next, in Order status's words. */
 export const confirmedWords = (o: ConfirmedOrder) => statusWords({ ...o, delivery: o.pickup ? "pickup" : "ship" });
 
-/** The confirmation's server answer, shared by the thank-you line above it (pickup or not) and the details card. */
+/**
+ * The confirmation's server answer, shared by the thank-you page's status line and the details card. Asked for once: the server allows
+ * a visitor few of these, so a failed one isn't asked for again when the buyer comes back to the window.
+ */
 export function useOrderConfirmation(orderId: number, email: string, enabled = true) {
   const trimmed = email.trim();
   return useQuery({
@@ -47,6 +50,7 @@ export function useOrderConfirmation(orderId: number, email: string, enabled = t
       ),
     enabled: enabled && !!trimmed,
     retry: false,
+    refetchOnWindowFocus: false,
     staleTime: Infinity,
   });
 }

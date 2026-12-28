@@ -19,7 +19,8 @@ src/components/
   index.ts          everything below, importable from one place
   hooks.ts          useToast, useEscape, useModalFocus, useCloseWhenDocked, useAnnouncer, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
   layout/           PanelLayout, PanelStatus, Card, CardGrid, Stats, Collapse, ScrollRow
-  navigation/       Tabs, RouteAnnouncer (says each new page and puts focus at its start; mounted once in App.tsx)
+  navigation/       Tabs, RouteAnnouncer (says each new page and puts focus at its start; mounted once in App.tsx),
+                    pageMoves.ts (was this page reached inside the app, or by a page load?)
   actions/          Button, LinkButton, IconButton
   inputs/           Form, Field, TextField, SelectField, TextareaField, FormRow, SectionLabel        (Form.tsx)
                     CheckboxField, Switch, RadioGroup, SegmentedControl                             (Choice.tsx)
