@@ -2030,8 +2030,8 @@ function Success({
   const heading = useRef<HTMLHeadingElement>(null);
   const lateId = useId(); // the focused heading is described by "Your earlier payment went through", so it is heard with it
   useEffect(() => {
-    if (late) heading.current?.focus();
-  }, [late]);
+    if (!reloaded) heading.current?.focus(); // (a page that was loaded is announced by the browser itself)
+  }, [reloaded]);
   // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
   const confirmation = useOrderConfirmation(orderId, email, isOn("checkoutTruth"));
   const confirmed = confirmation.data;
@@ -2058,7 +2058,13 @@ function Success({
         <span className="sh-eyebrow" style={{ color: "var(--teal)" }}>
           Order confirmed
         </span>
-        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined} aria-describedby={late ? `${lateId}-late` : undefined}>
+        <h1
+          className="sh-display"
+          ref={heading}
+          tabIndex={reloaded ? undefined : -1}
+          data-focus-start={reloaded ? undefined : ""}
+          aria-describedby={late ? `${lateId}-late` : undefined}
+        >
           Thank you! Order #{orderId}
         </h1>
         {late && (

@@ -1795,6 +1795,14 @@ describe("Checkout's confirmation", () => {
     expect(document.title).toBe(CONFIRMED_TITLE);
   });
 
+  it("puts the keyboard on the thank-you after paying, and leaves it alone on a reload", async () => {
+    const page = await pay(fakeShop(), "paid");
+    expect(document.activeElement).toBe(await confirmed());
+    await reload(page);
+    await pass(1000);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("gives the title back to checkout when the buyer returns to the items left", async () => {
     const shop = fakeShop();
     shop.quote = (asked) => ({ ...totals(asked), ...(asks(asked, REM) ? settled(true) : SILENT) });
