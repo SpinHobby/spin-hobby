@@ -1,6 +1,6 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PayPalPay } from "./Payments";
+import { PayPalPay, SquarePay, type CheckoutConfig } from "./Payments";
 
 afterEach(() => {
   cleanup();
@@ -71,5 +71,43 @@ describe("PayPal's buttons, drawn by the real @paypal/react-paypal-js", () => {
     for (const old of Object.values(first)) expect(old).not.toHaveBeenCalled();
     expect(drawn).toHaveLength(1);
     expect(close).not.toHaveBeenCalled();
+  });
+});
+
+describe("Square's pay button", () => {
+  it("says that the totals are being worked out while that is all it waits for", async () => {
+    const card = { attach: () => Promise.resolve(), tokenize: vi.fn(), destroy: () => Promise.resolve() };
+    const none = () => Promise.reject(new Error("not here"));
+    const payments = { card: () => Promise.resolve(card), paymentRequest: () => ({ update: vi.fn() }), applePay: none, googlePay: none };
+    vi.stubGlobal("Square", { payments: () => payments });
+    const config = { provider: "square", squareEnv: "sandbox", squareApplicationId: "app", squareLocationId: "place" } as CheckoutConfig;
+    const pay = vi.fn(() => Promise.resolve());
+    const billing = { givenName: "", familyName: "", email: "", countryCode: "CA", city: "", postalCode: "", addressLines: [] };
+    const onError = vi.fn();
+    const show = (repricing: boolean) => (
+      <SquarePay
+        config={config}
+        disabled={repricing}
+        repricing={repricing}
+        amountLabel="$58.99"
+        amountCents={5899}
+        billing={billing}
+        pay={pay}
+        onError={onError}
+      />
+    );
+    const page = render(show(false));
+    const script = await waitFor(() => document.head.querySelector('script[src*="squarecdn"]')!);
+    act(() => void script.dispatchEvent(new Event("load")));
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Pay $58.99" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+
+    page.rerender(show(true));
+    expect(button.textContent).toBe("Updating totals…");
+    fireEvent.click(button);
+    page.rerender(show(false));
+    expect(button.textContent).toBe("Pay $58.99");
+    expect(button.disabled).toBe(false);
+    expect(pay).not.toHaveBeenCalled();
   });
 });
