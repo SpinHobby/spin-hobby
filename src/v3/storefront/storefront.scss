@@ -6851,9 +6851,9 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
         pointer-events: none;
       }
     }
-    // cart drawer
+    // cart drawer (backwards, not both: a finished animation that stays applied keeps the panel's glass from blurring the page)
     .sh-drawer {
-      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) both;
+      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) backwards;
       &[data-state="closing"] {
         animation: lv-drawer-out var(--dur-exit) var(--ease-in) both;
         pointer-events: none;
