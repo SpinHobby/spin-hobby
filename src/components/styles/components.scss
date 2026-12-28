@@ -957,7 +957,7 @@ html[data-theme="dark"] .ad {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled):not(.is-on) {
       color: var(--text);
     }
     &:disabled {
