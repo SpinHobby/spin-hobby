@@ -4,7 +4,8 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { CardAction, ProductCard, type CardActions } from "@/components/shop/ProductCards";
 import { useAuth } from "../hooks";
-import { api } from "../../lib/api"; // same helper Checkout.tsx uses (it knows the server's address)
+import { api } from "../../lib/api";
+import { errorMessage } from "../../lib/query";
 import { dayLabel, discountPct, normalizeStatus } from "../format";
 import { isOn } from "@/features";
 import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
@@ -42,10 +43,13 @@ const FILTER_TABS: { key: FilterKey; label: string; empty: string; test: (p: Pro
 type Note = { id: string; productId: string; body: string; createdAt: string; updatedAt: string };
 type NoteResponse = { success: boolean; note: Note | null };
 
-// GET /notes?productId=... and POST /notes, through the same api() helper Checkout.tsx uses
+// GET, POST and DELETE /notes: the server answers each shopper with their own notes only
 const fetchNote = (productId: string) => api<NoteResponse>(`/notes?productId=${encodeURIComponent(productId)}`);
 const saveWishlistNote = (productId: string, body: string) =>
   api<NoteResponse>("/notes", { method: "POST", body: JSON.stringify({ productId, note: body }) });
+const deleteWishlistNote = (productId: string) => api(`/notes/${encodeURIComponent(productId)}`, { method: "DELETE" });
+// one shopper's note on one product: the account is part of the key, so the next person to sign in here never sees it
+const noteKey = (userId: string | undefined, productId: string) => ["notes", userId, productId];
 
 export function Wishlist() {
   const navigate = useNavigate();
@@ -56,8 +60,9 @@ export function Wishlist() {
   const [page, setPage] = useState(1);
 
   // which product the note dialog is open for (null = closed), and the text typed so far
-  const [noteFor, setNoteFor] = useState<{ id: string | number; name: string } | null>(null);
+  const [noteFor, setNoteFor] = useState<{ id: string; name: string } | null>(null);
   const [noteText, setNoteText] = useState("");
+  const [noteError, setNoteError] = useState("");
   const [notify, setNotify] = useState<Product | null>(null);
 
   const { toast, flash } = useToast();
@@ -67,7 +72,7 @@ export function Wishlist() {
   const client = useQueryClient();
 
   // the stored note being read in the "View note" dialog (null = closed)
-  const [viewNote, setViewNote] = useState<{ name: string; body: string } | null>(null);
+  const [viewNote, setViewNote] = useState<{ id: string; name: string; body: string } | null>(null);
 
   const [filter, setFilter] = useState<FilterKey>("all");
 
@@ -102,38 +107,56 @@ export function Wishlist() {
 
   const totalCents = items.reduce((sum, p) => sum + p.priceCents, 0);
 
-  // ask the backend which products on this page already have a stored note (one GET per visible product)
+  // the shopper's own notes on the products of this page (flag "wishlistNotes"; one GET per visible product)
   const noteQueries = useQueries({
     queries: visible.map((p) => ({
-      queryKey: ["notes", String(p.id)],
-      queryFn: () => fetchNote(String(p.id)),
-      enabled: !!auth.user,
+      queryKey: noteKey(auth.user?.id, p.id),
+      queryFn: () => fetchNote(p.id),
+      enabled: !!auth.user && isOn("wishlistNotes"),
     })),
   });
-  // product id -> its stored note text; a product with no stored note is missing from the map
-  const storedNotes = new Map<string, string>();
+  // product id -> its stored note text, null when it has none; missing until the server has said which, so a note is never replaced unseen
+  const storedNotes = new Map<string, string | null>();
   visible.forEach((p, i) => {
-    const note = noteQueries[i]?.data?.note;
-    if (note) storedNotes.set(String(p.id), note.body);
+    const answer = noteQueries[i]?.data;
+    if (answer) storedNotes.set(p.id, answer.note?.body ?? null);
   });
 
-  const openNote = (p: { id: string | number; name: string }) => {
-    setNoteText("");
+  const openNote = (p: { id: string; name: string }, text = "") => {
+    setNoteText(text);
+    setNoteError("");
     setNoteFor(p);
   };
   const closeNote = () => setNoteFor(null);
   const saveNote = async () => {
     if (!noteFor) return;
+    const { id } = noteFor;
     setSaving(true);
+    setNoteError("");
     try {
-      await saveWishlistNote(String(noteFor.id), noteText.trim());
-      // the saved note changed, so any cached copy of it is stale
-      void client.invalidateQueries({ queryKey: ["notes"] });
+      const answer = await saveWishlistNote(id, noteText.trim());
+      client.setQueryData(noteKey(auth.user?.id, id), answer);
       closeNote();
-      flash("Note added");
+      flash("Note saved");
     } catch (e) {
       // keep the dialog open so the user can try again
-      flash(e instanceof Error && e.message ? e.message : "Unable to save note");
+      setNoteError(errorMessage(e) || "The note couldn't be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const deleteNote = async () => {
+    if (!viewNote) return;
+    const { id } = viewNote;
+    setSaving(true);
+    setNoteError("");
+    try {
+      await deleteWishlistNote(id);
+      client.setQueryData(noteKey(auth.user?.id, id), { success: true, note: null });
+      setViewNote(null);
+      flash("Note deleted");
+    } catch (e) {
+      setNoteError(errorMessage(e) || "The note couldn't be deleted.");
     } finally {
       setSaving(false);
     }
@@ -212,9 +235,14 @@ export function Wishlist() {
                 meta={p.addedAt && `Added ${dayLabel(p.addedAt)}`}
                 actions={
                   <>
-                    <CardAction onClick={() => openNote(p)}>Add a note</CardAction>
-                    {storedNotes.has(String(p.id)) && (
-                      <CardAction onClick={() => setViewNote({ name: p.name, body: storedNotes.get(String(p.id)) ?? "" })}>
+                    {storedNotes.get(p.id) === null && <CardAction onClick={() => openNote(p)}>Add a note</CardAction>}
+                    {storedNotes.get(p.id) && (
+                      <CardAction
+                        onClick={() => {
+                          setNoteError("");
+                          setViewNote({ id: p.id, name: p.name, body: storedNotes.get(p.id) ?? "" });
+                        }}
+                      >
                         View note
                       </CardAction>
                     )}
@@ -233,7 +261,7 @@ export function Wishlist() {
 
       {noteFor && (
         <Dialog
-          title={`Add a note to ${noteFor.name}`}
+          title={`Your note on ${noteFor.name}`}
           size="md"
           onClose={closeNote}
           footer={
@@ -242,12 +270,21 @@ export function Wishlist() {
                 Cancel
               </Button>
               <Button onClick={saveNote} loading={saving} disabled={!noteText.trim()}>
-                Add note
+                Save note
               </Button>
             </>
           }
         >
-          <TextareaField label="Note" rows={3} showCount maxLength={300} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+          <TextareaField
+            label="Note"
+            hint="Only you can see it."
+            error={noteError}
+            rows={3}
+            showCount
+            maxLength={300}
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+          />
         </Dialog>
       )}
       {viewNote && (
@@ -255,9 +292,26 @@ export function Wishlist() {
           title={`Your note on ${viewNote.name}`}
           size="md"
           onClose={() => setViewNote(null)}
-          footer={<Button onClick={() => setViewNote(null)}>Close</Button>}
+          footer={
+            <>
+              <Button variant="danger" onClick={() => void deleteNote()} loading={saving}>
+                Delete
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setViewNote(null);
+                  openNote(viewNote, viewNote.body);
+                }}
+              >
+                Edit
+              </Button>
+              <Button onClick={() => setViewNote(null)}>Close</Button>
+            </>
+          }
         >
-          <p style={{ whiteSpace: "pre-wrap" }}>{viewNote.body}</p>
+          <p className="wishlist-note">{viewNote.body}</p>
+          {noteError && <p className="wishlist-share__notice is-error">{noteError}</p>}
         </Dialog>
       )}
       {sharing && <ShareWishlist ids={wishlist.list} onClose={() => setSharing(false)} />}
