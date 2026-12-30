@@ -17,9 +17,10 @@ import { PanelLayout, Card, Toolbar, SearchInput, DataTable, Drawer, Form, TextF
 ```
 src/components/
   index.ts          everything below, importable from one place
-  hooks.ts          useToast, useEscape, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
+  hooks.ts          useToast, useEscape, useModalFocus, useCloseWhenDocked, useAnnouncer, useTheme, useSlidingIndicator, useEnterAnimation, useContentSwap, useScrollFade
   layout/           PanelLayout, PanelStatus, Card, CardGrid, Stats, Collapse, ScrollRow
-  navigation/       Tabs
+  navigation/       Tabs, RouteAnnouncer (says each new page and puts focus at its start; mounted once in App.tsx),
+                    pageMoves.ts (was this page reached inside the app, or by a page load?)
   actions/          Button, LinkButton, IconButton
   inputs/           Form, Field, TextField, SelectField, TextareaField, FormRow, SectionLabel        (Form.tsx)
                     CheckboxField, Switch, RadioGroup, SegmentedControl                             (Choice.tsx)
@@ -28,7 +29,7 @@ src/components/
   overlays/         Drawer, Dialog, ConfirmDialog, Menu
   feedback/         Banner, EmptyState, Skeleton, Spinner, ProgressBar, StatusBadge
   display/          Avatar, Tag
-  shop/             ProductCard (vertical / horizontal), PreorderCard, ProductRow, MiniRow, CardAction, PriceTag  (ProductCards.tsx)
+  shop/             ProductCard (vertical / horizontal), PreorderCard, ProductRow, MiniRow, SmallSeries, CardAction, PriceTag  (ProductCards.tsx)
   styles/           tokens.scss (the shop's colours, fonts, base controls), components.scss (these pieces),
                     motion.scss (Collapse, ScrollRow, content swaps, scroll fades; light enough for the shop to load),
                     shop.scss (the horizontal card and CardAction; the other cards' styles are in v3/storefront/storefront.scss)
@@ -65,7 +66,7 @@ src/components/
 | `LineList` | A short list of lines inside a card | `id`, `value`, `onClick` |
 | `Pagination` | "Showing 51–100 of 128" with page buttons | `page` starts at 1 |
 | `Drawer` | A panel sliding in from the right, for one item | `size`: `md`/`lg`; `footer`, `footerSpread` |
-| `Dialog` | A box in the middle for a short form or choice | `size`: `sm`/`md`/`lg`; `dismissable={false}` |
+| `Dialog` | A box in the middle for a short form or choice | `size`: `sm`/`md`/`lg`/`xl`; `dismissable={false}` |
 | `ConfirmDialog` | "Are you sure?" before something irreversible | `confirmLabel` (name the action), `danger`, `busy` |
 | `Menu` | A "⋯" button with a short list of actions | `danger`/`disabled` items, `align`, custom `trigger` |
 | `Banner` | A notice across the top | `tone`: `info`/`success`/`error`; `action`, `onDismiss` |
@@ -75,6 +76,8 @@ src/components/
 | `ProgressBar`, `Spinner`, `Skeleton` | Progress; "working on it"; a loading placeholder | `tone`/`note`; `size`; `width`/`height` |
 | `Avatar` | A round photo, or initials | `src`, `size` |
 | `useToast`, `useTheme`, `useEscape` | A short message; light/dark; close on Escape | |
+| `useModalFocus` | Makes an overlay a real modal: focus moves in, Tab stays inside, Escape closes, the page behind is inert, focus goes back to the opener. Drawer and Dialog use it; use it for any new overlay | `open`, `onClose`, `keep` (the backdrop), `modal: false` for a popover |
+| `useAnnouncer` / `announce` | The site's one polite live region: say a short message to screen-reader users ("Added to cart") | |
 | `useSlidingIndicator` | The highlight that glides to the chosen tab (used by the side panel, Tabs, SegmentedControl, the shop's section tabs and categories) | `axis`: `x` or `y` |
 | `useEnterAnimation` | A short fade-and-rise each time a key changes (a new page or section); put it on the part that changes | `rise` in pixels |
 | `useContentSwap` | Replacing a list with another (a tab's products): the old fades out, the new rises in one by one; a placeholder if it's slow. Pair with the `ui-leaving` and `ui-stagger` classes | `slowAfter`, `giveUpAfter` (ms) |
@@ -95,6 +98,7 @@ https://www.figma.com/design/ktDoGrb7ngNJb7U1mbJucY
 | `PreorderCard` | The slim card in the homepage's New pre-orders row | |
 | `ProductRow` | One line in the shop's list view | |
 | `MiniRow` | A small line with a thumbnail (weekly ranking, just arrived) | `rank`, `quickAdd` |
+| `SmallSeries` | The series on a small line above the name on `PreorderCard`, `MiniRow` and `RecentlySold` (flag `smallCardSeries`); nothing without a series | |
 | `PriceTag` | A price with its currency ("$55.00 CAD", "≈ $40.15 USD") | `cents`, `currency` |
 
 **Recipe: a wishlist page.** One horizontal card per saved product; the page decides the extra line and buttons:

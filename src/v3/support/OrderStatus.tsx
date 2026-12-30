@@ -7,13 +7,20 @@ import { dateLabel, price } from "../format";
 import { SUPPORT_EMAIL } from "../links";
 import { photo } from "../photo";
 import { useDocumentHead } from "../seo";
+import { isPickupLookup } from "./orderStatusPickup";
+import { EVENT_LABEL, statusWords, trackingUrl } from "./orderWords";
 
 /** What GET /orders/lookup returns: only what a shopper needs to follow their order. */
 interface FoundOrder {
   id: number;
   status: string;
+  /** The order's stage by the shop's own rule (the admin shows the same): cancelled, ready for pickup, picked up... */
+  stage?: string;
+  /** Paid after it had been cancelled, and the shop is still checking its items. Absent from an older server. */
+  afterCancel?: boolean;
   createdAt: string;
   shippingMethod: string;
+  delivery?: "ship" | "pickup";
   subtotalCents: number;
   discountCode?: string | null;
   discountCents?: number;
@@ -27,33 +34,6 @@ interface FoundOrder {
   shipTo: { city: string | null; province: string | null; country: string | null };
   items: { name: string; imageUrl: string | null; quantity: number; unitPriceCents: number; isPreorder: boolean }[];
   events: { type: string; at: string }[];
-}
-
-/** The status in a shopper's words, and what happens next. */
-const STATUS: Record<string, { label: string; tone: "wait" | "good" | "done"; next: string }> = {
-  paid: { label: "Paid", tone: "wait", next: "We're packing it. You'll get an email with tracking when it ships." },
-  fulfilled: { label: "Paid", tone: "wait", next: "We're packing it. You'll get an email with tracking when it ships." },
-  preorder_reserved: {
-    label: "Pre-order reserved",
-    tone: "wait",
-    next: "Your item is reserved. It ships when it's released, and you'll get an email with tracking then.",
-  },
-  shipped: { label: "Shipped", tone: "good", next: "It's on its way." },
-  refunded: { label: "Refunded", tone: "done", next: "This order was refunded to the card or account you paid with." },
-  cancelled: { label: "Cancelled", tone: "done", next: "This order was cancelled." },
-};
-const EVENT: Record<string, string> = { created: "Order placed", paid: "Paid", shipped: "Shipped", refunded: "Refunded" };
-
-/** A carrier's tracking page, where we know it. */
-function trackingUrl(carrier: string | null, number: string) {
-  const c = (carrier ?? "").toLowerCase();
-  const n = encodeURIComponent(number);
-  if (c.includes("canada post")) return `https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor=${n}`;
-  if (c.includes("ups")) return `https://www.ups.com/track?tracknum=${n}`;
-  if (c.includes("fedex")) return `https://www.fedex.com/fedextrack/?trknbr=${n}`;
-  if (c.includes("purolator")) return `https://www.purolator.com/en/shipping/tracker?pin=${n}`;
-  if (c.includes("usps")) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${n}`;
-  return null;
 }
 
 /**
@@ -140,7 +120,8 @@ export default function OrderStatus() {
 }
 
 function OrderCard({ order: o }: { order: FoundOrder }) {
-  const st = STATUS[o.status] ?? { label: o.status, tone: "wait" as const, next: "" };
+  const pickup = isPickupLookup(o);
+  const st = statusWords(o);
   const link = o.trackingNumber ? trackingUrl(o.carrier, o.trackingNumber) : null;
   const where = [o.shipTo.city, o.shipTo.province, o.shipTo.country].filter(Boolean).join(", ");
   return (
@@ -151,7 +132,7 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
       </div>
       <p className="sp-hint">
         Placed {dateLabel(o.createdAt)}
-        {where && ` · shipping to ${where}`}. {st.next}
+        {pickup ? " · pickup in Calgary" : where && ` · shipping to ${where}`}. {st.next}
       </p>
 
       {o.trackingNumber && (
@@ -191,7 +172,7 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
             <dd>−{price(o.discountCents)}</dd>
           </>
         )}
-        <dt>Shipping ({o.shippingMethod})</dt>
+        <dt>{pickup ? "Pickup in Calgary" : `Shipping (${o.shippingMethod})`}</dt>
         <dd>{o.shippingCents ? price(o.shippingCents) : "Free"}</dd>
         <dt>Tax</dt>
         <dd>{price(o.taxCents)}</dd>
@@ -212,7 +193,7 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
       <ol className="sp-order__timeline">
         {o.events.map((e, n) => (
           <li key={n}>
-            <span>{dateLabel(e.at)}</span> {EVENT[e.type] ?? e.type}
+            <span>{dateLabel(e.at)}</span> {EVENT_LABEL[e.type] ?? e.type}
           </li>
         ))}
       </ol>

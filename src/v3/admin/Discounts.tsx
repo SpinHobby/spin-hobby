@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../../lib/api";
 import { dateLabel, money } from "../format";
-import { Banner, Button, Card, DataTable, EmptyState, SegmentedControl, Switch, TextField, type Column } from "../../components";
+import {
+  Banner,
+  Button,
+  Card,
+  CheckboxField,
+  DataTable,
+  Drawer,
+  EmptyState,
+  SegmentedControl,
+  Switch,
+  TextField,
+  type Column,
+} from "../../components";
 import type { Ctx } from "./Screens";
+import { shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 
 /** A code as GET /admin/discounts returns it. */
 interface DiscountCode {
@@ -15,6 +28,7 @@ interface DiscountCode {
   ends_at: string | null;
   max_uses: number | null;
   uses: number;
+  once_per_customer: boolean;
   active: boolean;
   note: string | null;
   created_at: string;
@@ -22,9 +36,8 @@ interface DiscountCode {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const label = (c: Pick<DiscountCode, "kind" | "value">) => (c.kind === "percent" ? `${c.value}% off` : `${money(c.value)} off`);
-/** A day from the date picker, as the start or end of that day in the browser's time zone. */
-const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : null);
-const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59`).toISOString() : null);
+/** A saved start or end as its date field's value: the shop's day (Calgary) it falls on, or "" for none. */
+const dayInput = (iso: string | null) => (iso ? shopDay(new Date(iso)) : "");
 
 function state(c: DiscountCode) {
   const now = Date.now();
@@ -40,6 +53,7 @@ export function DiscountsScreen({ ctx }: { ctx: Ctx }) {
   const [codes, setCodes] = useState<DiscountCode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<DiscountCode | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -85,11 +99,22 @@ export function DiscountsScreen({ ctx }: { ctx: Ctx }) {
         <span>
           {label(c)}
           {c.min_subtotal_cents > 0 && <span className="ad-muted ad-sm"> · orders of {money(c.min_subtotal_cents)}+</span>}
+          {c.once_per_customer && <span className="ad-muted ad-sm"> · once per customer</span>}
         </span>
       ),
     },
     { key: "uses", header: "Used", width: "90px", align: "right", render: (c) => (c.max_uses ? `${c.uses} / ${c.max_uses}` : c.uses) },
     { key: "state", header: "Status", width: "150px", render: (c) => <span className="ad-sm">{state(c)}</span> },
+    {
+      key: "edit",
+      header: "",
+      width: "70px",
+      render: (c) => (
+        <button type="button" className="ad-link" onClick={() => setEditing(c)}>
+          Edit
+        </button>
+      ),
+    },
     {
       key: "on",
       header: "On",
@@ -134,6 +159,17 @@ export function DiscountsScreen({ ctx }: { ctx: Ctx }) {
           empty={<EmptyState>No codes yet. Make one above.</EmptyState>}
         />
       </Card>
+      {editing && (
+        <EditDrawer
+          code={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(c) => {
+            setCodes((list) => list?.map((x) => (x.id === c.id ? c : x)) ?? null);
+            ctx.flash(`${c.code} saved`);
+            setEditing(null);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -146,6 +182,7 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
   const [starts, setStarts] = useState("");
   const [ends, setEnds] = useState("");
   const [maxUses, setMaxUses] = useState("");
+  const [oncePerCustomer, setOncePerCustomer] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,9 +204,10 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
           kind,
           value: kind === "percent" ? Math.round(n) : Math.round(n * 100),
           minSubtotalCents: min ? Math.round(Number(min) * 100) : 0,
-          startsAt: dayStart(starts),
-          endsAt: dayEnd(ends),
+          startsAt: shopDayStartIso(starts),
+          endsAt: shopDayEndIso(ends),
           maxUses: maxUses ? Number(maxUses) : null,
+          oncePerCustomer,
           note: note.trim() || null,
         }),
       });
@@ -180,6 +218,7 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
       setStarts("");
       setEnds("");
       setMaxUses("");
+      setOncePerCustomer(false);
       setNote("");
     } catch (err) {
       setError(errMsg(err));
@@ -244,6 +283,7 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
           onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ""))}
           hint="How many paid orders may use it."
         />
+        <OncePerCustomer checked={oncePerCustomer} onChange={setOncePerCustomer} />
         <TextField
           label="Note (optional)"
           value={note}
@@ -259,5 +299,106 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+/** The "one use per customer" setting, the same when making a code and when editing one. */
+function OncePerCustomer({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <CheckboxField
+      label="One use per customer"
+      description="Refused once the same email or account has a paid order with it, even a refunded one."
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+    />
+  );
+}
+
+/**
+ * Editing a code: its end date, use limit, once-per-customer setting and note only — the code, kind and amount stay fixed because past
+ * orders depend on them.
+ */
+function EditDrawer({ code, onClose, onSaved }: { code: DiscountCode; onClose: () => void; onSaved: (c: DiscountCode) => void }) {
+  const [ends, setEnds] = useState(dayInput(code.ends_at));
+  const [maxUses, setMaxUses] = useState(code.max_uses != null ? String(code.max_uses) : "");
+  const [oncePerCustomer, setOncePerCustomer] = useState(code.once_per_customer);
+  const [note, setNote] = useState(code.note ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const initialEnds = dayInput(code.ends_at);
+  const initialMaxUses = code.max_uses != null ? String(code.max_uses) : "";
+  const initialNote = code.note ?? "";
+
+  const maxUsesN = maxUses ? Number(maxUses) : null;
+  const underUsed = maxUsesN != null && maxUsesN < code.uses;
+
+  const patch: Record<string, unknown> = {};
+  if (ends !== initialEnds) patch.endsAt = shopDayEndIso(ends);
+  if (maxUses !== initialMaxUses) patch.maxUses = maxUsesN;
+  if (oncePerCustomer !== code.once_per_customer) patch.oncePerCustomer = oncePerCustomer;
+  if (note !== initialNote) patch.note = note.trim() || null;
+  const dirty = Object.keys(patch).length > 0;
+
+  const save = async () => {
+    if (underUsed || !dirty) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const r = await api<{ code: DiscountCode }>(`/admin/discounts/${code.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      onSaved(r.code);
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Drawer
+      title={`Edit ${code.code}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} loading={saving} disabled={underUsed || !dirty}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="ad-discount-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <p className="ad-muted ad-sm" style={{ margin: 0 }}>
+          {label(code)} · the code, its kind and its amount can't be changed here — past orders depend on them. You can change its end date,
+          use limit, one use per customer and note.
+        </p>
+        <TextField
+          label="Ends (optional)"
+          type="date"
+          value={ends}
+          onChange={(e) => setEnds(e.target.value)}
+          hint="Works until the end of this day. Clear it to remove the end date."
+        />
+        <TextField
+          label="Use limit (optional)"
+          inputMode="numeric"
+          value={maxUses}
+          onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ""))}
+          error={underUsed ? `Already used ${code.uses} time${code.uses === 1 ? "" : "s"} — can't set a lower limit.` : undefined}
+          hint="How many paid orders may use it. Clear it to remove the limit."
+        />
+        <OncePerCustomer checked={oncePerCustomer} onChange={setOncePerCustomer} />
+        <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+        {error && <Banner tone="error">{error}</Banner>}
+      </form>
+    </Drawer>
   );
 }

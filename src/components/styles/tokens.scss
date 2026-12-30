@@ -1,23 +1,74 @@
 // Design tokens from design_handoff_spinhobby_storefront / _admin (v3). Storefront themes override them in themes.scss.
+@use "sass:math";
 @use "themes";
+@use "theme-clover";
+
+// The two typefaces while they load: Arial scaled to each one's average width and line height, weight by weight, so words wrap at the
+// same place and lines keep their height when the real fonts arrive. `$sizes` is the real font's width over Arial's, measured on the
+// shop's own pages; the other figures are the real font's own (hhea table, % of its size). Only characters both real fonts have, so
+// once they are here nothing is drawn in Arial: arrows, symbols and Japanese come from where they always did. A device without Arial
+// (Android) skips these and shows system-ui, as before.
+@mixin loading-face($family, $sizes, $ascent, $descent, $line-gap) {
+  @each $weight, $size in $sizes {
+    @font-face {
+      font-family: $family;
+      font-weight: $weight;
+      @if $weight < 600 {
+        src: local("Arial"), local("ArialMT");
+      } @else {
+        src: local("Arial Bold"), local("Arial-BoldMT");
+      }
+      // size-adjust scales the three overrides too, so they are divided by it
+      size-adjust: $size * 100%;
+      ascent-override: math.div($ascent, $size);
+      descent-override: math.div($descent, $size);
+      line-gap-override: math.div($line-gap, $size);
+      unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+152-153, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+20AC, U+2122;
+    }
+  }
+}
+$ui-sizes: (
+  400: 1.035,
+  500: 1.05,
+  600: 1,
+  700: 1.01,
+  800: 1.02,
+);
+$display-sizes: (
+  700: 1.07,
+  800: 1.1,
+);
+@include loading-face("Plus Jakarta Sans Fallback", $ui-sizes, 103.8%, 22.2%, 0%);
+@include loading-face("M PLUS Rounded 1c Fallback", $display-sizes, 107.5%, 32%, 9%);
+
 .sh {
   --bg: #f4f5f8;
   --surface: #ffffff;
   --surface2: #eef0f5;
   --text: #171a2b;
   --text2: #4a4e61;
-  --muted: #6b6f80;
+  --muted: #656979; // 4.5:1 on --surface2 and the grey panels, where muted notes and counts sit too
   --border: #e3e5ec;
   --primary: #1d2a53;
   --on-primary: #ffffff;
   --block: #1d2a53;
   --gold: #f3b72f;
-  --red: #d93f44;
-  --teal: #1f8a67;
+  // the keyboard focus ring: the logo's amber, deepened until it stands out 3:1 on the page and on white panels (WCAG 1.4.11). On the
+  // dark blocks (top bar, hero, footer, toast) the bright --gold already does, so they use --focus-on-block. Themes set both.
+  --focus: #b27e0a;
+  --focus-on-block: var(--gold);
+  // red and teal are also small text (prices off, "Only 1 left"), often on a pale tint of themselves (status labels, alerts: up to 12% red
+  // and 16% teal on white), and fills under white letters: dark enough for 4.5:1 every way
+  --red: #c8272d;
+  --teal: #1a7357;
   --blue: #3f57a3;
   --ph1: #eceef4;
   --ph2: #e4e7ef;
   --shadow-card: 0 12px 28px -16px rgba(15, 20, 45, 0.35);
+  --shadow-card-up: 0 18px 34px -16px rgba(15, 20, 45, 0.45); // one step stronger, for a lifted card (actionMotion)
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fly: 600ms;
+  --motion-fill: 500ms;
   // text on the dark blocks (top bar, hero, footer) and on the gold accent; themes change all three with the colours behind them
   --on-block: #ffffff;
   --on-block-muted: #d6dae7;
@@ -26,13 +77,49 @@
   // the classic look uses the logo's amber, so that button is the brightest thing on a navy and white page (themes.scss)
   --cta: var(--primary);
   --on-cta: var(--on-primary);
-  // text on the red labels
+  // text on the red and teal labels (dark themes, where red and teal are light, use dark letters)
   --on-red: #ffffff;
+  --on-teal: #ffffff;
   // a picture behind the whole page (themes; none in the classic look)
   --bg-art: none;
   --bg-art-size: auto;
-  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "M PLUS Rounded 1c", "Plus Jakarta Sans", system-ui, sans-serif;
+  // colours that stay the same in every theme, light and dark: what lies on a photo, on a dark block or under a shadow does not follow
+  // the page. The number is the strength in percent.
+  --white: #ffffff;
+  --black: #000000;
+  --ink: #171a2b; // letters on --white
+  --navy: #1d2a53; // letters on the gold labels of the panel pages
+  --shade-8: rgba(0, 0, 0, 0.08);
+  --shade-12: rgba(0, 0, 0, 0.12);
+  --shade-15: rgba(0, 0, 0, 0.15);
+  --shade-16: rgba(0, 0, 0, 0.16);
+  --shade-18: rgba(0, 0, 0, 0.18);
+  --shade-22: rgba(0, 0, 0, 0.22);
+  --shade-25: rgba(0, 0, 0, 0.25);
+  --shade-30: rgba(0, 0, 0, 0.3);
+  --shade-35: rgba(0, 0, 0, 0.35);
+  --shade-40: rgba(0, 0, 0, 0.4);
+  --shade-45: rgba(0, 0, 0, 0.45);
+  --shade-55: rgba(0, 0, 0, 0.55);
+  --shine-6: rgba(255, 255, 255, 0.06);
+  --shine-8: rgba(255, 255, 255, 0.08);
+  --shine-12: rgba(255, 255, 255, 0.12);
+  --shine-14: rgba(255, 255, 255, 0.14);
+  --shine-20: rgba(255, 255, 255, 0.2);
+  --shine-22: rgba(255, 255, 255, 0.22);
+  --shine-24: rgba(255, 255, 255, 0.24);
+  --shine-25: rgba(255, 255, 255, 0.25);
+  --shine-35: rgba(255, 255, 255, 0.35);
+  --shine-60: rgba(255, 255, 255, 0.6);
+  --shine-92: rgba(255, 255, 255, 0.92);
+  --photo-note: rgba(23, 26, 43, 0.7); // behind a hint written on a photo
+  --lightbox: rgba(8, 10, 20, 0.92); // behind an enlarged photo
+  --dialog-dim: rgba(10, 14, 30, 0.45); // the page behind a dialog
+  // the panel pages' sidebar (components.scss): its letters, and those of a tab that is not chosen
+  --side-text: #d6dae7;
+  --side-tab: #b8bed3;
+  --font-ui: "Plus Jakarta Sans", "Plus Jakarta Sans Fallback", system-ui, -apple-system, sans-serif;
+  --font-display: "M PLUS Rounded 1c", "M PLUS Rounded 1c Fallback", "Plus Jakarta Sans", system-ui, sans-serif;
 
   min-height: 100vh;
   background-color: var(--bg);
@@ -76,9 +163,17 @@
     max-width: 100%;
   }
   :focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+}
+// a panel or page heading that is given focus only as a starting point (useModalFocus, RouteAnnouncer): the next Tab shows the ring
+[data-focus-start]:focus {
+  outline: none;
+}
+// the dark blocks: the bright accent shows best there
+:where(.sh) :where(.sf-utility, .sf-hero__banner, .sf-footer, .sh-footer, .sh-toast--finds, .sf-about, .sf-follow, .ad-side) {
+  --focus: var(--focus-on-block);
 }
 
 html[data-theme="dark"] .sh {
@@ -92,8 +187,12 @@ html[data-theme="dark"] .sh {
   --primary: #93aae0;
   --on-primary: #121319;
   --block: #182036;
+  --side-block: #161c2f; // --block on the panel pages (components.scss)
   --red: #f06a6e;
   --teal: #3fbf92;
+  --on-red: #2a0508;
+  --on-teal: #0f1a14;
+  --focus: var(--gold);
   --blue: #93aae0;
   --ph1: #1f222b;
   --ph2: #252832;
@@ -150,7 +249,7 @@ body {
   letter-spacing: 0.02em;
   padding: 4px 8px;
   border-radius: 6px;
-  color: #fff;
+  color: var(--on-primary); // on the blue and grey fills, which are light in the dark
   white-space: nowrap;
 }
 .sh-chip {
@@ -298,6 +397,51 @@ body {
   max-width: calc(100vw - 32px);
   animation: sh-toast-in 0.2s ease-out;
 }
+// The toast with a "View cart" button (findsToast). Theme colours only; the plain toast above keeps its old look. On phones it sits at
+// the top, under the sticky header (set by the shop as --toast-top from the header's real bottom edge).
+.sh-toast--finds {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--block);
+  color: var(--on-block);
+  .sh-toast__action {
+    flex: none;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    &:hover {
+      background: var(--gold);
+      color: var(--on-gold);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-on-block);
+      outline-offset: 2px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .sh-toast--finds {
+    top: var(--toast-top, 64px);
+    bottom: auto;
+    width: calc(100vw - 24px);
+    padding: 10px 12px;
+    font-size: 13px;
+    animation-name: sh-toast-in-top;
+  }
+}
+@keyframes sh-toast-in-top {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
 @keyframes sh-toast-in {
   from {
     opacity: 0;
@@ -381,6 +525,47 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+// ---- the modern motion layer (flag livelyMotion): one set of durations, distances and easings. They exist only inside the lively scope
+// (the storefront root, and <html> while the shop is mounted, for the page-change pictures), so with the flag off nothing here applies.
+// Springs only on what the shopper presses or earns; fades use --ease-out; exits use --ease-in at --dur-exit. Rules: motion.ts.
+.sf[data-lively="on"],
+:root[data-lively="on"] {
+  --dur-press: 60ms;
+  --dur-release: 200ms;
+  --dur-fast: 150ms;
+  --dur-ui: 240ms;
+  --dur-sheet: 280ms;
+  --dur-exit: 160ms;
+  --dur-moment: 520ms;
+  --stagger: 30ms; // a whole list is capped at 240ms
+  --rise: 8px;
+  --rise-title: 10px;
+  --blur-in: 3px;
+  --blur-photo: 8px;
+  --ease-out: var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); // exits only
+  // plain curves first; the springs below replace them where the browser can draw a linear() easing
+  --ease-spring-soft: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --ease-spring-snap: cubic-bezier(0.25, 1, 0.5, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .sf[data-lively="on"],
+  :root[data-lively="on"] {
+    // about 3% overshoot: sheets, the photo's flight, things that arrive
+    --ease-spring-soft: linear(0, 0.18 6%, 0.46 14%, 0.7 24%, 0.87 36%, 0.97 50%, 1.025 62%, 1.03 70%, 1.018 80%, 1.005 90%, 1);
+    // about 2% overshoot: presses, Add, the heart, the badge
+    --ease-spring-snap: linear(0, 0.35 8%, 0.72 20%, 0.93 34%, 1.018 48%, 1.022 58%, 1.008 76%, 1);
+  }
+}
+// no movement at all for people who ask for less (the .sh guard below covers the shop; the page-change pictures sit outside it)
+@media (prefers-reduced-motion: reduce) {
+  :root[data-lively="on"]::view-transition-group(*),
+  :root[data-lively="on"]::view-transition-old(*),
+  :root[data-lively="on"]::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

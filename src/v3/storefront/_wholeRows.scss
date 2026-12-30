@@ -1,0 +1,17 @@
+// A grid of `$columns` cards a row that only ever shows full rows, two at most: cards that would start a row they cannot fill are left
+// out. Too few cards for one row (but four, the least a home row shows) share that row between them.
+@mixin whole-rows($columns) {
+  grid-template-columns: repeat($columns, minmax(0, 1fr));
+  > :nth-child(n + #{$columns * 2 + 1}),
+  &:not(:has(> :nth-child(#{$columns * 2}))) > :nth-child(n + #{$columns + 1}) {
+    display: none;
+  }
+  @if $columns > 4 {
+    @for $i from 1 through $columns - 4 {
+      $few: $columns - $i;
+      &:not(:has(> :nth-child(#{$few + 1}))) {
+        grid-template-columns: repeat($few, minmax(0, 1fr));
+      }
+    }
+  }
+}
