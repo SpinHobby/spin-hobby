@@ -7,7 +7,7 @@ import { eventDateLabel } from "../events/dates";
 import { DISCORD_URL, INSTAGRAM_URL, SUPPORT_EMAIL } from "../links";
 import { MASCOTS } from "../mascots";
 import { monthLabel } from "../format";
-import { productPhoto } from "../photo";
+import { photoAlt, productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
 import { productPath } from "../storefront/data";
 import { sectionPath } from "../storefront/landing";
@@ -237,7 +237,11 @@ export default function Organizers() {
                 : tiles.slice(0, 4).map((t) => (
                     <li key={t.id}>
                       <span className="org-strip__photo">
-                        <img {...productPhoto(t.items[0], t.items[0].images[0], 480)} alt={t.items[0].name} loading="lazy" />
+                        <img
+                          {...productPhoto(t.items[0], t.items[0].images[0], 480)}
+                          alt={photoAlt(t.items[0], t.items[0].images[0])}
+                          loading="lazy"
+                        />
                       </span>
                       <span className="org-strip__name">{t.name}</span>
                     </li>

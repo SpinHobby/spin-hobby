@@ -2,13 +2,14 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useModalFocus } from "../../components/hooks";
 import { isOn } from "../../features";
-import { isCutout, photo, photoSources } from "../photo";
+import { isCutout, photo, photoAlt, photoSources } from "../photo";
 import { FullPhoto } from "./FullPhoto";
 
 /** The product page's photos enlarged, one at a time, over the whole window. */
 export function Lightbox({
   images,
   cutouts,
+  alts,
   productId,
   index,
   name,
@@ -17,6 +18,8 @@ export function Lightbox({
 }: {
   images: string[];
   cutouts?: string[];
+  /** The photos' own alt texts, by address. */
+  alts?: Record<string, string>;
   /** The product, for the background its transparent photos show on. */
   productId?: string;
   index: number;
@@ -42,7 +45,7 @@ export function Lightbox({
   }, [index, onIndex]);
   const url = images[index];
   const cutout = isCutout({ cutouts }, url);
-  const alt = `${name}, photo ${index + 1} of ${images.length}`;
+  const alt = `${photoAlt({ name, alts }, url)}, photo ${index + 1} of ${images.length}`;
   const full = isOn("fullPhoto");
   // drawn at the top of the site's own root, as the 3D view is: inside the sticky photo column the page header covered its Close button
   return createPortal(

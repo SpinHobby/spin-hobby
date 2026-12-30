@@ -210,3 +210,18 @@ describe("the line under the photos about the actual box", () => {
     expect(screen.queryByText(LINE)).toBeNull();
   });
 });
+
+describe("a photo's alt text", () => {
+  it("is the photo's own when it has one, else the product's name and the photo's place", () => {
+    const p = figure();
+    const [front] = p.images;
+    const back = "/photos/back.jpg";
+    render(<Gallery p={{ ...p, images: [front, back], alts: { [front]: "Rem in a blue dress, <b>boxed</b>" } }} />);
+    // shown as the characters it is, never read as HTML
+    expect(screen.getByAltText("Rem in a blue dress, <b>boxed</b>").getAttribute("src")).toContain(front);
+    expect(screen.getByAltText("Rem Figure, photo 2").getAttribute("src")).toContain(back);
+    expect(screen.queryByAltText("Rem Figure")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Enlarge photo 1" }));
+    expect(screen.getByAltText("Rem in a blue dress, <b>boxed</b>, photo 1 of 2")).toBeTruthy();
+  });
+});

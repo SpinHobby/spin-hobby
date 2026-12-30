@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { normalizeStatus, priceParts, statusShort, type Currency } from "../../v3/format";
-import { focusPhoto, focusStyle, type PhotoFrame } from "../../v3/photo";
+import { focusPhoto, focusStyle, photoAlt, type PhotoFrame } from "../../v3/photo";
 import { productPath } from "../../v3/storefront/data";
 import { isOn } from "../../features";
 import { versionOf } from "../../lib/experiments";
@@ -63,7 +63,7 @@ function Backdrop({ ad, currency, leaving = false }: { ad: BannerAd; currency: C
               tabIndex={leaving ? -1 : undefined}
               style={{ "--i": i } as React.CSSProperties}
             >
-              <img {...focusPhoto(p, p.images[0], 480)} alt={p.name} />
+              <img {...focusPhoto(p, p.images[0], 480)} alt={photoAlt(p, p.images[0])} />
               {prices && (
                 <>
                   {/* the space keeps the name and the price apart when the link is read out */} <TilePrice p={p} currency={currency} />

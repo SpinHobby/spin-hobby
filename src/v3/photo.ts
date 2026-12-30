@@ -58,6 +58,10 @@ export interface PhotoFrame {
 export const frameOf = (p: { frames?: Record<string, PhotoFrame> }, url: string | null | undefined): PhotoFrame | undefined =>
   url ? p.frames?.[url] : undefined;
 
+/** A product photo's `alt`: its own words when the shop has some for it, else `fallback` (the product's name when left out). */
+export const photoAlt = (p: { name: string; alts?: Record<string, string> }, url: string, fallback = p.name): string =>
+  p.alts?.[url] || fallback;
+
 /**
  * Style for a product photo's <img> that applies its frame. Only CSS variables (--fx, --fy, --fz): the stylesheets turn them into
  * object-position, transform-origin and scale (see .sf-img img), so a card's hover zoom still works on top.
