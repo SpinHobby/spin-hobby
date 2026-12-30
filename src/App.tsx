@@ -2,12 +2,15 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Storefront from "./v3/storefront/Storefront";
 import MaintenancePage from "./v3/MaintenancePage";
-import { loadStoreConfig, type StoreConfig } from "./v3/storeConfig";
+import type { StoreConfig } from "./v3/storeConfig";
 import SiteLayout from "./v3/SiteLayout";
 import { isRecoveryLink } from "./lib/api";
 import { isOn } from "./features";
 import { ShopMusicHost } from "./v3/storefront/ShopPlaylist";
 import { ShopTheme } from "./v3/storefront/ShopTheme";
+import { RouteAnnouncer } from "./components/navigation/RouteAnnouncer";
+import { startStorefrontReads } from "./v3/storefront/prefetch";
+import { prefetchSignupTerms } from "./v3/email/signupTerms";
 
 // the shop assistant's chat button: only fetched where it is on (src/features.ts)
 const ShopAssistant = lazy(() => import("./v3/assistant/ShopAssistant"));
@@ -21,8 +24,11 @@ const Support = lazy(() => import("./v3/support/Support"));
 const OrderStatus = lazy(() => import("./v3/support/OrderStatus"));
 const Events = lazy(() => import("./v3/events/Events"));
 const About = lazy(() => import("./v3/about/About"));
+const Sold = lazy(() => import("./v3/sold/Sold"));
+const Organizers = lazy(() => import("./v3/organizers/Organizers"));
 const Rewards = lazy(() => import("./v3/rewards/Rewards"));
 const Glossary = lazy(() => import("./v3/glossary/Glossary"));
+const ConfirmEmailPage = lazy(() => import("./v3/email/EmailPages").then((m) => ({ default: m.ConfirmEmailPage })));
 const ResetPassword = lazy(() => import("./v3/ResetPassword"));
 // the shared building blocks shown live (local and staging only)
 const UiKit = lazy(() => import("./components/showcase/ComponentsPage"));
@@ -73,8 +79,11 @@ export default function App() {
           <Route path="/order-status" element={<OrderStatus />} />
           <Route path="/events" element={<Events />} />
           <Route path="/about" element={<About />} />
+          <Route path="/sold" element={<Sold />} />
+          {isOn("organizerPage") && <Route path="/organizers" element={<Organizers />} />}
           {isOn("rewards") && <Route path="/rewards" element={<Rewards />} />}
           <Route path="/glossary" element={<Glossary />} />
+          {isOn("emailSignup") && <Route path="/email/confirm" element={<ConfirmEmailPage />} />}
         </Route>
         <Route
           path="/reset-password"
@@ -88,6 +97,8 @@ export default function App() {
         <Route path="/privacy" element={<Navigate to="/legal/privacy" replace />} />
         <Route path="/*" element={<GatedApp />} />
       </Routes>
+      {/* says each new page's title to screen readers and puts focus at its start */}
+      <RouteAnnouncer />
       {/* the shop playlist, outside the routes so it keeps playing from page to page */}
       <ShopMusicHost />
       {/* the owner's storefront theme on every shopper page (Admin > Homepage > Theme) */}
@@ -103,7 +114,10 @@ function GatedApp() {
   const [config, setConfig] = useState<StoreConfig | null | undefined>(undefined);
 
   useEffect(() => {
-    loadStoreConfig().then(setConfig);
+    // with the page's own data, asked for at the same time rather than once the settings have answered
+    startStorefrontReads().then(setConfig);
+    // the footer's email sign-up: its words arrive with the shop's first reads, so the form is there when the footer first draws
+    if (isOn("emailSignup") && !window.location.pathname.startsWith("/checkout")) prefetchSignupTerms();
   }, []);
 
   if (config === undefined) {

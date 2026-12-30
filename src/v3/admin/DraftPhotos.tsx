@@ -2,15 +2,21 @@ import { Suspense, lazy, useState } from "react";
 import { loadPhotoEditor } from "./photoEditorChunk";
 import type { GleamResult } from "@gleamshelf/react";
 import { api, apiBlob } from "../../lib/api";
+import { adminPhoto } from "../photo";
 import { BackgroundPreview } from "./Backgrounds";
 import { preparedFromBlob } from "./image";
 import { EditorBoundary } from "./EditorBoundary";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Background } from "./photoBackgrounds";
+import { madeSmallerNote } from "./photoSize";
+import type { PhotoSide } from "../types";
 import type { OfferedPhoto, PhotoKey, PhotoPick } from "./photoPicks";
 
 const PhotoEditor = lazy(loadPhotoEditor);
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+
+/** Twice the 96 px a photo is shown at (.ad-draftphotos__pic). */
+const PHOTO_WIDTH = 192;
 
 const LABELS: Record<"clean" | "studio" | "background" | "cropped" | "original" | "official", { title: string; hint: string }> = {
   clean: {
@@ -26,10 +32,43 @@ const LABELS: Record<"clean" | "studio" | "background" | "cropped" | "original" 
   original: { title: "As taken", hint: "your photo exactly as it was uploaded" },
   official: { title: "Official photo", hint: "" },
 };
-/** The name a photo is shown with; the maker's extra photos are numbered ("Official photo 2"). */
-const labelOf = (key: PhotoKey) => {
+/**
+ * Where Gleamshelf says the clean photo came from: drawn by its model, the maker's own photo, a shop's copy of it, your own photo of the
+ * box, or a base photo someone added on the draft. The same values from a manual push and from the photo computer's listing jobs.
+ */
+export type CleanFrom = "redraw" | "maker" | "shop" | "own" | "base";
+/** The clean photo when the product in it is not drawn: it must not be called AI-drawn (what was touched up is said in each hint). */
+const REAL_CLEAN: Record<Exclude<CleanFrom, "redraw">, { title: string; hint: string }> = {
+  maker: {
+    title: "Maker's photo",
+    hint: "the maker's own photo of the figure out of its box, cut out onto white: real pixels, nothing drawn by AI. Check it is the same version as yours",
+  },
+  shop: {
+    title: "Shop's photo",
+    hint: "an established shop's photo of the figure, set on white as published: real pixels, nothing drawn by AI. Check it is the same version as yours",
+  },
+  own: {
+    title: "Your box photo, cleaned",
+    hint: "your own photo of the box, the product not redrawn: background off, colours made more vivid, and any price stickers it found painted over by the photo computer (AI fills those spots) and the photo may be enlarged. Check where stickers were",
+  },
+  base: {
+    title: "Base photo, cut out",
+    hint: "the base photo added on this draft, cut out onto the studio: real pixels, nothing drawn by AI. Check it shows this exact product",
+  },
+};
+/** The clean photo of a draft that does not say where it came from (drafts from older apps): neither AI nor real is claimed. */
+const UNKNOWN_CLEAN = {
+  title: "Clean product photo",
+  hint: "where this photo came from was not recorded, so it may be drawn by AI or a real photo: check it against the real product before using it",
+};
+/** The name a photo is shown with; the maker's extra photos are numbered ("Official photo 2"). An unsaid clean source is shown as not known. */
+const labelOf = (key: PhotoKey, cleanFrom: CleanFrom | null) => {
   const n = /^official(\d+)$/.exec(key)?.[1];
-  return n ? { title: `Official photo ${n}`, hint: "" } : LABELS[key as keyof typeof LABELS];
+  if (n) return { title: `Official photo ${n}`, hint: "" };
+  if (key === "clean" && !cleanFrom) return UNKNOWN_CLEAN;
+  // a source this website does not know yet (a newer Gleamshelf or server): not known, never AI nor real
+  if (key === "clean" && cleanFrom && cleanFrom !== "redraw") return REAL_CLEAN[cleanFrom as keyof typeof REAL_CLEAN] ?? UNKNOWN_CLEAN;
+  return LABELS[key as keyof typeof LABELS];
 };
 
 /**
@@ -38,16 +77,20 @@ const labelOf = (key: PhotoKey) => {
  */
 export function DraftPhotos({
   draftId,
+  shopSide,
   onEdited,
   offered,
   picks,
   onPicks,
   shopBackground,
   official,
+  cleanFrom = null,
   title,
   busy,
 }: {
   draftId: string;
+  /** The size the shop keeps product photos at in Square; null when none is chosen, or the product will only be in our database. */
+  shopSide: PhotoSide | null;
   /** The draft after a photo was edited or an edit undone. */
   onEdited: (draft: unknown) => void;
   offered: OfferedPhoto[];
@@ -56,6 +99,8 @@ export function DraftPhotos({
   /** The shop background the transparent cut-out is shown on (null: white). */
   shopBackground: Background | null;
   official: { pageUrl: string; site: string } | null;
+  /** Where the clean photo came from (Gleamshelf says so from 0.8); null: not said, labelled as not known (neither AI nor real). */
+  cleanFrom?: CleanFrom | null;
   title: string;
   busy: boolean;
 }) {
@@ -77,6 +122,7 @@ export function DraftPhotos({
   const [zoom, setZoom] = useState<{ url: string; key: PhotoKey } | null>(null);
   const [editing, setEditing] = useState<{ key: PhotoKey; source: string } | null>(null);
   const [working, setWorking] = useState("");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const isEdited = (key: PhotoKey) => offered.find((p) => p.key === key)?.edited ?? false;
 
@@ -84,6 +130,7 @@ export function DraftPhotos({
   const openEditor = async (key: PhotoKey) => {
     setWorking("Opening the photo…");
     setError("");
+    setNote("");
     try {
       setEditing({ key, source: URL.createObjectURL(await apiBlob(`/admin/imports/${draftId}/photos/${key}/file`)) });
     } catch (e) {
@@ -108,6 +155,7 @@ export function DraftPhotos({
           })
         ).draft,
       );
+      setNote(madeSmallerNote(prepared));
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -125,6 +173,7 @@ export function DraftPhotos({
         })
       ).draft,
     );
+    setNote(madeSmallerNote(prepared));
   };
   const undo = async (key: PhotoKey) => {
     setWorking("Undoing the edit…");
@@ -141,7 +190,7 @@ export function DraftPhotos({
   return (
     <div className="ad-draftphotos">
       {picks.map((p) => {
-        const label = labelOf(p.key);
+        const label = labelOf(p.key, cleanFrom);
         const src = url(p.key);
         return (
           <div key={p.key} className={`ad-draftphotos__item ${p.square || p.ebay ? "is-picked" : ""}`}>
@@ -150,12 +199,13 @@ export function DraftPhotos({
                 <BackgroundPreview
                   cutoutUrl={src}
                   background={shopBackground}
+                  width={PHOTO_WIDTH}
                   alt={`${title}, on the shop background`}
                   onClick={() => src && setZoom({ url: src, key: p.key })}
                 />
               ) : src ? (
                 <img
-                  src={src}
+                  {...adminPhoto(src, PHOTO_WIDTH)}
                   alt={`${title}: ${label.title}`}
                   loading="lazy"
                   onClick={() => setZoom({ url: src, key: p.key })}
@@ -235,6 +285,11 @@ export function DraftPhotos({
           {working}
         </span>
       )}
+      {note && (
+        <span className="ad-muted ad-sm" role="status">
+          {note}
+        </span>
+      )}
       {error && (
         <span className="ad-error" role="alert">
           {error}
@@ -275,6 +330,7 @@ export function DraftPhotos({
             <PhotoEditor
               url={editing.source}
               folder="products"
+              shopSide={shopSide}
               onCancel={() => {
                 URL.revokeObjectURL(editing.source);
                 setEditing(null);

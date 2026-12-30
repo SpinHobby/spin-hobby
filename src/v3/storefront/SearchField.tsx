@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { price, type Currency } from "../format";
+import { useHeld, usePresence } from "../../components/hooks";
 import { productPhoto } from "../photo";
 import type { Product } from "../types";
 import { clearRecentSearches, recentSearches, useSearchSuggest } from "./searchSuggestData";
@@ -102,8 +103,11 @@ export function SearchField({
   };
 
   const show = open && options.length > 0;
+  // flag livelyMotion: the list lingers, inert, while it plays its exit; what it shows then is the last list that was on screen
+  const layer = usePresence(show, 200);
+  const shownOptions = useHeld(show ? options : null) ?? options;
   const optionId = (i: number) => `${listId}-${i}`;
-  const lead = (kind: Option["kind"], i: number) => options.findIndex((o) => o.kind === kind) === i;
+  const lead = (kind: Option["kind"], i: number) => shownOptions.findIndex((o) => o.kind === kind) === i;
 
   return (
     <div className="sf-suggest" ref={box}>
@@ -130,9 +134,18 @@ export function SearchField({
         }}
         onKeyDown={onKeyDown}
       />
-      {show && (
-        <ul className="sf-suggest__list" id={listId} role="listbox" aria-label="Search suggestions" aria-busy={loading}>
-          {options.map((o, i) => (
+      {layer.mounted && (
+        <ul
+          className="sf-suggest__list"
+          id={listId}
+          role="listbox"
+          aria-label="Search suggestions"
+          aria-busy={loading}
+          data-state={layer.closing ? "closing" : undefined}
+          inert={layer.closing || undefined}
+          aria-hidden={layer.closing || undefined}
+        >
+          {shownOptions.map((o, i) => (
             <li
               key={i}
               id={optionId(i)}

@@ -2,9 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "../components/styles/tokens.scss";
 import "./legal/legal.scss";
-import { completeOAuthRedirect, updatePassword } from "../lib/api";
+import { completeOAuthRedirect, getSession, updatePassword } from "../lib/api";
+import { isOn } from "../features";
 import { useTheme } from "./hooks";
 import PasswordInput from "./PasswordInput";
+import { resetLanding } from "./resetLanding";
+import { useDocumentHead } from "./seo";
+import { PasswordHint } from "./SignIn";
+import { friendly } from "./signInErrors";
 
 const LOGO = "/logo/logo%20cropped.png";
 
@@ -18,6 +23,14 @@ export default function ResetPassword() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // where the saved password leads: the shop for a shopper, the admin for staff (resetLanding.ts)
+  const [doneLine, setDoneLine] = useState("");
+  useDocumentHead({
+    title: "Set a new password | Spin Hobby",
+    description: "Set a new password for your Spin Hobby account.",
+    path: "/reset-password",
+    noindex: true,
+  });
 
   useEffect(() => {
     completeOAuthRedirect().then((result) => {
@@ -31,10 +44,12 @@ export default function ResetPassword() {
     setError("");
     try {
       await updatePassword(password);
+      const landing = resetLanding(getSession()?.user.role, isOn("account"));
+      setDoneLine(landing.line);
       setStatus("done");
-      window.setTimeout(() => navigate("/admin"), 1200);
+      window.setTimeout(() => navigate(landing.to), 1200);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update your password.");
+      setError(friendly(err) || "Could not update your password.");
     } finally {
       setBusy(false);
     }
@@ -57,10 +72,16 @@ export default function ResetPassword() {
         {status === "expired" && (
           <>
             <h1>This link has expired</h1>
-            <p className="lg-updated">Password-reset links are only valid for a short time. Ask for a new one from the sign-in screen.</p>
-            <a className="lg-back" href="/admin">
-              ← Back to sign in
+            <p className="lg-updated">
+              Password-reset links are only valid for a short time. To get a new one, open Sign in on the shop, choose "Forgot password?"
+              and enter your email.
+            </p>
+            <a className="lg-back" href="/">
+              ← Back to the shop
             </a>
+            <p className="lg-updated">
+              <a href="/admin">Staff sign-in</a>
+            </p>
           </>
         )}
 
@@ -78,6 +99,7 @@ export default function ResetPassword() {
                 onChange={(e) => setPassword(e.target.value)}
                 aria-label="New password"
               />
+              <PasswordHint password={password} />
               <button className="sh-btn" disabled={busy}>
                 {busy ? "Saving…" : "Save password"}
               </button>
@@ -93,7 +115,7 @@ export default function ResetPassword() {
         {status === "done" && (
           <>
             <h1>Password updated</h1>
-            <p className="lg-updated">Taking you to the admin sign-in…</p>
+            <p className="lg-updated">{doneLine}</p>
           </>
         )}
       </div>

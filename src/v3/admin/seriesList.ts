@@ -17,6 +17,37 @@ export const findSeries = (name: string, list: SeriesOption[]) => {
   return k ? list.find((s) => seriesKey(s.name) === k || s.aliases.some((a) => seriesKey(a) === k)) : undefined;
 };
 
+/** The most alternate names a series can have, and the longest one (the API refuses more). */
+export const MAX_ALIASES = 20;
+export const MAX_ALIAS_LENGTH = 120;
+
+/** Alternate names typed one per line, each once, in the order typed. A comma can be part of a title, so it does not split. */
+export function aliasLines(text: string): string[] {
+  const names = text.split("\n").map((line) => line.trim());
+  return [...new Set(names)].filter(Boolean);
+}
+
+/** Why these alternate names can't be saved for the series, or null. The API does not check that a name is another series' own. */
+export function aliasProblem(names: string[], id: string, list: SeriesOption[]): string | null {
+  if (names.length > MAX_ALIASES) return `A series can have ${MAX_ALIASES} alternate names at most. This list has ${names.length}.`;
+  const long = names.find((name) => name.length > MAX_ALIAS_LENGTH);
+  if (long) return `“${long.slice(0, 30)}…” is too long (${MAX_ALIAS_LENGTH} characters at most).`;
+  const others = list.filter((s) => s.id !== id);
+  for (const name of names) {
+    const taken = findSeries(name, others);
+    if (taken) return `“${name}” is already a name of the series “${taken.name}”.`;
+  }
+  return null;
+}
+
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+
+/** The alternate name shoppers and Google see: the API's rule (its src/modules/catalog/japanese-name.ts). */
+export function publicJapaneseName(name: string, aliases: string[]): string | null {
+  const japanese = aliases.find((alias) => JAPANESE.test(alias))?.trim();
+  return japanese && !name.includes(japanese) ? japanese : null;
+}
+
 const distance = (a: string, b: string) => {
   const row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {

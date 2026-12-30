@@ -1,24 +1,17 @@
-import { Pagination, Button, Dialog, TextareaField, useToast } from "@/components";
+import { Banner, Button, Dialog, EmptyState, Pagination, Skeleton, TextareaField, useToast } from "@/components";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CardAction, ProductCard, type CardActions } from "@/components/shop/ProductCards";
-import type { Product } from "@/v3/types";
-import { discountPct, normalizeStatus } from "../format";
 import { useAuth } from "../hooks";
-import { ALL, DEFAULT_AVAIL, productPath, useCart, useProducts, useWishlist, type Filters } from "@/v3/storefront/data";
+import { dayLabel, discountPct, normalizeStatus } from "../format";
+import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
+import { addedMessage } from "../storefront/nudges";
+import { NotifyDialog } from "../storefront/Overlays";
+import type { Product } from "../types";
+import "../../components/styles/tokens.scss";
 import "./wishlist.scss";
 
-// same starting filters as Storefront.tsx; defined outside the component so the object stays the same between renders
-const FILTERS: Filters = {
-  nav: "Home",
-  category: ALL,
-  categoryId: null,
-  avail: DEFAULT_AVAIL,
-  price: "Any",
-  sort: "featured",
-  query: "",
-  series: null,
-};
+const PAGE = 5;
 
 type FilterKey = "all" | "drops" | "low" | "pre" | "sold";
 
@@ -37,34 +30,34 @@ export function Wishlist() {
   const cart = useCart();
 
   const [page, setPage] = useState(1);
-  const [view, setView] = useState<"grid" | "row">("row");
-  const PAGE = 5;
 
   // which product the note dialog is open for (null = closed), and the text typed so far
   const [noteFor, setNoteFor] = useState<{ id: string | number; name: string } | null>(null);
   const [noteText, setNoteText] = useState("");
+  const [notify, setNotify] = useState<Product | null>(null);
 
   const { toast, flash } = useToast();
   const [saving, setSaving] = useState(false);
 
   const [filter, setFilter] = useState<FilterKey>("all");
 
-  // the saved ids -> the real products (the same way Storefront.tsx does it)
-  const results = useProducts(FILTERS, wishlist.list);
-  // keep only items still saved, so a removed item disappears right away
-  const items = wishlist.list.length ? results.items.filter((p) => wishlist.ids.has(p.id)) : [];
+  // newest first, exactly as the server returns it
+  const items = wishlist.items;
 
   const a: CardActions = {
     currency: "CAD",
     inCart: (p) => cart.has(p.variationId),
-    wished: (p) => wishlist.ids.has(p.id),
-    onAdd: (p) => cart.add(p),
-    onNotify: () => {},
-    onWish: wishlist.toggle, // the heart: add or remove
+    wished: () => true,
+    onAdd: (p) => {
+      cart.add(p);
+      flash(
+        addedMessage(p.status === "pre" ? "Pre-order added to cart" : "Added to cart", cart.subtotal, cart.subtotal + p.priceCents, "CAD"),
+      );
+    },
+    onNotify: setNotify,
+    onWish: wishlist.toggle,
     onOpen: (p) => navigate(productPath(p), { state: { product: p } }),
   };
-
-  // const visible = items.slice((page - 1) * PAGE, page * PAGE);
 
   const activeTab = FILTER_TABS.find((t) => t.key === filter)!;
   const filtered = items.filter(activeTab.test);
@@ -81,13 +74,14 @@ export function Wishlist() {
 
   const openNote = (p: { id: string | number; name: string }) => {
     setNoteText("");
-    setNoteFor({ id: p.id, name: p.name });
+    setNoteFor(p);
   };
   const closeNote = () => setNoteFor(null);
   const saveNote = async () => {
     if (!noteFor) return;
     setSaving(true);
     try {
+      // await saveWishlistNote(noteFor.id, noteText.trim()); // you write this next
       closeNote();
       flash("Note added");
     } catch {
@@ -98,62 +92,62 @@ export function Wishlist() {
     }
   };
 
+  const share = async (p: Product) => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin + productPath(p));
+      flash("Link copied");
+    } catch {
+      flash("Couldn't copy the link");
+    }
+  };
+
   return (
     <>
       <div className="sf-hero__banner">
         <div className="sf-hero__copy">
           <h1 className="sf-hero__eyebrow">SAVED FOR YOU</h1>
-          <h2 className="">{items.length} items you love, waiting for you</h2>
+          <h2>{items.length} items you love, waiting for you</h2>
           <p>Wishlist total: ${(totalCents / 100).toFixed(2)}</p>
         </div>
-        <Button type="button" className="sf-cart-btn" variant="gold">
-          Add all to cart
-        </Button>
       </div>
-      <div className="sf-hcard__actions wishlist-product">
-        <div className="ad-chips" role="group" aria-label="Filter by status">
-          {FILTER_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`sh-chip ${filter === t.key ? "is-active" : ""}`}
-              aria-pressed={filter === t.key}
-              onClick={() => pick(t.key)}
-            >
-              {t.label} · {items.filter(t.test).length}
-            </button>
+
+      {wishlist.error ? (
+        <Banner tone="error" action={{ label: "Retry", onClick: wishlist.retry }}>
+          {wishlist.error}
+        </Banner>
+      ) : wishlist.loading ? (
+        <div className="ui-kit-shop-list wishlist-skeletons">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} height={132} />
           ))}
         </div>
-        <div className="sf-hcard__end wishlist-views">
-          <button type="button" className={`sh-chip views-grid ${view === "grid" ? "is-active" : ""}`} onClick={() => setView("grid")}>
-            Grid
-          </button>
-          <button type="button" className={`sh-chip views-row ${view === "row" ? "is-active" : ""}`} onClick={() => setView("row")}>
-            Row
-          </button>
-        </div>
-      </div>
-
-      {filtered.length === 0 && (
-        <p className="ui-muted">
-          {results.loading
-            ? "Loading…"
-            : items.length === 0
-              ? "These items are currently unavailable, please consider choosing something else."
-              : "All items in your Wishlist are currently available for purchase."}
-        </p>
-      )}
-
-      <div className="ui-kit-shop-list">
-        {view === "grid" && (
-          <div className="ui-kit-shop-grid">
-            {visible.map((p) => (
-              <ProductCard key={p.id} p={p} a={a} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title="Nothing saved yet"
+          action={
+            <Button variant="ghost" onClick={() => navigate("/")}>
+              Browse the shop
+            </Button>
+          }
+        >
+          Tap ♡ on any product to save it here.
+        </EmptyState>
+      ) : (
+        <>
+          <div className="ad-chips" role="group" aria-label="Filter by status">
+            {FILTER_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={`sh-chip ${filter === t.key ? "is-active" : ""}`}
+                aria-pressed={filter === t.key}
+                onClick={() => pick(t.key)}
+              >
+                {t.label} · {items.filter(t.test).length}
+              </button>
             ))}
           </div>
-        )}
-
-        {view === "row" && (
+          {filtered.length === 0 && <p className="ui-muted">All items in your Wishlist are currently available for purchase.</p>}
           <div className="ui-kit-shop-list">
             {visible.map((p) => (
               <ProductCard
@@ -161,11 +155,11 @@ export function Wishlist() {
                 p={p}
                 a={a}
                 layout="horizontal"
-                meta="Added recently"
+                meta={p.addedAt && `Added ${dayLabel(p.addedAt)}`}
                 actions={
                   <>
                     <CardAction onClick={() => openNote(p)}>Add a note</CardAction>
-                    <CardAction icon label={`Share ${p.name}`} onClick={() => {}}>
+                    <CardAction icon label={`Share ${p.name}`} onClick={() => void share(p)}>
                       ↗
                     </CardAction>
                   </>
@@ -174,9 +168,10 @@ export function Wishlist() {
               />
             ))}
           </div>
-        )}
-      </div>
-      <Pagination page={current} pageSize={PAGE} total={filtered.length} onPage={setPage} />
+          <Pagination page={current} pageSize={PAGE} total={filtered.length} onPage={setPage} />
+        </>
+      )}
+
       {noteFor && (
         <Dialog
           title={`Add a note to ${noteFor.name}`}
@@ -196,7 +191,22 @@ export function Wishlist() {
           <TextareaField label="Note" rows={3} showCount maxLength={300} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
         </Dialog>
       )}
-      {toast}
+      {notify && (
+        <NotifyDialog
+          product={notify}
+          email={auth.email}
+          onClose={() => setNotify(null)}
+          onDone={(m) => {
+            setNotify(null);
+            flash(m);
+          }}
+        />
+      )}
+      {toast && (
+        <div className="sh-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </>
   );
 }
