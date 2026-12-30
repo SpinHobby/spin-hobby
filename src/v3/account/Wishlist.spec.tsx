@@ -163,6 +163,7 @@ describe("notes on the wishlist", () => {
     show();
     fireEvent.click(await button("Add a note"));
     screen.getByText("Your note on Figure a");
+    screen.getByText("Only you can see it.");
     type("  Ask about the box  ");
     fireEvent.click(await button("Save note"));
     await screen.findByText("Note saved");

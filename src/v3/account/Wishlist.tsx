@@ -277,7 +277,6 @@ export function Wishlist() {
         >
           <TextareaField
             label="Note"
-            hint="Only you can see it."
             error={noteError}
             rows={3}
             showCount
@@ -285,6 +284,7 @@ export function Wishlist() {
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
           />
+          <p className="ui-muted">Only you can see it.</p>
         </Dialog>
       )}
       {viewNote && (
