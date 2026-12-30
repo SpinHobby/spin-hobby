@@ -6,7 +6,7 @@ import { CardAction, ProductCard, type CardActions } from "@/components/shop/Pro
 import { useAuth } from "../hooks";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
-import { dayLabel, discountPct, normalizeStatus } from "../format";
+import { dayLabel, discountPct, normalizeStatus, price } from "../format";
 import { isOn } from "@/features";
 import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
 import { addedMessage } from "../storefront/nudges";
@@ -177,7 +177,7 @@ export function Wishlist() {
         <div className="sf-hero__copy">
           <h1 className="sf-hero__eyebrow">SAVED FOR YOU</h1>
           <h2>{items.length} items you love, waiting for you</h2>
-          <p>Wishlist total: ${(totalCents / 100).toFixed(2)}</p>
+          <p>Wishlist total: {price(totalCents, "CAD", { code: false })}</p>
         </div>
         {isOn("wishlistShare") && items.length > 0 && (
           <Button variant="gold" className="sf-cart-btn" onClick={() => setSharing(true)}>
