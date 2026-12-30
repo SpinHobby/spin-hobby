@@ -227,6 +227,10 @@ const FEATURES = {
    *  /wishlist/shared. The link holds product ids only, nothing about the shopper. On staging for testing, not on the live site until
    *  the owner says. */
   wishlistShare: { local: true, staging: true, production: false },
+  /** "Add a note" and "View note" on the account page's Wishlist: a shopper's own note on a product they saved, seen by nobody else.
+   *  Needs the server that has /notes, with its own switch on too (WISHLIST_NOTES). On staging for testing, not on the live site until
+   *  the owner says. */
+  wishlistNotes: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

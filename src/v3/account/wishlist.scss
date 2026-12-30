@@ -48,3 +48,9 @@
   flex-direction: column;
   gap: 16px;
 }
+
+.wishlist-note {
+  margin: 0;
+  white-space: pre-wrap; // the lines as they were typed
+  overflow-wrap: anywhere;
+}

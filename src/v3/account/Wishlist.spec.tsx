@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, getSession, type Session } from "@/lib/api";
@@ -51,11 +52,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = () =>
+const show = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <MemoryRouter>
-      <Wishlist />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Wishlist />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 const shown = () => screen.queryAllByRole("article").map((card) => within(card).getByRole("heading").textContent);
 const chip = (name: RegExp) => screen.findByRole("button", { name });
@@ -129,5 +132,89 @@ describe("sharing the wishlist", () => {
     show();
     await screen.findAllByRole("article");
     expect(screen.queryByRole("button", { name: /^↗ Share$/ })).toBeNull();
+  });
+});
+
+describe("notes on the wishlist", () => {
+  let notes: Record<string, string>;
+  let refusal: string | null;
+  const note = (id: string) => (notes[id] ? { id: `n-${id}`, productId: id, body: notes[id] } : null);
+  beforeEach(() => {
+    saved = [product("a"), product("b")];
+    notes = { b: "For Ren's birthday" };
+    refusal = null;
+    vi.mocked(api).mockImplementation(async (path, init) => {
+      if (path === "/wishlist") return { items: saved };
+      if (path.startsWith("/notes?productId=")) return { success: true, note: note(path.slice("/notes?productId=".length)) };
+      if (refusal) throw new Error(refusal);
+      if (init?.method === "DELETE") {
+        delete notes[path.slice("/notes/".length)];
+        return { success: true };
+      }
+      const sent = JSON.parse(String(init?.body)) as { productId: string; note: string };
+      notes[sent.productId] = sent.note;
+      return { success: true, note: note(sent.productId) };
+    });
+  });
+  const button = (name: string) => screen.findByRole("button", { name });
+  const type = (text: string) => fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: text } });
+
+  it("offers to add one where there is none, and saves it", async () => {
+    show();
+    fireEvent.click(await button("Add a note"));
+    screen.getByText("Your note on Figure a");
+    screen.getByText("Only you can see it.");
+    type("  Ask about the box  ");
+    fireEvent.click(await button("Save note"));
+    await screen.findByText("Note saved");
+    expect(notes.a).toBe("Ask about the box");
+    expect(screen.getAllByRole("button", { name: "View note" })).toHaveLength(2);
+  });
+
+  it("shows, edits and deletes the one that is there", async () => {
+    show();
+    fireEvent.click(await button("View note"));
+    screen.getByText("For Ren's birthday");
+    fireEvent.click(await button("Edit"));
+    expect((screen.getByLabelText(/^Note/) as HTMLTextAreaElement).value).toBe("For Ren's birthday"); // not an empty box over it
+    type("For Aki");
+    fireEvent.click(await button("Save note"));
+    await screen.findByText("Note saved");
+    expect(notes.b).toBe("For Aki");
+    fireEvent.click(await button("View note"));
+    fireEvent.click(await button("Delete"));
+    await screen.findByText("Note deleted");
+    expect(notes).toEqual({});
+    expect(screen.queryByRole("button", { name: "View note" })).toBeNull();
+  });
+
+  it("keeps what was typed, with the reason, when the server refuses", async () => {
+    refusal = "Notes are not open yet.";
+    show();
+    fireEvent.click(await button("Add a note"));
+    type("Kept");
+    fireEvent.click(await button("Save note"));
+    await screen.findByText("Notes are not open yet.");
+    expect((screen.getByLabelText(/^Note/) as HTMLTextAreaElement).value).toBe("Kept");
+  });
+
+  it("never shows one shopper's note to the next one on the same computer", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    show(client);
+    await button("View note");
+    cleanup();
+    notes = {};
+    vi.mocked(getSession).mockReturnValue({ user: { id: "u2", email: "other@example.com" } } as Session);
+    show(client);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Add a note" })).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "View note" })).toBeNull();
+  });
+
+  it("are not asked for or offered while the flag is off", async () => {
+    vi.spyOn(features, "isOn").mockImplementation((f) => f !== "wishlistNotes");
+    show();
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("button", { name: /note/i })).toBeNull();
+    expect(vi.mocked(api).mock.calls.some(([path]) => path.startsWith("/notes"))).toBe(false);
   });
 });
