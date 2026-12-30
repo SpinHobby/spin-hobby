@@ -1,0 +1,15 @@
+// Addresses tab: one line per part of the address, and the card's buttons under it.
+.acct-address {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-style: normal;
+  font-size: 14px;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.acct-address__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

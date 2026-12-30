@@ -1,10 +1,22 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type InputHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import "../styles/components.scss";
 
 /**
  * A labelled form field: the label on top, an optional hint on its right, the control, and a red error in place of the hint when the
  * value is wrong. TextField / SelectField / TextareaField cover the usual cases; wrap any other control in Field. For a control made of
  * several buttons (NumberStepper, SegmentedControl) pass `group`, so a click on the label text doesn't press the first button.
+ * While there is an error the control is marked invalid and the error is tied to it (aria-invalid, aria-describedby), so a screen reader
+ * says it when the control is reached. Field does this for an <input>, <select> or <textarea> child; for a control wrapped in
+ * something else, set the two attributes on it yourself and pass the error's id as `errorId` (TextField does, for its affix box).
  */
 export function Field({
   label,
@@ -12,6 +24,7 @@ export function Field({
   error,
   required,
   group = false,
+  errorId,
   children,
 }: {
   label: string;
@@ -20,9 +33,17 @@ export function Field({
   /** Shows a red * after the label. Checking the value is up to the page. */
   required?: boolean;
   group?: boolean;
+  /** The error's id, when the control is wrapped (an affix box) and sets aria-invalid and aria-describedby itself. */
+  errorId?: string;
   children: ReactNode;
 }) {
+  const ownId = useId();
+  const id = errorId ?? ownId;
   const Tag = group ? "div" : "label";
+  const control =
+    !errorId && isValidElement(children) && ["input", "select", "textarea"].includes(children.type as string)
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, fieldErrorProps(id, error))
+      : children;
   return (
     <Tag className={`ui-field ${error ? "has-error" : ""}`} role={group ? "group" : undefined} aria-label={group ? label : undefined}>
       <span className="ui-field__top">
@@ -30,11 +51,22 @@ export function Field({
           {label}
           {required && <em aria-hidden> *</em>}
         </span>
-        {error ? <em role="alert">{error}</em> : hint ? <small>{hint}</small> : null}
+        {error ? (
+          <em id={id} role="alert">
+            {error}
+          </em>
+        ) : hint ? (
+          <small>{hint}</small>
+        ) : null}
       </span>
-      {children}
+      {control}
     </Tag>
   );
+}
+
+/** What a control in error carries: marked invalid, and described by the error text (whose id is `errorId`). Nothing without an error. */
+function fieldErrorProps(errorId: string, error: string | null | undefined) {
+  return error ? { "aria-invalid": true as const, "aria-describedby": errorId } : {};
 }
 
 type Common = {
@@ -62,9 +94,10 @@ export function TextField({
     showCount?: boolean;
   }) {
   const count = showCount && input.maxLength ? `${String(input.value ?? "").length}/${input.maxLength}` : null;
-  const control = <input className="sh-input" {...input} />;
+  const errorId = useId();
+  const control = <input className="sh-input" {...fieldErrorProps(errorId, error)} {...input} />;
   return (
-    <Field label={label} hint={count ?? hint} error={error} required={input.required}>
+    <Field label={label} hint={count ?? hint} error={error} required={input.required} errorId={errorId}>
       {prefix || suffix ? (
         <span className={`ui-affix ${input.disabled ? "is-disabled" : ""}`}>
           {prefix && <span className="ui-affix__part">{prefix}</span>}

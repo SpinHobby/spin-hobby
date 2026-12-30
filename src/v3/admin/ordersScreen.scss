@@ -1,0 +1,26 @@
+// The row of actions above the Orders list (OrdersScreen.tsx): what is ticked, then Export and Print at the end. Tokens only.
+.ad-orders-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  &__end {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+  }
+}
+
+// The payment's short mark under the order number (OrdersScreen.tsx), for phones only: there the Status column, which carries the
+// full mark, is scrolled off screen.
+.ad-orders-mark {
+  display: none;
+  @media (max-width: 640px) {
+    display: block;
+    margin-top: 4px;
+    &:empty {
+      display: none;
+    }
+  }
+}
