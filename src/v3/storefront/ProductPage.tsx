@@ -47,6 +47,7 @@ import {
   canDrag,
   usePhotoFit,
   frameScale,
+  photoAlt,
   photoSources,
   type PhotoFrame,
 } from "../photo";
@@ -459,7 +460,7 @@ export function Slide({ p, src, n, active, onOpen }: { p: Product; src: string; 
         {...photoSources(src, shown ?? "min(100vw, 760px)", frameScale(fit, frame))}
         // the big photo of a cut-out stays the plain picture over its background, not the blended copy the cards show (photo.ts photo)
         ref={cutout ? undefined : base.ref}
-        alt={n === 0 ? p.name : `${p.name}, photo ${n + 1}`}
+        alt={photoAlt(p, src, n === 0 ? p.name : `${p.name}, photo ${n + 1}`)}
         loading={n === 0 ? "eager" : "lazy"}
         // the first photo is what a shopper waits for: ahead of other pictures and scripts (phones also get it from a preload in the
         // page's head, scripts/generate-seo.mjs)
@@ -648,7 +649,18 @@ export function Gallery({ p }: { p: Product }) {
           Photos show the actual sealed box you will receive
         </p>
       )}
-      {zoom && <Lightbox images={images} cutouts={p.cutouts} productId={p.id} index={i} name={p.name} onIndex={go} onClose={closeZoom} />}
+      {zoom && (
+        <Lightbox
+          images={images}
+          cutouts={p.cutouts}
+          alts={p.alts}
+          productId={p.id}
+          index={i}
+          name={p.name}
+          onIndex={go}
+          onClose={closeZoom}
+        />
+      )}
     </div>
   );
 }
