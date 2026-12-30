@@ -29,6 +29,8 @@ const Organizers = lazy(() => import("./v3/organizers/Organizers"));
 const Rewards = lazy(() => import("./v3/rewards/Rewards"));
 const Glossary = lazy(() => import("./v3/glossary/Glossary"));
 const ConfirmEmailPage = lazy(() => import("./v3/email/EmailPages").then((m) => ({ default: m.ConfirmEmailPage })));
+// a wishlist someone shared by link
+const SharedWishlist = lazy(() => import("./v3/account/SharedWishlist"));
 const ResetPassword = lazy(() => import("./v3/ResetPassword"));
 // the shared building blocks shown live (local and staging only)
 const UiKit = lazy(() => import("./components/showcase/ComponentsPage"));
@@ -84,6 +86,7 @@ export default function App() {
           {isOn("rewards") && <Route path="/rewards" element={<Rewards />} />}
           <Route path="/glossary" element={<Glossary />} />
           {isOn("emailSignup") && <Route path="/email/confirm" element={<ConfirmEmailPage />} />}
+          {isOn("wishlistShare") && <Route path="/wishlist/shared" element={<SharedWishlist />} />}
         </Route>
         <Route
           path="/reset-password"

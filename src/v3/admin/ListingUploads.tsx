@@ -35,8 +35,14 @@ interface Worker {
   /** The clean product photo model is set up on it. */
   canCleanPhotos?: boolean;
   note?: string | null;
+  /** The admin asked it to try web search now (Try search now) and it has not picked that up yet. */
+  searchRetryRequestedAt?: string | null;
+  /** It picked that up and is testing web search: its note is still the one from before. */
+  searchRetryChecking?: boolean;
   working: number;
 }
+/** Try search now: being sent, sent and waiting for the photo computer to test web search, or tested and still not answering. */
+type Retry = "sending" | "asked" | "blocked" | null;
 interface Listing {
   jobs: Job[];
   counts: Record<JobStatus, number>;
@@ -174,7 +180,47 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
 
   const worker = state?.workers.find((w) => w.online && w.canCreateListings);
   // connected, but cannot write drafts right now (web search down, no vision model): it says why
-  const limited = !worker ? state?.workers.find((w) => w.online) : undefined;
+  // (of several, the one held up by web search first: that one can be helped from here)
+  const saysSearch = (w: Worker) => !!w.note?.toLowerCase().includes("web search");
+  const limited = !worker ? (state?.workers.find((w) => w.online && saysSearch(w)) ?? state?.workers.find((w) => w.online)) : undefined;
+  // web search is not answering there: it rests and asks again by itself later, and Try search now asks it to look at once (never for the vision model note)
+  const searchBlocked = !!limited && saysSearch(limited);
+  const retryPending = !!limited?.searchRetryRequestedAt || !!limited?.searchRetryChecking;
+  const [retry, setRetry] = useState<Retry>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const retrySearch = async () => {
+    setRetry("sending");
+    setRetryError(null);
+    try {
+      await api("/admin/listing-jobs/retry-search", { method: "POST" });
+      setRetry("asked");
+      await load();
+    } catch (e) {
+      setRetry(null);
+      setRetryError(errMsg(e));
+    }
+  };
+  // follow the request on each look: once the photo computer has tested web search, the note it shows is the answer
+  useEffect(() => {
+    if (retry === "sending") return;
+    if (!searchBlocked)
+      setRetry(null); // search answers again (or the photo computer went away): nothing more to say
+    else if (retryPending)
+      setRetry("asked"); // also when asked before this page was opened, or by somebody else
+    else if (retry === "asked") setRetry("blocked");
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  // while waiting for the answer, look every 5 seconds (only from the window being used), and every 15 after 2 minutes: a photo computer in
+  // the middle of a photo picks the request up when that photo is done
+  const following = retry === "asked";
+  useEffect(() => {
+    if (!following) return;
+    let looks = 0;
+    const t = setInterval(() => {
+      looks++;
+      if ((looks <= 24 || looks % 3 === 0) && inUse()) void load();
+    }, 5_000);
+    return () => clearInterval(t);
+  }, [following, load]);
   const lastSeen = state?.workers[0] ?? null;
   // place in line of each waiting photo (oldest first)
   const line = new Map(
@@ -240,6 +286,30 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
           </span>
         )}
       </div>
+      {searchBlocked && (
+        <div className="ad-uploads__pick">
+          <button
+            type="button"
+            className="sh-btn sh-btn--ghost"
+            onClick={() => void retrySearch()}
+            disabled={retry === "sending" || following || retryPending}
+          >
+            {retry === "sending" ? "Asking…" : "Try search now"}
+          </button>
+          <span className="ad-muted ad-sm" role="status">
+            {retry === "blocked"
+              ? "Web search is still not answering. The photo computer tries again by itself within the hour."
+              : following || retryPending
+                ? "Asked the photo computer to try web search now. If it is working on a photo, it finishes that first."
+                : null}
+          </span>
+          {retryError && (
+            <span className="ad-uploads__warn" role="alert">
+              {retryError}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="ad-uploads__pick">
         <input
