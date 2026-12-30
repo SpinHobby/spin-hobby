@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CardAction, ProductCard, type CardActions } from "@/components/shop/ProductCards";
 import { useAuth } from "../hooks";
-import { dayLabel } from "../format";
+import { dayLabel, discountPct, normalizeStatus } from "../format";
+import { isOn } from "@/features";
 import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
 import { addedMessage } from "../storefront/nudges";
 import { NotifyDialog } from "../storefront/Overlays";
@@ -12,6 +13,27 @@ import "../../components/styles/tokens.scss";
 import "./wishlist.scss";
 
 const PAGE = 5;
+
+type FilterKey = "all" | "drops" | "low" | "pre" | "sold";
+
+/** The chips above the list (flag "wishlistFilters"). `empty` is what the page says when nothing saved matches. */
+const FILTER_TABS: { key: FilterKey; label: string; empty: string; test: (p: Product) => boolean }[] = [
+  { key: "all", label: "All", empty: "", test: () => true },
+  { key: "drops", label: "Price drops", empty: "Nothing you saved is on sale right now.", test: (p) => discountPct(p) > 0 },
+  {
+    key: "low",
+    label: "Low stock",
+    empty: "Nothing you saved is running low right now.",
+    test: (p) => normalizeStatus(p.status) === "low",
+  },
+  {
+    key: "pre",
+    label: "Pre-order",
+    empty: "Nothing you saved is a pre-order right now.",
+    test: (p) => normalizeStatus(p.status) === "pre",
+  },
+  { key: "sold", label: "Sold", empty: "Nothing you saved has sold out.", test: (p) => normalizeStatus(p.status) === "out" },
+];
 
 export function Wishlist() {
   const navigate = useNavigate();
@@ -28,6 +50,8 @@ export function Wishlist() {
 
   const { toast, flash } = useToast();
   const [saving, setSaving] = useState(false);
+
+  const [filter, setFilter] = useState<FilterKey>("all");
 
   // newest first, exactly as the server returns it
   const items = wishlist.items;
@@ -47,7 +71,17 @@ export function Wishlist() {
     onOpen: (p) => navigate(productPath(p), { state: { product: p } }),
   };
 
-  const visible = items.slice((page - 1) * PAGE, page * PAGE);
+  const activeTab = FILTER_TABS.find((t) => t.key === filter)!;
+  const filtered = items.filter(activeTab.test);
+  const lastPage = Math.max(1, Math.ceil(filtered.length / PAGE));
+  const current = Math.min(page, lastPage);
+  const visible = filtered.slice((current - 1) * PAGE, current * PAGE);
+
+  const pick = (key: FilterKey) => {
+    setFilter(key);
+    setPage(1);
+  };
+
   const totalCents = items.reduce((sum, p) => sum + p.priceCents, 0);
 
   const openNote = (p: { id: string | number; name: string }) => {
@@ -112,6 +146,22 @@ export function Wishlist() {
         </EmptyState>
       ) : (
         <>
+          {isOn("wishlistFilters") && (
+            <div className="ad-chips wishlist-filters" role="group" aria-label="Filter by status">
+              {FILTER_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`sh-chip ${filter === t.key ? "is-active" : ""}`}
+                  aria-pressed={filter === t.key}
+                  onClick={() => pick(t.key)}
+                >
+                  {t.label} · {items.filter(t.test).length}
+                </button>
+              ))}
+            </div>
+          )}
+          {filtered.length === 0 && <p className="ui-muted">{activeTab.empty}</p>}
           <div className="ui-kit-shop-list">
             {visible.map((p) => (
               <ProductCard
@@ -132,7 +182,7 @@ export function Wishlist() {
               />
             ))}
           </div>
-          <Pagination page={page} pageSize={PAGE} total={items.length} onPage={setPage} />
+          <Pagination page={current} pageSize={PAGE} total={filtered.length} onPage={setPage} />
         </>
       )}
 
