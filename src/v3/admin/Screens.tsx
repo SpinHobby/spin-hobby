@@ -1279,7 +1279,7 @@ function ProductDrawer({
               <PhotoUploader
                 urls={catalog.photos}
                 onChange={(photos) => setCatalog((c) => ({ ...c, photos }))}
-                framing={{ productId: p.id, saved: p.images }}
+                framing={{ productId: p.id, saved: p.images, flash: ctx.flash }}
               />
               <label className="ad-field">
                 Name

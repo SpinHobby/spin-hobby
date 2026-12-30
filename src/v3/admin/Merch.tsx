@@ -13,6 +13,7 @@ import { SeriesSelect } from "./SeriesSelect";
 import { PolishOptions, type PolishChoice } from "./PolishOptions";
 import { polishPhoto, type StickerBox } from "./polish";
 import { useSeriesList } from "./seriesList";
+import { PhotoAltTexts } from "./PhotoAltTexts";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
@@ -57,10 +58,10 @@ export function PhotoUploader({
   /** When given, every photo gets a tick box so several can be picked for a batch step. */
   selection?: { selected: Set<string>; onToggle: (url: string) => void };
   /**
-   * A saved product's photos can be positioned in their square on the shop (⤧). `saved`: the photos the product has now; one just added
-   * can be positioned once the product is saved.
+   * A saved product's photos can be positioned in their square on the shop (⤧) and described (alt text). `saved`: the photos the
+   * product has now; one just added can be once the product is saved.
    */
-  framing?: { productId: string; saved: string[] };
+  framing?: { productId: string; saved: string[]; flash?: (message: string) => void };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
@@ -219,6 +220,7 @@ export function PhotoUploader({
           onCancel={() => frames.setFraming(null)}
         />
       )}
+      {framing && <PhotoAltTexts productId={framing.productId} urls={urls.filter(canFrame)} flash={framing.flash} />}
       {!full && (
         <button
           type="button"
