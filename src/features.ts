@@ -220,6 +220,9 @@ const FEATURES = {
    *  and back-in-stock alerts), as the main cards have it; nothing for a product without a series (SmallSeries in ProductCards.tsx). On
    *  staging for testing, not on the live site until the owner says. */
   smallCardSeries: { local: true, staging: true, production: false },
+  /** The chips above the account page's Wishlist (All, Price drops, Low stock, Pre-order, Sold, each with its count). Only seen where
+   *  the account page is on (flag "account"). On staging for testing, not on the live site until the owner says. */
+  wishlistFilters: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { CardAction, ProductCard, type CardActions } from "@/components/shop/ProductCards";
 import { useAuth } from "../hooks";
 import { dayLabel, discountPct, normalizeStatus } from "../format";
+import { isOn } from "@/features";
 import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
 import { addedMessage } from "../storefront/nudges";
 import { NotifyDialog } from "../storefront/Overlays";
@@ -15,12 +16,23 @@ const PAGE = 5;
 
 type FilterKey = "all" | "drops" | "low" | "pre" | "sold";
 
-const FILTER_TABS: { key: FilterKey; label: string; test: (p: Product) => boolean }[] = [
-  { key: "all", label: "All", test: () => true },
-  { key: "drops", label: "Price drops", test: (p) => discountPct(p) > 0 },
-  { key: "low", label: "Low stock", test: (p) => p.status === "low" },
-  { key: "pre", label: "Pre-order", test: (p) => normalizeStatus(p.status) === "pre" },
-  { key: "sold", label: "Sold", test: (p) => normalizeStatus(p.status) === "out" },
+/** The chips above the list (flag "wishlistFilters"). `empty` is what the page says when nothing saved matches. */
+const FILTER_TABS: { key: FilterKey; label: string; empty: string; test: (p: Product) => boolean }[] = [
+  { key: "all", label: "All", empty: "", test: () => true },
+  { key: "drops", label: "Price drops", empty: "Nothing you saved is on sale right now.", test: (p) => discountPct(p) > 0 },
+  {
+    key: "low",
+    label: "Low stock",
+    empty: "Nothing you saved is running low right now.",
+    test: (p) => normalizeStatus(p.status) === "low",
+  },
+  {
+    key: "pre",
+    label: "Pre-order",
+    empty: "Nothing you saved is a pre-order right now.",
+    test: (p) => normalizeStatus(p.status) === "pre",
+  },
+  { key: "sold", label: "Sold", empty: "Nothing you saved has sold out.", test: (p) => normalizeStatus(p.status) === "out" },
 ];
 
 export function Wishlist() {
@@ -134,20 +146,22 @@ export function Wishlist() {
         </EmptyState>
       ) : (
         <>
-          <div className="ad-chips" role="group" aria-label="Filter by status">
-            {FILTER_TABS.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={`sh-chip ${filter === t.key ? "is-active" : ""}`}
-                aria-pressed={filter === t.key}
-                onClick={() => pick(t.key)}
-              >
-                {t.label} · {items.filter(t.test).length}
-              </button>
-            ))}
-          </div>
-          {filtered.length === 0 && <p className="ui-muted">All items in your Wishlist are currently available for purchase.</p>}
+          {isOn("wishlistFilters") && (
+            <div className="ad-chips wishlist-filters" role="group" aria-label="Filter by status">
+              {FILTER_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`sh-chip ${filter === t.key ? "is-active" : ""}`}
+                  aria-pressed={filter === t.key}
+                  onClick={() => pick(t.key)}
+                >
+                  {t.label} · {items.filter(t.test).length}
+                </button>
+              ))}
+            </div>
+          )}
+          {filtered.length === 0 && <p className="ui-muted">{activeTab.empty}</p>}
           <div className="ui-kit-shop-list">
             {visible.map((p) => (
               <ProductCard
