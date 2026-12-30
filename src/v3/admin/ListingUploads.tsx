@@ -180,9 +180,11 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
 
   const worker = state?.workers.find((w) => w.online && w.canCreateListings);
   // connected, but cannot write drafts right now (web search down, no vision model): it says why
-  const limited = !worker ? state?.workers.find((w) => w.online) : undefined;
-  // web search is not answering there: it rests and asks again by itself every few minutes, and Try search now asks it to look at once (never for the vision model note)
-  const searchBlocked = !!limited?.note?.toLowerCase().includes("web search");
+  // (of several, the one held up by web search first: that one can be helped from here)
+  const saysSearch = (w: Worker) => !!w.note?.toLowerCase().includes("web search");
+  const limited = !worker ? (state?.workers.find((w) => w.online && saysSearch(w)) ?? state?.workers.find((w) => w.online)) : undefined;
+  // web search is not answering there: it rests and asks again by itself later, and Try search now asks it to look at once (never for the vision model note)
+  const searchBlocked = !!limited && saysSearch(limited);
   const retryPending = !!limited?.searchRetryRequestedAt;
   const [retry, setRetry] = useState<Retry>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
@@ -200,7 +202,13 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
   };
   // follow the request on each look: picked up once the shop no longer holds it, and still blocked once the photo computer has reported again (or had time to)
   useEffect(() => {
-    if (!retry || retry.at === "sending") return;
+    if (retry?.at === "sending") return;
+    if (!retry || retry.at === "blocked") {
+      if (searchBlocked && retryPending)
+        setRetry({ at: "asked" }); // asked before this page was opened, or by somebody else: follow that too
+      else if (retry && !searchBlocked) setRetry(null);
+      return;
+    }
     if (!searchBlocked) {
       setRetry(null); // search answers again (or the photo computer went away): nothing more to say
       return;
@@ -209,18 +217,17 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     else if (retry.at === "picked" && (limited?.lastSeen !== retry.seen || Date.now() - retry.since > RETRY_CHECK_MS))
       setRetry({ at: "blocked" });
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
-  // while waiting for the answer, look every 5 seconds (only from the window being used), for at most 2 minutes
+  // while waiting for the answer, look every 5 seconds (only from the window being used), and every 15 after 2 minutes: a photo computer in
+  // the middle of a photo picks the request up when that photo is done
   const following = retry?.at === "asked" || retry?.at === "picked";
   useEffect(() => {
     if (!following) return;
+    let looks = 0;
     const t = setInterval(() => {
-      if (inUse()) void load();
+      looks++;
+      if ((looks <= 24 || looks % 3 === 0) && inUse()) void load();
     }, 5_000);
-    const stop = setTimeout(() => setRetry((r) => (r?.at === "picked" ? { at: "blocked" } : r?.at === "asked" ? null : r)), 120_000);
-    return () => {
-      clearInterval(t);
-      clearTimeout(stop);
-    };
+    return () => clearInterval(t);
   }, [following, load]);
   const lastSeen = state?.workers[0] ?? null;
   // place in line of each waiting photo (oldest first)
@@ -293,16 +300,22 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
             type="button"
             className="sh-btn sh-btn--ghost"
             onClick={() => void retrySearch()}
-            disabled={retry?.at === "sending" || retryPending}
+            disabled={retry?.at === "sending" || following || retryPending}
           >
             {retry?.at === "sending" ? "Asking…" : "Try search now"}
           </button>
-          {retry?.at === "blocked" ? (
-            <span className="ad-muted ad-sm">Search is still blocked. It tries again by itself every few minutes.</span>
-          ) : retryPending || retry?.at === "asked" || retry?.at === "picked" ? (
-            <span className="ad-muted ad-sm">Asked the photo computer to try web search now…</span>
-          ) : null}
-          {retryError && <span className="ad-uploads__warn">{retryError}</span>}
+          <span className="ad-muted ad-sm" role="status">
+            {retry?.at === "blocked"
+              ? "Web search is still not answering. The photo computer tries again by itself within the hour."
+              : following || retryPending
+                ? "Asked the photo computer to try web search now. If it is working on a photo, it finishes that first."
+                : null}
+          </span>
+          {retryError && (
+            <span className="ad-uploads__warn" role="alert">
+              {retryError}
+            </span>
+          )}
         </div>
       )}
 
