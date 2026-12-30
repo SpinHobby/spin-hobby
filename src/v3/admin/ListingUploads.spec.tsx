@@ -17,6 +17,7 @@ const computer = (over: object = {}) => ({
   canCreateListings: false,
   note: SEARCH_NOTE as string | null,
   searchRetryRequestedAt: null as string | null,
+  searchRetryChecking: false,
   working: 0,
   ...over,
 });
@@ -95,10 +96,11 @@ describe("Try search now", () => {
   it("says so when search is still not answering, and can be pressed again", async () => {
     await show();
     await tap();
-    workers = [computer({ lastSeen: "2026-12-29T10:01:05Z" })]; // picked up: its check is running
-    await pass(5_000);
+    workers = [computer({ searchRetryChecking: true })]; // picked up: its check is running, however long it takes
+    await pass(60_000);
     expect(screen.getByText(/Asked the photo computer/)).toBeTruthy();
-    workers = [computer({ lastSeen: "2026-12-29T10:01:12Z" })]; // it reported again, with the same note
+    expect(button()!.disabled).toBe(true);
+    workers = [computer()]; // it asked for work again, with the same note
     await pass(5_000);
     expect(screen.getByText(/still not answering/)).toBeTruthy();
     expect(button()!.disabled).toBe(false);
@@ -107,11 +109,11 @@ describe("Try search now", () => {
     expect(screen.queryByText(/still not answering/)).toBeNull();
   });
 
-  it("counts the note as the answer when the photo computer reports nothing new for a while", async () => {
+  it("says so at the next look when the photo computer was done before it", async () => {
     await show();
     await tap();
-    workers = [computer({ lastSeen: "2026-12-29T10:01:05Z" })];
-    await pass(60_000);
+    workers = [computer()];
+    await pass(5_000);
     expect(screen.getByText(/still not answering/)).toBeTruthy();
   });
 
