@@ -99,3 +99,35 @@ describe("the wishlist's filters", () => {
     expect(shown()).toHaveLength(5);
   });
 });
+
+describe("sharing the wishlist", () => {
+  const copied = vi.fn(async (_: string) => undefined);
+  beforeEach(() => {
+    copied.mockClear();
+    vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText: copied } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("copies a link that holds the product ids and nothing about the shopper", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /Share$/ }));
+    const everyone = within(screen.getByRole("region", { name: "Anyone with the link" }));
+    fireEvent.click(everyone.getByRole("button", { name: "Copy link" }));
+    await screen.findByText("Link copied");
+    expect(copied).toHaveBeenCalledWith(`${window.location.origin}/wishlist/shared?access=view&ids=a,b,c,d,e,f`);
+  });
+
+  it("still copies one product's own page from its card", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Share Figure a" }));
+    await screen.findByText("Link copied");
+    expect(copied).toHaveBeenCalledWith(`${window.location.origin}/product/a/figure-a`);
+  });
+
+  it("is not there while the flag is off", async () => {
+    vi.spyOn(features, "isOn").mockImplementation((f) => f !== "wishlistShare");
+    show();
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("button", { name: /^↗ Share$/ })).toBeNull();
+  });
+});
