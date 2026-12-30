@@ -9,6 +9,7 @@ import { productPath, useCart, useWishlist } from "@/v3/storefront/data";
 import { addedMessage } from "../storefront/nudges";
 import { NotifyDialog } from "../storefront/Overlays";
 import type { Product } from "../types";
+import { ShareWishlist } from "./ShareWishlist";
 import "../../components/styles/tokens.scss";
 import "./wishlist.scss";
 
@@ -50,6 +51,7 @@ export function Wishlist() {
 
   const { toast, flash } = useToast();
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const [filter, setFilter] = useState<FilterKey>("all");
 
@@ -121,6 +123,11 @@ export function Wishlist() {
           <h2>{items.length} items you love, waiting for you</h2>
           <p>Wishlist total: ${(totalCents / 100).toFixed(2)}</p>
         </div>
+        {isOn("wishlistShare") && items.length > 0 && (
+          <Button variant="gold" className="sf-cart-btn" onClick={() => setSharing(true)}>
+            ↗ Share
+          </Button>
+        )}
       </div>
 
       {wishlist.error ? (
@@ -205,6 +212,7 @@ export function Wishlist() {
           <TextareaField label="Note" rows={3} showCount maxLength={300} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
         </Dialog>
       )}
+      {sharing && <ShareWishlist ids={wishlist.list} onClose={() => setSharing(false)} />}
       {notify && (
         <NotifyDialog
           product={notify}
