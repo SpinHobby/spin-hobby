@@ -1,0 +1,97 @@
+// The owner's message in the top bar (AnnouncementBar.tsx), in place of the free-shipping line. Same size and colours as that line.
+// Its height never depends on the font: the line height is fixed and the words keep to one line (cut off with … when too long),
+// so the bar is the same height in the fallback font as in the web font that replaces it, and nothing below it moves.
+$annc-line: 16px; // the bar's 12 px type at the line height it has with the free-shipping line
+
+.sf-utility__ship.sf-utility__ship--news {
+  display: flex;
+  align-items: baseline;
+  gap: 0 10px;
+  // takes the room beside the links rather than wrapping them onto a line of their own
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: $annc-line;
+  height: $annc-line;
+  white-space: nowrap;
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    &:hover {
+      color: var(--gold);
+    }
+  }
+}
+.sf-utility__msg {
+  display: block;
+  min-width: 0;
+  height: $annc-line;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf-utility__count {
+  flex: none;
+  white-space: nowrap;
+}
+// digits all one width, and the widest the count will be kept as room (set by the countdown), so counting never moves a thing
+.sf-utility__left {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+// a phone: the words on one line, the countdown on a fixed second line under them
+@media (max-width: 640px) {
+  .sf-utility__ship.sf-utility__ship--news {
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    &.sf-utility__ship--count {
+      height: 2 * $annc-line;
+    }
+  }
+  .sf-utility__count {
+    display: block;
+    height: $annc-line;
+  }
+}
+
+// The sponsorship badge (SponsorBadge.tsx): a thin outline beside the bar's message, inside the height of its one line. With it the bar
+// never wraps: the message gives way first and is cut off with …, and the badge keeps its words up to its own share of the bar.
+.sf-utility__inner:has(.sf-utility__sponsor) {
+  flex-wrap: nowrap;
+  column-gap: 12px;
+  .sf-utility__ship {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sf-utility__links {
+    flex: none;
+    margin-left: 6px;
+  }
+}
+.sf-utility__sponsor {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 45%;
+  height: $annc-line;
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 11px;
+  line-height: $annc-line - 2px; // its outline is inside the line's height
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+a.sf-utility__sponsor:hover {
+  color: var(--gold);
+}
+// a phone with the badge: the free-shipping line drops two words, so its amount is not what gets cut off
+@media (max-width: 640px) {
+  .sf-utility__inner:has(.sf-utility__sponsor) .sf-utility__extra {
+    display: none;
+  }
+}

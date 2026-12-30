@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import PasswordInput from "./PasswordInput";
+import { friendly } from "./signInErrors";
 import {
   authProviders,
   hasStagingDevice,
@@ -313,7 +314,7 @@ function passwordStrength(password: string): { level: 0 | 1 | 2 | 3; label: stri
   return { level: 2, label: "Good" };
 }
 
-function PasswordHint({ password }: { password: string }) {
+export function PasswordHint({ password }: { password: string }) {
   const { level, label } = passwordStrength(password);
   return (
     <div className={`sh-pw-meter sh-pw-meter--${level}`} aria-live="polite">
@@ -325,14 +326,6 @@ function PasswordHint({ password }: { password: string }) {
       <span>{label}</span>
     </div>
   );
-}
-
-function friendly(err: unknown) {
-  const m = err instanceof Error ? err.message : String(err);
-  if (/invalid login credentials/i.test(m)) return "Wrong email or password.";
-  if (/email not confirmed/i.test(m)) return "This account isn't activated yet. Ask the store owner to confirm it.";
-  if (/rate limit|too many/i.test(m) && !/sign-ups/i.test(m)) return "Too many attempts. Wait a few minutes and try again.";
-  return m;
 }
 
 function GoogleMark() {

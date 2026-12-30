@@ -4,6 +4,8 @@ import { useEscape } from "../hooks";
 import { barcodeFits, DPI, perSheet, renderSheets, sheetPng, SIZES, type LabelSize, type StickerLabel } from "./labelSheet";
 import { ptouchFiles, SHEETS_PER_FILE } from "./ptouch";
 import type { Ctx } from "./Screens";
+import { shopDay } from "./shopTime";
+import { SITE_QR } from "./siteQr";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -34,8 +36,10 @@ const MAX_COPIES = 50;
  * this size falls back to the product's barcode number in Square (its POS finds items by that too); otherwise the
  * SKU is printed as text only.
  */
-function sticker(l: Label, size: LabelSize, handle = "", redPrice = false): StickerLabel {
-  if (size === "tag") return { ...stickerCode(l, size), price: tagPrice(l.priceCents), handle: handle.trim() || null, redPrice };
+function sticker(l: Label, size: LabelSize, handle = "", redPrice = false, siteQr = false): StickerLabel {
+  if (size === "tag") {
+    return { ...stickerCode(l, size), price: tagPrice(l.priceCents), handle: handle.trim() || null, redPrice, siteQr };
+  }
   return stickerCode(l, size);
 }
 
@@ -72,6 +76,8 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
   }, [handle]);
   // red prices for sale items only (red reads as "discount"); black otherwise
   const [redPrice, setRedPrice] = useState(false);
+  // a QR code to the website on price tags, for the booth
+  const [siteQr, setSiteQr] = useState(false);
   const [sheets, setSheets] = useState<string[]>([]);
   const [drawing, setDrawing] = useState(false);
   const [drawError, setDrawError] = useState("");
@@ -97,10 +103,10 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
     () =>
       (labels ?? []).flatMap((l) => {
         const copies = perUnit ? Math.min(Math.max(l.stock ?? 1, 1), MAX_COPIES) : 1;
-        const one = sticker(l, size, handle, redPrice);
+        const one = sticker(l, size, handle, redPrice, siteQr);
         return Array.from({ length: copies }, () => one);
       }),
-    [labels, perUnit, size, handle, redPrice],
+    [labels, perUnit, size, handle, redPrice, siteQr],
   );
 
   // Redraw the sheets whenever the labels, size or copies change.
@@ -130,7 +136,7 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
   const download = (url: string, i: number) => {
     const a = document.createElement("a");
     a.href = url;
-    a.download = `spinhobby-labels-${new Date().toISOString().slice(0, 10)}-sheet-${i + 1}.png`;
+    a.download = `spinhobby-labels-${shopDay()}-sheet-${i + 1}.png`;
     a.click();
   };
   // price tags as P-touch Editor files (16 tags each): open one, File > Print, "All Sheets"
@@ -154,7 +160,7 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
         DPI,
         printed.map((l) => `${l.price ?? ""} ${l.name}`.trim()),
       );
-      const day = new Date().toISOString().slice(0, 10);
+      const day = shopDay();
       const links = files.map((blob, i) => ({
         name: `spinhobby-tags-${day}${files.length > 1 ? `-${i + 1}-of-${files.length}` : ""}.lbx`,
         url: URL.createObjectURL(blob),
@@ -287,6 +293,20 @@ export function LabelsDialog({ productIds, ctx, onClose }: { productIds: string[
                   <input type="checkbox" checked={redPrice} onChange={(e) => setRedPrice(e.target.checked)} /> Price in red{" "}
                   <small className="ad-muted">(for sale items; needs DK-2251 black and red tape and the driver set to 2-colour)</small>
                 </label>
+              )}
+              {size === "tag" && (
+                <label className="ad-check">
+                  <input type="checkbox" checked={siteQr} onChange={(e) => setSiteQr(e.target.checked)} /> QR code to the website{" "}
+                  <small className="ad-muted">(under the price, in place of the mascot)</small>
+                </label>
+              )}
+              {size === "tag" && siteQr && (
+                <p className="ad-muted ad-sm">
+                  Opens <code>{SITE_QR.url}</code>. Scan one printed tag with a phone before printing the rest.{" "}
+                  <a className="ad-link" href={SITE_QR.sign} target="_blank" rel="noreferrer">
+                    Booth sign with the same code
+                  </a>
+                </p>
               )}
               <div className="ad-label">How many</div>
               <label className="ad-check">

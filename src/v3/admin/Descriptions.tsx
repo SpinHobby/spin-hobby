@@ -1,7 +1,6 @@
 import { PRODUCT_TYPES_LIST } from "../productTypes";
 import { ProductTypeOptions } from "../ProductTypeOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { inUse } from "./inUse";
 import {
   Banner,
   Button,
@@ -24,8 +23,10 @@ import {
 } from "../../components";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel, type CategoryTree } from "../categoryTree";
+import { adminPhoto } from "../photo";
 import { JobProgress } from "./JobProgress";
 import type { Ctx } from "./Screens";
+import { useJobNews } from "./useJobNews";
 
 /**
  * Descriptions for products the shop already sells. The photo computer (Gleamshelf, `npm run worker`) reads each product's photo, looks the product up and
@@ -185,13 +186,8 @@ export function DescriptionsScreen({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     void load();
   }, [load]);
-  // while the photo computer has work, look again every ten seconds
   const active = (data?.counts.queued ?? 0) + (data?.counts.running ?? 0) > 0;
-  useEffect(() => {
-    if (!active) return;
-    const t = window.setInterval(() => inUse() && void load(), 30_000);
-    return () => window.clearInterval(t);
-  }, [active, load]);
+  useJobNews("descriptions", load, { active, every: 30_000 });
   useEffect(() => {
     if (view !== "finished") return;
     api<Listing>("/admin/describe-jobs?status=finished")
@@ -478,7 +474,7 @@ function Product({ j }: { j: Job }) {
   return (
     <span className="ad-describe__product">
       <span className="sh-thumb" style={{ width: 40, height: 40 }}>
-        {j.photoUrl && <img src={j.photoUrl} alt="" loading="lazy" />}
+        {j.photoUrl && <img {...adminPhoto(j.photoUrl, 80)} alt="" loading="lazy" />}
       </span>
       <span className="ui-ellipsis">{j.productName}</span>
     </span>
@@ -575,7 +571,11 @@ function ProposalCard({
     <Card title={j.productName} action={<CheckboxField label="Tick" checked={picked} onChange={(e) => onPick(e.target.checked)} />} padded>
       <div className="ad-describe">
         <div className="ad-describe__photo">
-          {j.photoUrl ? <img src={j.photoUrl} alt={j.productName} loading="lazy" /> : <span className="ui-muted ui-sm">No photo</span>}
+          {j.photoUrl ? (
+            <img {...adminPhoto(j.photoUrl, 280)} alt={j.productName} loading="lazy" />
+          ) : (
+            <span className="ui-muted ui-sm">No photo</span>
+          )}
         </div>
         <div className="ad-describe__main">
           <CheckboxField
