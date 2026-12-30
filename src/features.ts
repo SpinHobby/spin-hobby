@@ -223,6 +223,10 @@ const FEATURES = {
   /** The chips above the account page's Wishlist (All, Price drops, Low stock, Pre-order, Sold, each with its count). Only seen where
    *  the account page is on (flag "account"). On staging for testing, not on the live site until the owner says. */
   wishlistFilters: { local: true, staging: true, production: false },
+  /** "Share" on the account page's Wishlist (a link to the items on it, to copy or email) and the page the link opens,
+   *  /wishlist/shared. The link holds product ids only, nothing about the shopper. On staging for testing, not on the live site until
+   *  the owner says. */
+  wishlistShare: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
