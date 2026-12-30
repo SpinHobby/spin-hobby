@@ -2,12 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { loadPhotoEditor } from "./photoEditorChunk";
 import type { GleamResult } from "@gleamshelf/react";
 import { api, apiBlob } from "../../lib/api";
-import type { Product } from "../types";
+import type { PhotoSide, Product } from "../types";
 import { EditorBoundary } from "./EditorBoundary";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
-import { prepareImage, preparedFromBlob } from "./image";
+import { prepareImage, preparedFromBlob, type PreparedImage } from "./image";
+import { madeSmallerNote, shopPhotoSide, UNCHOSEN_SQUARE_SIDE } from "./photoSize";
 import { useBackgrounds } from "./photoBackgrounds";
 import { ProductBackgroundPicker } from "./ProductBackgrounds";
 import { useProductBackground } from "./productBackground";
@@ -40,6 +41,7 @@ interface Cutout {
  */
 export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onChanged: (urls: string[]) => void }) {
   const base = `/admin/products/${encodeURIComponent(p.id)}/photos`;
+  const shopSide = shopPhotoSide(ctx.data.settings);
   const [lists, setLists] = useState<PhotoLists | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -122,11 +124,21 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
     void setOrder(next, "Saving order…");
   };
 
+  /** Saves one photo in Square at `maxSide` (in the place of `replaces`, which is then hidden), and says so when it had to be smaller. */
+  const savePhoto = async (photo: PreparedImage, maxSide: PhotoSide | null, replaces?: string) => {
+    const saved = await api<PhotoLists & { saved?: { width: number; height: number } }>(base, {
+      method: "POST",
+      body: JSON.stringify({ data: photo.dataUrl, contentType: photo.type, maxSide: maxSide ?? undefined, replaces }),
+    });
+    return { lists: saved, note: madeSmallerNote(photo, saved.saved) };
+  };
+
   const addFiles = async (files: FileList) => {
     for (const file of Array.from(files).filter((f) => f.type.startsWith("image/"))) {
       await run("Adding photo…", async () => {
-        const prepared = await prepareImage(file, 1600, 0.9);
-        return api<PhotoLists>(base, { method: "POST", body: JSON.stringify({ data: prepared.dataUrl, contentType: prepared.type }) });
+        const { lists, note } = await savePhoto(await prepareImage(file, shopSide ?? UNCHOSEN_SQUARE_SIDE, 0.9), shopSide);
+        if (note) ctx.flash(note);
+        return lists;
       });
     }
     if (input.current) input.current.value = "";
@@ -144,19 +156,17 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
       setBusy("");
     }
   };
-  const saveEdit = async (result: GleamResult) => {
+  const saveEdit = async (result: GleamResult, maxSide: PhotoSide | null) => {
     const target = editing;
     setEditing(null);
     if (!target) return;
     URL.revokeObjectURL(target.source);
     await run("Saving the edited photo as a new photo…", async () => {
       const prepared = await preparedFromBlob(result.blob, result.width, result.height);
-      return api<PhotoLists>(base, {
-        method: "POST",
-        body: JSON.stringify({ data: prepared.dataUrl, contentType: prepared.type, replaces: target.photo.id }),
-      });
+      const { lists, note } = await savePhoto(prepared, maxSide, target.photo.id);
+      ctx.flash(["Saved as a new photo. The original is kept (hidden).", note].filter(Boolean).join(" "));
+      return lists;
     });
-    ctx.flash("Saved as a new photo. The original is kept (hidden).");
   };
 
   /** Makes an older cut-out photo transparent: a new photo takes its place (the old one, made from the same cut-out, is deleted). */
@@ -590,6 +600,8 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
             <PhotoEditor
               url={editing.source}
               folder="products"
+              shopSide={shopSide}
+              inSquare
               onCancel={() => {
                 URL.revokeObjectURL(editing.source);
                 setEditing(null);

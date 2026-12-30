@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { inUse } from "./inUse";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { useEscape } from "../hooks";
+import { adminPhoto } from "../photo";
 import { BackgroundPreview, BackgroundsLibrary } from "./Backgrounds";
 import { ProductBackgroundsPanel } from "./ProductBackgrounds";
 import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { CleanPolishOptions } from "./CleanPolishOptions";
 import { useCleanPolish } from "./cleanPolish";
 import { JobProgress } from "./JobProgress";
+import { MissingTransparent } from "./MissingTransparent";
 import { PhotoViewer } from "./PhotoViewer";
 import type { Ctx } from "./Screens";
+import { SkippedProducts, type SkippedProduct } from "./SkippedProducts";
+import { MISSING_KEY } from "./transparentCandidates";
+import { useJobNews } from "./useJobNews";
+import { SHOP_TIME_LABEL, formatShopTime } from "../../shopTime.js";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -53,17 +59,6 @@ interface Job {
   startedAt: string | null;
 }
 
-/** The products that were left out, one line per reason, in words an admin can act on. */
-function groupSkipped(skipped: { name: string; reason: string }[]) {
-  const words = (reason: string) =>
-    /kept in our database/i.test(reason)
-      ? "their photos are kept in our own database, not in Square, so change them in each product's own photo area"
-      : reason.replace(/\.$/, "");
-  const groups = new Map<string, string[]>();
-  for (const s of skipped) groups.set(words(s.reason), [...(groups.get(words(s.reason)) ?? []), s.name]);
-  return [...groups].map(([reason, names]) => ({ reason, names }));
-}
-
 const sum = (c: Record<JobStatus, number>) => Object.values(c).reduce((a, b) => a + b, 0);
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -77,7 +72,7 @@ const ago = (iso: string | null) => {
         : `${Math.floor(min / 1440)} days ago`;
 };
 const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  `${formatShopTime(iso, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${SHOP_TIME_LABEL}`;
 
 /**
  * "Improve photos": sends the photos of the selected products to the photo computer (the Gleamshelf app on the shop's own computer), which cleans them up at the best
@@ -93,8 +88,9 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
   const [scope, setScope] = useState<"main" | "all">("main");
   const [mode, setMode] = useState<"product" | "character">("product");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ queued: number; alreadyQueued: number; skipped: { name: string; reason: string }[] } | null>(null);
+  const [done, setDone] = useState<{ queued: number; alreadyQueued: number; skipped: SkippedProduct[] } | null>(null);
   useEscape(onClose);
+  const queryClient = useQueryClient();
 
   const send = async () => {
     setBusy(true);
@@ -109,6 +105,8 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
       ctx.flash(errMsg(e));
     } finally {
       setBusy(false);
+      // "Go to Photos" opens the list of older photos, which must not still offer the ones just sent
+      void queryClient.invalidateQueries({ queryKey: MISSING_KEY });
     }
   };
 
@@ -136,18 +134,7 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
                 {done.alreadyQueued > 0 &&
                   ` ${done.alreadyQueued} photo${done.alreadyQueued === 1 ? " was" : "s were"} already waiting, so ${done.alreadyQueued === 1 ? "it was" : "they were"} left as it is.`}
               </p>
-              {groupSkipped(done.skipped).map((g) => (
-                <details key={g.reason} className="ad-photoq__skipped">
-                  <summary>
-                    {g.names.length} product{g.names.length === 1 ? "" : "s"} left out: {g.reason}
-                  </summary>
-                  <ul>
-                    {g.names.map((n) => (
-                      <li key={n}>{n}</li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
+              <SkippedProducts skipped={done.skipped} />
               <div className="ad-imports__actions">
                 <button
                   type="button"
@@ -246,6 +233,9 @@ export function ImprovePhotosDialog({ productIds, ctx, onClose }: { productIds: 
   );
 }
 
+/** About twice the width of the before and after photos (.ad-photoq__pair). */
+const PHOTO_WIDTH = 480;
+
 const LABEL: Record<JobStatus, string> = {
   queued: "Waiting",
   running: "Being worked on",
@@ -265,6 +255,7 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
   const [help, setHelp] = useState(false);
   const [library, setLibrary] = useState(false);
   const backgrounds = useBackgrounds();
+  const queryClient = useQueryClient();
 
   const load = useCallback(async () => {
     try {
@@ -280,13 +271,9 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     void load();
   }, [load]);
-  // while anything is waiting or being worked on, look again every 20 seconds
+  // while anything is waiting or being worked on; an open batch keeps itself up to date, and this list is loaded again on leaving it
   const busy = batches.some((b) => b.counts.queued + b.counts.running > 0);
-  useEffect(() => {
-    if (!busy) return;
-    const t = window.setInterval(() => inUse() && void load(), 30_000);
-    return () => window.clearInterval(t);
-  }, [busy, load]);
+  useJobNews("photos", load, { active: busy && !open, every: 30_000 });
 
   const online = workers.filter((w) => w.online && w.canImprovePhotos);
   const waiting = batches.reduce((n, b) => n + b.counts.queued, 0);
@@ -319,7 +306,14 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
           {help ? "Hide set-up" : "Set-up help"}
         </button>
       </div>
-      {library && <BackgroundsLibrary ctx={ctx} backgrounds={backgrounds} />}
+      {library && (
+        <BackgroundsLibrary
+          ctx={ctx}
+          backgrounds={backgrounds}
+          // making the older cut-outs transparent takes them off the list of older photos
+          onChanged={() => void queryClient.invalidateQueries({ queryKey: MISSING_KEY })}
+        />
+      )}
       {library && <ProductBackgroundsPanel ctx={ctx} backgrounds={backgrounds} />}
 
       <section className={`ad-card ad-photoq__status ${online.length ? "is-on" : "is-off"}`}>
@@ -359,6 +353,8 @@ export function PhotosScreen({ ctx }: { ctx: Ctx }) {
           </ol>
         </section>
       )}
+
+      <MissingTransparent ctx={ctx} onSent={() => void load()} />
 
       {!loaded && (
         <div className="ad-card">
@@ -444,15 +440,16 @@ function ReviewScreen({
   useEffect(() => {
     void load();
   }, [load]);
-  const working = jobs?.some((j) => j.status === "queued" || j.status === "running");
-  const running = jobs?.some((j) => j.status === "running");
-  useEffect(() => {
-    if (!working) return;
-    // a photo being worked on: look every 5 seconds, so its progress bar moves; otherwise every 20
-    // only from the window being used (inUse), and less often than before (5 s / 20 s ran the database over its free egress)
-    const t = window.setInterval(() => inUse() && void load(), running ? 15_000 : 30_000);
-    return () => window.clearInterval(t);
-  }, [working, running, load]);
+  const running = !!jobs?.some((j) => j.status === "running");
+  const working = running || !!jobs?.some((j) => j.status === "queued");
+  // a photo being worked on has a progress bar to move, so its news may come more often
+  useJobNews("photos", load, { active: working, every: running ? 15_000 : 30_000 });
+  const queryClient = useQueryClient();
+  // a photo used, turned down, tried again or taken out also changes the list of older photos, which is read again on going back
+  const changed = () => {
+    void load();
+    void queryClient.invalidateQueries({ queryKey: MISSING_KEY });
+  };
 
   const ready = useMemo(() => (jobs ?? []).filter((j) => j.status === "done"), [jobs]);
   const shown = (jobs ?? []).filter((j) => !onlyLook || j.flags.length > 0 || j.status === "failed");
@@ -472,7 +469,7 @@ function ReviewScreen({
       ctx.flash(errMsg(e));
     } finally {
       setBusy(null);
-      void load();
+      changed();
     }
   };
   const applyAll = async () => {
@@ -507,7 +504,7 @@ function ReviewScreen({
       ctx.flash(errMsg(e));
     } finally {
       setBusy(null);
-      void load();
+      changed();
     }
   };
   const cancel = async () => {
@@ -517,7 +514,7 @@ function ReviewScreen({
     } catch (e) {
       ctx.flash(errMsg(e));
     } finally {
-      void load();
+      changed();
     }
   };
 
@@ -550,7 +547,12 @@ function ReviewScreen({
           <section key={j.id} className={`ad-card ad-photoq__job is-${j.status}`}>
             <div className="ad-photoq__pair">
               <figure>
-                <img src={j.before} alt={`${j.productName}, before`} loading="lazy" onClick={() => setZoom(j.before)} />
+                <img
+                  {...adminPhoto(j.before, PHOTO_WIDTH)}
+                  alt={`${j.productName}, before`}
+                  loading="lazy"
+                  onClick={() => setZoom(j.before)}
+                />
                 <figcaption>Before</figcaption>
               </figure>
               <figure>
@@ -559,6 +561,7 @@ function ReviewScreen({
                     cutoutUrl={transparentOf(j) ? j.cutout : null}
                     background={shopBackground}
                     fallbackUrl={j.after}
+                    width={PHOTO_WIDTH}
                     alt={`${j.productName}, after`}
                     onClick={() => setZoom(j.after)}
                   />

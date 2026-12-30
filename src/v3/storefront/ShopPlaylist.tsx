@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useStoreConfig } from "../storeConfig";
 import { Collapse } from "../../components/layout/Collapse";
+import { BOTTOM_ROOM_EVENT, bottomRoom } from "./bottomRoom";
 
 /**
  * The storefront's "Shop playlist" (the owner picks a YouTube playlist in Admin > Settings; without one, nothing shows).
@@ -334,13 +335,13 @@ export function ShopPlaylistNav() {
 // ---------------------------------------------------------------- the floating player
 
 const MARGIN = 12;
-/** Where to show the card so it is fully on screen, given where the shopper wants it. */
+/** Where to show the card so it is fully on screen, given where the shopper wants it, and above the phone buy bar while it is up. */
 function onScreen(p: { x: number; y: number }, el: HTMLElement | null) {
   const w = el?.offsetWidth ?? 340;
   const h = el?.offsetHeight ?? 300;
   return {
     x: Math.min(Math.max(MARGIN, p.x), Math.max(MARGIN, window.innerWidth - w - MARGIN)),
-    y: Math.min(Math.max(MARGIN, p.y), Math.max(MARGIN, window.innerHeight - h - MARGIN)),
+    y: Math.min(Math.max(MARGIN, p.y), Math.max(MARGIN, window.innerHeight - bottomRoom() - h - MARGIN)),
   };
 }
 
@@ -465,9 +466,11 @@ function PlayerCard({ playlistId }: { playlistId: string }) {
     const ro = new ResizeObserver(remeasure);
     if (card.current) ro.observe(card.current);
     window.addEventListener("resize", remeasure);
+    window.addEventListener(BOTTOM_ROOM_EVENT, remeasure);
     return () => {
       ro.disconnect();
       window.removeEventListener("resize", remeasure);
+      window.removeEventListener(BOTTOM_ROOM_EVENT, remeasure);
     };
   }, []);
   const shown = m.pos ? onScreen(m.pos, card.current) : null;

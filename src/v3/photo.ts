@@ -1,15 +1,22 @@
 import { useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
+import { versionOf } from "../lib/experiments";
 import { blendInto } from "./blend/blend";
 
 /**
  * Product photos synced from Square are large originals (about 1920 px, ~500 KB each). Netlify's image service
  * (/.netlify/images) shrinks them to the size actually shown, which makes pages many times lighter.
- * Only Square's picture host goes through it (it must also be listed under `[images]` in netlify.toml);
- * our own images are used as they are.
+ * On the shop's pages only Square's picture host goes through it (it must also be listed under `[images]` in netlify.toml);
+ * our own images are used as they are. The admin also shrinks those (`adminPhoto`).
  */
 const SQUARE_PHOTOS = /^https:\/\/items-images-[a-z]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//;
 /** Whether a photo is kept by Square (a page of ours cannot read its pixels directly: the admin asks the shop to hand it over). */
 export const isSquarePhoto = (url: string) => SQUARE_PHOTOS.test(url);
+/**
+ * The photos in the shop's own storage: drafts, the photo computer's results, backgrounds. The live shop's Supabase project by name, as in
+ * netlify.toml; another project's photos (staging's) show at full size until it is named in both places.
+ */
+const SHOP_PHOTOS =
+  /^https:\/\/zmlltsytckexrmybvnof\.supabase\.co\/storage\/v1\/object\/public\/product-images\/[A-Za-z0-9/_-]+\.(webp|jpe?g|png)$/;
 
 /** The shop background: every transparent product photo is shown on it (null: plain white). Set once the store settings arrive. */
 let shopBackground: string | null = null;
@@ -19,15 +26,23 @@ export function setShopBackground(url: string | null) {
 
 /**
  * The products that show on a background of their own instead (Admin > Backgrounds, or a product's Photos): product id to the background's
- * address, null for plain white. A product not listed shows on the shop background. Set with the store settings.
+ * address, null for plain white. A product not listed shows on the shop background. `boxArt`: the ones whose background is their box art.
+ * Set with the store settings.
  */
 let ownBackgrounds: Record<string, string | null> = {};
-export function setProductBackgrounds(items: Record<string, string | null>) {
+let onBoxArt: ReadonlySet<string> = new Set();
+export function setProductBackgrounds(items: Record<string, string | null>, boxArt: string[] = []) {
   ownBackgrounds = items;
+  onBoxArt = new Set(boxArt);
 }
-/** The background behind a product's transparent photos: its own when it has one, else the shop background (null: plain white). */
-export const backgroundOf = (productId: string | null | undefined): string | null =>
-  productId && productId in ownBackgrounds ? ownBackgrounds[productId]! : shopBackground;
+/**
+ * The background behind a product's transparent photos: its own when it has one, else the shop background (null: plain white). Version b
+ * of the box art traffic test shows the shop background in place of box art.
+ */
+export const backgroundOf = (productId: string | null | undefined): string | null => {
+  if (!productId || !(productId in ownBackgrounds)) return shopBackground;
+  return onBoxArt.has(productId) && versionOf("box_art") === "b" ? shopBackground : ownBackgrounds[productId]!;
+};
 
 /**
  * Where a photo sits in its square. Product photos always fill their square (cropped, never shrunk with a margin); an admin can move one
@@ -69,6 +84,12 @@ export interface PhotoFit {
 
 const fits = new Map<string, PhotoFit>();
 const fitListeners = new Set<() => void>();
+/** How many pixels wide the copy each fit was worked out on was: a larger copy of the same photo replaces it (0: it could not be read). */
+const fitWidths = new Map<string, number>();
+/** The photos on the page that have loaded, so a better look at a photo reframes every copy of it. */
+const shown = new Set<HTMLImageElement>();
+/** What each of them shows now, by the element: React can reuse an element for another photo (a thumbnail picked on the product page). */
+const showing = new WeakMap<HTMLImageElement, { url: string; src: string | null; frame: PhotoFrame | undefined }>();
 
 /** What is known about `url` so far (undefined until a copy of it has loaded once). */
 export const fitOf = (url: string | null | undefined): PhotoFit | undefined => (url ? fits.get(url) : undefined);
@@ -216,12 +237,25 @@ export function measureBars(img: HTMLImageElement): PhotoFit {
   return { aspect, box };
 }
 
-/** Looks at a photo that just loaded (once per address); `el` gets the cropped frame straight away. */
+/**
+ * Looks at a photo that just loaded; `el` gets the cropped frame straight away. One photo can be on the page in several copies (the
+ * product page's 1200 px photo and its 160 px thumbnail, a card and its small tile on the home page's wall), and a small copy, shrunk
+ * by the image service, can show its bars a pixel or two differently. So the crop always comes from the largest copy looked at so far,
+ * and every copy on the page is reframed when a larger one arrives: whichever copy loads first, the page ends with the same framing on
+ * every load, and the product page's main photo is framed by its own pixels, not by its thumbnail's.
+ */
 function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | undefined) {
   if (!el.naturalWidth) return;
+  // photos that have left the page are let go (none is kept after the visitor moves on), and this one is noted with what it shows now
+  for (const img of shown) if (!img.isConnected) shown.delete(img);
+  if (el.isConnected) {
+    shown.add(el);
+    showing.set(el, { url, src: el.getAttribute("src"), frame });
+  }
   const known = fits.get(url);
-  if (known) {
-    // the same photo again (a card and its thumbnail, say): it gets the crop worked out the first time
+  const knownWidth = fitWidths.get(url) ?? -1;
+  if (known && knownWidth >= el.naturalWidth) {
+    // the same photo again, no larger than before: it gets the crop already worked out
     applyVars(el, frameStyle(frame, known));
     return;
   }
@@ -229,12 +263,24 @@ function lookAtPhoto(url: string, el: HTMLImageElement, frame: PhotoFrame | unde
   try {
     fit = measureBars(el);
   } catch {
-    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is
-    rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    // another site's photo the browser won't let us read (Square's original, when the image service is down): it stays as it is, and
+    // any copy that can be read replaces what is noted here
+    if (known) {
+      applyVars(el, frameStyle(frame, known));
+    } else {
+      fitWidths.set(url, 0);
+      rememberFit(url, { aspect: el.naturalWidth / el.naturalHeight, box: null });
+    }
     return;
   }
+  fitWidths.set(url, el.naturalWidth);
   rememberFit(url, fit);
-  applyVars(el, frameStyle(frame, fit));
+  for (const img of shown) {
+    const now = showing.get(img);
+    // skipped once it has been given another photo, even before that one has loaded
+    if (now?.url === url && img.getAttribute("src") === now.src) applyVars(img, frameStyle(now.frame, fit));
+  }
+  if (!el.isConnected) applyVars(el, frameStyle(frame, fit));
 }
 
 /**
@@ -246,7 +292,11 @@ function applyVars(el: HTMLImageElement, vars: Record<string, string>) {
   const transition = el.style.transition;
   el.style.transition = "none";
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
-  void el.offsetWidth; // apply now, before the animation comes back
+  // apply now, before the animation comes back. Working out the photo's style is what stops the transition: Chrome starts one only
+  // when it works out styles, and here that happens while transitions are off (checked 2026-12-18 on 24 card photos: with no read a
+  // transition ran on every one, with this read or offsetWidth on none). Reading a size (offsetWidth, as before) also laid out the
+  // whole page once per photo, which made each photo's arrival a long freeze on phones.
+  void getComputedStyle(el).transform;
   el.style.transition = transition;
 }
 
@@ -316,8 +366,8 @@ export function focusPhoto(p: { id?: string; cutouts?: string[]; focus?: Record<
 export const isCutout = (p: { cutouts?: string[] }, url: string | null | undefined) => !!url && !!p.cutouts?.includes(url);
 
 /** The address of `url` shrunk to `width` pixels wide (or `url` itself when it is not a Square photo). */
-/** The widths a product photo is offered at, for the browser to choose from (the shop keeps photos up to 3072 px: spin-hobby-server). */
-export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072];
+/** The widths a product photo is offered at, for the browser to choose from (the shop can keep them at up to 4096 px: Admin > Settings). */
+export const PHOTO_WIDTHS = [480, 800, 1200, 1600, 2048, 2560, 3072, 4096];
 
 /** How many times wider than its square the photo's file is drawn, once its bars are cropped and its frame zoomed (1 for a square photo). */
 export function frameScale(fit: PhotoFit | undefined | null, frame: PhotoFrame | undefined | null): number {
@@ -341,9 +391,23 @@ export function photoSources(url: string, shownWidth: number | string, scale = 1
 }
 
 export function resized(url: string, width: number): string {
-  if (!SQUARE_PHOTOS.test(url)) return url;
-  return `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78`;
+  return SQUARE_PHOTOS.test(url) ? fromImageService(url, width) : url;
 }
+
+const fromImageService = (url: string, width: number) =>
+  `/.netlify/images?url=${encodeURIComponent(url)}&w=${Math.round(width)}&fm=webp&q=78`;
+
+/** `resized()` for the admin, which also shrinks the photos in the shop's own storage. A maker's photo on another site keeps its address. */
+export const adminResized = (url: string, width: number): string =>
+  SHOP_PHOTOS.test(url) ? fromImageService(url, width) : resized(url, width);
+
+/** Shows the original photo when its shrunk copy does not load. */
+const orOriginal = (url: string) => (e: SyntheticEvent<HTMLImageElement>) => {
+  if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
+};
+
+/** Props for an <img> showing a draft's or a photo job's picture in the admin, at about `width` pixels wide (use ~2x the size on screen). */
+export const adminPhoto = (url: string, width: number) => ({ src: adminResized(url, width), onError: orOriginal(url) });
 
 /**
  * Props for an <img> showing a product photo at about `width` pixels wide (use ~2x the size on screen for sharp
@@ -364,8 +428,6 @@ export function photo(url: string, width: number, cutout = false, productId?: st
           ref: (el: HTMLImageElement | null) => blendInto(el, background, width),
         }
       : {}),
-    onError: (e: SyntheticEvent<HTMLImageElement>) => {
-      if (e.currentTarget.getAttribute("src") !== url) e.currentTarget.src = url;
-    },
+    onError: orOriginal(url),
   };
 }

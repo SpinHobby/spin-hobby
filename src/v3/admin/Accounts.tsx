@@ -24,6 +24,8 @@ import {
 } from "../../components";
 import type { Ctx } from "./Screens";
 import { AccountActivity, type Activity, type ActivityTab } from "./AccountActivity";
+import { shopCalendarToday } from "../../shopTime.js";
+import { dayWords, shopDate } from "./shopTime";
 
 /** A role as the API describes it (lowest first). New roles on the server show up here by themselves. */
 interface RoleInfo {
@@ -52,11 +54,7 @@ type StatusFilter = "all" | "active" | "suspended" | "banned";
 const PAGE = 50;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 /** A calendar day (YYYY-MM-DD) as "Nov 25, 2026", exactly as written (no time zone shift). */
-const dayLabelOf = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
-/** "Oct 1, 2026" in the shop's time zone. */
-const shopDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "short", day: "numeric" });
+const dayLabelOf = (day: string) => dayWords(day, { year: "numeric", month: "short", day: "numeric" });
 
 /**
  * Admin > Accounts (owner only): every account, its role and its standing. Promote or demote, suspend until a day, ban for good,
@@ -209,10 +207,10 @@ const LENGTHS: { value: Length; label: string }[] = [
 ];
 /** The last day of a suspension of that length, from today (YYYY-MM-DD). */
 function lastDay(length: Exclude<Length, "date">) {
-  const d = new Date();
+  const d = shopCalendarToday(); // the shop's today, as the server counts the suspension's days
   if (length === "1w") d.setDate(d.getDate() + 7);
   else d.setMonth(d.getMonth() + { "1m": 1, "3m": 3, "6m": 6, "1y": 12 }[length]);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // the local calendar day
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function AccountDrawer({
