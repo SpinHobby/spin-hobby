@@ -1,7 +1,9 @@
 import { useLocation } from "react-router-dom";
 import "./events.scss";
+import { Menu } from "../../components/overlays/Menu";
 import { DISCORD_URL, INSTAGRAM_URL } from "../links";
 import { useDocumentHead } from "../seo";
+import { downloadIcs, googleCalendarUrl } from "./calendar";
 import { EVENTS, type EventInfo } from "./data";
 import { eventCounts, eventDateLabel, eventDateShort, eventPlace, isPastEvent } from "./dates";
 
@@ -16,19 +18,34 @@ function EventRow({ e, past }: { e: EventInfo; past?: boolean }) {
   const d = dateBlock(e);
   return (
     <li>
-      <a className={`ev-row ${past ? "is-past" : ""}`} href={e.link} target="_blank" rel="noopener noreferrer">
-        <time className="ev-day" dateTime={e.start} title={eventDateLabel(e.start, e.end)}>
-          <span className="ev-day__m">{d.month}</span>
-          <span className="ev-day__d">{d.days}</span>
-        </time>
-        <span className="ev-row__main">
-          <span className="ev-row__name">{e.name}</span>
-          {place && <span className="ev-row__place">{place}</span>}
-        </span>
-        <span className="ev-row__go" aria-hidden>
-          ↗
-        </span>
-      </a>
+      <div className={`ev-row ${past ? "is-past" : ""}`}>
+        <a className="ev-row__link" href={e.link} target="_blank" rel="noopener noreferrer">
+          <time className="ev-day" dateTime={e.start} title={eventDateLabel(e.start, e.end)}>
+            <span className="ev-day__m">{d.month}</span>
+            <span className="ev-day__d">{d.days}</span>
+          </time>
+          <span className="ev-row__main">
+            <span className="ev-row__name">{e.name}</span>
+            {place && <span className="ev-row__place">{place}</span>}
+          </span>
+          <span className="ev-row__go" aria-hidden>
+            ↗
+          </span>
+        </a>
+        {!past && (
+          // beside the link, not in it: a button can't sit inside a link
+          <div className="ev-row__cal">
+            <Menu
+              label={`Add ${e.name} to your calendar`}
+              trigger="Add to calendar ▾"
+              items={[
+                { label: "Download (.ics)", onSelect: () => downloadIcs(e) },
+                { label: "Google Calendar", onSelect: () => window.open(googleCalendarUrl(e), "_blank", "noopener,noreferrer") },
+              ]}
+            />
+          </div>
+        )}
+      </div>
     </li>
   );
 }
@@ -45,6 +62,9 @@ export default function Events() {
   const upcoming = EVENTS.filter((e) => !isPastEvent(e));
   const past = EVENTS.filter((e) => isPastEvent(e)).reverse(); // most recent first
   const counts = eventCounts(past);
+  // with nothing confirmed yet: the first show of the last year that had any, so a shopper knows roughly when the season starts
+  const lastYear = past[0]?.start.slice(0, 4);
+  const opener = lastYear ? past.filter((e) => e.start.startsWith(lastYear)).at(-1) : undefined;
 
   return (
     <main className="ev-wrap">
@@ -85,7 +105,7 @@ export default function Events() {
           </ul>
         ) : (
           <p className="ev-note">
-            No upcoming events are scheduled right now. New dates are announced on our{" "}
+            No upcoming events are confirmed yet. Each date is added here as soon as it is booked, and announced on our{" "}
             <a href={DISCORD_URL} target="_blank" rel="noreferrer">
               Discord
             </a>{" "}
@@ -94,6 +114,8 @@ export default function Events() {
               Instagram
             </a>
             .
+            {opener &&
+              ` In ${opener.start.slice(0, 4)} the season opened with ${opener.name} on ${eventDateLabel(opener.start, opener.end)}.`}
           </p>
         )}
       </section>

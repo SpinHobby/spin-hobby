@@ -1,11 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "../actions/Button";
-import { useEscape } from "../hooks";
+import { useModalFocus } from "../hooks";
 import "../styles/components.scss";
 
 /**
  * A box in the middle of the screen that asks for attention (a short form, a choice). Render it only while it is open. Closes on ×,
- * Escape and a click outside (unless `dismissable={false}`, for something that must be answered). `size`: `sm` 400px, `md` 520px, `lg` 720px.
+ * Escape and a click outside (unless `dismissable={false}`, for something that must be answered). `size`: `sm` 400px, `md` 520px, `lg` 720px,
+ * `xl` 1240px (two things side by side).
  */
 export function Dialog({
   title,
@@ -18,16 +19,13 @@ export function Dialog({
   title: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   dismissable?: boolean;
   children: ReactNode;
 }) {
-  useEscape(dismissable ? onClose : null);
   const box = useRef<HTMLDivElement>(null);
-  // keyboard users land inside the dialog, not behind it
-  useEffect(() => {
-    box.current?.focus();
-  }, []);
+  // keyboard users land inside the dialog and stay there; the page behind is inert; focus goes back to the opener on close
+  useModalFocus(box, { onClose: dismissable ? onClose : null });
   return (
     <div
       className="ui-dialog-backdrop"

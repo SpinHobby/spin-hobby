@@ -1,0 +1,28 @@
+// The pickup steps and gift note in the order drawer (OrderPickup.tsx). Tokens only.
+.ad-pickup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  &__hint {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--text2);
+  }
+  &__note {
+    margin: 6px 0 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--primary);
+    border-radius: 8px;
+    background: var(--surface2);
+    font-size: 14px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}
