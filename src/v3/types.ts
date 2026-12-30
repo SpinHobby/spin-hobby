@@ -24,6 +24,8 @@ export interface Product {
   cutouts?: string[];
   /** Photos an admin moved or zoomed inside their square, by address (the rest sit in the middle). */
   frames?: Record<string, PhotoFrame>;
+  /** What a photo shows, in words, by address (the server leaves the key out when no photo has any): use photoAlt, which falls back to the name. */
+  alts?: Record<string, string>;
   /** Where the face is in a photo, by address: a large, cropped picture of it is framed there (photo.ts focusOf). Home page banner only. */
   focus?: Record<string, PhotoFrame>;
   priceCents: number;

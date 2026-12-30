@@ -33,7 +33,7 @@ import {
 import { useRef, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Product } from "../../v3/types";
 import { productPath } from "../../v3/storefront/data";
-import { isSquarePhoto, productPhoto, resized } from "../../v3/photo";
+import { isSquarePhoto, photoAlt, productPhoto, resized } from "../../v3/photo";
 import { isOn } from "../../features";
 import { RollNumber } from "../RollNumber";
 import { shortName } from "./productName";
@@ -170,7 +170,7 @@ export function ProductImage({
   return (
     <div ref={box} className={`sf-img ${src ? "" : "sh-ph"} ${alt ? "has-alt" : ""} ${className}`}>
       {src ? (
-        <img {...cardPhoto(p, src, tiny)} alt={p.name} loading="lazy" />
+        <img {...cardPhoto(p, src, tiny)} alt={photoAlt(p, src)} loading="lazy" />
       ) : (
         <>
           {/* what the photo's alt would have said */}
