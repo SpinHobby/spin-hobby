@@ -27,7 +27,7 @@ const pause = (ms: number, signal: AbortSignal) =>
  * reached, is asked for the list every `every` ms instead.
  */
 export function useJobNews(
-  kind: "photos" | "descriptions",
+  kind: "photos" | "descriptions" | "listings",
   load: () => Promise<void>,
   { active, every }: { active: boolean; every: number },
 ) {

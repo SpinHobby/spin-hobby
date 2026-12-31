@@ -6,7 +6,9 @@ import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import { adminPhoto } from "../photo";
-import type { ShopCategory } from "../types";
+import { conditionsFrom } from "../productConditions";
+import type { PhotoSide, ShopCategory } from "../types";
+import { AlreadyListedCard, type AlreadyListedMark } from "./AlreadyListedCard";
 import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { shopPhotoSide } from "./photoSize";
@@ -15,6 +17,7 @@ import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
 import { preparePhoto } from "./preparePhoto";
 import { priceFromTag } from "./priceTag";
+import { RejectDraft } from "./RejectDraft";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
@@ -26,9 +29,18 @@ type Status = "draft" | "added" | "rejected";
 
 /** About how long adding a draft to the shop takes, in seconds: the progress estimate is 63% at this, 86% at twice this (capped at 95%). */
 const ADD_SECONDS = 20;
+/** A draft that was added or rejected: the server sends one line of it, not its photos or details. */
+interface Handled {
+  id: string;
+  status: "added" | "rejected";
+  title: string;
+  productId: string | null;
+  rejectReason: string | null;
+  createdAt: string;
+}
 interface Draft {
   id: string;
-  status: Status;
+  status: "draft";
   title: string;
   description: string | null;
   category: string | null;
@@ -39,16 +51,17 @@ interface Draft {
   imageUrl: string | null;
   cutoutUrl?: string | null;
   photos?: OfferedPhoto[];
-  productId: string | null;
   matches?: ProductMatch[];
-  rejectReason: string | null;
-  createdAt: string;
+  /** Sent to the photo computer to be made again, and not back yet. */
+  beingMade?: boolean;
+  /** That job's id while the photo computer has not taken it, to cancel it with. */
+  waitingJobId?: string | null;
   receivedAt?: string;
+  /** Only what this page reads: a field added here must also leave the server's list of what it does not send (imports.service.ts). */
   details: {
     official?: { imageUrl: string; pageUrl: string; site: string } | null;
     market?: Market | null;
     flags?: string[];
-    highlights?: string[];
     unsupported?: string[];
     sources?: string[];
     lookup?: { state: string; read: string | null; detail: string } | null;
@@ -61,10 +74,17 @@ interface Draft {
     line?: string | null;
     /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
     productType?: string | null;
+    /** The item's condition and its box's: the shop's own value ("new"), or Gleamshelf's word when the shop has none for it ("Minor wear"). */
+    condition?: string | null;
+    boxCondition?: string | null;
+    /** The photo size chosen when its photo was sent; none: the shop's setting. */
+    photoSide?: PhotoSide;
     /** What the main photo shows, in words, for screen readers and search engines: made by Gleamshelf from the title and series (none: not sent). */
     altText?: string | null;
     /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
     cleanFrom?: CleanFrom | null;
+    /** The shop already lists this product, so the photo computer made no full draft; its listings are first in `matches`. */
+    alreadyListed?: AlreadyListedMark | null;
   };
 }
 interface ProductMatch {
@@ -106,7 +126,7 @@ const LABEL: Record<Status, string> = { draft: "To review", added: "Added", reje
  */
 export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const [status, setStatus] = useState<Status>("draft");
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [drafts, setDrafts] = useState<(Draft | Handled)[]>([]);
   const [counts, setCounts] = useState<Record<Status, number>>({ draft: 0, added: 0, rejected: 0 });
   const [loaded, setLoaded] = useState(false);
   const [upload, setUpload] = useState(false);
@@ -119,7 +139,7 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const load = useCallback(
     async (quiet = false) => {
       try {
-        const r = await api<{ imports: Draft[]; counts: Record<Status, number> }>(`/admin/imports?status=${status}`);
+        const r = await api<{ imports: (Draft | Handled)[]; counts: Record<Status, number> }>(`/admin/imports?status=${status}`);
         setDrafts((before) => {
           const list = [...r.imports];
           before.forEach((d, i) => {
@@ -237,7 +257,9 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
                 series.reload();
               }}
               onWorking={(on) => (on ? working.current.add(d.id) : working.current.delete(d.id))}
-              onEdited={(next) => setDrafts((list) => list.map((x) => (x.id === next.id ? { ...x, ...next, matches: x.matches } : x)))}
+              onEdited={(next) =>
+                setDrafts((list) => list.map((x) => (x.id === next.id && x.status === "draft" ? { ...x, ...next, matches: x.matches } : x)))
+              }
             />
           ) : (
             <DoneCard key={d.id} draft={d} />
@@ -493,7 +515,17 @@ function TryAgainWithBasePhotos({ draftId, ctx }: { draftId: string; ctx: Ctx })
   );
 }
 
-function DraftCard({
+type DraftCardProps = Parameters<typeof FullDraftCard>[0];
+/** A draft to review; one of a product the shop already lists is shown as that listing instead. */
+function DraftCard(props: DraftCardProps) {
+  const { draft, ctx, onDone } = props;
+  const mark = draft.details.alreadyListed;
+  if (!mark) return <FullDraftCard {...props} />;
+  const listed = (draft.matches ?? []).filter((m) => mark.productIds.includes(m.id));
+  return <AlreadyListedCard draft={draft} mark={mark} listed={listed} ctx={ctx} onDone={onDone} />;
+}
+
+function FullDraftCard({
   draft,
   series,
   shopBackground,
@@ -520,7 +552,9 @@ function DraftCard({
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
-  const [conditions, setConditions] = useState({ condition: "", boxCondition: "" });
+  // filled in only where staff see the two fields: a condition nobody could look at is never added (search engines are told a stored one)
+  const saysCondition = isOn("productCondition");
+  const [conditions, setConditions] = useState(() => conditionsFrom(saysCondition ? draft.details : {}));
   const [maker, setMaker] = useState(draft.details.maker ?? "");
   const [line, setLine] = useState(draft.details.line ?? "");
   const [productType, setProductType] = useState(draft.details.productType ?? "");
@@ -632,22 +666,6 @@ function DraftCard({
       setBusy(false);
     }
   };
-  // Reject asks for a reason on the card: window.prompt is blocked in some browsers ("prompt() is not supported"), so Reject did nothing (2026-11-20)
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
-  const reject = async () => {
-    setBusy(true);
-    try {
-      await api(`/admin/imports/${draft.id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() || null }) });
-      setRejecting(false);
-      onDone();
-    } catch (e) {
-      ctx.flash(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const shown = (k: string) => (touched ? errors[k] : undefined);
   return (
     <section className="ad-card ad-imports__card" id={`draft-${draft.id}`}>
@@ -656,7 +674,7 @@ function DraftCard({
           <DraftPhotos
             draftId={draft.id}
             // without Square the draft becomes a product of our database only
-            shopSide={ctx.data.readiness?.appAndLocationConnected ? shopPhotoSide(ctx.data.settings) : null}
+            shopSide={ctx.data.readiness?.appAndLocationConnected ? (draft.details.photoSide ?? shopPhotoSide(ctx.data.settings)) : null}
             onEdited={(d) => onEdited(d as Draft)}
             offered={offered}
             picks={currentPicks}
@@ -748,9 +766,9 @@ function DraftCard({
             <ProductTypeOptions />
           </label>
         </div>
-        {isOn("productCondition") && (
+        {saysCondition && (
           <div className="ad-imports__row">
-            <ConditionFields {...conditions} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
+            <ConditionFields {...conditions} said={draft.details} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
           </div>
         )}
         {!categoryId && (
@@ -856,38 +874,14 @@ function DraftCard({
           <button type="button" className="sh-btn ad-add-btn" onClick={add} disabled={busy}>
             {progress ? (progress.pct >= 100 ? "Added ✓" : `Adding… ${Math.round(progress.pct)}%`) : busy ? "Working…" : "Add to the shop"}
           </button>
-          {rejecting ? (
-            <>
-              <input
-                className="sh-input"
-                placeholder="Why reject it? (optional)"
-                value={reason}
-                autoFocus
-                onChange={(e) => setReason(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void reject();
-                  if (e.key === "Escape") setRejecting(false);
-                }}
-              />
-              <button type="button" className="sh-btn ad-btn-sm" onClick={() => void reject()} disabled={busy}>
-                Confirm reject
-              </button>
-              <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(false)} disabled={busy}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(true)} disabled={busy}>
-              Reject
-            </button>
-          )}
+          <RejectDraft draftId={draft.id} ctx={ctx} busy={busy} onBusy={setBusy} onDone={onDone} />
         </div>
       </div>
     </section>
   );
 }
 
-function DoneCard({ draft }: { draft: Draft }) {
+function DoneCard({ draft }: { draft: Handled }) {
   return (
     <section className="ad-card ad-imports__card ad-imports__card--done">
       <div className="ad-imports__form">

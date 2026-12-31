@@ -2442,6 +2442,10 @@
   gap: 4px;
   font-size: 14px;
 }
+.ad-uploads__size {
+  max-width: 420px;
+  margin-top: 6px;
+}
 .ad-uploads__jobs {
   display: flex;
   flex-direction: column;
@@ -2609,6 +2613,28 @@
 .ad-imports__dupe-name {
   flex: 1;
   min-width: 0;
+}
+.ad-imports__dupe--listed {
+  flex-wrap: wrap;
+  img,
+  .ad-imports__dupe-noimg {
+    width: 120px;
+    height: 120px;
+    object-fit: contain;
+  }
+  .ad-imports__dupe-name {
+    flex: 1 1 160px;
+  }
+}
+.ad-imports__taken {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.ad-imports__howmany {
+  width: 140px;
 }
 
 .ad-sort-dialog {

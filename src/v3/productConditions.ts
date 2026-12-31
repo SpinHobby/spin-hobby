@@ -19,6 +19,18 @@ export const BOX_CONDITIONS = [
   { value: "no_box", label: "No box" },
 ];
 
+/** What Gleamshelf says about a draft's item and its box: a value of the lists above, or a word of its own ("Minor wear"); none when it did not say. */
+export interface SaidConditions {
+  condition?: string | null;
+  boxCondition?: string | null;
+}
+const known = (list: typeof PRODUCT_CONDITIONS, value: string | null | undefined) => list.find((c) => c.value === value)?.value ?? "";
+/** Gleamshelf's conditions as a start for the two fields: only the shop's own values, never a guess at another word. */
+export const conditionsFrom = (said: SaidConditions) => ({
+  condition: known(PRODUCT_CONDITIONS, said.condition),
+  boxCondition: known(BOX_CONDITIONS, said.boxCondition),
+});
+
 const words = (list: typeof PRODUCT_CONDITIONS, value: string | null | undefined) => list.find((c) => c.value === value)?.label ?? "";
 
 /** The rows of a product page's details; one with no value (or one this version has no words for) is blank, and so not shown. */

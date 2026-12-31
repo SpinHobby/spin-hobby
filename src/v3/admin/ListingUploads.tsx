@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { inUse } from "./inUse";
 import { api } from "../../lib/api";
 import { preparePhoto } from "./preparePhoto";
@@ -6,6 +6,9 @@ import { JobProgress } from "./JobProgress";
 import type { Ctx } from "./Screens";
 import { CleanPolishOptions } from "./CleanPolishOptions";
 import { useCleanPolish } from "./cleanPolish";
+import { useJobNews } from "./useJobNews";
+import { PHOTO_SIZES, shopPhotoSide } from "./photoSize";
+import type { PhotoSide } from "../types";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -86,6 +89,11 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
   const [clean, setClean] = useState(true);
   const [official, setOfficial] = useState(true);
   const [polish, setPolish] = useCleanPolish();
+  // null: the shop's own setting, and then nothing about the size is sent
+  const [photoSide, setPhotoSide] = useState<PhotoSide | null>(null);
+  const shopSize = PHOTO_SIZES.find((s) => s.side === shopPhotoSide(ctx.data.settings));
+  const size = PHOTO_SIZES.find((s) => s.side === photoSide);
+  const sizeId = useId();
   const [state, setState] = useState<Listing | null>(null);
   // the shop server could not be reached on the last look: said on screen (not just flashed once), and looked at again until it answers
   const [unreachable, setUnreachable] = useState(false);
@@ -104,8 +112,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     void load();
   }, [load]);
   const active = !!state && state.counts.queued + state.counts.running > 0;
-  const runningNow = (state?.counts.running ?? 0) > 0;
-  // while photos are waiting or being worked on, look again every 20 seconds, and refresh the drafts when something finishes
+  // refresh the drafts when something finishes
   const finished = state?.counts.done ?? 0;
   const lastFinished = useRef(finished);
   useEffect(() => {
@@ -115,17 +122,14 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     }
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!active && !unreachable) return;
-    // a photo waiting or being worked on: look every 5 seconds, so a start or a moving progress bar shows at once; while the server is not answering, every 20
-    // only from the window being used, every 15 s (it was 5 s in every open tab: the database's free egress went in two days)
-    const t = setInterval(
-      () => {
-        if (inUse()) void load();
-      },
-      active ? 15_000 : 30_000,
-    );
+    if (!unreachable) return;
+    const t = setInterval(() => {
+      if (inUse()) void load();
+    }, 30_000);
     return () => clearInterval(t);
-  }, [active, runningNow, unreachable, load]);
+  }, [unreachable, load]);
+  // while photos are waiting or being worked on, wait at the server for the photo computer's news (not while it cannot be reached: see above)
+  useJobNews("listings", load, { active: active && !unreachable, every: 15_000 });
 
   const pick = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -153,7 +157,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     try {
       const form = new FormData();
       for (const f of files) form.append("photos", f, f.name);
-      form.append("options", JSON.stringify({ mode, enlarge, clean, official, polish }));
+      form.append("options", JSON.stringify({ mode, enlarge, clean, official, polish, ...(photoSide ? { photoSide } : {}) }));
       const r = await api<{ queued: number }>("/admin/listing-jobs", { method: "POST", body: form });
       ctx.flash(
         worker
@@ -262,7 +266,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
         <div className="ad-uploads__status is-down" role="alert">
           <span className="ad-dot" style={{ background: "var(--red)" }} />
           <span>
-            <b>Can't reach the shop server.</b> It may be starting up or down. This list is checked again every 20 seconds and updates by
+            <b>Can't reach the shop server.</b> It may be starting up or down. This list is checked again every 30 seconds and updates by
             itself when it answers.
           </span>
         </div>
@@ -378,6 +382,30 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
               <input type="checkbox" checked={enlarge} onChange={(e) => setEnlarge(e.target.checked)} /> Make the picture sharper and bigger{" "}
               <small className="ad-muted">(best quality, takes longer)</small>
             </label>
+            <div className="ad-field ad-uploads__size">
+              <label className="ad-field__top" htmlFor={sizeId}>
+                Photo size
+              </label>
+              <select
+                id={sizeId}
+                className="sh-input"
+                aria-describedby={size ? `${sizeId}-cost` : undefined}
+                value={photoSide ?? ""}
+                onChange={(e) => setPhotoSide(e.target.value ? (Number(e.target.value) as PhotoSide) : null)}
+              >
+                <option value="">Shop's setting{shopSize ? ` (${shopSize.name}, ${shopSize.side} px)` : ""}</option>
+                {PHOTO_SIZES.map((s) => (
+                  <option key={s.side} value={s.side}>
+                    {s.name} ({s.side} px)
+                  </option>
+                ))}
+              </select>
+              {size && (
+                <small id={`${sizeId}-cost`} className="ad-muted">
+                  {size.cost}. A smaller photo is never enlarged when it is added to Square.
+                </small>
+              )}
+            </div>
           </div>
           <div className="ad-imports__actions">
             <button type="button" className="sh-btn" onClick={send} disabled={sending || preparing}>
