@@ -1088,7 +1088,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function ProductDrawer({
+export function ProductDrawer({
   ctx,
   p,
   onClose,
@@ -1128,6 +1128,8 @@ function ProductDrawer({
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  // for each photo edited here, the one it replaces: it takes over that one's alt text
+  const [replaces, setReplaces] = useState<Record<string, string>>({});
   const [size, setSize] = useState(() => packedSizeForm(p));
   const [busy, setBusy] = useState(false);
   const [notifying, setNotifying] = useState(false);
@@ -1173,6 +1175,7 @@ function ProductDrawer({
             priceCents,
             stockCount: catalog.stock,
             imageUrls: catalog.photos,
+            photoReplaces: Object.fromEntries(Object.entries(replaces).filter(([url]) => catalog.photos.includes(url))),
           }),
         });
       }
@@ -1278,8 +1281,12 @@ function ProductDrawer({
               </div>
               <PhotoUploader
                 urls={catalog.photos}
-                onChange={(photos) => setCatalog((c) => ({ ...c, photos }))}
-                framing={{ productId: p.id, saved: p.images }}
+                onChange={(photos, edited) => {
+                  setCatalog((c) => ({ ...c, photos }));
+                  // edited twice before a save: the shop only knows the first one
+                  if (edited) setReplaces((r) => ({ ...r, [edited.to]: r[edited.from] ?? edited.from }));
+                }}
+                framing={{ productId: p.id, saved: p.images, flash: ctx.flash }}
               />
               <label className="ad-field">
                 Name

@@ -1691,6 +1691,30 @@
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+// One line per photo: its picture and what it shows, in words (PhotoAltTexts)
+.ad-alts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  &__row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    > img {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    > .ad-field {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+}
 .ad-photos-sq__hidden {
   display: flex;
   flex-direction: column;

@@ -63,6 +63,12 @@ const show = (client = new QueryClient({ defaultOptions: { queries: { retry: fal
 const shown = () => screen.queryAllByRole("article").map((card) => within(card).getByRole("heading").textContent);
 const chip = (name: RegExp) => screen.findByRole("button", { name });
 
+it("writes the wishlist's total with a comma between thousands", async () => {
+  saved = [product("a", { priceCents: 120000 }), product("b", { priceCents: 3450 })];
+  show();
+  expect(await screen.findByText("Wishlist total: $1,234.50")).toBeTruthy();
+});
+
 describe("the wishlist's filters", () => {
   it("count what is saved and show only what matches", async () => {
     show();

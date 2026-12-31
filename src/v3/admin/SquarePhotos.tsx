@@ -4,6 +4,7 @@ import type { GleamResult } from "@gleamshelf/react";
 import { api, apiBlob } from "../../lib/api";
 import type { PhotoSide, Product } from "../types";
 import { EditorBoundary } from "./EditorBoundary";
+import { PhotoAltTexts } from "./PhotoAltTexts";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
@@ -469,6 +470,7 @@ export function SquarePhotos({ ctx, p, onChanged }: { ctx: Ctx; p: Product; onCh
           />
         );
       })()}
+      <PhotoAltTexts productId={p.id} urls={shown.map((x) => x.url)} flash={ctx.flash} />
       {shown.length > 0 && (
         <div className="ad-muted ad-sm">
           <b>Website</b> ·{" "}
