@@ -301,3 +301,85 @@ describe("a draft's alt text", () => {
     expect(added()).not.toHaveProperty("altText");
   });
 });
+
+describe("a draft of something the shop already lists", () => {
+  const listed = (id: string, name: string) => ({ id, name, stockCount: 2, imageUrl: null, hidden: false, score: 1 });
+  const open = async (over: Record<string, unknown> = {}, answer: Record<string, unknown> = { stockCount: 3 }) => {
+    const draft = {
+      id: "draft-1",
+      status: "draft",
+      title: "Rem Luminasta Figure",
+      imageUrl: "/taken.jpg",
+      beingMade: false,
+      matches: [listed("P1", "Rem Luminasta Figure"), listed("P9", "Rem Relax Time Figure")],
+      details: { flags: ["Already in the shop"], alreadyListed: { by: "barcode", productIds: ["P1"] } },
+      ...over,
+    };
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path.startsWith("/admin/imports?")) return { imports: [draft], counts: { draft: 1, added: 0, rejected: 0 } };
+      if (path.startsWith("/admin/imports/changes")) return new Promise(() => {});
+      if (path === "/admin/photo-backgrounds") return { backgrounds: [] };
+      if (path === "/admin/series") return { series: [] };
+      return answer;
+    }) as typeof api);
+    render(<ImportsScreen ctx={ctx} />);
+    await screen.findByText(/^(Already|This was already) in the shop$/);
+  };
+  const sentTo = (path: string) =>
+    vi
+      .mocked(api)
+      .mock.calls.filter(([p]) => p === path)
+      .map(([, o]) => JSON.parse(String(o?.body)) as unknown);
+  const fullDraft = () => screen.getByRole("button", { name: "Make the full draft anyway" }) as HTMLButtonElement;
+  const adds = () => screen.queryAllByRole("button", { name: /to its stock$/ }) as HTMLButtonElement[];
+
+  it("shows that listing, its stock and how it was matched, and adds one to it in one click", async () => {
+    await open();
+    expect(document.body.textContent).toContain("Rem Luminasta Figure · 2 in stock");
+    expect(screen.getByText(/Matched by the barcode in your photo/)).toBeTruthy();
+    // only the listing it is: not the look-alike, and nothing to make a second listing with
+    expect(document.body.textContent).not.toContain("Relax Time");
+    expect(screen.queryByRole("button", { name: "Add to the shop" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 to its stock" }));
+    await waitFor(() => expect(sentTo("/admin/imports/draft-1/restock")).toEqual([{ productId: "P1", quantity: 1 }]));
+    await waitFor(() => expect(ctx.flash).toHaveBeenCalledWith("Added 1 to Rem Luminasta Figure (now 3 in stock)"));
+  });
+
+  it("adds as many as are typed, and never a number that is not one", async () => {
+    await open();
+    const box = screen.getByLabelText("How many you have");
+    for (const wrong of ["", "0", "1.5", "x"]) {
+      fireEvent.change(box, { target: { value: wrong } });
+      expect(adds()[0].disabled).toBe(true);
+    }
+    fireEvent.change(box, { target: { value: "4" } });
+    fireEvent.click(adds()[0]);
+    await waitFor(() => expect(sentTo("/admin/imports/draft-1/restock")).toEqual([{ productId: "P1", quantity: 4 }]));
+  });
+
+  it("asks for the full draft anyway, and waits while it is made", async () => {
+    await open();
+    fireEvent.click(fullDraft());
+    await waitFor(() => expect(sentTo("/admin/listing-jobs/drafts/draft-1")).toEqual([{ fullDraft: true }]));
+    cleanup();
+    await open({ beingMade: true });
+    expect(screen.getByRole("status").textContent).toMatch(/making the full draft/);
+    expect(fullDraft().disabled).toBe(true);
+    expect(adds()[0].disabled).toBe(true);
+  });
+
+  it("offers each listing that shares the barcode, and says what the box matched by", async () => {
+    await open({ details: { alreadyListed: { by: "identity", productIds: ["P1", "P9"] } } });
+    expect(adds()).toHaveLength(2);
+    expect(screen.getByText(/Matched by what the box says/)).toBeTruthy();
+  });
+
+  it("whose listing is gone can still have its full draft, or be rejected", async () => {
+    await open({ matches: [], details: { alreadyListed: { by: "barcode", productIds: [] } } });
+    expect(adds()).toHaveLength(0);
+    expect(fullDraft().disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() => expect(sentTo("/admin/imports/draft-1/reject")).toEqual([{ reason: null }]));
+  });
+});
