@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Storefront from "./v3/storefront/Storefront";
 import MaintenancePage from "./v3/MaintenancePage";
 import type { StoreConfig } from "./v3/storeConfig";
@@ -115,6 +115,11 @@ function GatedApp() {
   // undefined = still checking; null = config fetch failed, fail open rather
   // than blocking the whole storefront on a flag we couldn't read.
   const [config, setConfig] = useState<StoreConfig | null | undefined>(undefined);
+  // A paid order's thank-you never waits for the settings: with the shop's server away, a reload still says that the order went through.
+  // (With the details card of the checkoutTruth flag; a closed shop still shows its own page once the settings say so.)
+  const { pathname, search } = useLocation();
+  const thankYou =
+    isOn("checkoutTruth") && pathname.startsWith("/checkout/success") && Number(new URLSearchParams(search).get("order")) > 0;
 
   useEffect(() => {
     // with the page's own data, asked for at the same time rather than once the settings have answered
@@ -123,7 +128,7 @@ function GatedApp() {
     if (isOn("emailSignup") && !window.location.pathname.startsWith("/checkout")) prefetchSignupTerms();
   }, []);
 
-  if (config === undefined) {
+  if (config === undefined && !thankYou) {
     return null;
   }
   if (config?.maintenanceMode) {

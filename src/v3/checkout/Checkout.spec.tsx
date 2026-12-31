@@ -1963,6 +1963,36 @@ describe("Checkout, when Pay is pressed with details missing", () => {
     }
   });
 
+  it("speaks of one press only: a problem that comes after it waits for the next press", async () => {
+    fakeShop();
+    savedAddress({ lastName: "", city: "" });
+    open();
+    await pressPay();
+    await focused(() => box("Last name"));
+    fireEvent.change(box("City"), { target: { value: "Calgary" } });
+    expect(listedProblems().map((a) => a.textContent)).toEqual(["Last name"]);
+    // emptied again: marked on the box, without the alert speaking up meanwhile
+    fireEvent.change(box("City"), { target: { value: "" } });
+    expect(listedProblems().map((a) => a.textContent)).toEqual(["Last name"]);
+    expect(box("City").getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(box("City"), { target: { value: "Calgary" } });
+    fireEvent.change(box("Last name"), { target: { value: "Sato" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await screen.findByText("Fill in your billing address to pay.");
+    // the boxes that just opened are not wrong yet: each says so once it has been left empty
+    expect(byId("co-billing-firstName").getAttribute("aria-invalid")).toBeNull();
+    expect(byId("co-billing-city").getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(byId("co-billing-firstName"));
+    expect(byId("co-billing-firstName").getAttribute("aria-invalid")).toBe("true");
+    expect(byId("co-billing-city").getAttribute("aria-invalid")).toBeNull();
+
+    await pressPay();
+    await focused(() => byId("co-billing-firstName"));
+    expect(listedProblems()).toHaveLength(5);
+    expect(byId("co-billing-city").getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("goes to the billing address when only that one is incomplete", async () => {
     fakeShop();
     open();
