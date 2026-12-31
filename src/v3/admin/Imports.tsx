@@ -26,9 +26,18 @@ type Status = "draft" | "added" | "rejected";
 
 /** About how long adding a draft to the shop takes, in seconds: the progress estimate is 63% at this, 86% at twice this (capped at 95%). */
 const ADD_SECONDS = 20;
+/** A draft that was added or rejected: the server sends one line of it, not its photos or details. */
+interface Handled {
+  id: string;
+  status: "added" | "rejected";
+  title: string;
+  productId: string | null;
+  rejectReason: string | null;
+  createdAt: string;
+}
 interface Draft {
   id: string;
-  status: Status;
+  status: "draft";
   title: string;
   description: string | null;
   category: string | null;
@@ -39,16 +48,13 @@ interface Draft {
   imageUrl: string | null;
   cutoutUrl?: string | null;
   photos?: OfferedPhoto[];
-  productId: string | null;
   matches?: ProductMatch[];
-  rejectReason: string | null;
-  createdAt: string;
   receivedAt?: string;
+  /** Only what this page reads: a field added here must also leave the server's list of what it does not send (imports.service.ts). */
   details: {
     official?: { imageUrl: string; pageUrl: string; site: string } | null;
     market?: Market | null;
     flags?: string[];
-    highlights?: string[];
     unsupported?: string[];
     sources?: string[];
     lookup?: { state: string; read: string | null; detail: string } | null;
@@ -106,7 +112,7 @@ const LABEL: Record<Status, string> = { draft: "To review", added: "Added", reje
  */
 export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const [status, setStatus] = useState<Status>("draft");
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [drafts, setDrafts] = useState<(Draft | Handled)[]>([]);
   const [counts, setCounts] = useState<Record<Status, number>>({ draft: 0, added: 0, rejected: 0 });
   const [loaded, setLoaded] = useState(false);
   const [upload, setUpload] = useState(false);
@@ -119,7 +125,7 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
   const load = useCallback(
     async (quiet = false) => {
       try {
-        const r = await api<{ imports: Draft[]; counts: Record<Status, number> }>(`/admin/imports?status=${status}`);
+        const r = await api<{ imports: (Draft | Handled)[]; counts: Record<Status, number> }>(`/admin/imports?status=${status}`);
         setDrafts((before) => {
           const list = [...r.imports];
           before.forEach((d, i) => {
@@ -237,7 +243,9 @@ export function ImportsScreen({ ctx }: { ctx: Ctx }) {
                 series.reload();
               }}
               onWorking={(on) => (on ? working.current.add(d.id) : working.current.delete(d.id))}
-              onEdited={(next) => setDrafts((list) => list.map((x) => (x.id === next.id ? { ...x, ...next, matches: x.matches } : x)))}
+              onEdited={(next) =>
+                setDrafts((list) => list.map((x) => (x.id === next.id && x.status === "draft" ? { ...x, ...next, matches: x.matches } : x)))
+              }
             />
           ) : (
             <DoneCard key={d.id} draft={d} />
@@ -887,7 +895,7 @@ function DraftCard({
   );
 }
 
-function DoneCard({ draft }: { draft: Draft }) {
+function DoneCard({ draft }: { draft: Handled }) {
   return (
     <section className="ad-card ad-imports__card ad-imports__card--done">
       <div className="ad-imports__form">

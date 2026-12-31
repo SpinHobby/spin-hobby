@@ -80,6 +80,133 @@ describe("a draft's price", () => {
   });
 });
 
+describe("the lists", () => {
+  /** A draft as the server lists it: every field the card reads, and none it does not. */
+  const FULL = {
+    id: "draft-1",
+    status: "draft",
+    title: "Rem Figure",
+    description: "A prize figure of Rem.",
+    category: null,
+    categoryId: null,
+    suggestedCategory: { name: "Prize things", parentId: null },
+    series: "Re:Zero",
+    imageUrl: "/studio.png",
+    cutoutUrl: null,
+    photos: [
+      { key: "clean", url: "/clean.png", edited: true },
+      { key: "official", url: "https://assets.1kuji.com/a.jpg", edited: false },
+    ],
+    productId: null,
+    rejectReason: null,
+    createdAt: "2026-12-20T18:00:00.000Z",
+    receivedAt: "2026-12-20T18:00:00.000Z",
+    decidedAt: null,
+    matches: [{ id: "P1", name: "Rem Parade Figure", stockCount: 2, imageUrl: null, hidden: true, score: 0.8 }],
+    details: {
+      flags: ["the product match is weak"],
+      unsupported: ["size"],
+      sources: ["https://www.shop.example/p/1"],
+      lookup: { state: "found", read: "Rem, Relax Time", detail: TAGGED },
+      market: {
+        low: 38,
+        median: 40,
+        high: 42,
+        count: 3,
+        canadian: 1,
+        rate: 1.4,
+        rateIsEstimate: false,
+        note: "Asking prices only.",
+        listings: [
+          {
+            title: "Rem prize",
+            url: "https://a.example/1",
+            site: "a.example",
+            price: 30,
+            currency: "USD",
+            cad: 42,
+            condition: "used",
+            canadian: false,
+          },
+        ],
+      },
+      official: { imageUrl: "https://assets.1kuji.com/a.jpg", pageUrl: "https://1kuji.com/products/a", site: "1kuji.com" },
+      quality: { cutout: 0.9, cutoutReasons: ["soft edge"], original: 0.8 },
+      health: { score: 81, level: "fair", fixes: ["Add the size."] },
+      maker: "Banpresto",
+      line: "Relax Time",
+      productType: "Prize Figure",
+      altText: "Rem figure in a blue dress",
+      cleanFrom: "maker",
+    },
+  };
+  /** Added and rejected drafts come with their line only. */
+  const HANDLED = {
+    added: { id: "a1", status: "added", title: "Added figure", productId: "P9", rejectReason: null, createdAt: "2026-12-20T18:00:00.000Z" },
+    rejected: {
+      id: "r1",
+      status: "rejected",
+      title: "Bad figure",
+      productId: null,
+      rejectReason: "blurry",
+      createdAt: "2026-12-20T18:00:00.000Z",
+    },
+  };
+
+  it("show everything on a draft's card, and the line of a handled one", async () => {
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      const status = new URLSearchParams(path.split("?")[1]).get("status");
+      if (path.startsWith("/admin/imports?"))
+        return {
+          imports: [status === "draft" ? FULL : HANDLED[status as "added" | "rejected"]],
+          counts: { draft: 1, added: 1, rejected: 1 },
+        };
+      if (path.startsWith("/admin/imports/changes")) return new Promise(() => {});
+      if (path === "/admin/photo-backgrounds") return { backgrounds: [] };
+      if (path === "/admin/series") return { series: [] };
+      return {};
+    }) as typeof api);
+    const { container } = render(<ImportsScreen ctx={ctx} />);
+    const value = async (label: RegExp) => ((await screen.findByLabelText(label)) as HTMLInputElement).value;
+    expect(await value(/^Title/)).toBe("Rem Figure");
+    expect(await value(/^Description/)).toBe("A prize figure of Rem.");
+    expect(await value(/^Alt text/)).toBe("Rem figure in a blue dress");
+    expect(await value(/^Maker/)).toBe("Banpresto");
+    expect(await value(/^Product line/)).toBe("Relax Time");
+    expect(await value(/^Product type/)).toBe("Prize Figure");
+    expect(await value(/^New category name/)).toBe("Prize things");
+    expect(await value(/^Price \(CAD\)/)).toBe("40.00");
+    const text = container.textContent;
+    for (const words of [
+      "New series: “Re:Zero”",
+      "Rem Parade Figure · 2 in stock · hidden",
+      "Maker's photo", // where the clean photo came from
+      "Edited",
+      "Official photo",
+      "81A few things to fix",
+      "cut-out 90% sure",
+      "80% as photographed",
+      "Add the size.",
+      "Product found online · read as Rem, Relax Time",
+      "the product match is weak",
+      "Not found, add by hand: size",
+      "Facts from: shop.example",
+      "$38.00 – $42.00 CAD",
+      "typically $40.00 · 3 listings, 1 Canadian",
+      "Asking prices only.",
+      "US dollars at 1.40",
+      "US$30.00 ≈ $42.00 · used Rem prize",
+    ])
+      expect(text).toContain(words);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Added/ }));
+    expect((await screen.findByText("Added figure")).parentElement!.textContent).toMatch(/Added to the shop · .*2026.*View in the store/);
+    expect(screen.getByRole("link", { name: /View in the store/ }).getAttribute("href")).toBe("/product/P9");
+    fireEvent.click(screen.getByRole("button", { name: /^Rejected/ }));
+    expect((await screen.findByText("Bad figure")).parentElement!.textContent).toMatch(/Rejected: blurry · .*2026/);
+  });
+});
+
 describe("a draft's alt text", () => {
   const ALT = "Boxed figure, from hololive";
   const box = () => screen.queryByLabelText(/^Alt text/) as HTMLInputElement | null;
