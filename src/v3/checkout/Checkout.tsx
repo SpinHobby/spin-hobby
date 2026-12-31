@@ -318,6 +318,8 @@ export default function Checkout() {
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
   const [bill, setBill] = useState<Address>(EMPTY_ADDRESS);
   const [touched, setTouched] = useState(false); // a payment attempt: show every problem
+  // the boxes the last press of Pay stopped at, each until it is corrected: what the summary by the Pay button lists
+  const [stoppedAt, setStoppedAt] = useState<string[]>([]);
   const [blurred, setBlurred] = useState<Set<string>>(new Set()); // fields the shopper has left: show their problems
   const leave = (field: string) => setBlurred((b) => (b.has(field) ? b : new Set(b).add(field)));
   const [payError, setPayError] = useState("");
@@ -612,6 +614,14 @@ export default function Checkout() {
     ...addressProblems(shipErrors, "shipping", ship.country),
     ...addressProblems(billErrors, "billing", bill.country),
   ];
+  // The summary answers one press: a box is taken off once it is right, and a problem that comes later (another billing address opened,
+  // a postal code being retyped) waits for the next press, so the alert never speaks up while the shopper is filling in the form.
+  const problemIds = problems.map((p) => p.id).join(" ");
+  useEffect(() => {
+    const wrong = problemIds.split(" ");
+    setStoppedAt((ids) => (ids.every((id) => wrong.includes(id)) ? ids : ids.filter((id) => wrong.includes(id))));
+  }, [problemIds]);
+  const listed = problems.filter((p) => stoppedAt.includes(p.id));
   // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just ended without a certain
   // answer): paying waits, and one message says why
   // (also while a payment waited on holds an item of this cart, or the buyer was signed out while one was checked: ./unsureNews.ts)
@@ -669,6 +679,7 @@ export default function Checkout() {
   const stopForDetails = () => {
     const first = problems[0];
     if (!first) return setPayError("Complete your details first.");
+    setStoppedAt(problems.map((p) => p.id));
     window.setTimeout(() => goToField(first.id), 0);
   };
 
@@ -1456,7 +1467,7 @@ export default function Checkout() {
                 <div className="sh-skeleton" style={{ height: 48 }} />
               ) : (
                 <div className="co-paybox">
-                  {touched && problems.length > 0 && <FieldProblems problems={problems} />}
+                  {listed.length > 0 && <FieldProblems problems={listed} />}
                   {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
                   {quoteProblem && (
                     <QuoteProblem
