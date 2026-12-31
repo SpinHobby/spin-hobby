@@ -6,6 +6,7 @@ import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import { adminPhoto } from "../photo";
+import { conditionsFrom } from "../productConditions";
 import type { ShopCategory } from "../types";
 import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
@@ -67,6 +68,9 @@ interface Draft {
     line?: string | null;
     /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
     productType?: string | null;
+    /** The item's condition and its box's: the shop's own value ("new"), or Gleamshelf's word when the shop has none for it ("Minor wear"). */
+    condition?: string | null;
+    boxCondition?: string | null;
     /** What the main photo shows, in words, for screen readers and search engines: made by Gleamshelf from the title and series (none: not sent). */
     altText?: string | null;
     /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
@@ -528,7 +532,9 @@ function DraftCard({
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
-  const [conditions, setConditions] = useState({ condition: "", boxCondition: "" });
+  // filled in only where staff see the two fields: a condition nobody could look at is never added (search engines are told a stored one)
+  const saysCondition = isOn("productCondition");
+  const [conditions, setConditions] = useState(() => conditionsFrom(saysCondition ? draft.details : {}));
   const [maker, setMaker] = useState(draft.details.maker ?? "");
   const [line, setLine] = useState(draft.details.line ?? "");
   const [productType, setProductType] = useState(draft.details.productType ?? "");
@@ -756,9 +762,9 @@ function DraftCard({
             <ProductTypeOptions />
           </label>
         </div>
-        {isOn("productCondition") && (
+        {saysCondition && (
           <div className="ad-imports__row">
-            <ConditionFields {...conditions} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
+            <ConditionFields {...conditions} said={draft.details} onChange={(picked) => setConditions((c) => ({ ...c, ...picked }))} />
           </div>
         )}
         {!categoryId && (

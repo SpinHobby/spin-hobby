@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
+import * as features from "../../features";
 import { DEFAULT_SETTINGS } from "./data";
 import { ImportsScreen } from "./Imports";
 import type { Ctx } from "./Screens";
@@ -10,7 +11,7 @@ vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 const ctx = { data: { categories: [], settings: DEFAULT_SETTINGS }, flash: vi.fn(), reload: vi.fn(), go: vi.fn() } as unknown as Ctx;
 
 /** Opens Imports with one draft whose lookup says `detail`, and gives its price box. */
-async function openDraft(detail: string, more: { altText?: string | null } = {}) {
+async function openDraft(detail: string, more: Record<string, unknown> = {}) {
   const draft = {
     id: "draft-1",
     status: "draft",
@@ -46,6 +47,7 @@ const FROM_TAG = /read from the price tag on the box/;
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.mocked(api).mockReset();
 });
 
@@ -77,6 +79,49 @@ describe("a draft's price", () => {
     const price = await openDraft("The web lookup was off.");
     expect(price.value).toBe("");
     expect(screen.queryByText(FROM_TAG)).toBeNull();
+  });
+});
+
+describe("a draft's conditions", () => {
+  const flag = (on: boolean) => vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "productCondition" && on);
+  const item = () => screen.queryByLabelText(/^Condition/) as HTMLSelectElement | null;
+  const box = () => screen.queryByLabelText(/^Box condition/) as HTMLSelectElement | null;
+  const added = () => {
+    const call = vi.mocked(api).mock.calls.find(([path]) => path === "/admin/imports/draft-1/add");
+    return call && (JSON.parse(String(call[1]?.body)) as { condition: string | null; boxCondition: string | null });
+  };
+
+  it("start as Gleamshelf said them, and staff can change them", async () => {
+    flag(true);
+    await openDraft(TAGGED, { condition: "used", boxCondition: "no_box" });
+    expect(item()!.value).toBe("used");
+    expect(box()!.value).toBe("no_box");
+    expect(screen.queryByText(/Gleamshelf says/)).toBeNull();
+    fireEvent.change(item()!, { target: { value: "like_new" } });
+    pressAdd();
+    await waitFor(() => expect(added()).toMatchObject({ condition: "like_new", boxCondition: "no_box" }));
+  });
+
+  it("show a word the shop has no value for beside an empty choice, until staff choose", async () => {
+    flag(true);
+    await openDraft(TAGGED, { condition: "Opened", boxCondition: "Minor wear" });
+    expect(item()!.value).toBe("");
+    expect(box()!.value).toBe("");
+    expect(screen.getByText("Gleamshelf says: Opened")).toBeTruthy();
+    expect(screen.getByText("Gleamshelf says: Minor wear")).toBeTruthy();
+    fireEvent.change(box()!, { target: { value: "opened" } });
+    expect(screen.queryByText("Gleamshelf says: Minor wear")).toBeNull();
+    pressAdd();
+    await waitFor(() => expect(added()).toMatchObject({ condition: null, boxCondition: "opened" }));
+  });
+
+  it("are not shown and not added while the fields are off", async () => {
+    flag(false);
+    await openDraft(TAGGED, { condition: "used", boxCondition: "no_box" });
+    expect(item()).toBeNull();
+    expect(box()).toBeNull();
+    pressAdd();
+    await waitFor(() => expect(added()).toMatchObject({ condition: null, boxCondition: null }));
   });
 });
 

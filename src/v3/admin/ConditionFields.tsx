@@ -1,4 +1,4 @@
-import { BOX_CONDITIONS, PRODUCT_CONDITIONS } from "../productConditions";
+import { BOX_CONDITIONS, PRODUCT_CONDITIONS, type SaidConditions } from "../productConditions";
 
 const LISTS = [
   { key: "condition", label: "Condition", options: PRODUCT_CONDITIONS },
@@ -7,8 +7,15 @@ const LISTS = [
 
 type Conditions = Record<(typeof LISTS)[number]["key"], string>;
 
-/** The two selects for an item's condition and its box's (blank: not said, and then the shop says nothing about it). */
-export function ConditionFields({ onChange, ...values }: Conditions & { onChange: (picked: Partial<Conditions>) => void }) {
+/**
+ * The two selects for an item's condition and its box's (blank: not said, and then the shop says nothing about it). A word in `said` that is
+ * not one of the choices is shown beside an empty one, for staff to choose what it means.
+ */
+export function ConditionFields({
+  onChange,
+  said = {},
+  ...values
+}: Conditions & { said?: SaidConditions; onChange: (picked: Partial<Conditions>) => void }) {
   return (
     <>
       {LISTS.map(({ key, label, options }) => (
@@ -24,6 +31,9 @@ export function ConditionFields({ onChange, ...values }: Conditions & { onChange
               </option>
             ))}
           </select>
+          {!values[key] && said[key] && !options.some((o) => o.value === said[key]) && (
+            <small className="ad-muted">Gleamshelf says: {said[key]}</small>
+          )}
         </label>
       ))}
     </>
