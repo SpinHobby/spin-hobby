@@ -6,6 +6,7 @@ import { JobProgress } from "./JobProgress";
 import type { Ctx } from "./Screens";
 import { CleanPolishOptions } from "./CleanPolishOptions";
 import { useCleanPolish } from "./cleanPolish";
+import { useJobNews } from "./useJobNews";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -104,8 +105,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     void load();
   }, [load]);
   const active = !!state && state.counts.queued + state.counts.running > 0;
-  const runningNow = (state?.counts.running ?? 0) > 0;
-  // while photos are waiting or being worked on, look again every 20 seconds, and refresh the drafts when something finishes
+  // refresh the drafts when something finishes
   const finished = state?.counts.done ?? 0;
   const lastFinished = useRef(finished);
   useEffect(() => {
@@ -115,17 +115,14 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     }
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!active && !unreachable) return;
-    // a photo waiting or being worked on: look every 5 seconds, so a start or a moving progress bar shows at once; while the server is not answering, every 20
-    // only from the window being used, every 15 s (it was 5 s in every open tab: the database's free egress went in two days)
-    const t = setInterval(
-      () => {
-        if (inUse()) void load();
-      },
-      active ? 15_000 : 30_000,
-    );
+    if (!unreachable) return;
+    const t = setInterval(() => {
+      if (inUse()) void load();
+    }, 30_000);
     return () => clearInterval(t);
-  }, [active, runningNow, unreachable, load]);
+  }, [unreachable, load]);
+  // while photos are waiting or being worked on, wait at the server for the photo computer's news (not while it cannot be reached: see above)
+  useJobNews("listings", load, { active: active && !unreachable, every: 15_000 });
 
   const pick = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -262,7 +259,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
         <div className="ad-uploads__status is-down" role="alert">
           <span className="ad-dot" style={{ background: "var(--red)" }} />
           <span>
-            <b>Can't reach the shop server.</b> It may be starting up or down. This list is checked again every 20 seconds and updates by
+            <b>Can't reach the shop server.</b> It may be starting up or down. This list is checked again every 30 seconds and updates by
             itself when it answers.
           </span>
         </div>
