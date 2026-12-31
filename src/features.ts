@@ -35,7 +35,7 @@ const FEATURES = {
    *  shipping, and the order's status and details (items, money, address, delivery) on the confirmation page after paying. On staging
    *  for testing; waiting for the owner to approve the duties wording for the live site.
    *  (The postal code and province check is a tax fix and is on everywhere, flag or not.) */
-  checkoutTruth: { local: true, staging: true, production: false },
+  checkoutTruth: { local: true, staging: true, production: true },
   /** Admin > Avatar: the shop's live avatar (Gleamshelf's Avatar mode: voice, OBS stage, AI assistant, product videos, the website's
    *  assistant). On staging for testing, not on the live site yet. */
   avatarStudio: { local: true, staging: true, production: false },
