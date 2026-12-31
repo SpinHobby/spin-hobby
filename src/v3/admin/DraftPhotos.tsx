@@ -89,7 +89,7 @@ export function DraftPhotos({
   busy,
 }: {
   draftId: string;
-  /** The size the shop keeps product photos at in Square; null when none is chosen, or the product will only be in our database. */
+  /** The size this product's photos will be kept at in Square (chosen for the draft, or the shop's); null when none is chosen, or the product will only be in our database. */
   shopSide: PhotoSide | null;
   /** The draft after a photo was edited or an edit undone. */
   onEdited: (draft: unknown) => void;
