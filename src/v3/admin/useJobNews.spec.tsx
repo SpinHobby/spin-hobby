@@ -200,4 +200,44 @@ describe("the Gleamshelf computers", () => {
     await setFocus(true);
     expect(asked).toHaveBeenCalledTimes(3);
   });
+
+  const PC = { id: "pc", label: "Gaming PC", lastSeen: null, online: true, canCreateListings: true, working: 0 };
+  const paths = () => asked.mock.calls.map(([path]) => path);
+
+  it("are asked for without the photo computer's jobs", async () => {
+    asked.mockResolvedValue({ workers: [PC] });
+    const { result } = renderHook(() => useGleamshelfComputers());
+    expect(result.current).toBeNull();
+    await pass(0);
+    expect(result.current).toEqual([PC]);
+    expect(paths()).toEqual(["/admin/listing-jobs/workers"]);
+  });
+
+  it("are read from the list of jobs when the server is too old to tell them alone", async () => {
+    asked.mockImplementation((async (path: string) => {
+      if (path === "/admin/listing-jobs") return { jobs: [], workers: [PC] };
+      throw Object.assign(new Error("Route not found."), { status: 404 });
+    }) as typeof api);
+    const { result } = renderHook(() => useGleamshelfComputers());
+    await pass(0);
+    expect(result.current).toEqual([PC]);
+    expect(paths()).toEqual(["/admin/listing-jobs/workers", "/admin/listing-jobs"]);
+  });
+
+  it("stay as last shown when the server cannot answer, without asking it for the jobs", async () => {
+    asked.mockResolvedValueOnce({ workers: [PC] });
+    asked.mockRejectedValue(Object.assign(new Error("Can't reach the shop server."), { status: 0 }));
+    const { result } = renderHook(() => useGleamshelfComputers());
+    await pass(60_000);
+    expect(result.current).toEqual([PC]);
+    expect(paths()).toEqual(["/admin/listing-jobs/workers", "/admin/listing-jobs/workers"]);
+  });
+
+  it("are none, not still loading, when the first request fails for another reason than an older server", async () => {
+    asked.mockRejectedValue(Object.assign(new Error("Something went wrong."), { status: 500 }));
+    const { result } = renderHook(() => useGleamshelfComputers());
+    await pass(0);
+    expect(result.current).toEqual([]);
+    expect(paths()).toEqual(["/admin/listing-jobs/workers"]);
+  });
 });

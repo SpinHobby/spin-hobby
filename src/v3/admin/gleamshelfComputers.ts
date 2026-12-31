@@ -17,8 +17,18 @@ export interface GleamshelfComputer {
   working: number;
 }
 
-/** The answer carries every recent job as well, so it is not asked for often. */
 const LOOK_EVERY_MS = 60_000;
+
+/** Asks which computers are connected. An API from before that question had its own route answers it along with every recent job. */
+const askComputers = async (): Promise<GleamshelfComputer[]> => {
+  const ask = (path: string) => api<{ workers: GleamshelfComputer[] }>(path).then((r) => r.workers);
+  try {
+    return await ask("/admin/listing-jobs/workers");
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+    return ask("/admin/listing-jobs");
+  }
+};
 
 /**
  * The shop's Gleamshelf computers, asked again once a minute while shown in the window being used, and when that window is used again.
@@ -29,8 +39,8 @@ export function useGleamshelfComputers(): GleamshelfComputer[] | null {
   useEffect(() => {
     let live = true;
     const load = () =>
-      api<{ workers: GleamshelfComputer[] }>("/admin/listing-jobs")
-        .then((r) => live && setComputers(r.workers))
+      askComputers()
+        .then((now) => live && setComputers(now))
         .catch(() => live && setComputers((c) => c ?? []));
     void load();
     const timer = window.setInterval(() => inUse() && void load(), LOOK_EVERY_MS);
