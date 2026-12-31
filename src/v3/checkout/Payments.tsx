@@ -21,6 +21,7 @@ export function PayPalPay({
   clientId,
   disabled,
   charging,
+  onPress,
   createOrder,
   onApprove,
   onCancel,
@@ -30,18 +31,23 @@ export function PayPalPay({
   disabled: boolean;
   /** The approved payment is being taken: the buttons are off, and say so, until it has answered. */
   charging: boolean;
+  /** One of the buttons was pressed: false keeps the PayPal window closed, and no order is asked for. */
+  onPress: () => boolean;
   createOrder: () => Promise<string>;
   onApprove: (paypalOrderId: string) => Promise<void>;
   /** The shopper closed the PayPal window without paying. */
   onCancel: () => void;
   onError: (message: string) => void;
 }) {
+  const off = disabled || charging;
   return (
     <PayPalScriptProvider options={{ clientId, currency: "CAD", intent: "capture", components: "buttons" }}>
       <PayPalButtons
         style={{ layout: "vertical", shape: "rect", label: "pay", height: 46 }}
-        disabled={disabled || charging}
-        forceReRender={[disabled]} // not `charging`: turning them off for a payment they started doesn't make them again
+        disabled={off}
+        // no forceReRender: the buttons are drawn once, and always call the callbacks of the latest render (Payments.spec.tsx)
+        // PayPal still reports a press on buttons that are off: like any button that is off, it does nothing
+        onClick={(_data, actions) => (!off && onPress() ? actions.resolve() : actions.reject())}
         createOrder={() => createOrder()}
         onApprove={(data) => onApprove(data.orderID)}
         onCancel={() => onCancel()}
@@ -114,6 +120,7 @@ function loadScript(src: string) {
 export function SquarePay({
   config,
   disabled,
+  repricing,
   describedBy,
   amountLabel,
   amountCents,
@@ -124,6 +131,8 @@ export function SquarePay({
 }: {
   config: CheckoutConfig;
   disabled: boolean;
+  /** Paying is off only until the fresh totals are in: the button says so. */
+  repricing: boolean;
   /** The id of what says why paying is off (an earlier payment being checked, details missing), for screen readers. */
   describedBy?: string;
   amountLabel: string;
@@ -308,7 +317,7 @@ export function SquarePay({
         aria-describedby={describedBy}
         onClick={submit}
       >
-        {busy ? "Processing…" : `Pay ${amountLabel}`}
+        {busy ? "Processing…" : repricing && ready ? "Updating totals…" : `Pay ${amountLabel}`}
       </button>
     </div>
   );

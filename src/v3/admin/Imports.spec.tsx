@@ -10,7 +10,7 @@ vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 const ctx = { data: { categories: [], settings: DEFAULT_SETTINGS }, flash: vi.fn(), reload: vi.fn(), go: vi.fn() } as unknown as Ctx;
 
 /** Opens Imports with one draft whose lookup says `detail`, and gives its price box. */
-async function openDraft(detail: string) {
+async function openDraft(detail: string, more: { altText?: string | null } = {}) {
   const draft = {
     id: "draft-1",
     status: "draft",
@@ -22,7 +22,7 @@ async function openDraft(detail: string) {
     productId: null,
     rejectReason: null,
     createdAt: "2026-12-20T18:00:00.000Z",
-    details: { lookup: { state: "off", read: null, detail } },
+    details: { lookup: { state: "off", read: null, detail }, ...more },
   };
   vi.mocked(api).mockImplementation((async (path: string) => {
     if (path.startsWith("/admin/imports?")) return { imports: [draft], counts: { draft: 1, added: 0, rejected: 0 } };
@@ -77,5 +77,55 @@ describe("a draft's price", () => {
     const price = await openDraft("The web lookup was off.");
     expect(price.value).toBe("");
     expect(screen.queryByText(FROM_TAG)).toBeNull();
+  });
+});
+
+describe("a draft's alt text", () => {
+  const ALT = "Boxed figure, from hololive";
+  const box = () => screen.queryByLabelText(/^Alt text/) as HTMLInputElement | null;
+  const added = () => {
+    const call = vi.mocked(api).mock.calls.find(([path]) => path === "/admin/imports/draft-1/add");
+    return call && (JSON.parse(String(call[1]?.body)) as { altText?: string | null });
+  };
+
+  it("is shown as Gleamshelf sent it, and added as it stands", async () => {
+    await openDraft(TAGGED, { altText: ALT });
+    expect(box()!.value).toBe(ALT);
+    expect(box()!.maxLength).toBe(125);
+    pressAdd();
+    await waitFor(() => expect(added()?.altText).toBe(ALT));
+  });
+
+  it("can be changed", async () => {
+    await openDraft(TAGGED, { altText: ALT });
+    fireEvent.change(box()!, { target: { value: " Lamy in a blue dress " } });
+    pressAdd();
+    await waitFor(() => expect(added()?.altText).toBe("Lamy in a blue dress"));
+  });
+
+  it("can be cleared, and the box stays", async () => {
+    await openDraft(TAGGED, { altText: ALT });
+    fireEvent.change(box()!, { target: { value: "" } });
+    expect(box()).toBeTruthy();
+    pressAdd();
+    await waitFor(() => expect(added()?.altText).toBeNull());
+  });
+
+  it("asks for a look when the title was corrected and the alt text was not", async () => {
+    await openDraft(TAGGED, { altText: ALT });
+    const old = /written from the title before you changed it/;
+    expect(screen.queryByText(old)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Lamy figure" } });
+    expect(screen.getByText(old)).toBeTruthy();
+    fireEvent.change(box()!, { target: { value: "Lamy figure, from hololive" } });
+    expect(screen.queryByText(old)).toBeNull();
+  });
+
+  it("is not shown or sent when the draft came without one", async () => {
+    await openDraft(TAGGED);
+    expect(box()).toBeNull();
+    pressAdd();
+    await waitFor(() => expect(added()).toBeTruthy());
+    expect(added()).not.toHaveProperty("altText");
   });
 });

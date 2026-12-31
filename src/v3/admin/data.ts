@@ -25,6 +25,7 @@ export type Screen =
   | "Catalog health"
   | "Product lists"
   | "Categories"
+  | "Series"
   | "Orders"
   | "Reviews"
   | "Requests"
@@ -50,6 +51,7 @@ export const SCREENS: Screen[] = [
   "Catalog health",
   "Product lists",
   "Categories",
+  "Series",
   "Orders",
   "Reviews",
   "Requests",

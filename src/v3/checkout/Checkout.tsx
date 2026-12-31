@@ -1,21 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { visitSource } from "../../lib/attribution";
 import { MASCOTS } from "../mascots";
-import {
-  cloneElement,
-  isValidElement,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactElement,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { isOn } from "../../features";
 import { Link, Navigate, useLocation } from "react-router-dom";
+import { movedInApp } from "../../components/navigation/pageMoves";
 import "../../components/styles/tokens.scss";
 import "./checkout.scss";
 import { countCheckoutView } from "../../lib/analytics";
@@ -29,6 +18,8 @@ import { useStoreConfigState } from "../storeConfig";
 import { BUY_NOW_PATH, lineCap, useBuyNow, useCart } from "../storefront/data";
 import { adoptSharedBuyNow, takenOut } from "../storefront/savedLines";
 import { PayPalPay, SquarePay, WalletCancelled, type CheckoutConfig } from "./Payments";
+import { Field, FieldProblems } from "./Field";
+import { fieldId, goToField, type FieldProblem } from "./fields";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
@@ -243,6 +234,28 @@ function addressErrors(a: Address) {
   return e;
 }
 
+/** The address fields that can be wrong, in page order (the phone, wrong only for a pickup, stands beside the email). */
+const CHECKED_FIELDS: [keyof Address, string][] = [
+  ["phone", "Phone"],
+  ["firstName", "First name"],
+  ["lastName", "Last name"],
+  ["address1", "Address"],
+  ["city", "City"],
+  ["postalCode", "Postal code"],
+];
+
+/** The wrong fields of one address, named as on the page; a billing one says so, since both addresses may be listed together. */
+function addressProblems(
+  errors: Partial<Record<keyof Address, string>>,
+  part: "shipping" | "billing",
+  country: Address["country"],
+): FieldProblem[] {
+  return CHECKED_FIELDS.filter(([k]) => errors[k]).map(([k, name]) => {
+    const label = k === "postalCode" && country === "US" ? "ZIP code" : name;
+    return { id: fieldId(part, k), label: part === "billing" ? `${label} (billing address)` : label };
+  });
+}
+
 /** How often a cart whose totals could not be loaded (the shop out of reach, a server error) is priced again by itself. */
 const RETRY_TOTALS_MS = 10_000;
 
@@ -268,7 +281,6 @@ const unconfirmed = (words: string) => Object.assign(new Error(words), { payload
 export default function Checkout() {
   useTheme();
   const location = useLocation();
-  useDocumentHead({ title: "Checkout | Spin Hobby", description: "Checkout", path: location.pathname, noindex: true });
   // a reload of the success page shows only that order: nothing is asked there, since news taken there could not be said (an
   // unpaid one's sentence waits for the next visit to checkout)
   const returning = location.pathname.startsWith("/checkout/success")
@@ -305,9 +317,11 @@ export default function Checkout() {
   /** Apple Pay, Google Pay or Afterpay, when Square offers them to this shopper. */
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
   const [bill, setBill] = useState<Address>(EMPTY_ADDRESS);
-  const [touched, setTouched] = useState(false); // a payment attempt: show every problem
-  const [blurred, setBlurred] = useState<Set<string>>(new Set()); // fields the shopper has left: show their problems
-  const leave = (field: string) => setBlurred((b) => (b.has(field) ? b : new Set(b).add(field)));
+  const [touched, setTouched] = useState(false); // a payment was tried: the keyboard is kept somewhere sensible
+  // the boxes the last press of Pay stopped at, each until it is corrected: what the summary by the Pay button lists
+  const [stoppedAt, setStoppedAt] = useState<string[]>([]);
+  const [blurred, setBlurred] = useState<Set<string>>(new Set()); // boxes (by id) the shopper left, or a press of Pay stopped at: show their problems
+  const leave = (...ids: string[]) => setBlurred((b) => (ids.every((id) => b.has(id)) ? b : new Set([...b, ...ids])));
   const [payError, setPayError] = useState("");
   // late: the payment check recorded an earlier payment of this tab; left: the other lines still in the cart, still being checked
   // (another payment of the tab holds them) or not paid yet
@@ -321,6 +335,12 @@ export default function Checkout() {
     /** It went through only after it had been cancelled (./paymentSettled.ts checksItemsFirst): no packing is promised. */
     checkingItems?: boolean;
   } | null>(null);
+  useDocumentHead({
+    title: done || returning ? "Order confirmed | Spin Hobby" : "Checkout | Spin Hobby",
+    description: "Checkout",
+    path: location.pathname,
+    noindex: true,
+  });
   // the payments this browser waits on live in its storage (./ownHold.ts): a change to them, here or in another tab, draws the page again
   const [, redraw] = useState(0);
   // signed out while a payment was checked: the sign-in form, opened from the message that says so
@@ -586,8 +606,22 @@ export default function Checkout() {
   }, [answer, askedKey, quoteKey, appliedCode]);
 
   const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
-  const billErrors = billingSame || pickup ? {} : addressErrors(bill);
+  const billErrors: Partial<Record<keyof Address, string>> = billingSame || pickup ? {} : addressErrors(bill);
   const formValid = emailOk && !Object.keys(shipErrors).length && !Object.keys(billErrors).length;
+  // every field that holds up paying, in page order
+  const problems: FieldProblem[] = [
+    ...(emailOk ? [] : [{ id: fieldId("contact", "email"), label: "Email" }]),
+    ...addressProblems(shipErrors, "shipping", ship.country),
+    ...addressProblems(billErrors, "billing", bill.country),
+  ];
+  // The summary answers one press: a box is taken off once it is right, and a problem that comes later (another billing address opened,
+  // a postal code being retyped) waits for the next press, so the alert never speaks up while the shopper is filling in the form.
+  const problemIds = problems.map((p) => p.id).join(" ");
+  useEffect(() => {
+    const wrong = problemIds.split(" ");
+    setStoppedAt((ids) => (ids.every((id) => wrong.includes(id)) ? ids : ids.filter((id) => wrong.includes(id))));
+  }, [problemIds]);
+  const listed = problems.filter((p) => stoppedAt.includes(p.id));
   // the buyer's own earlier payment is still being checked (the server's quote says so, or a payment just ended without a certain
   // answer): paying waits, and one message says why
   // (also while a payment waited on holds an item of this cart, or the buyer was signed out while one was checked: ./unsureNews.ts)
@@ -603,6 +637,8 @@ export default function Checkout() {
     : said?.paymentChecking || unsure || (unansweredHere(waitList, cartIds) ? UNANSWERED_HERE : CHECKING_HERE);
   const quoteOk = !!quote && quote.lines.length > 0 && quote.warnings.length === 0 && !checking;
   const canPay = formValid && quoteOk && !quoting;
+  // only the fresh totals are waited for: the Pay button says so itself, since a press on it does nothing until they are in
+  const repricing = quoteOk && quoting && !paying && charging === null;
   // Payment is on the page from the start; this says what still stands between the shopper and it.
   const missing = [
     !emailOk && "your email",
@@ -616,7 +652,7 @@ export default function Checkout() {
     : quoting && !quoteError
       ? "Updating totals…"
       : missing.length
-        ? `Fill in ${missingText} above to pay.`
+        ? `Fill in ${missingText} to pay.`
         : !quote && !quoteError
           ? "Working out your totals…"
           : "";
@@ -636,13 +672,17 @@ export default function Checkout() {
     : [!canPay && hint && `${reasonId}-hint`, quoteProblem && `${reasonId}-quote`].filter(Boolean).join(" ") || undefined;
 
   /**
-   * Paying with details missing: say which ones, and once the fields show their errors put the keyboard on the first of them
-   * (screen readers then read its label, "invalid" and the error).
+   * Paying with details missing: FieldProblems, by the Pay button, says which ones (the one alert of the press, so no payError beside
+   * it), and once the fields show their errors the first of them is brought into view with the keyboard in it (screen readers then
+   * read its label, "invalid" and the error).
    */
-  const pageRef = useRef<HTMLDivElement>(null);
   const stopForDetails = () => {
-    setPayError(missing.length ? `Complete your details first: check ${missingText}.` : "Complete your details first.");
-    if (!formValid) window.setTimeout(() => pageRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+    const first = problems[0];
+    if (!first) return setPayError("Complete your details first.");
+    const ids = problems.map((p) => p.id);
+    setStoppedAt(ids);
+    leave(...ids);
+    window.setTimeout(() => goToField(first.id), 0);
   };
 
   /** "Update my cart", by the Pay button or in the summary: the cart takes the quote's quantities. */
@@ -913,6 +953,14 @@ export default function Checkout() {
     redraw((n) => n + 1);
   };
 
+  /** PayPal's button was pressed: with details missing its window stays closed, and the shopper goes to the first of them. */
+  const onPayPalPress = () => {
+    if (formValid) return true;
+    setTouched(true);
+    setPayError("");
+    stopForDetails();
+    return false;
+  };
   const onPayPalCreate = async () => {
     setPaying(true); // until the PayPal window is approved or closed
     try {
@@ -1077,6 +1125,35 @@ export default function Checkout() {
     if (at && at !== document.body && !at.disabled && !toSignIn) return;
     ((signedOutHere && signInButtonRef.current) || (checking || settledNote ? payHeadingRef : payErrorRef).current)?.focus();
   }, [touched, checking, signedOutHere, signInOpen, settledNote, payError]);
+  // The page was loaded (or reloaded) while an earlier payment is being checked: the keyboard starts at the Payment heading, above the
+  // message that says so, instead of at the top of the page. Once at most, without scrolling, and only while the buyer has done nothing
+  // here yet and nothing else has the keyboard. The first totals that come without a check end it: one that begins later is not this.
+  const opening = useRef(true);
+  useEffect(() => {
+    const acted = () => {
+      opening.current = false;
+    };
+    const inputs = ["pointerdown", "touchstart", "wheel", "keydown", "click"] as const;
+    for (const type of inputs) window.addEventListener(type, acted, { capture: true, passive: true });
+    return () => {
+      for (const type of inputs) window.removeEventListener(type, acted, true);
+    };
+  }, []);
+  const hasTotals = !!quote;
+  useEffect(() => {
+    if (!opening.current) return;
+    if (!checking) {
+      if (hasTotals) opening.current = false;
+      return;
+    }
+    const heading = payHeadingRef.current;
+    if (!heading) return; // the cart is still being put back
+    opening.current = false;
+    const at = document.activeElement;
+    // opened from inside the shop, the focus goes to the page's title (RouteAnnouncer)
+    if (movedInApp() || (at && at !== document.body)) return;
+    heading.focus({ preventScroll: true });
+  }, [checking, hasTotals, restoring]);
   // the button that opened the sign-in form goes away with the press
   useEffect(() => {
     if (signInOpen) signInFormRef.current?.focus();
@@ -1118,9 +1195,7 @@ export default function Checkout() {
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
     // a postal code that isn't in the province chosen shows as soon as it's typed (RegionNote says why)
-    touched || blurred.has(`${prefix}.${k}`) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill))
-      ? errs[k]
-      : undefined;
+    blurred.has(fieldId(prefix, k)) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill)) ? errs[k] : undefined;
   // a quote that could price nothing (the one item left was refused) has no totals to show: its zeros are nobody's price
   const totals = quote?.lines.length ? quote : null;
   // free shipping is judged on the goods after any discount (as the server prices it)
@@ -1211,7 +1286,7 @@ export default function Checkout() {
   }
 
   return (
-    <div className="sh co" ref={pageRef}>
+    <div className="sh co">
       <div className="co-split">
         <main className="co-main">
           <div className="co-main__inner">
@@ -1246,9 +1321,11 @@ export default function Checkout() {
               </h2>
               <div className="co-fields">
                 <Field
+                  id={fieldId("contact", "email")}
                   label="Email"
                   className="co-c3"
-                  error={(touched || blurred.has("email")) && !emailOk ? "Enter a valid email" : undefined}
+                  error={blurred.has(fieldId("contact", "email")) && !emailOk ? "Enter a valid email" : undefined}
+                  required
                 >
                   <input
                     className="sh-input"
@@ -1256,32 +1333,37 @@ export default function Checkout() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    onBlur={() => leave("email")}
+                    onBlur={() => leave(fieldId("contact", "email"))}
                     placeholder="you@example.com"
                   />
                 </Field>
                 <Field
+                  id={fieldId("shipping", "phone")}
                   label={pickup ? "Phone" : "Phone (optional)"}
                   className="co-c3"
                   error={pickup ? show(shipErrors, "shipping", "phone") : undefined}
+                  required={pickup}
                 >
-                  {/* Canada and the US share +1, so it's shown, not chosen; the box holds the local number */}
-                  <div className="co-phone">
-                    <span className="co-phone__code" title="Canada and the US">
-                      +1
-                    </span>
-                    <input
-                      className="sh-input"
-                      type="tel"
-                      autoComplete="tel"
-                      inputMode="tel"
-                      placeholder="416-555-0123"
-                      aria-label="Phone number after +1"
-                      value={ship.phone}
-                      onChange={(e) => setShip({ ...ship, phone: localPhone(e.target.value) })}
-                      onBlur={() => leave("shipping.phone")}
-                    />
-                  </div>
+                  {(control) => (
+                    // Canada and the US share +1, so it's shown, not chosen; the box holds the local number
+                    <div className="co-phone">
+                      <span className="co-phone__code" title="Canada and the US">
+                        +1
+                      </span>
+                      <input
+                        {...control}
+                        className="sh-input"
+                        type="tel"
+                        autoComplete="tel"
+                        inputMode="tel"
+                        placeholder="416-555-0123"
+                        aria-label="Phone number after +1"
+                        value={ship.phone}
+                        onChange={(e) => setShip({ ...ship, phone: localPhone(e.target.value) })}
+                        onBlur={() => leave(fieldId("shipping", "phone"))}
+                      />
+                    </div>
+                  )}
                 </Field>
               </div>
               <p className="co-note">
@@ -1307,14 +1389,14 @@ export default function Checkout() {
                   value={ship}
                   onChange={(patch) => setShip({ ...ship, ...patch })}
                   errors={(k) => show(shipErrors, "shipping", k)}
-                  onBlur={(k) => leave(`shipping.${k}`)}
+                  onBlur={(k) => leave(fieldId("shipping", k))}
                 />
               ) : (
                 <AddressForm
                   value={ship}
                   onChange={setShip}
                   errors={(k) => show(shipErrors, "shipping", k)}
-                  onBlur={(k) => leave(`shipping.${k}`)}
+                  onBlur={(k) => leave(fieldId("shipping", k))}
                   regions={regions}
                   prefix="shipping"
                   phone={false}
@@ -1385,7 +1467,7 @@ export default function Checkout() {
                 <div className="sh-skeleton" style={{ height: 48 }} />
               ) : (
                 <div className="co-paybox">
-                  {!formValid && touched && <div className="co-alert">Check the highlighted fields above.</div>}
+                  {listed.length > 0 && <FieldProblems problems={listed} />}
                   {isOn("checkoutTruth") && ship.country === "US" && <UsDutiesNote byPay />}
                   {quoteProblem && (
                     <QuoteProblem
@@ -1402,8 +1484,9 @@ export default function Checkout() {
                     {config.provider === "paypal" && config.paypalClientId ? (
                       <PayPalPay
                         clientId={config.paypalClientId}
-                        disabled={!canPay}
+                        disabled={!quoteOk || quoting}
                         charging={charging !== null}
+                        onPress={onPayPalPress}
                         createOrder={onPayPalCreate}
                         onApprove={onPayPalApprove}
                         onCancel={() => setPaying(false)}
@@ -1422,13 +1505,14 @@ export default function Checkout() {
                           aria-describedby={payReason}
                           onClick={() => void onTestPay()}
                         >
-                          Place order: {totalLabel} (test, no money)
+                          {repricing ? "Updating totals…" : `Place order: ${totalLabel} (test, no money)`}
                         </button>
                       </div>
                     ) : config.provider === "square" ? (
                       <SquarePay
                         config={config}
                         disabled={!quoteOk || quoting}
+                        repricing={repricing}
                         describedBy={payReason}
                         amountLabel={totalLabel}
                         amountCents={quote?.totalCents ?? null}
@@ -1510,7 +1594,7 @@ export default function Checkout() {
                   value={bill}
                   onChange={setBill}
                   errors={(k) => show(billErrors, "billing", k)}
-                  onBlur={(k) => leave(`billing.${k}`)}
+                  onBlur={(k) => leave(fieldId("billing", k))}
                   regions={bill.country === "CA" ? PROVINCES : STATES}
                   prefix="billing"
                   phone={false}
@@ -1803,41 +1887,6 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
-/**
- * A labelled checkout field. With an error its control is marked invalid and described by the error (aria-invalid,
- * aria-describedby). The error is hidden from the label itself so it is read once, as the description.
- */
-function Field({
-  label,
-  error,
-  children,
-  className = "",
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  const errorId = useId();
-  const control =
-    error && isValidElement(children) && ["input", "select", "textarea"].includes(children.type as string)
-      ? cloneElement(children as ReactElement<Record<string, unknown>>, { "aria-invalid": true, "aria-describedby": errorId })
-      : children;
-  return (
-    <label className={`co-field ${error ? "has-error" : ""} ${className}`}>
-      <span>
-        {label}
-        {error && (
-          <em id={errorId} aria-hidden="true">
-            {error}
-          </em>
-        )}
-      </span>
-      {control}
-    </label>
-  );
-}
-
 function AddressForm({
   value,
   onChange,
@@ -1876,7 +1925,7 @@ function AddressForm({
           <option value="US">United States</option>
         </select>
       </Field>
-      <Field label="First name" className="co-c3" error={errors("firstName")}>
+      <Field id={fieldId(prefix, "firstName")} label="First name" className="co-c3" error={errors("firstName")} required>
         <input
           className="sh-input"
           value={value.firstName}
@@ -1885,7 +1934,7 @@ function AddressForm({
           autoComplete={ac("given-name")}
         />
       </Field>
-      <Field label="Last name" className="co-c3" error={errors("lastName")}>
+      <Field id={fieldId(prefix, "lastName")} label="Last name" className="co-c3" error={errors("lastName")} required>
         <input
           className="sh-input"
           value={value.lastName}
@@ -1894,7 +1943,7 @@ function AddressForm({
           autoComplete={ac("family-name")}
         />
       </Field>
-      <Field label="Address" className="co-c6" error={errors("address1")}>
+      <Field id={fieldId(prefix, "address1")} label="Address" className="co-c6" error={errors("address1")} required>
         <input
           className="sh-input"
           value={value.address1}
@@ -1907,7 +1956,7 @@ function AddressForm({
       <Field label="Apartment, suite, etc. (optional)" className="co-c6">
         <input className="sh-input" value={value.address2} onChange={set("address2")} autoComplete={ac("address-line2")} />
       </Field>
-      <Field label="City" className="co-c2" error={errors("city")}>
+      <Field id={fieldId(prefix, "city")} label="City" className="co-c2" error={errors("city")} required>
         <input className="sh-input" value={value.city} onChange={set("city")} onBlur={left("city")} autoComplete={ac("address-level2")} />
       </Field>
       <Field label={value.country === "CA" ? "Province" : "State"} className="co-c2">
@@ -1919,7 +1968,14 @@ function AddressForm({
           ))}
         </select>
       </Field>
-      <Field label={value.country === "CA" ? "Postal code" : "ZIP code"} className="co-c2" error={errors("postalCode")}>
+      <Field
+        id={fieldId(prefix, "postalCode")}
+        label={value.country === "CA" ? "Postal code" : "ZIP code"}
+        className="co-c2"
+        error={errors("postalCode")}
+        describedBy={regionMismatch(value) ? regionNoteId(prefix) : undefined}
+        required
+      >
         <input
           className="sh-input"
           value={value.postalCode}
@@ -1929,8 +1985,6 @@ function AddressForm({
           autoCapitalize="characters"
           inputMode={value.country === "US" ? "numeric" : "text"}
           placeholder={value.country === "CA" ? "A1A 1A1" : "12345"}
-          aria-invalid={!!errors("postalCode") || undefined}
-          aria-describedby={regionMismatch(value) ? regionNoteId(prefix) : undefined}
         />
       </Field>
       <RegionNote id={regionNoteId(prefix)} address={value} />
@@ -1990,8 +2044,8 @@ function Success({
   const heading = useRef<HTMLHeadingElement>(null);
   const lateId = useId(); // the focused heading is described by "Your earlier payment went through", so it is heard with it
   useEffect(() => {
-    if (late) heading.current?.focus();
-  }, [late]);
+    if (!reloaded) heading.current?.focus(); // (a page that was loaded is announced by the browser itself)
+  }, [reloaded]);
   // the server knows a pickup order even when this browser no longer remembers it (another tab, a reload after the session ended)
   const confirmation = useOrderConfirmation(orderId, email, isOn("checkoutTruth"));
   const confirmed = confirmation.data;
@@ -1999,6 +2053,9 @@ function Success({
   // until the server says whether it ships or is picked up, promise neither (a pre-order always ships)
   // (a late one: until the server says, since the form may have changed while the payment was checked; so too a reloaded one)
   const deliveryUnknown = pickupText === null && !preorder && (confirmation.isLoading || ((late || reloaded) && !confirmed));
+  // the server's words for the order, once it has answered: only it knows a pre-order from an order being packed after a reload
+  const words = confirmed && confirmedWords(confirmed);
+  const hasMovedOn = !!confirmed && movedOn(confirmed);
   const itemsChecked = confirmed?.afterCancel ?? checkingItems;
   const showInstructions = itemsChecked || confirmed?.stage === "ready_for_pickup"; // PickupConfirmation brings its own
   return (
@@ -2015,7 +2072,13 @@ function Success({
         <span className="sh-eyebrow" style={{ color: "var(--teal)" }}>
           Order confirmed
         </span>
-        <h1 className="sh-display" ref={heading} tabIndex={late ? -1 : undefined} aria-describedby={late ? `${lateId}-late` : undefined}>
+        <h1
+          className="sh-display"
+          ref={heading}
+          tabIndex={reloaded ? undefined : -1}
+          data-focus-start={reloaded ? undefined : ""}
+          aria-describedby={late ? `${lateId}-late` : undefined}
+        >
           Thank you! Order #{orderId}
         </h1>
         {late && (
@@ -2045,8 +2108,8 @@ function Success({
             )}
           </p>
         )}
-        {confirmed && movedOn(confirmed) ? (
-          <p>{confirmedWords(confirmed).next}</p>
+        {words && hasMovedOn ? (
+          <p>{words.next}</p>
         ) : itemsChecked ? (
           <p>
             {PAID_AFTER_CANCEL} We'll email <b>{email || "you"}</b> either way:{" "}
@@ -2054,6 +2117,10 @@ function Success({
           </p>
         ) : pickupText !== null ? (
           <PickupConfirmation instructions={pickupText} email={email} />
+        ) : words ? (
+          <p>
+            <b>{words.label}.</b> {words.next} Updates go to <b>{email}</b>.
+          </p>
         ) : deliveryUnknown ? (
           <p>
             Your order is in. A confirmation is on its way to <b>{email || "your inbox"}</b>.

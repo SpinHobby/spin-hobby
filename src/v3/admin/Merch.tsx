@@ -13,6 +13,7 @@ import { SeriesSelect } from "./SeriesSelect";
 import { PolishOptions, type PolishChoice } from "./PolishOptions";
 import { polishPhoto, type StickerBox } from "./polish";
 import { useSeriesList } from "./seriesList";
+import { PhotoAltTexts } from "./PhotoAltTexts";
 import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
@@ -48,7 +49,8 @@ export function PhotoUploader({
   framing,
 }: {
   urls: string[];
-  onChange: (urls: string[]) => void;
+  /** `edited`: the photo that was edited, and the new one now in its place. */
+  onChange: (urls: string[], edited?: { from: string; to: string }) => void;
   folder?: "products" | "slides";
   /** The size the shop keeps product photos at in Square; null for a product that is only in our database (homepage slides have their own). */
   shopSide?: PhotoSide | null;
@@ -57,10 +59,10 @@ export function PhotoUploader({
   /** When given, every photo gets a tick box so several can be picked for a batch step. */
   selection?: { selected: Set<string>; onToggle: (url: string) => void };
   /**
-   * A saved product's photos can be positioned in their square on the shop (⤧). `saved`: the photos the product has now; one just added
-   * can be positioned once the product is saved.
+   * A saved product's photos can be positioned in their square on the shop (⤧) and described (alt text). `saved`: the photos the
+   * product has now; one just added can be once the product is saved.
    */
-  framing?: { productId: string; saved: string[] };
+  framing?: { productId: string; saved: string[]; flash?: (message: string) => void };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
@@ -83,7 +85,10 @@ export function PhotoUploader({
     try {
       const prepared = await preparedFromBlob(result.blob, result.width, result.height);
       const url = await uploadPrepared(prepared, folder);
-      onChange(urls.map((u, k) => (k === index ? url : u)));
+      onChange(
+        urls.map((u, k) => (k === index ? url : u)),
+        { from: urls[index]!, to: url },
+      );
       setNote(madeSmallerNote(prepared));
     } catch (e) {
       setError(errMsg(e));
@@ -219,6 +224,7 @@ export function PhotoUploader({
           onCancel={() => frames.setFraming(null)}
         />
       )}
+      {framing && <PhotoAltTexts productId={framing.productId} urls={urls.filter(canFrame)} flash={framing.flash} />}
       {!full && (
         <button
           type="button"

@@ -1,6 +1,6 @@
 // An order in a shopper's words: its status, its history and its tracking link. The Order status page (no account needed) and the
-// account page's Orders tab both read them from here, and checkout's confirmation once an order has moved on, so they never describe
-// the same order differently.
+// account page's Orders tab both read them from here, and checkout's confirmation once the server has answered for the order, so they
+// never describe the same order differently.
 import { eitherWay, PAID_AFTER_CANCEL } from "../checkout/paymentSettled";
 import { price } from "../format";
 import { isPickupLookup, PICKUP_STAGE, PICKUP_STATUS } from "./orderStatusPickup";

@@ -9,7 +9,7 @@ import { api } from "../../lib/api";
 import { AskToFind } from "../../components/shop/AskToFind";
 import { shortName } from "../../components/shop/productName";
 import { boothPhotoAlt, useBoothPhotos } from "../organizers/data";
-import { productPhoto } from "../photo";
+import { photoAlt, productPhoto } from "../photo";
 import { useDocumentHead } from "../seo";
 import { productPath } from "../storefront/data";
 import type { Product } from "../types";
@@ -94,7 +94,7 @@ function Group({ g }: { g: (typeof GROUPS)[number] }) {
           {shown.map((p) => (
             <li key={p.id} className="sold-item">
               <Link to={productPath(p)} className="sold-photo">
-                <img {...productPhoto(p, p.images[0], 320)} alt={p.name} loading="lazy" />
+                <img {...productPhoto(p, p.images[0], 320)} alt={photoAlt(p, p.images[0])} loading="lazy" />
                 <span className="sold-tag">Sold</span>
               </Link>
               {p.series && <span className="sold-series">{p.series}</span>}

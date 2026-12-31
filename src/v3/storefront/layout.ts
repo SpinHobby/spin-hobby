@@ -62,8 +62,9 @@ export interface Sponsor extends BarLine {
 export const SPONSOR_MAX_TEXT = 40;
 
 export const DEFAULT_LAYOUT: StorefrontLayout = {
+  // in the server's own default order, so any other order is one the owner chose (homeSections)
   sections: (
-    ["hero", "trust", "preorders", "lists", "series", "recent", "under35", "fresh", "shop", "sold", "about", "events"] as const
+    ["hero", "trust", "preorders", "lists", "series", "recent", "fresh", "under35", "shop", "sold", "about", "events"] as const
   ).map((id) => ({
     id,
     visible: true,
@@ -79,23 +80,29 @@ export const DEFAULT_LAYOUT: StorefrontLayout = {
   sponsor: null,
 };
 
-/** The order of the blocks, without the two whose place the server's default and this one do not agree on, or that it may leave out. */
-const orderOf = (sections: StorefrontLayout["sections"]) =>
-  sections
-    .map((s) => s.id)
-    .filter((id) => id !== "fresh" && id !== "under35")
-    .join();
-const DEFAULT_ORDER = orderOf(DEFAULT_LAYOUT.sections);
+const orderOf = (sections: StorefrontLayout["sections"]) => sections.map((s) => s.id).join();
+/** Without the two newer blocks, which the server may leave out or, for a layout saved before they existed, put at the end. */
+const withoutNewer = (sections: StorefrontLayout["sections"]) => sections.filter((s) => s.id !== "fresh" && s.id !== "under35");
+const DEFAULT_ORDER = orderOf(withoutNewer(DEFAULT_LAYOUT.sections));
+/** The orders in which nobody has moved "Added this week": the default, and a default order that was saved before the newer blocks. */
+const FRESH_NOT_MOVED = [orderOf(DEFAULT_LAYOUT.sections), `${DEFAULT_ORDER},fresh,under35`];
+
+const moveBefore = (sections: StorefrontLayout["sections"], id: LayoutSection, before: LayoutSection) => {
+  const moved = sections.filter((s) => s.id === id);
+  return sections.filter((s) => s.id !== id).flatMap((s) => (s.id === before ? [...moved, s] : [s]));
+};
 
 /**
- * The blocks as the home page shows them. With the flag "eventsBand" on, the events band (EventsBand.tsx) stands just above the product
- * grid as long as the blocks are in the default order. The server always sends a whole layout, saved or not, so the order is what tells
+ * The blocks as the home page shows them, as long as they are in the default order. With the flag "priceEntries" on, "Added this week"
+ * stands just above the series tiles and price entries, so the newest items come first. With the flag "eventsBand" on, the events band
+ * (EventsBand.tsx) stands just above the product grid. The server always sends a whole layout, saved or not, so the order is what tells
  * whether the owner chose it; an order of the owner's own is kept.
  */
 export function homeSections(sections: StorefrontLayout["sections"]): StorefrontLayout["sections"] {
-  if (!isOn("eventsBand") || orderOf(sections) !== DEFAULT_ORDER) return sections;
-  const band = sections.filter((s) => s.id === "events");
-  return sections.filter((s) => s.id !== "events").flatMap((s) => (s.id === "shop" ? [...band, s] : [s]));
+  let shown = sections;
+  if (isOn("priceEntries") && FRESH_NOT_MOVED.includes(orderOf(sections))) shown = moveBefore(shown, "fresh", "series");
+  if (isOn("eventsBand") && orderOf(withoutNewer(sections)) === DEFAULT_ORDER) shown = moveBefore(shown, "events", "shop");
+  return shown;
 }
 
 /** What each block is called in the admin. */
@@ -115,7 +122,9 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   },
   fresh: {
     name: "Added this week",
-    hint: "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on)",
+    hint: isOn("priceEntries")
+      ? "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on). It starts just above Shop by series"
+      : "A scrolling row of items to buy that were added in the last 7 days, or 14 (shows with four or more; only while the Added this week feature is on)",
   },
   shop: { name: "Product grid", hint: "The catalog itself; it can move but never hides" },
   sold: { name: "Recently sold", hint: 'Sold items, greyed, each with "Ask us to find one" (only shows once something has sold)' },
@@ -123,7 +132,7 @@ export const SECTION_LABELS: Record<LayoutSection, { name: string; hint: string 
   events: {
     name: "Meet us at the con",
     hint: isOn("eventsBand")
-      ? "How many events the shop has been at, the next one and your booth photos. The home page shows it just above the product grid until you change the order of the blocks here; hiding it hides it on every page"
+      ? "How many events the shop has been at, the next one and your booth photos. It starts just above the product grid; hiding it hides it on every page"
       : "Upcoming events; hiding it hides it on every page",
   },
 };

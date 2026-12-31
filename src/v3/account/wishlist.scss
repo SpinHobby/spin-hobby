@@ -9,3 +9,48 @@
     margin-right: 20px;
   }
 }
+
+.wishlist-filters {
+  margin-bottom: 12px;
+}
+
+// "Share" on the wishlist (ShareWishlist.tsx)
+.wishlist-share {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  p,
+  h3 {
+    margin: 0;
+  }
+}
+.wishlist-share__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.wishlist-share__notice {
+  min-height: 1.5em; // kept while empty, so the dialog does not jump
+  font-weight: 600;
+  &.is-error {
+    color: var(--red);
+  }
+}
+
+// the page a shared link opens (SharedWishlist.tsx)
+.wishlist-shared {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wishlist-note {
+  margin: 0;
+  white-space: pre-wrap; // the lines as they were typed
+  overflow-wrap: anywhere;
+}

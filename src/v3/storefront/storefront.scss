@@ -1319,6 +1319,13 @@ h1.sf-hero__eyebrow {
       color: var(--on-teal);
     }
   }
+  // flag "smallCardSeries": the series on one line of its own above the name
+  .sf-card__series {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 // ------------------------------------------------------------ catalog
@@ -6112,11 +6119,12 @@ html[data-shop-theme="manga"] .sf .sf-card__body {
 }
 
 // ---- home: "Weekly ranking" and "Just arrived"
-// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns.
+// When only one of the two lists has anything, it no longer stretches as five long rows across the page: its rows sit in columns,
+// as many as leave room for the product names.
 @media (min-width: 901px) {
   .sf .sf-duo > .sf-list-card:only-child {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     column-gap: 28px;
     .sf-list-card__head {
       grid-column: 1 / -1;
@@ -6843,9 +6851,9 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
         pointer-events: none;
       }
     }
-    // cart drawer
+    // cart drawer (backwards, not both: a finished animation that stays applied keeps the panel's glass from blurring the page)
     .sh-drawer {
-      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) both;
+      animation: lv-drawer-in var(--dur-sheet) var(--ease-spring-soft) backwards;
       &[data-state="closing"] {
         animation: lv-drawer-out var(--dur-exit) var(--ease-in) both;
         pointer-events: none;

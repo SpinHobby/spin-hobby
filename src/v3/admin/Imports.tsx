@@ -61,6 +61,8 @@ interface Draft {
     line?: string | null;
     /** What kind of product it is ("Prize Figure", "Plush"), worked out by Gleamshelf; none when it could not tell. */
     productType?: string | null;
+    /** What the main photo shows, in words, for screen readers and search engines: made by Gleamshelf from the title and series (none: not sent). */
+    altText?: string | null;
     /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
     cleanFrom?: CleanFrom | null;
   };
@@ -511,6 +513,10 @@ function DraftCard({
 }) {
   const [title, setTitle] = useState(draft.title);
   const [description, setDescription] = useState(draft.description ?? "");
+  const sentAlt = draft.details.altText ?? null;
+  const [altText, setAltText] = useState(sentAlt ?? "");
+  // Gleamshelf made the alt text from the title: a corrected title leaves the old words in it
+  const altIsOld = !!altText.trim() && altText === sentAlt && title.trim() !== draft.title.trim();
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? "");
   const [seriesName, setSeriesName] = useState(draft.series ?? "");
@@ -573,6 +579,7 @@ function DraftCard({
           // the website category, and a Square category of the same name so the till files it the same way
           name: title.trim(),
           description: description.trim() || null,
+          ...(sentAlt === null ? {} : { altText: altText.trim() || null }),
           categoryId: categoryId || null,
           category: tree.byId.get(categoryId)?.name ?? null,
           series: seriesName.trim() || null,
@@ -678,6 +685,19 @@ function DraftCard({
           <span className="ad-field__top">Description</span>
           <textarea className="sh-input" rows={4} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        {sentAlt !== null && (
+          <label className="ad-field">
+            <span className="ad-field__top">
+              Alt text <small className="ad-muted">the main photo in words, for screen readers</small>
+            </span>
+            <input className="sh-input" value={altText} maxLength={125} onChange={(e) => setAltText(e.target.value)} />
+          </label>
+        )}
+        {altIsOld && (
+          <div className="ad-muted ad-sm" role="status">
+            The alt text was written from the title before you changed it. Check that it still fits.
+          </div>
+        )}
         <div className="ad-imports__row">
           <label className="ad-field">
             <span className="ad-field__top">Category</span>
