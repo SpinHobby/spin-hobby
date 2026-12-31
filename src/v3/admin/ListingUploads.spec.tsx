@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
+import type { PhotoSide } from "../types";
+import { DEFAULT_SETTINGS } from "./data";
 import { ListingUploads } from "./ListingUploads";
 import type { Ctx } from "./Screens";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
+vi.mock("./preparePhoto", () => ({ preparePhoto: async (f: File) => f }));
 vi.mock("./inUse", () => ({ inUse: () => true, watchInUse: () => () => {} }));
 
 const SEARCH_NOTE = "web search is not answering, so it cannot look products up; photos to list wait until it is back";
@@ -21,6 +24,8 @@ const computer = (over: object = {}) => ({
   working: 0,
   ...over,
 });
+const ctx = (photo_max_side?: PhotoSide | null) =>
+  ({ flash: vi.fn(), data: { settings: { ...DEFAULT_SETTINGS, photo_max_side } } }) as unknown as Ctx;
 /** What the shop answers the next look with. */
 let workers: object[];
 let press: () => Promise<unknown>;
@@ -28,7 +33,7 @@ const pressed = () => vi.mocked(api).mock.calls.filter(([path]) => path === "/ad
 const looks = () => vi.mocked(api).mock.calls.filter(([path]) => path === "/admin/listing-jobs").length;
 
 const show = async () => {
-  render(<ListingUploads ctx={{ flash: vi.fn() } as unknown as Ctx} onChanged={() => {}} />);
+  render(<ListingUploads ctx={ctx()} onChanged={() => {}} />);
   await pass(0);
 };
 /** Lets time pass, at most 5 seconds at once: the screen is only drawn again after each step. */
@@ -149,7 +154,7 @@ describe("photos being worked on", () => {
   const onChanged = vi.fn();
 
   const showJobs = async () => {
-    render(<ListingUploads ctx={{ flash: vi.fn() } as unknown as Ctx} onChanged={onChanged} />);
+    render(<ListingUploads ctx={ctx()} onChanged={onChanged} />);
     await pass(0);
   };
 
@@ -239,5 +244,49 @@ describe("photos being worked on", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(waits.at(-1)).toBe("/admin/job-news?kind=listings");
     expect(answer).not.toBeNull();
+  });
+});
+
+describe("the photo size", () => {
+  const select = () => screen.getByLabelText<HTMLSelectElement>(/^Photo size/);
+  /** Opens the screen in a shop with this size, picks a photo, and leaves the options on screen. */
+  const pickPhoto = async (shopSide?: PhotoSide | null) => {
+    const { container } = render(<ListingUploads ctx={ctx(shopSide)} onChanged={() => {}} />);
+    await pass(0);
+    const files = [new File(["x"], "box.jpg", { type: "image/jpeg" })];
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files } });
+    await pass(0);
+  };
+  /** The options sent with the photos. */
+  const sent = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Send 1 photo/ }));
+    await pass(0);
+    const call = vi.mocked(api).mock.calls.find(([path, init]) => path === "/admin/listing-jobs" && init?.method === "POST")!;
+    return JSON.parse(String((call[1]!.body as FormData).get("options"))) as Record<string, unknown>;
+  };
+
+  it("is the shop's setting unless changed, and then nothing about it is sent", async () => {
+    await pickPhoto(3072);
+    expect(select().selectedOptions[0]!.text).toBe("Shop's setting (High, 3072 px)");
+    expect([...select().options].map((o) => o.value)).toEqual(["", "2048", "3072", "4096"]);
+    const options = await sent();
+    expect(options).toMatchObject({ mode: "product", enlarge: true });
+    expect(options).not.toHaveProperty("photoSide");
+  });
+
+  it("can be chosen for these photos, with what it costs", async () => {
+    await pickPhoto();
+    expect(select().selectedOptions[0]!.text).toBe("Shop's setting");
+    expect(screen.queryByText(/MB a photo/)).toBeNull();
+    fireEvent.change(select(), { target: { value: "4096" } });
+    expect(screen.getByText(/Up to 5 MB a photo/)).toBeTruthy();
+    expect((await sent()).photoSide).toBe(4096);
+  });
+
+  it("can go back to the shop's setting", async () => {
+    await pickPhoto(null);
+    fireEvent.change(select(), { target: { value: "2048" } });
+    fireEvent.change(select(), { target: { value: "" } });
+    expect(await sent()).not.toHaveProperty("photoSide");
   });
 });

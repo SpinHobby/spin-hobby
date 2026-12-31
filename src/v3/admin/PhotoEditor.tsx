@@ -20,9 +20,9 @@ export default function PhotoEditor({
 }: {
   url: string;
   folder: "products" | "slides";
-  /** The size the shop keeps product photos at: what the choice starts from. Null when there is no choice: a photo that only the website uses, or no size chosen yet. */
+  /** The size the shop keeps product photos at, or the one chosen for this draft: what the choice starts from. Null when there is no choice: a photo that only the website uses, or no size chosen yet. */
   shopSide: PhotoSide | null;
-  /** The photo is saved straight in Square, at the size picked. Any other goes there later, when the product does, at the shop's size. */
+  /** The photo is saved straight in Square, at the size picked. Any other goes there later, when the product does, at `shopSide`. */
   inSquare?: boolean;
   onDone: (result: GleamResult, maxSide: PhotoSide | null) => void;
   onCancel: () => void;
@@ -51,7 +51,7 @@ export default function PhotoEditor({
                 </option>
               ))}
             </select>
-            {!inSquare && side > shopSide && <span>In Square it is kept at {shopSide} px, the shop&apos;s photo size.</span>}
+            {!inSquare && side > shopSide && <span>In Square it will be kept at {shopSide} px.</span>}
           </label>,
           document.body,
         )}

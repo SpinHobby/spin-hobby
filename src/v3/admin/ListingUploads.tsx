@@ -7,6 +7,8 @@ import type { Ctx } from "./Screens";
 import { CleanPolishOptions } from "./CleanPolishOptions";
 import { useCleanPolish } from "./cleanPolish";
 import { useJobNews } from "./useJobNews";
+import { PHOTO_SIZES, shopPhotoSide } from "./photoSize";
+import type { PhotoSide } from "../types";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -87,6 +89,10 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
   const [clean, setClean] = useState(true);
   const [official, setOfficial] = useState(true);
   const [polish, setPolish] = useCleanPolish();
+  // null: the shop's own setting, and then nothing about the size is sent
+  const [photoSide, setPhotoSide] = useState<PhotoSide | null>(null);
+  const shopSize = PHOTO_SIZES.find((s) => s.side === shopPhotoSide(ctx.data.settings));
+  const size = PHOTO_SIZES.find((s) => s.side === photoSide);
   const [state, setState] = useState<Listing | null>(null);
   // the shop server could not be reached on the last look: said on screen (not just flashed once), and looked at again until it answers
   const [unreachable, setUnreachable] = useState(false);
@@ -150,7 +156,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
     try {
       const form = new FormData();
       for (const f of files) form.append("photos", f, f.name);
-      form.append("options", JSON.stringify({ mode, enlarge, clean, official, polish }));
+      form.append("options", JSON.stringify({ mode, enlarge, clean, official, polish, ...(photoSide ? { photoSide } : {}) }));
       const r = await api<{ queued: number }>("/admin/listing-jobs", { method: "POST", body: form });
       ctx.flash(
         worker
@@ -374,6 +380,22 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
             <label className="ad-check">
               <input type="checkbox" checked={enlarge} onChange={(e) => setEnlarge(e.target.checked)} /> Make the picture sharper and bigger{" "}
               <small className="ad-muted">(best quality, takes longer)</small>
+            </label>
+            <label className="ad-field ad-uploads__size">
+              <span className="ad-field__top">Photo size</span>
+              <select
+                className="sh-input"
+                value={photoSide ?? ""}
+                onChange={(e) => setPhotoSide(e.target.value ? (Number(e.target.value) as PhotoSide) : null)}
+              >
+                <option value="">Shop's setting{shopSize ? ` (${shopSize.name}, ${shopSize.side} px)` : ""}</option>
+                {PHOTO_SIZES.map((s) => (
+                  <option key={s.side} value={s.side}>
+                    {s.name} ({s.side} px)
+                  </option>
+                ))}
+              </select>
+              {size && <small className="ad-muted">{size.cost}. A smaller photo is never enlarged when it is added to Square.</small>}
             </label>
           </div>
           <div className="ad-imports__actions">

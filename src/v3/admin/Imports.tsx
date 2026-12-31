@@ -7,7 +7,7 @@ import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import { adminPhoto } from "../photo";
 import { conditionsFrom } from "../productConditions";
-import type { ShopCategory } from "../types";
+import type { PhotoSide, ShopCategory } from "../types";
 import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { shopPhotoSide } from "./photoSize";
@@ -71,6 +71,8 @@ interface Draft {
     /** The item's condition and its box's: the shop's own value ("new"), or Gleamshelf's word when the shop has none for it ("Minor wear"). */
     condition?: string | null;
     boxCondition?: string | null;
+    /** The photo size chosen when its photo was sent; none: the shop's setting. */
+    photoSide?: PhotoSide;
     /** What the main photo shows, in words, for screen readers and search engines: made by Gleamshelf from the title and series (none: not sent). */
     altText?: string | null;
     /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
@@ -670,7 +672,7 @@ function DraftCard({
           <DraftPhotos
             draftId={draft.id}
             // without Square the draft becomes a product of our database only
-            shopSide={ctx.data.readiness?.appAndLocationConnected ? shopPhotoSide(ctx.data.settings) : null}
+            shopSide={ctx.data.readiness?.appAndLocationConnected ? (draft.details.photoSide ?? shopPhotoSide(ctx.data.settings)) : null}
             onEdited={(d) => onEdited(d as Draft)}
             offered={offered}
             picks={currentPicks}
