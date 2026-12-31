@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { inUse } from "./inUse";
 import { api } from "../../lib/api";
 import { preparePhoto } from "./preparePhoto";
@@ -93,6 +93,7 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
   const [photoSide, setPhotoSide] = useState<PhotoSide | null>(null);
   const shopSize = PHOTO_SIZES.find((s) => s.side === shopPhotoSide(ctx.data.settings));
   const size = PHOTO_SIZES.find((s) => s.side === photoSide);
+  const sizeId = useId();
   const [state, setState] = useState<Listing | null>(null);
   // the shop server could not be reached on the last look: said on screen (not just flashed once), and looked at again until it answers
   const [unreachable, setUnreachable] = useState(false);
@@ -381,10 +382,14 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
               <input type="checkbox" checked={enlarge} onChange={(e) => setEnlarge(e.target.checked)} /> Make the picture sharper and bigger{" "}
               <small className="ad-muted">(best quality, takes longer)</small>
             </label>
-            <label className="ad-field ad-uploads__size">
-              <span className="ad-field__top">Photo size</span>
+            <div className="ad-field ad-uploads__size">
+              <label className="ad-field__top" htmlFor={sizeId}>
+                Photo size
+              </label>
               <select
+                id={sizeId}
                 className="sh-input"
+                aria-describedby={size ? `${sizeId}-cost` : undefined}
                 value={photoSide ?? ""}
                 onChange={(e) => setPhotoSide(e.target.value ? (Number(e.target.value) as PhotoSide) : null)}
               >
@@ -395,8 +400,12 @@ export function ListingUploads({ ctx, onChanged }: { ctx: Ctx; onChanged: () => 
                   </option>
                 ))}
               </select>
-              {size && <small className="ad-muted">{size.cost}. A smaller photo is never enlarged when it is added to Square.</small>}
-            </label>
+              {size && (
+                <small id={`${sizeId}-cost`} className="ad-muted">
+                  {size.cost}. A smaller photo is never enlarged when it is added to Square.
+                </small>
+              )}
+            </div>
           </div>
           <div className="ad-imports__actions">
             <button type="button" className="sh-btn" onClick={send} disabled={sending || preparing}>

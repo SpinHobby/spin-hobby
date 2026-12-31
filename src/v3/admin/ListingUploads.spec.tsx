@@ -248,7 +248,7 @@ describe("photos being worked on", () => {
 });
 
 describe("the photo size", () => {
-  const select = () => screen.getByLabelText<HTMLSelectElement>(/^Photo size/);
+  const select = () => screen.getByLabelText<HTMLSelectElement>("Photo size");
   /** Opens the screen in a shop with this size, picks a photo, and leaves the options on screen. */
   const pickPhoto = async (shopSide?: PhotoSide | null) => {
     const { container } = render(<ListingUploads ctx={ctx(shopSide)} onChanged={() => {}} />);
@@ -278,8 +278,11 @@ describe("the photo size", () => {
     await pickPhoto();
     expect(select().selectedOptions[0]!.text).toBe("Shop's setting");
     expect(screen.queryByText(/MB a photo/)).toBeNull();
+    expect(select().hasAttribute("aria-describedby")).toBe(false);
     fireEvent.change(select(), { target: { value: "4096" } });
-    expect(screen.getByText(/Up to 5 MB a photo/)).toBeTruthy();
+    // the note describes the field; it is not part of its name
+    expect(select().getAttribute("aria-describedby")).toBe(screen.getByText(/Up to 5 MB a photo/).id);
+    expect(select().labels![0]!.textContent).toBe("Photo size");
     expect((await sent()).photoSide).toBe(4096);
   });
 
