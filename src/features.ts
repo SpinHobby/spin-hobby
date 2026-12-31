@@ -32,8 +32,8 @@ const FEATURES = {
    *  testing, not on the live site yet. The server has its own switch too (SHOP_ASSISTANT). */
   shopAssistant: { local: true, staging: true, production: false },
   /** Checkout's new words for shoppers: the US duties note near the total, the line under a discount code that costs the order its free
-   *  shipping, and the order's status and details (items, money, address, delivery) on the confirmation page after paying. On staging
-   *  for testing; waiting for the owner to approve the duties wording for the live site.
+   *  shipping, and the order's status and details (items, money, address, delivery) on the confirmation page after paying. On
+   *  everywhere: the owner turned it on for the live site on Dec 30, 2026.
    *  (The postal code and province check is a tax fix and is on everywhere, flag or not.) */
   checkoutTruth: { local: true, staging: true, production: true },
   /** Admin > Avatar: the shop's live avatar (Gleamshelf's Avatar mode: voice, OBS stage, AI assistant, product videos, the website's
