@@ -33,7 +33,7 @@ export function AlreadyListedCard({
   ctx,
   onDone,
 }: {
-  draft: { id: string; title: string; imageUrl: string | null; beingMade?: boolean };
+  draft: { id: string; title: string; imageUrl: string | null; beingMade?: boolean; waitingJobId?: string | null };
   mark: AlreadyListedMark;
   /** The marked listings the shop still has (more than one when they share a barcode). */
   listed: Listed[];
@@ -71,6 +71,8 @@ export function AlreadyListedCard({
       { fullDraft: true },
       () => "Sent to the photo computer: the full draft replaces this one when it is made.",
     );
+  const waiting = draft.waitingJobId;
+  const cancelFull = () => send(`/admin/listing-jobs/${waiting}/cancel`, {}, () => "Cancelled: the full draft will not be made.");
   const stopped = busy || !!draft.beingMade;
   return (
     <section className="ad-card ad-imports__card" id={`draft-${draft.id}`}>
@@ -113,8 +115,16 @@ export function AlreadyListedCard({
           ))}
         </div>
         {draft.beingMade && (
-          <div className="ad-muted ad-sm" role="status">
-            The photo computer is making the full draft. It replaces this one when it is done.
+          <div className="ad-imports__actions">
+            <span className="ad-muted ad-sm" role="status">
+              {waiting ? "Waiting for the photo computer to make the full draft." : "The photo computer is making the full draft."} It
+              replaces this one when it is done.
+            </span>
+            {waiting && (
+              <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" disabled={busy} onClick={() => void cancelFull()}>
+                Cancel the full draft
+              </button>
+            )}
           </div>
         )}
         <div className="ad-imports__actions">

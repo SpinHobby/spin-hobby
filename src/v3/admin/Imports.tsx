@@ -54,6 +54,8 @@ interface Draft {
   matches?: ProductMatch[];
   /** Sent to the photo computer to be made again, and not back yet. */
   beingMade?: boolean;
+  /** That job's id while the photo computer has not taken it, to cancel it with. */
+  waitingJobId?: string | null;
   receivedAt?: string;
   /** Only what this page reads: a field added here must also leave the server's list of what it does not send (imports.service.ts). */
   details: {

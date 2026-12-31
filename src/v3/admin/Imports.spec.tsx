@@ -363,9 +363,18 @@ describe("a draft of something the shop already lists", () => {
     await waitFor(() => expect(sentTo("/admin/listing-jobs/drafts/draft-1")).toEqual([{ fullDraft: true }]));
     cleanup();
     await open({ beingMade: true });
-    expect(screen.getByRole("status").textContent).toMatch(/making the full draft/);
+    expect(screen.getByRole("status").textContent).toMatch(/is making the full draft/);
     expect(fullDraft().disabled).toBe(true);
     expect(adds()[0].disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Cancel the full draft" })).toBeNull();
+  });
+
+  it("can cancel the full draft while it waits for the photo computer", async () => {
+    await open({ beingMade: true, waitingJobId: "job-1" });
+    expect(screen.getByRole("status").textContent).toMatch(/Waiting for the photo computer/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel the full draft" }));
+    await waitFor(() => expect(sentTo("/admin/listing-jobs/job-1/cancel")).toEqual([{}]));
+    await waitFor(() => expect(ctx.flash).toHaveBeenCalledWith(expect.stringMatching(/^Cancelled/)));
   });
 
   it("offers each listing that shares the barcode, and says what the box matched by", async () => {
