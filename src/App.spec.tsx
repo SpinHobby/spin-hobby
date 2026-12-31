@@ -58,15 +58,18 @@ it("thanks the buyer on a reload of the confirmation while the shop's server doe
   expect(document.title).toBe("Order confirmed | Spin Hobby");
 });
 
-it("keeps every other page, and the confirmation without its details card, waiting for the settings", async () => {
-  const checkout = open("/checkout");
+// the settings let through at the end show that they were what held the page back
+it.each([
+  ["the checkout", "/checkout", true],
+  ["a confirmation address without an order", "/checkout/success", true],
+  ["the confirmation without its details card", "/checkout/success?order=149", false],
+])("keeps %s waiting for the settings", async (_page, path, truth) => {
+  flags.checkoutTruth = truth;
+  open(path);
   await new Promise((r) => setTimeout(r, 200));
-  expect(screen.queryByRole("heading")).toBeNull();
-  checkout.unmount();
-  flags.checkoutTruth = false;
-  open("/checkout/success?order=149");
-  await new Promise((r) => setTimeout(r, 200));
-  expect(screen.queryByRole("heading")).toBeNull();
+  expect(screen.queryAllByRole("heading")).toHaveLength(0);
+  answerSettings({});
+  expect(await screen.findAllByRole("heading", undefined, WAIT)).not.toHaveLength(0);
 });
 
 it("still shows the closed shop's page in its place once the settings say so", async () => {

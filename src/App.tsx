@@ -117,8 +117,9 @@ function GatedApp() {
   const [config, setConfig] = useState<StoreConfig | null | undefined>(undefined);
   // A paid order's thank-you never waits for the settings: with the shop's server away, a reload still says that the order went through.
   // (With the details card of the checkoutTruth flag; a closed shop still shows its own page once the settings say so.)
-  const { pathname } = useLocation();
-  const thankYou = isOn("checkoutTruth") && pathname.startsWith("/checkout/success");
+  const { pathname, search } = useLocation();
+  const thankYou =
+    isOn("checkoutTruth") && pathname.startsWith("/checkout/success") && Number(new URLSearchParams(search).get("order")) > 0;
 
   useEffect(() => {
     // with the page's own data, asked for at the same time rather than once the settings have answered
