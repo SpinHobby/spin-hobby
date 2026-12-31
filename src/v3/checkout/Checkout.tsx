@@ -317,11 +317,11 @@ export default function Checkout() {
   /** Apple Pay, Google Pay or Afterpay, when Square offers them to this shopper. */
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
   const [bill, setBill] = useState<Address>(EMPTY_ADDRESS);
-  const [touched, setTouched] = useState(false); // a payment attempt: show every problem
+  const [touched, setTouched] = useState(false); // a payment was tried: the keyboard is kept somewhere sensible
   // the boxes the last press of Pay stopped at, each until it is corrected: what the summary by the Pay button lists
   const [stoppedAt, setStoppedAt] = useState<string[]>([]);
-  const [blurred, setBlurred] = useState<Set<string>>(new Set()); // fields the shopper has left: show their problems
-  const leave = (field: string) => setBlurred((b) => (b.has(field) ? b : new Set(b).add(field)));
+  const [blurred, setBlurred] = useState<Set<string>>(new Set()); // boxes (by id) the shopper left, or a press of Pay stopped at: show their problems
+  const leave = (...ids: string[]) => setBlurred((b) => (ids.every((id) => b.has(id)) ? b : new Set([...b, ...ids])));
   const [payError, setPayError] = useState("");
   // late: the payment check recorded an earlier payment of this tab; left: the other lines still in the cart, still being checked
   // (another payment of the tab holds them) or not paid yet
@@ -679,7 +679,9 @@ export default function Checkout() {
   const stopForDetails = () => {
     const first = problems[0];
     if (!first) return setPayError("Complete your details first.");
-    setStoppedAt(problems.map((p) => p.id));
+    const ids = problems.map((p) => p.id);
+    setStoppedAt(ids);
+    leave(...ids);
     window.setTimeout(() => goToField(first.id), 0);
   };
 
@@ -1193,9 +1195,7 @@ export default function Checkout() {
   const regions = ship.country === "CA" ? PROVINCES : STATES;
   const show = (errs: Partial<Record<keyof Address, string>>, prefix: string, k: keyof Address) =>
     // a postal code that isn't in the province chosen shows as soon as it's typed (RegionNote says why)
-    touched || blurred.has(`${prefix}.${k}`) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill))
-      ? errs[k]
-      : undefined;
+    blurred.has(fieldId(prefix, k)) || (k === "postalCode" && regionMismatch(prefix === "shipping" ? ship : bill)) ? errs[k] : undefined;
   // a quote that could price nothing (the one item left was refused) has no totals to show: its zeros are nobody's price
   const totals = quote?.lines.length ? quote : null;
   // free shipping is judged on the goods after any discount (as the server prices it)
@@ -1324,7 +1324,7 @@ export default function Checkout() {
                   id={fieldId("contact", "email")}
                   label="Email"
                   className="co-c3"
-                  error={(touched || blurred.has("email")) && !emailOk ? "Enter a valid email" : undefined}
+                  error={blurred.has(fieldId("contact", "email")) && !emailOk ? "Enter a valid email" : undefined}
                   required
                 >
                   <input
@@ -1333,7 +1333,7 @@ export default function Checkout() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    onBlur={() => leave("email")}
+                    onBlur={() => leave(fieldId("contact", "email"))}
                     placeholder="you@example.com"
                   />
                 </Field>
@@ -1360,7 +1360,7 @@ export default function Checkout() {
                         aria-label="Phone number after +1"
                         value={ship.phone}
                         onChange={(e) => setShip({ ...ship, phone: localPhone(e.target.value) })}
-                        onBlur={() => leave("shipping.phone")}
+                        onBlur={() => leave(fieldId("shipping", "phone"))}
                       />
                     </div>
                   )}
@@ -1389,14 +1389,14 @@ export default function Checkout() {
                   value={ship}
                   onChange={(patch) => setShip({ ...ship, ...patch })}
                   errors={(k) => show(shipErrors, "shipping", k)}
-                  onBlur={(k) => leave(`shipping.${k}`)}
+                  onBlur={(k) => leave(fieldId("shipping", k))}
                 />
               ) : (
                 <AddressForm
                   value={ship}
                   onChange={setShip}
                   errors={(k) => show(shipErrors, "shipping", k)}
-                  onBlur={(k) => leave(`shipping.${k}`)}
+                  onBlur={(k) => leave(fieldId("shipping", k))}
                   regions={regions}
                   prefix="shipping"
                   phone={false}
@@ -1594,7 +1594,7 @@ export default function Checkout() {
                   value={bill}
                   onChange={setBill}
                   errors={(k) => show(billErrors, "billing", k)}
-                  onBlur={(k) => leave(`billing.${k}`)}
+                  onBlur={(k) => leave(fieldId("billing", k))}
                   regions={bill.country === "CA" ? PROVINCES : STATES}
                   prefix="billing"
                   phone={false}
