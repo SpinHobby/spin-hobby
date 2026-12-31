@@ -8,6 +8,7 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { adminPhoto } from "../photo";
 import { conditionsFrom } from "../productConditions";
 import type { PhotoSide, ShopCategory } from "../types";
+import { AlreadyListedCard, type AlreadyListedMark } from "./AlreadyListedCard";
 import { ConditionFields } from "./ConditionFields";
 import { DraftPhotos, type CleanFrom } from "./DraftPhotos";
 import { shopPhotoSide } from "./photoSize";
@@ -16,6 +17,7 @@ import { useBackgrounds, type Background } from "./photoBackgrounds";
 import { ListingUploads } from "./ListingUploads";
 import { preparePhoto } from "./preparePhoto";
 import { priceFromTag } from "./priceTag";
+import { RejectDraft } from "./RejectDraft";
 import { SeriesSelect } from "./SeriesSelect";
 import { findSeries, similarSeries, useSeriesList } from "./seriesList";
 import type { Ctx } from "./Screens";
@@ -50,6 +52,10 @@ interface Draft {
   cutoutUrl?: string | null;
   photos?: OfferedPhoto[];
   matches?: ProductMatch[];
+  /** Sent to the photo computer to be made again, and not back yet. */
+  beingMade?: boolean;
+  /** That job's id while the photo computer has not taken it, to cancel it with. */
+  waitingJobId?: string | null;
   receivedAt?: string;
   /** Only what this page reads: a field added here must also leave the server's list of what it does not send (imports.service.ts). */
   details: {
@@ -77,6 +83,8 @@ interface Draft {
     altText?: string | null;
     /** Where the clean photo came from: drawn by Gleamshelf's model, the maker's own photo, a shop's photo, your box photo or a base photo (null: not said). */
     cleanFrom?: CleanFrom | null;
+    /** The shop already lists this product, so the photo computer made no full draft; its listings are first in `matches`. */
+    alreadyListed?: AlreadyListedMark | null;
   };
 }
 interface ProductMatch {
@@ -507,7 +515,17 @@ function TryAgainWithBasePhotos({ draftId, ctx }: { draftId: string; ctx: Ctx })
   );
 }
 
-function DraftCard({
+type DraftCardProps = Parameters<typeof FullDraftCard>[0];
+/** A draft to review; one of a product the shop already lists is shown as that listing instead. */
+function DraftCard(props: DraftCardProps) {
+  const { draft, ctx, onDone } = props;
+  const mark = draft.details.alreadyListed;
+  if (!mark) return <FullDraftCard {...props} />;
+  const listed = (draft.matches ?? []).filter((m) => mark.productIds.includes(m.id));
+  return <AlreadyListedCard draft={draft} mark={mark} listed={listed} ctx={ctx} onDone={onDone} />;
+}
+
+function FullDraftCard({
   draft,
   series,
   shopBackground,
@@ -648,22 +666,6 @@ function DraftCard({
       setBusy(false);
     }
   };
-  // Reject asks for a reason on the card: window.prompt is blocked in some browsers ("prompt() is not supported"), so Reject did nothing (2026-11-20)
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
-  const reject = async () => {
-    setBusy(true);
-    try {
-      await api(`/admin/imports/${draft.id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() || null }) });
-      setRejecting(false);
-      onDone();
-    } catch (e) {
-      ctx.flash(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const shown = (k: string) => (touched ? errors[k] : undefined);
   return (
     <section className="ad-card ad-imports__card" id={`draft-${draft.id}`}>
@@ -872,31 +874,7 @@ function DraftCard({
           <button type="button" className="sh-btn ad-add-btn" onClick={add} disabled={busy}>
             {progress ? (progress.pct >= 100 ? "Added ✓" : `Adding… ${Math.round(progress.pct)}%`) : busy ? "Working…" : "Add to the shop"}
           </button>
-          {rejecting ? (
-            <>
-              <input
-                className="sh-input"
-                placeholder="Why reject it? (optional)"
-                value={reason}
-                autoFocus
-                onChange={(e) => setReason(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void reject();
-                  if (e.key === "Escape") setRejecting(false);
-                }}
-              />
-              <button type="button" className="sh-btn ad-btn-sm" onClick={() => void reject()} disabled={busy}>
-                Confirm reject
-              </button>
-              <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(false)} disabled={busy}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button type="button" className="sh-btn sh-btn--ghost ad-btn-sm" onClick={() => setRejecting(true)} disabled={busy}>
-              Reject
-            </button>
-          )}
+          <RejectDraft draftId={draft.id} ctx={ctx} busy={busy} onBusy={setBusy} onDone={onDone} />
         </div>
       </div>
     </section>
