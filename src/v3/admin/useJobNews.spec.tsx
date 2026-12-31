@@ -232,4 +232,12 @@ describe("the Gleamshelf computers", () => {
     expect(result.current).toEqual([PC]);
     expect(paths()).toEqual(["/admin/listing-jobs/workers", "/admin/listing-jobs/workers"]);
   });
+
+  it("are none, not still loading, when the first request fails for another reason than an older server", async () => {
+    asked.mockRejectedValue(Object.assign(new Error("Something went wrong."), { status: 500 }));
+    const { result } = renderHook(() => useGleamshelfComputers());
+    await pass(0);
+    expect(result.current).toEqual([]);
+    expect(paths()).toEqual(["/admin/listing-jobs/workers"]);
+  });
 });
