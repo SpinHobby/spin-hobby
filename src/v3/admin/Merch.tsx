@@ -49,7 +49,8 @@ export function PhotoUploader({
   framing,
 }: {
   urls: string[];
-  onChange: (urls: string[]) => void;
+  /** `edited`: the photo that was edited, and the new one now in its place. */
+  onChange: (urls: string[], edited?: { from: string; to: string }) => void;
   folder?: "products" | "slides";
   /** The size the shop keeps product photos at in Square; null for a product that is only in our database (homepage slides have their own). */
   shopSide?: PhotoSide | null;
@@ -84,7 +85,10 @@ export function PhotoUploader({
     try {
       const prepared = await preparedFromBlob(result.blob, result.width, result.height);
       const url = await uploadPrepared(prepared, folder);
-      onChange(urls.map((u, k) => (k === index ? url : u)));
+      onChange(
+        urls.map((u, k) => (k === index ? url : u)),
+        { from: urls[index]!, to: url },
+      );
       setNote(madeSmallerNote(prepared));
     } catch (e) {
       setError(errMsg(e));
