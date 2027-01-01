@@ -186,4 +186,17 @@ describe("an error in the email forms", () => {
     expect(email().hasAttribute("aria-describedby")).toBe(false);
     expect(email().hasAttribute("aria-invalid")).toBe(false);
   });
+
+  it("is a new alert each time the form is sent with nothing ticked, so it is read out again", () => {
+    refuse("", 500);
+    show();
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    save();
+    const first = screen.getByRole("alert");
+    save();
+    const second = screen.getByRole("alert");
+    expect(second === first).toBe(false);
+    expect(second.textContent).toBe("Tick at least one.");
+    expect(screen.getByRole("group").getAttribute("aria-describedby")).toBe(second.id);
+  });
 });

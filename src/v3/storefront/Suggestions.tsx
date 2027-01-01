@@ -136,6 +136,8 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
   const [error, setError] = useState("");
   /** What the error is about, when it is something in the form. */
   const [wrong, setWrong] = useState<"email" | "ticks" | null>(null);
+  /** Times sent with nothing ticked. Each is a new alert, as the same words in the same one are not read out again. */
+  const [unticked, setUnticked] = useState(0);
   const errorId = useId();
   useEffect(() => {
     setState("idle");
@@ -153,6 +155,7 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
     const follows = chosen([...preorders, ...arrivals]);
     if (!follows.length) {
       setWrong("ticks");
+      setUnticked((n) => n + 1);
       return setError("Tick at least one.");
     }
     setState("busy");
@@ -252,7 +255,7 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
         </button>
       </div>
       {error && (
-        <span id={errorId} className="sf-error" role="alert">
+        <span key={unticked} id={errorId} className="sf-error" role="alert">
           {error}
         </span>
       )}
