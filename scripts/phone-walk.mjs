@@ -161,13 +161,7 @@ async function walk(name, width) {
   const context = await browser.newContext(profile(width));
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) =>
-    errors.push(
-      String(e.stack ?? e)
-        .replace(/\s+/g, " ")
-        .slice(0, 400),
-    ),
-  );
+  page.on("pageerror", (e) => errors.push(`${e.name}: ${e.message} ${e.stack ?? ""}`.replace(/\s+/g, " ").slice(0, 400)));
   const result = { page: name, width, findings: [], numbers: {} };
   const note = (found, where) => {
     for (const f of found)
@@ -229,6 +223,7 @@ async function walk(name, width) {
         "end",
       );
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await page.waitForTimeout(700); // the header slides back in
     }
     for (let i = 0; i < 45; i++) {
       await page.keyboard.press("Tab");

@@ -103,6 +103,10 @@
 
 // every tab of the account on a phone: no word under 12 px, and what the keyboard moves to stops clear of the bar at the top
 @media (max-width: 640px) {
+  // iOS brings a text field into view by the page's own margins, not the field's
+  :root:has(.ui-panel) {
+    scroll-padding-top: 72px; // the bar at the top (--ui-bar-h, 64px) and a little air
+  }
   .ui-panel .ui-content {
     .sh-badge,
     .ui-field__top small,
