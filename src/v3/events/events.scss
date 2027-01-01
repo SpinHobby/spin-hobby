@@ -227,3 +227,15 @@
     transition: none;
   }
 }
+
+// phones: no word under 12 px, and the way back is 24 px to touch
+@media (max-width: 640px) {
+  .ev-day__m {
+    font-size: 12px;
+  }
+  .ev-back {
+    display: inline-block;
+    padding-block: 4px;
+    margin-block: -4px;
+  }
+}
