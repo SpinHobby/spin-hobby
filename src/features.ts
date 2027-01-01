@@ -231,6 +231,10 @@ const FEATURES = {
    *  Needs the server that has /notes, with its own switch on too (WISHLIST_NOTES). On staging for testing, not on the live site until
    *  the owner says. */
   wishlistNotes: { local: true, staging: true, production: false },
+  /** The contact form on /support: the topic buttons open it instead of the visitor's mail app, and "Email us" in the answers there, the
+   *  order status page and products without a price lead to it. The server takes messages only while its own switch is on too
+   *  (CONTACT_FORM). On staging for testing, not on the live site until the owner approves the words. */
+  contactForm: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
