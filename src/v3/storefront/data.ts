@@ -298,6 +298,20 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
   };
 }
 
+/**
+ * For a list that came back empty with sold-out items hidden: how many pieces the same question finds among the sold ones, so the page can
+ * say they have sold. Asked only while `enabled`. Close spellings are not counted: a mistyped search needs its spelling help instead.
+ */
+export function useSoldCount(filters: Filters, enabled: boolean) {
+  const query = useMemo(() => {
+    const q = toQuery({ ...filters, avail: { "In stock": false, "Pre-order": false, "Sold out": true } }, null);
+    q.set("limit", "1");
+    return q.toString();
+  }, [filters]);
+  const sold = useQuery({ queryKey: ["products", "sold-count", query], queryFn: () => api<ProductPage>(`/products?${query}`), enabled });
+  return { count: enabled && sold.data && !sold.data.closeMatches ? sold.data.total : 0, loading: enabled && sold.isPending };
+}
+
 // ---------------------------------------------------------------- cart
 export interface CartLine {
   variationId: string;

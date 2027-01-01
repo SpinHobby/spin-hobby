@@ -68,6 +68,7 @@ import {
   BUY_NOW_PATH,
   useCart,
   useProducts,
+  useSoldCount,
   isPlainHome,
   NO_FILTERS,
   useStorefront,
@@ -489,6 +490,20 @@ export default function Storefront() {
   const results = useProducts(wishOnly ? wishFilters : filters, wishOnly ? wishlist.list : null);
   /** The saved list itself is still on its way from the account, so nothing can be said about it yet. */
   const wishWaiting = wishOnly && !wishlist.loaded;
+
+  // Nothing to buy here: the pieces may all have sold, which the shop hides unless asked. Not on the Sale and Pre-Orders pages, which say
+  // why they are empty, nor once the shopper has changed the availability boxes.
+  const sold = useSoldCount(
+    filters,
+    !productId &&
+      !wishOnly &&
+      !results.loading &&
+      !results.error &&
+      results.items.length === 0 &&
+      filters.nav !== "Sale" &&
+      filters.nav !== "Pre-Orders" &&
+      AVAIL.every((a) => filters.avail[a.name] === DEFAULT_AVAIL[a.name]),
+  );
 
   // the server's own name for the series, there even when every piece has sold; the last list stays on screen while a new one loads,
   // so its name counts only for this address
@@ -1170,7 +1185,7 @@ export default function Storefront() {
           </p>
         )}
 
-        {((results.loading || wishWaiting) && !results.items.length) || (swapping && swap.phase === "slow") ? (
+        {((results.loading || wishWaiting || sold.loading) && !results.items.length) || (swapping && swap.phase === "slow") ? (
           <div
             className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`}
             aria-busy="true"
@@ -1197,6 +1212,17 @@ export default function Storefront() {
             <a className="sh-btn sh-btn--gold" href={DISCORD_URL} target="_blank" rel="noreferrer">
               Join the Discord
             </a>
+          </div>
+        ) : sold.count > 0 ? (
+          <div className="sf-empty">
+            <strong>{sold.count === 1 ? "This piece has sold" : `All ${sold.count} pieces here have sold`}</strong>
+            <span>Most of our stock is one of a kind. You can still see them and ask to be told if one comes back.</span>
+            <button type="button" className="sh-btn" onClick={() => setFilters((f) => ({ ...f, avail: { ...f.avail, "Sold out": true } }))}>
+              Show sold pieces
+            </button>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
+              See the whole shop
+            </button>
           </div>
         ) : results.items.length === 0 && filters.query.trim() && !wishOnly ? (
           <SearchEmpty

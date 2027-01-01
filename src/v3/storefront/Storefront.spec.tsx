@@ -206,3 +206,51 @@ describe("the shop's list when a later request fails", () => {
     expect((await within(grid).findAllByRole("link", { name: /Miku Plush/ }, SOON)).length).toBeGreaterThan(0);
   });
 });
+
+describe("a list whose pieces have all sold", () => {
+  const SOLD = [1, 2, 3, 4].map((n) => product(`sold-${n}`, `Sold Figure ${n}`, { status: "out", stockCount: 0 }));
+  /** Nothing to buy; the sold pieces come when sold ones are asked for. */
+  const allSold =
+    (sold: Product[], more: object = {}) =>
+    (q: URLSearchParams) =>
+      (q.get("status") ?? "out").includes("out") ? page(sold.slice(0, Number(q.get("limit"))), { total: sold.length, ...more }) : page([]);
+  const soldCounts = () => lists().filter((q) => q.get("status") === "out,closed");
+
+  it("says so on a series page, and shows them in one press", async () => {
+    answer = allSold(SOLD);
+    open("/series/re-zero");
+    await screen.findByText("All 4 pieces here have sold", {}, SOON);
+    expect(soldCounts().map((q) => Object.fromEntries(q))).toEqual([
+      { limit: "1", sort: "featured", status: "out,closed", series: "re-zero" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Show sold pieces" }));
+    expect((await screen.findAllByRole("link", { name: /Sold Figure 4/ }, SOON)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("All 4 pieces here have sold")).toBeNull();
+  });
+
+  it("says so for a search of a sold piece, and keeps the spelling help for a mistyped one", async () => {
+    answer = allSold(SOLD.slice(0, 1));
+    open("/?q=sold+figure+1");
+    await screen.findByText("This piece has sold", {}, SOON);
+    cleanup();
+    queryClient.clear();
+
+    answer = allSold(SOLD.slice(0, 1), { closeMatches: true });
+    open("/?q=sould+figure+1");
+    await screen.findByText("No results for “sould figure 1”", {}, SOON);
+    expect(screen.queryByText("This piece has sold")).toBeNull();
+  });
+
+  it("says nothing matches when there are no sold ones either", async () => {
+    answer = () => page([]);
+    open("/series/re-zero");
+    await screen.findByText("Nothing matches these filters", {}, SOON);
+    expect(soldCounts()).toHaveLength(1);
+  });
+
+  it("asks nothing more for a list with products", async () => {
+    open("/figures");
+    expect((await screen.findAllByRole("link", { name: /Rem Figure/ }, SOON)).length).toBeGreaterThan(0);
+    expect(soldCounts()).toHaveLength(0);
+  });
+});
