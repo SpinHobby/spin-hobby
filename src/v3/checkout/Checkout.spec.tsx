@@ -166,7 +166,7 @@ function fakeShop(provider: Provider = "test") {
     sent: [] as { method: string; path: string; body: unknown }[],
     quoteStatus: 200,
     /** Settings of the shop beside the usual ones (an offer of local pickup). */
-    settings: {} as { pickupInstructions?: string },
+    settings: {} as { pickupInstructions?: string; freeShippingThresholdCents?: number },
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
@@ -1616,6 +1616,21 @@ describe("Checkout, with a free-shipping code", () => {
     fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(rows()).toEqual(before));
     screen.getByText("Add $25.00 CAD more for free shipping.");
+  });
+
+  it("promises free shipping only by the code when the shop offers none (an amount of 0)", async () => {
+    const shop = shopWithCode();
+    const priced = shop.quote;
+    shop.quote = (asked) => ({ ...priced(asked), shippingLive: true });
+    shop.settings = { freeShippingThresholdCents: 0 };
+    open();
+    await payable();
+    expect(rows()).toContainEqual(["Shipping (Standard)", "$8.99 CAD"]);
+    expect(document.body.textContent).not.toMatch(/unlocked|free standard shipping|more for free|cheapest courier is free/);
+    await apply();
+    expect(rows()).toContainEqual(["Shipping (Standard)", "Free"]);
+    screen.getByText("Your code gives you free standard shipping");
+    screen.getByText(/^The cheapest courier is free on this order/);
   });
 
   const FOR_PICKUP = "That code is for free shipping, and pickup is already free.";

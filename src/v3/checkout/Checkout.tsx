@@ -1271,6 +1271,7 @@ export default function Checkout() {
   const shipOk = Object.keys(shipErrors).length === 0;
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
   const threshold = config?.freeShippingThresholdCents ?? 7500;
+  const offersFree = threshold > 0; // 0: the shop offers no free shipping, so only a code gives it
   const subtotal = totals?.subtotalCents ?? cart.subtotal;
   const totalLabel = totals ? price(totals.totalCents) : "—";
 
@@ -1520,7 +1521,7 @@ export default function Checkout() {
                 <p className="co-note">Enter your postal code to see couriers and delivery times for your address.</p>
               )}
               {!pickup && freeLeft > 0 && <p className="co-note">Add {price(freeLeft)} more for free shipping.</p>}
-              {!pickup && quote?.shippingLive && freeLeft === 0 && options.length > 1 && (
+              {!pickup && quote?.shippingLive && (freeByCode || (offersFree && freeLeft === 0)) && options.length > 1 && (
                 <p className="co-note">The cheapest courier is free on this order; faster ones cost only the difference.</p>
               )}
               <GiftFields value={gift} onChange={setGift} />
@@ -1769,22 +1770,24 @@ export default function Checkout() {
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}
-              <div className="co-meter" hidden={pickup}>
-                <span>
-                  {goods >= threshold ? (
-                    <b>You've unlocked free standard shipping 🎉</b>
-                  ) : freeByCode ? (
-                    <b>Your code gives you free standard shipping</b>
-                  ) : (
-                    <>
-                      Add <b>{price(threshold - goods)}</b> more for free standard shipping
-                    </>
-                  )}
-                </span>
-                <div className="co-meter__bar">
-                  <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
+              {(offersFree || freeByCode) && (
+                <div className="co-meter" hidden={pickup}>
+                  <span>
+                    {offersFree && goods >= threshold ? (
+                      <b>You've unlocked free standard shipping 🎉</b>
+                    ) : freeByCode ? (
+                      <b>Your code gives you free standard shipping</b>
+                    ) : (
+                      <>
+                        Add <b>{price(threshold - goods)}</b> more for free standard shipping
+                      </>
+                    )}
+                  </span>
+                  <div className="co-meter__bar">
+                    <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
+                  </div>
                 </div>
-              </div>
+              )}
               {!buyingNow && <CheckoutAddOns itemIds={cart.lines.map((l) => l.itemId)} currency="CAD" onAdd={(p) => fullCart.add(p, 1)} />}
               <DiscountBox
                 applied={quote?.discount ?? null}

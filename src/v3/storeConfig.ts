@@ -76,6 +76,9 @@ export function useStoreConfig() {
   return useStoreConfigState() ?? null;
 }
 
+/** An amount of 0 (Admin > Settings) means that the shop offers no free shipping, as the server reads it: no page may promise it then. */
+export const offersFreeShipping = () => storeFormat.freeShippingThresholdCents > 0;
+
 export function freeShippingLabel() {
   const { amount, code } = priceParts(storeFormat.freeShippingThresholdCents);
   return `${amount.replace(/\.00$/, "")} ${code}`;

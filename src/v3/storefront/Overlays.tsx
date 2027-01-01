@@ -163,40 +163,42 @@ export function CartDrawer({
         ) : (
           <>
             <div className="sh-drawer__body">
-              <div
-                className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}
-                data-reached={just ? "just" : undefined}
-              >
-                {lively ? (
-                  // both sentences sit in one grid cell, so swapping them (a fade) never moves anything
-                  <span className="sf-ship-meter__text">
-                    <span className="sf-ship-meter__a" aria-hidden={remaining <= 0 || undefined}>
-                      Add{" "}
-                      <b>
-                        <RollNumber value={price(remaining, currency)} />
-                      </b>{" "}
-                      for free shipping
+              {threshold > 0 && (
+                <div
+                  className={["sf-ship-meter", remaining > 0 ? "" : "is-done", reached ? "is-reached" : ""].filter(Boolean).join(" ")}
+                  data-reached={just ? "just" : undefined}
+                >
+                  {lively ? (
+                    // both sentences sit in one grid cell, so swapping them (a fade) never moves anything
+                    <span className="sf-ship-meter__text">
+                      <span className="sf-ship-meter__a" aria-hidden={remaining <= 0 || undefined}>
+                        Add{" "}
+                        <b>
+                          <RollNumber value={price(remaining, currency)} />
+                        </b>{" "}
+                        for free shipping
+                      </span>
+                      <span className="sf-ship-meter__b" aria-hidden={remaining > 0 || undefined}>
+                        <DrawnCheck size={15} /> <b>You've unlocked free shipping</b>
+                      </span>
                     </span>
-                    <span className="sf-ship-meter__b" aria-hidden={remaining > 0 || undefined}>
-                      <DrawnCheck size={15} /> <b>You've unlocked free shipping</b>
+                  ) : (
+                    <span>
+                      {remaining > 0 ? (
+                        <>
+                          Add <b>{price(remaining, currency)}</b> for free shipping
+                        </>
+                      ) : (
+                        <b>You've unlocked free shipping</b>
+                      )}
                     </span>
-                  </span>
-                ) : (
-                  <span>
-                    {remaining > 0 ? (
-                      <>
-                        Add <b>{price(remaining, currency)}</b> for free shipping
-                      </>
-                    ) : (
-                      <b>You've unlocked free shipping</b>
-                    )}
-                  </span>
-                )}
-                <div className="sf-ship-meter__bar">
-                  <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
+                  )}
+                  <div className="sf-ship-meter__bar">
+                    <i style={{ width: `${(isOn("actionMotion") ? shown : progress) * 100}%` }} />
+                  </div>
+                  {cheer && <ShipCheer leaving={cheer === "out"} />}
                 </div>
-                {cheer && <ShipCheer leaving={cheer === "out"} />}
-              </div>
+              )}
               {isOn("holidayNotice") && lines.every((l) => !l.isPreorder) && <HolidayNotice where="cart" />}
               {lines.map((l) => (
                 <div className="sf-cart-line" key={l.variationId} data-fresh={freshIds.includes(l.variationId) || undefined}>

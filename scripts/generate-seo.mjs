@@ -199,6 +199,9 @@ function breadcrumbJsonLd(crumbs) {
 
 // The shop's shipping settings (from /checkout/config in main), for the shipping part of each product's structured data.
 const SHIP = { freeShippingCents: 7500, standardCents: 899, handlingMin: 2, handlingMax: 3 };
+/** Standard shipping for one item: free at the threshold (0: the shop offers no free shipping), the shop's rate below. */
+const standardRate = (cents) =>
+  SHIP.freeShippingCents > 0 && cents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2);
 
 /** The product's barcode when it is a real GTIN (JAN/EAN-13, UPC-12, EAN-8 or GTIN-14 with a correct check digit), else null. */
 function validGtin(code) {
@@ -305,7 +308,7 @@ export function productJsonLd(p) {
         "@type": "OfferShippingDetails",
         shippingRate: {
           "@type": "MonetaryAmount",
-          value: p.priceCents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2),
+          value: standardRate(p.priceCents),
           currency: "CAD",
         },
         shippingDestination: ["CA", "US"].map((addressCountry) => ({ "@type": "DefinedRegion", addressCountry })),
@@ -357,7 +360,7 @@ function merchantFeed(products) {
     const brand = brandOf(p);
     const googleCategory = googleCategoryOf(p);
     // the same rate the product page's structured data states: standard shipping, free at the threshold
-    const shipping = p.priceCents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2);
+    const shipping = standardRate(p.priceCents);
     return [
       "<item>",
       `<g:id>${x(p.id)}</g:id>`,
