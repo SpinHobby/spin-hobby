@@ -87,6 +87,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { OrderLabel } from "./OrderLabel";
+import { TrackingCorrection } from "./TrackingCorrection";
 import { unusedLabel, useShippingLabel, voidLabelWords } from "./shippingLabel";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { OrderStageBadge } from "./OrderStageBadge";
@@ -1828,12 +1829,8 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
         </div>
       )}
       {isOn("shippingLabels") && <OrderLabel o={o} isOwner={ctx.isOwner} flash={ctx.flash} onLabel={fillFromLabel} />}
-      {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
-        <div className="ad-callout">
-          <span>
-            Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
-          </span>
-        </div>
+      {isPickupOrder(o) ? null : o.status === "shipped" ? (
+        <TrackingCorrection o={o} carriers={CARRIERS} flash={ctx.flash} update={update} />
       ) : canShip ? (
         <div className="ad-grid2 ad-grid2--track">
           <label className="ad-field">
