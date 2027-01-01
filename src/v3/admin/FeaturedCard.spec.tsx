@@ -61,6 +61,20 @@ describe("Homepage > Featured products", () => {
     expect(names()).toEqual(["Figure a", "Figure b"]);
   });
 
+  it("reads the list again after a refused order, so the next move sends what the shop has now", async () => {
+    shop(["a", "b", "c"]);
+    render(<FeaturedCard flash={vi.fn()} />);
+    await screen.findByText("Figure a");
+    shop(["a", "c"]);
+    vi.mocked(api).mockRejectedValueOnce(new Error("A product is no longer listed"));
+    fireEvent.click(screen.getByRole("button", { name: "Move Figure c up" }));
+    await waitFor(() => expect(names()).toEqual(["Figure a", "Figure c"]));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Move Figure c up" }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Move Figure c up" }));
+    await waitFor(() => expect(names()).toEqual(["Figure c", "Figure a"]));
+    expect(JSON.parse(String(saves().at(-1)?.[1]?.body))).toEqual({ ids: ["c", "a"] });
+  });
+
   it("never says there are none while loading or after an error", async () => {
     vi.mocked(api).mockRejectedValue(new Error("down"));
     render(<FeaturedCard flash={vi.fn()} />);

@@ -33,12 +33,12 @@ export function FeaturedCard({ flash }: { flash: (m: ToastInput) => void }) {
     setSaving(true);
     try {
       await api("/admin/products/front-page-order", { method: "PUT", body: JSON.stringify({ ids }) });
-      refresh();
     } catch (e) {
       setMoved(null);
       flash(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setSaving(false);
+      refresh(); // also after a refusal: the list on screen may no longer be the shop's
     }
   };
 
