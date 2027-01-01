@@ -8309,6 +8309,9 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     white-space: normal;
     text-align: right;
   }
+  .sf .sf-duo .sf-mini__dot {
+    flex: none; // stays round
+  }
 }
 // what the keyboard moves to stops clear of the sticky header and of the product page's buy bar, not behind them
 @media (max-width: 900px) {
