@@ -2835,7 +2835,11 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
-            <PackedSizeCounts />
+            <PackedSizeCounts
+              onCategorySized={(id, size) =>
+                ctx.setData((d) => ({ ...d, categories: d.categories.map((c) => (c.id === id ? { ...c, ...size } : c)) }))
+              }
+            />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
