@@ -84,11 +84,18 @@ function RequestCard({ item, ctx, onDone }: { item: RequestedItem; ctx: Ctx; onD
     if (!window.confirm(isFound ? `Email ${people} that you have one?` : `Email ${people} that it could not be found?`)) return;
     setBusy(true);
     try {
-      const r = await api<{ sent: number }>(`/admin/requests/${encodeURIComponent(item.productId)}/answer`, {
-        method: "POST",
-        body: JSON.stringify({ found: isFound, message: message.trim() || null, buyProductId: isFound ? (listing?.id ?? null) : null }),
-      });
-      ctx.flash(`Emailed ${r.sent} shopper${r.sent === 1 ? "" : "s"}`);
+      // `failed` (refused, still waiting) and `unsure` (no answer, not sent again) are missing from an older API
+      const r = await api<{ sent: number; failed?: number; unsure?: number }>(
+        `/admin/requests/${encodeURIComponent(item.productId)}/answer`,
+        {
+          method: "POST",
+          body: JSON.stringify({ found: isFound, message: message.trim() || null, buyProductId: isFound ? (listing?.id ?? null) : null }),
+        },
+      );
+      const parts = [`Emailed ${r.sent} shopper${r.sent === 1 ? "" : "s"}`];
+      if (r.failed) parts.push(`${r.failed} not sent, still waiting`);
+      if (r.unsure) parts.push(`${r.unsure} may not have arrived`);
+      ctx.flash(parts.join(" · "));
       onDone();
     } catch (e) {
       ctx.flash(errMsg(e));
