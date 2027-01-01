@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { buildTree, type CategoryTree } from "../categoryTree";
-import { EVENTS, type EventInfo } from "../events/data";
+import type { EventInfo } from "../events/data";
 import { isPastEvent } from "../events/dates";
 import { categoryPath } from "../storefront/landing";
 import type { Facets, HomeData } from "../storefront/data";
@@ -66,7 +66,7 @@ const provinceName = (city: string) => (city.includes(",") ? (city.split(",").po
  * The events of the latest year that has an event already attended. Counted from the list itself: nothing here is typed by hand.
  * Adding an event of a later year never hides this year's record: those events show apart, as still to come.
  */
-export function yearEvents(list: EventInfo[] = EVENTS): YearEvents | null {
+export function yearEvents(list: EventInfo[]): YearEvents | null {
   const sorted = list
     .filter((e) => Number(e.start.slice(0, 4)) > 0)
     .map((e) => ({ ...e, past: isPastEvent(e) }) as OrgEvent)

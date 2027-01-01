@@ -2437,7 +2437,7 @@ export function SlideRow({
 /** Whether the shop has the event: one just added has a made-up id until its name is saved. */
 const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
 
-function EventsCard({ ctx }: { ctx: Ctx }) {
+export function EventsCard({ ctx }: { ctx: Ctx }) {
   const events = ctx.data.events;
   const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
 
@@ -2458,6 +2458,8 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       sortOrder: next.sort_order,
       // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
       isConfirmed: patch.is_confirmed,
+      venue: patch.venue,
+      link: patch.link,
     });
     try {
       if (!isSavedEvent(e)) {
@@ -2469,9 +2471,14 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash("Event saved");
     } catch (err) {
       ctx.flash(errMsg(err));
-      // same for the mark: the ads tied to the event read it
-      if (patch.is_confirmed !== undefined)
-        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
+      // same for the mark (the ads tied to the event read it), and a refused venue or link: as it was, so leaving the field tries again
+      const { is_confirmed, venue, link } = e;
+      const was = {
+        ...(patch.is_confirmed !== undefined && { is_confirmed }),
+        ...(patch.venue !== undefined && { venue }),
+        ...(patch.link !== undefined && { link }),
+      };
+      if (Object.keys(was).length) ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, ...was } : x)) }));
     }
   };
 
@@ -2516,9 +2523,19 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
         <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
       ))}
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
-        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
-        change.
+        {isOn("eventsFromAdmin") ? (
+          <>
+            Tick “Confirmed” once an event is certain. With a start date, it then shows on the Events page, the home page, About and the
+            page for organizers, and a banner ad tied to it can show until its last day is over. Cancelled? Untick it, and it is gone from
+            all of them. Write the city with its province (“Calgary, AB”).
+          </>
+        ) : (
+          <>
+            Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
+            shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does
+            not change.
+          </>
+        )}
       </div>
     </Card>
   );
@@ -2527,42 +2544,82 @@ function EventsCard({ ctx }: { ctx: Ctx }) {
 function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Partial<StoreEvent>) => void; onRemove: () => void }) {
   const [name, setName] = useState(e.name);
   const [city, setCity] = useState(e.city ?? "");
+  const [venue, setVenue] = useState(e.venue ?? "");
+  const [link, setLink] = useState(e.link ?? "");
   const named = name.trim();
   return (
     <div className="ad-event">
-      <input
-        className="ad-event__name"
-        value={name}
-        placeholder="Event name"
-        aria-label="Event name"
-        onChange={(x) => setName(x.target.value)}
-        onBlur={() => named && name !== e.name && onSave({ name: named })}
-      />
-      <input
-        className="ad-event__name ad-event__city"
-        value={city}
-        placeholder="City"
-        aria-label="City"
-        onChange={(x) => setCity(x.target.value)}
-        onBlur={() => named && city !== (e.city ?? "") && onSave({ name: named, city: city.trim() || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="Start date"
-        value={e.start_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, start_date: x.target.value || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="End date"
-        value={e.end_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, end_date: x.target.value || null })}
-      />
+      <label className="ad-event__field">
+        <span>Event name</span>
+        <input
+          className="sh-input"
+          value={name}
+          maxLength={160}
+          onChange={(x) => setName(x.target.value)}
+          onBlur={() => named && name !== e.name && onSave({ name: named })}
+        />
+      </label>
+      <label className="ad-event__field">
+        <span>City</span>
+        <input
+          className="sh-input"
+          value={city}
+          maxLength={120}
+          placeholder="Calgary, AB"
+          onChange={(x) => setCity(x.target.value)}
+          onBlur={() => named && city !== (e.city ?? "") && onSave({ name: named, city: city.trim() || null })}
+        />
+      </label>
+      <label className="ad-event__field">
+        <span>Start date</span>
+        <input
+          className="sh-input"
+          type="date"
+          value={e.start_date ?? ""}
+          onChange={(x) => named && onSave({ name: named, start_date: x.target.value || null })}
+        />
+      </label>
+      <label className="ad-event__field">
+        <span>End date</span>
+        <input
+          className="sh-input"
+          type="date"
+          value={e.end_date ?? ""}
+          onChange={(x) => named && onSave({ name: named, end_date: x.target.value || null })}
+        />
+      </label>
       <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
         ×
       </button>
+      {/* like the mark below: only for a saved event, and a shop that keeps them */}
+      {e.venue !== undefined && (
+        <label className="ad-event__field">
+          <span>Venue (optional)</span>
+          <input
+            className="sh-input"
+            value={venue}
+            maxLength={160}
+            placeholder="Genesis Centre"
+            onChange={(x) => setVenue(x.target.value)}
+            onBlur={() => named && venue.trim() !== (e.venue ?? "") && onSave({ name: named, venue: venue.trim() || null })}
+          />
+        </label>
+      )}
+      {e.link !== undefined && (
+        <label className="ad-event__field ad-event__field--wide">
+          <span>The event's website (optional)</span>
+          <input
+            className="sh-input"
+            type="url"
+            inputMode="url"
+            value={link}
+            maxLength={1000}
+            placeholder="https://"
+            onChange={(x) => setLink(x.target.value)}
+            onBlur={() => named && link.trim() !== (e.link ?? "") && onSave({ name: named, link: link.trim() || null })}
+          />
+        </label>
+      )}
       {e.is_confirmed !== undefined && (
         <CheckboxField
           label="Confirmed"
@@ -2570,6 +2627,9 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
           checked={e.is_confirmed}
           onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
         />
+      )}
+      {isOn("eventsFromAdmin") && e.is_confirmed && !e.start_date && (
+        <div className="ad-muted ad-sm ad-event__hint">Give it a start date: shoppers don't see it without one.</div>
       )}
     </div>
   );
