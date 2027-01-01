@@ -2549,7 +2549,7 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
   const [link, setLink] = useState(e.link ?? "");
   const named = name.trim();
   return (
-    <div className="ad-event">
+    <div className="ad-event ad-event--fields">
       <label className="ad-event__field">
         <span>Event name</span>
         <input
@@ -2607,8 +2607,8 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
         </label>
       )}
       {e.link !== undefined && (
-        <label className="ad-event__field ad-event__field--wide">
-          <span>The event's website (optional)</span>
+        <label className="ad-event__field">
+          <span>Website (optional)</span>
           <input
             className="sh-input"
             type="url"

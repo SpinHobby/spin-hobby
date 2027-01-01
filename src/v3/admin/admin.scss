@@ -430,52 +430,37 @@
     height: 22px;
   }
 }
-.ad-event {
+.ad-event--fields {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 128px 128px 26px;
-  gap: 8px;
-  align-items: end;
-  // the label above its box
-  &__field {
-    display: grid;
-    gap: 3px;
-    min-width: 0;
-    > span {
-      font-size: 12px;
-      color: var(--text2);
-    }
-    input {
-      width: 100%;
-      min-width: 0;
-      padding: 7px 9px;
-      font-size: 13px;
-      border-radius: 8px;
-    }
-    &--wide {
-      grid-column: span 3;
-    }
-  }
-  &__hint {
-    grid-column: 1 / -1;
-  }
+  position: relative;
+  // two to a row, whatever the screen: the card is half the page wide on a computer
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-right: 50px;
   .ad-x {
-    margin-bottom: 6px;
+    position: absolute;
+    top: 32px;
+    right: 14px;
   }
 }
-@media (max-width: 1180px) {
-  .ad-event {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    padding-right: 50px;
-    &__field--wide {
-      grid-column: 1 / -1;
-    }
-    .ad-x {
-      position: absolute;
-      top: 26px;
-      right: 14px;
-    }
+// the label above its box
+.ad-event__field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  > span {
+    font-size: 12px;
+    color: var(--text2);
   }
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+}
+.ad-event__hint {
+  grid-column: 1 / -1;
 }
 @media (max-width: 860px) {
   .ad-slide__urls {

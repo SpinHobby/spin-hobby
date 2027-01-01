@@ -50,7 +50,7 @@ describe("Admin > Homepage > Events", () => {
     vi.mocked(api).mockResolvedValue({});
     show();
     type("Venue (optional)", " Genesis Centre ");
-    type("The event's website (optional)", "https://example.com/con");
+    type("Website (optional)", "https://example.com/con");
     type("City", "Calgary, AB");
     await vi.waitFor(() => expect(flash).toHaveBeenCalledTimes(3));
     expect(sent()).toMatchObject([{ venue: "Genesis Centre" }, { link: "https://example.com/con" }, { city: "Calgary, AB" }]);
@@ -63,9 +63,9 @@ describe("Admin > Homepage > Events", () => {
   it("says why a link was refused, keeps what was typed, and tries again when the field is left", async () => {
     vi.mocked(api).mockRejectedValue(new Error("Invalid event link: the link must be an https:// address."));
     show();
-    type("The event's website (optional)", "http://example.com");
+    type("Website (optional)", "http://example.com");
     await vi.waitFor(() => expect(flash).toHaveBeenCalledWith("Invalid event link: the link must be an https:// address."));
-    const field = screen.getByLabelText<HTMLInputElement>("The event's website (optional)");
+    const field = screen.getByLabelText<HTMLInputElement>("Website (optional)");
     expect(field.value).toBe("http://example.com");
     fireEvent.blur(field);
     await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
@@ -74,7 +74,7 @@ describe("Admin > Homepage > Events", () => {
   it("has neither field on a shop that does not keep them", () => {
     show({ venue: undefined, link: undefined });
     expect(screen.queryByLabelText("Venue (optional)")).toBeNull();
-    expect(screen.queryByLabelText("The event's website (optional)")).toBeNull();
+    expect(screen.queryByLabelText("Website (optional)")).toBeNull();
   });
 
   it("says what the tick does, and that a confirmed event needs a start date", () => {
