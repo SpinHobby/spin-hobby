@@ -30,6 +30,9 @@ function removeMeta(attr: "name" | "property", key: string) {
   document.head.querySelector(`meta[${attr}="${key}"]`)?.remove();
 }
 
+/** An address as two spellings of it compare: the prebuilt pages are in lower case, and a typed address may end in a slash. */
+const samePath = (path: string) => path.toLowerCase().replace(/\/+$/, "");
+
 /** Sets per-page title, description, canonical link, Open Graph/Twitter tags and JSON-LD. */
 export function useDocumentHead({ title, description, path, image, noindex, jsonLd, enabled = true }: DocumentHead) {
   useEffect(() => {
@@ -56,6 +59,11 @@ export function useDocumentHead({ title, description, path, image, noindex, json
 
     if (noindex) upsertMeta("name", "robots", "noindex, nofollow");
     else removeMeta("name", "robots");
+
+    // The prebuilt page's own blocks (scripts/generate-seo.mjs withPage) are as old as the last build: gone once this page has fresh ones,
+    // or when they describe another page. The shop's own two blocks in index.html carry no mark and always stay.
+    for (const old of document.head.querySelectorAll<HTMLScriptElement>('script[data-seo="jsonld-static"]'))
+      if (jsonLd || samePath(old.dataset.path ?? "") !== samePath(path)) old.remove();
 
     let script = document.head.querySelector<HTMLScriptElement>('script[data-seo="jsonld"]');
     if (jsonLd) {

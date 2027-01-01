@@ -56,6 +56,23 @@ test("an item without an online price is offered at no price, and the pages say 
   assert.ok(priced.includes('"price":"39.00"'));
 });
 
+test("a prebuilt page's own data blocks say which page they describe, and the shop's two blocks carry no mark", async (t) => {
+  const page = await buildSite(t, { products: [product] });
+  const path = "/product/prz1/figure-re-zero-rem";
+  const blocks = (html) =>
+    [...html.matchAll(/<script type="application\/ld\+json"([^>]*)>([\s\S]*?)<\/script>/g)].map(([, mark, json]) => ({
+      mark: mark.trim(),
+      type: JSON.parse(json)["@type"],
+    }));
+  const shop = blocks(readFileSync(new URL("../index.html", import.meta.url), "utf8"));
+  assert.deepEqual(
+    shop.map((b) => b.mark),
+    ["", ""],
+  );
+  const mark = `data-seo="jsonld-static" data-path="${path}"`;
+  assert.deepEqual(blocks(page.html(path)), [...shop, { mark, type: "Product" }, { mark, type: "BreadcrumbList" }]);
+});
+
 // generate-seo.mjs swaps the page title by replacing from the first "<title>" in index.html to the next "</title>". A second
 // "<title>" earlier in the file, even inside a comment, makes it cut from there instead: the comment is never closed and
 // every prebuilt page loses its scripts (blank pages on staging, 2026-12-22).

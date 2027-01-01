@@ -153,7 +153,11 @@ function withPage(template, { title, description, path, image, shareImage, jsonL
     preload ?? "",
     // the shop's square logo suits the small card; a product photo the large one
     `<meta name="twitter:card" content="${preview && preview !== SHOP_IMAGE ? "summary_large_image" : "summary"}" />`,
-    ...ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`),
+    // marked with the page they describe, so the app takes them away once it writes its own or shows another page (src/v3/seo.ts)
+    ...ld.map(
+      (o) =>
+        `<script type="application/ld+json" data-seo="jsonld-static" data-path="${escapeHtml(path)}">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`,
+    ),
     body
       ? `<style>.seo-pre{max-width:1100px;margin:0 auto;padding:24px 16px 48px;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:var(--text,#1d2a53);line-height:1.55}.seo-pre a{color:var(--blue,#3557c5)}.seo-pre ul{padding-left:18px}.seo-pre li{margin:4px 0}.seo-pre nav{font-size:14px;margin:8px 0}</style>`
       : "",
