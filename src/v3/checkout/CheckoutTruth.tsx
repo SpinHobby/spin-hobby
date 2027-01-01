@@ -138,6 +138,7 @@ export function OrderConfirmation({ orderId, email }: { orderId: number; email: 
         {o.discountCents > 0 && (
           <Line label={`Discount${o.discountCode ? ` (${o.discountCode})` : ""}`} value={`−${price(o.discountCents)}`} />
         )}
+        {o.freeShippingCode && <Line label={`Code (${o.discountCode})`} value="Free shipping" />}
         <Line label={pickup ? "Pickup in Calgary" : "Shipping"} value={o.shippingCents ? price(o.shippingCents) : "Free"} />
         <Line label="Tax" value={price(o.taxCents)} />
         <Line label={totalLabel(o)} value={price(o.totalCents)} strong />

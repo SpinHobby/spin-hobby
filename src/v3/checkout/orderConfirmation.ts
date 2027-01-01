@@ -13,6 +13,8 @@ export interface ConfirmedOrder {
   subtotalCents: number;
   discountCode: string | null;
   discountCents: number;
+  /** The code gave free shipping, not money off (discountCents is 0). Absent for every other order. */
+  freeShippingCode?: boolean;
   shippingCents: number;
   taxCents: number;
   totalCents: number;
