@@ -23,7 +23,7 @@ import { fieldId, goToField, type FieldProblem } from "./fields";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
-import { ADDRESS_KEY, EMAIL_KEY, keepOwner, openSavedDetails } from "./savedDetails";
+import { ADDRESS_KEY, EMAIL_KEY, keepOwner, keepReminder, keptReminder, openSavedDetails } from "./savedDetails";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { confirmedWords, useOrderConfirmation } from "./orderConfirmation";
 import { CartChanged, QuoteProblem } from "./QuoteProblem";
@@ -336,8 +336,11 @@ export default function Checkout() {
   const [blurred, setBlurred] = useState<Set<string>>(new Set()); // boxes (by id) the shopper left, or a press of Pay stopped at: show their problems
   // someone signed in while the page is open: what a guest typed is theirs, what another account left is forgotten before it is shown
   // (signed out, the details stay as they are: the session may have ended by itself in the middle of checkout)
+  // (the address the cart reminder was saved for goes with them)
+  const remindedFor = useRef(keptReminder());
   if (account && detailsOwner !== null && detailsOwner !== account) {
     if (detailsOwner) {
+      remindedFor.current = "";
       setEmail("");
       setShip(EMPTY_ADDRESS);
       setBill(EMPTY_ADDRESS);
@@ -510,18 +513,41 @@ export default function Checkout() {
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail);
   const remindLines = useMemo(() => cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })), [cart.lines]);
   const remindSent = useRef<string>("");
+  // one request at a time, so a late one can't put back what a later one removed
+  const reminding = useRef(Promise.resolve());
+  const [typingEmail, setTypingEmail] = useState(false);
   useEffect(() => {
-    if (!emailOk) return;
+    // an address still being typed is nobody's yet (the box may also have left the page with the keyboard in it)
+    if (typingEmail && document.activeElement?.id === fieldId("contact", "email")) return;
     const lines = remind ? remindLines : [];
     const key = `${buyerEmail}|${JSON.stringify(lines)}`;
+    const save = async (to: string, what: typeof remindLines) => {
+      const before = remindedFor.current;
+      const note = (saved: string) => keepReminder((remindedFor.current = saved));
+      if (what.length) note(to); // also when its answer is lost
+      try {
+        await api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: to, lines: what }) });
+        if (!what.length) note("");
+      } catch (e) {
+        if (refusedForCertain(e)) note(before);
+      }
+    };
+    /** Saved for an address the shopper has corrected since: that one is removed. */
+    const stale = () => !!remindedFor.current && remindedFor.current !== buyerEmail;
+    const wanted = emailOk && (remind || remindedFor.current === buyerEmail);
     // nothing to tell the server: unticked and never saved, or the same as last time
-    if (remindSent.current === key || (!remind && !remindSent.current)) return;
+    if (!stale() && (!wanted || remindSent.current === key)) return;
     const timer = window.setTimeout(() => {
-      remindSent.current = key;
-      void api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: buyerEmail, lines }) }).catch(() => undefined);
+      reminding.current = reminding.current.then(async () => {
+        if (stale()) await save(remindedFor.current, []);
+        // (not removed: tried again at the next change, and no second one is saved beside it)
+        if (stale() || !wanted) return;
+        remindSent.current = key;
+        await save(buyerEmail, lines);
+      });
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [remind, emailOk, buyerEmail, remindLines]);
+  }, [remind, emailOk, buyerEmail, remindLines, typingEmail]);
 
   // The shop's payment settings, shared with the rest of the site (src/v3/storeConfig.ts): null when they can't be read.
   const settings = useStoreConfigState();
@@ -1430,7 +1456,11 @@ export default function Checkout() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    onBlur={() => leave(fieldId("contact", "email"))}
+                    onFocus={() => setTypingEmail(true)}
+                    onBlur={() => {
+                      setTypingEmail(false);
+                      leave(fieldId("contact", "email"));
+                    }}
                     placeholder="you@example.com"
                   />
                 </Field>

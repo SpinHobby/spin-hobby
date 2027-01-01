@@ -2143,6 +2143,115 @@ describe("Checkout, telling only what it knows about the money and the order", (
   });
 });
 
+describe("Checkout, saving the cart for a reminder email", () => {
+  const [WRONG, RIGHT] = ["ana@example.co", "ana@example.com"];
+  const shopWithReminders = () => {
+    const shop = fakeShop();
+    const answer = globalThis.fetch;
+    const reminders = { refuse: false };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const answered = await answer(url, init);
+      return new URL(url).pathname === "/checkout/cart-reminder" ? json(reminders.refuse ? 500 : 200, { error: "Busy" }) : answered;
+    });
+    return Object.assign(reminders, {
+      /** What was asked of the reminders, in order: whose, and for how many lines (0 removes it). */
+      asked: () =>
+        shop.sent
+          .filter((s) => s.path === "/checkout/cart-reminder")
+          .map((s) => s.body as { email: string; lines: unknown[] })
+          .map((b) => [b.email, b.lines.length]),
+    });
+  };
+  const emailBox = () => screen.getByPlaceholderText<HTMLInputElement>("you@example.com");
+  const tick = () => fireEvent.click(screen.getByRole("checkbox", { name: /Email me my cart/ }));
+  const enter = (value: string) => {
+    act(() => emailBox().focus());
+    typeEmail(value);
+  };
+  const leaveBox = async () => {
+    act(() => emailBox().blur());
+    await pass(2000);
+  };
+
+  it("removes the one of a mistyped address, and only then saves it for the corrected one", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    enter(WRONG);
+    tick(); // (a press by the test leaves the keyboard in the email box)
+    await pass(3000);
+    expect(reminders.asked()).toEqual([]); // still in the box: an address being typed is nobody's yet
+    await leaveBox();
+    expect(reminders.asked()).toEqual([[WRONG, 1]]);
+    enter(RIGHT);
+    await pass(3000);
+    expect(reminders.asked()).toHaveLength(1);
+    await leaveBox();
+    expect(reminders.asked().slice(1)).toEqual([
+      [WRONG, 0],
+      [RIGHT, 1],
+    ]);
+    await pass(3000);
+    expect(reminders.asked()).toHaveLength(3);
+  });
+
+  it("removes it after a reload too, and when the box is unticked with the correction", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    tick();
+    typeEmail(WRONG);
+    await pass(2000);
+    expect(reminders.asked()).toEqual([[WRONG, 1]]);
+    cleanup();
+    open();
+    await payable();
+    tick();
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked().slice(1)).toEqual([[WRONG, 0]]);
+  });
+
+  it("saves no second one while the first couldn't be removed, and tries again at the next change", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    tick();
+    typeEmail(WRONG);
+    await pass(2000);
+    reminders.refuse = true;
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked().slice(1)).toEqual([[WRONG, 0]]);
+    reminders.refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(2000);
+    expect(reminders.asked().slice(2)).toEqual([
+      [WRONG, 0],
+      [RIGHT, 1],
+    ]);
+  });
+
+  it("removes it once the box is unticked, and asks nothing for a shopper who never ticked it", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    typeEmail(WRONG);
+    await pass(2000);
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked()).toEqual([]);
+    tick();
+    await pass(2000);
+    tick();
+    await pass(2000);
+    expect(reminders.asked()).toEqual([
+      [RIGHT, 1],
+      [RIGHT, 0],
+    ]);
+  });
+});
+
 describe("Checkout, telling the bank's card check who pays", () => {
   const HANA = { givenName: "Hana", familyName: "Sato", email: "hana@example.com" };
 

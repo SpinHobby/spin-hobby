@@ -8,6 +8,9 @@ export const ADDRESS_KEY = "spinhobby-checkout-address";
 /** The account they belong to, in lower case; "" for a guest's. Not there: kept by an earlier version, which didn't note whose. */
 const OWNER_KEY = "spinhobby-checkout-owner";
 
+/** The address this tab's cart reminder ("Email me my cart if I don't finish") was saved for. */
+const REMINDED_KEY = "spinhobby-cart-reminded";
+
 const read = (key: string) => {
   try {
     return localStorage.getItem(key);
@@ -20,6 +23,7 @@ const read = (key: string) => {
 export function forgetSavedDetails() {
   try {
     for (const key of [EMAIL_KEY, ADDRESS_KEY, OWNER_KEY]) localStorage.removeItem(key);
+    sessionStorage.removeItem(REMINDED_KEY);
   } catch {
     /* storage blocked */
   }
@@ -54,4 +58,22 @@ export function openSavedDetails(account: string): string | null {
     if (email && email.trim() !== account) return null;
   }
   return account || owner || "";
+}
+
+/** The address a cart reminder is saved for, as far as this tab knows; "" for none. */
+export function keptReminder(): string {
+  try {
+    return sessionStorage.getItem(REMINDED_KEY) ?? "";
+  } catch {
+    return ""; // storage blocked
+  }
+}
+
+export function keepReminder(email: string) {
+  try {
+    if (email) sessionStorage.setItem(REMINDED_KEY, email);
+    else sessionStorage.removeItem(REMINDED_KEY);
+  } catch {
+    /* storage blocked */
+  }
 }
