@@ -1,7 +1,7 @@
 // Tests for what the prebuilt product pages (scripts/generate-seo.mjs) tell search engines, against the app's own sources.
 // Run with `npm run test:seo`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,12 +44,14 @@ test("index.html names <title> exactly once, so the prebuilt pages keep their sc
 });
 
 /** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader.
- *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. */
-async function buildSite(t, { products, categories = [], appEnv = "" }) {
+ *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. `config` is the shop's settings (none: the API does
+ *  not say). */
+async function buildSite(t, { products, categories = [], appEnv = "", config }) {
   const answers = {
     "/products/feed": { items: products },
     "/products": { items: products },
     "/homepage": { categories },
+    "/checkout/config": config,
   };
   const api = createServer((req, res) => {
     const answer = answers[req.url.split("?")[0]];
@@ -86,6 +88,11 @@ async function buildSite(t, { products, categories = [], appEnv = "" }) {
   };
   page.html = (path) => readFileSync(join(folder, "dist", `${path}.html`), "utf8");
   page.exists = (path) => existsSync(join(folder, "dist", `${path}.html`));
+  /** Every page built, by its file's name. */
+  page.all = () =>
+    readdirSync(join(folder, "dist"), { recursive: true })
+      .filter((name) => name.endsWith(".html"))
+      .map((name) => [name, readFileSync(join(folder, "dist", name), "utf8")]);
   page.sitemap = () => readFileSync(join(folder, "dist", "sitemap.xml"), "utf8");
   return page;
 }
@@ -153,6 +160,31 @@ test("a category uses its own copy, any other the general pattern, and a section
       "Authentic, officially licensed tiny things from your favourite anime and games, priced in Canadian dollars and shipped with tracking across Canada and the US.",
   });
   assert.equal(page("/category/figures").canonical, "https://spinhobby.com/figures");
+});
+
+test("free shipping is promised with its amount, and on no page when the shop's amount is 0", async (t) => {
+  const categories = [
+    { id: "fig", name: "Figures", parentId: null },
+    { id: "scale", name: "Scale Figures", parentId: "fig" },
+    { id: "mini", name: "Tiny Things", parentId: "fig" },
+  ];
+  const site = { products: [{ ...product, series: "Vocaloid" }], categories };
+  const config = { shippingStandardCents: 899, shippingExpressCents: 1999 };
+  const described = ["/index", "/figures", "/category/figures-scale-figures", "/category/figures-tiny-things", "/series/vocaloid"];
+
+  const offers = await buildSite(t, { ...site, config: { ...config, freeShippingThresholdCents: 9900 } });
+  for (const path of described) assert.match(offers(path).description, /, free shipping over \$99\.$/, path);
+  assert.match(offers.html("/about"), /Every parcel is tracked, and shipping is free over \$99\.</);
+  assert.match(offers.html("/support"), / and express is \$19\.99\. Orders of \$99\.00 or more ship free\. All prices/);
+
+  const none = await buildSite(t, { ...site, config: { ...config, freeShippingThresholdCents: 0 } });
+  for (const path of described) assert.match(none(path).description, /\w\.$/, path);
+  assert.match(none.html("/about"), /Every parcel is tracked\.</);
+  assert.match(none.html("/support"), / and express is \$19\.99\. All prices/);
+  const pages = none.all();
+  assert.ok(pages.length > described.length);
+  for (const [name, html] of pages)
+    assert.doesNotMatch(html, /free shipping|ships? free|shipping is free|\{freeShipping\}|\$0\b(?!\.)/i, name);
 });
 
 // Flag "organizerPage": what each site's build should do is read from src/features.ts, so turning the flag on for the live site

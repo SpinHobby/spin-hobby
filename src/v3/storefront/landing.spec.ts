@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import copy from "../../seo/sections.json";
 import { buildTree } from "../categoryTree";
+import { storeFormat } from "../format";
 import type { ShopCategory } from "../types";
-import { categoryCopy, seriesCopy } from "./landing";
+import { categoryCopy, homeCopy, sectionCopy, SECTIONS, seriesCopy } from "./landing";
 
 // scripts/seo-pages.test.mjs expects the same titles and descriptions of the prebuilt pages.
 describe("seriesCopy", () => {
@@ -57,5 +58,28 @@ describe("categoryCopy", () => {
         "Shop authentic, officially licensed anime tiny things at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over $75.",
     });
     expect(categoryCopy(tree, "fig").canonical).toBe("/figures");
+  });
+});
+
+describe("with the shop's free-shipping amount at 0", () => {
+  const amount = storeFormat.freeShippingThresholdCents;
+  afterEach(() => void (storeFormat.freeShippingThresholdCents = amount));
+
+  it("no description promises free shipping", () => {
+    const node = (id: string, name: string, parentId: string | null): ShopCategory => ({ id, name, parentId, sortOrder: 0 });
+    const tree = buildTree([node("fig", "Figures", null), node("scale", "Scale Figures", "fig"), node("mini", "Tiny Things", "fig")]);
+    const all = () => [
+      homeCopy().description,
+      ...SECTIONS.map((s) => sectionCopy(s.nav)!.description),
+      categoryCopy(tree, "scale").description,
+      categoryCopy(tree, "mini").description,
+      seriesCopy("Vocaloid", "vocaloid").description,
+    ];
+    expect(all().filter((text) => /, free shipping over \$75\.$/.test(text)).length).toBeGreaterThan(5);
+    storeFormat.freeShippingThresholdCents = 0;
+    for (const text of all()) {
+      expect(text).not.toMatch(/free shipping|\$|\{/i);
+      expect(text).toMatch(/\w\.$/);
+    }
   });
 });
