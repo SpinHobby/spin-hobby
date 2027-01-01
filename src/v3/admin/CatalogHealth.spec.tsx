@@ -93,6 +93,15 @@ describe("Catalog health", () => {
     expect(screen.getByText(/It says “open box”\. To set: box condition/)).toBeTruthy();
   });
 
+  it("links to both Photos and Descriptions for a valuable item shown too little", async () => {
+    show(report());
+    await choose(/^Over \$150, too little shown · 1/);
+    fireEvent.click(screen.getByRole("button", { name: "Open Photos" }));
+    expect(go).toHaveBeenLastCalledWith("Photos");
+    fireEvent.click(screen.getByRole("button", { name: "Open Descriptions" }));
+    expect(go).toHaveBeenLastCalledWith("Descriptions");
+  });
+
   it("opens the product in Products, alone and with its details, from its row", async () => {
     show(report());
     await choose(/^No barcode · 1/);

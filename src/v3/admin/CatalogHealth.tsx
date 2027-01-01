@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
@@ -44,19 +44,19 @@ import type { Screen } from "./data";
 /** A count with a comma between thousands, like the money beside it. */
 const num = (n: number) => n.toLocaleString("en-CA");
 
-/** Where in the admin a problem is fixed, when not on this screen. */
-const FIX_IN: Partial<Record<AnyProblemKey, Screen>> = {
-  noPhoto: "Photos",
-  onePhoto: "Photos",
-  noDescription: "Descriptions",
-  noCategory: "Categories",
-  noMenuSection: "Categories",
-  noSeries: "Products",
-  valuableThin: "Photos",
-  noBarcode: "Products",
-  badBarcode: "Products",
-  noMaker: "Products",
-  conditionGuess: "Products",
+/** The screens of the admin where a problem is fixed, when not on this screen. */
+const FIX_IN: Partial<Record<AnyProblemKey, Screen[]>> = {
+  noPhoto: ["Photos"],
+  onePhoto: ["Photos"],
+  noDescription: ["Descriptions"],
+  noCategory: ["Categories"],
+  noMenuSection: ["Categories"],
+  noSeries: ["Products"],
+  valuableThin: ["Photos", "Descriptions"],
+  noBarcode: ["Products"],
+  badBarcode: ["Products"],
+  noMaker: ["Products"],
+  conditionGuess: ["Products"],
 };
 
 /**
@@ -162,7 +162,7 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
   const [ticked, setTicked] = useState<Set<string | number>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const text = PROBLEM_TEXT[problem.key];
-  const fixIn = FIX_IN[problem.key];
+  const fixIn = FIX_IN[problem.key] ?? [];
   const isSeries = problem.key === "noSeries";
 
   const rows = useMemo(() => {
@@ -200,7 +200,12 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
           !isOn("productCondition") &&
           "The condition fields are not switched on here yet, so this list is for later. "}
         {addedHere && "Items marked “Added in the admin” are not in Square: fix those in Products. "}
-        {fixIn && problem.count > 0 && <LinkButton onClick={() => ctx.go(fixIn)}>Open {fixIn}</LinkButton>}
+        {problem.count > 0 &&
+          fixIn.map((screen) => (
+            <Fragment key={screen}>
+              <LinkButton onClick={() => ctx.go(screen)}>Open {screen}</LinkButton>{" "}
+            </Fragment>
+          ))}
       </p>
       {problem.count > 0 && (
         <Toolbar>
