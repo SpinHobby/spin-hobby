@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announce } from "../../components/hooks";
 import { RouteAnnouncer } from "../../components/navigation/RouteAnnouncer";
 import { getSession, signOut } from "../../lib/api";
 import { queryClient } from "../../lib/query";
@@ -1618,9 +1619,71 @@ describe("Checkout, with a free-shipping code", () => {
     await waitFor(() => expect(rows()).toContainEqual(["Shipping (Express)", "$11.00 CAD"]));
     expect(rows()).toContainEqual(["Code (SHIPFREE)", "Free shipping"]);
     fireEvent.click(screen.getByRole("radio", { name: /^Standard/ }));
-    fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove code SHIPFREE" }));
     await waitFor(() => expect(rows()).toEqual(before));
     screen.getByText("Add $25.00 CAD more for free shipping.");
+  });
+
+  describe("answers the shopper's own press", () => {
+    const said = () => document.querySelector("[data-announcer]")?.textContent ?? "";
+    const codeBox = () => screen.getByLabelText<HTMLInputElement>("Discount code");
+    const removeButton = () => screen.findByRole("button", { name: "Remove code SHIPFREE" });
+    /** Types the code and presses Enter in its box, where the keyboard stays. */
+    const enterCode = async () => {
+      await payable();
+      act(() => codeBox().focus());
+      fireEvent.change(codeBox(), { target: { value: CODE } });
+      fireEvent.submit(codeBox().form!);
+    };
+    beforeEach(() => announce(""));
+
+    it("says that the code applies or was removed, and keeps the keyboard in its place", async () => {
+      shopWithCode();
+      open();
+      await enterCode();
+      const remove = await removeButton();
+      expect(document.activeElement).toBe(remove);
+      await pass(200);
+      expect(said()).toBe("Code SHIPFREE applied: Free shipping.");
+
+      fireEvent.click(remove);
+      await waitFor(() => expect(document.activeElement).toBe(codeBox()));
+      await pass(200);
+      expect(said()).toBe("Code SHIPFREE removed.");
+    });
+
+    it("says it but leaves the keyboard alone when the shopper has moved on meanwhile", async () => {
+      shopWithCode();
+      open();
+      await enterCode();
+      const city = screen.getByRole("textbox", { name: "City" });
+      act(() => city.focus());
+      await removeButton();
+      await pass(200);
+      expect(document.activeElement).toBe(city);
+      expect(said()).toBe("Code SHIPFREE applied: Free shipping.");
+    });
+
+    it("says and moves nothing for a code remembered from before", async () => {
+      shopWithCode();
+      rememberCode(CODE);
+      open();
+      await removeButton();
+      await pass(500);
+      expect(document.activeElement).toBe(document.body);
+      expect(said()).toBe("");
+    });
+
+    it("leaves a refused code to its alert, with the keyboard in its box", async () => {
+      const shop = fakeShop();
+      shop.quote = (asked) => ({ ...totals(asked), discountMessage: asked.discountCode ? "That code has expired." : null });
+      open();
+      await enterCode();
+      expect((await screen.findByRole("alert")).textContent).toBe("That code has expired.");
+      await pass(500);
+      expect(document.activeElement).toBe(codeBox());
+      expect(said()).toBe("");
+    });
   });
 
   it("promises free shipping only by the code when the shop offers none (an amount of 0)", async () => {

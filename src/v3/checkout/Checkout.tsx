@@ -11,6 +11,7 @@ import { countCheckoutView } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
 import { price } from "../format";
+import { announce } from "../../components/hooks";
 import { useAuth, useLocalState, useTheme } from "../hooks";
 import { SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
@@ -1979,6 +1980,27 @@ function DiscountBox({
   onApply: () => void;
   onRemove: () => void;
 }) {
+  // What the shopper just asked for: when the quote that answers it swaps this box, it is said, and the keyboard goes to the control
+  // that took the place of theirs (unless they moved on meanwhile). A code that comes or goes for another reason does neither.
+  const asked = useRef<{ to: "apply" } | { to: "remove"; code: string } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const appliedText = applied ? [`Code ${applied.code} applied: ${applied.label}.`, note].filter(Boolean).join(" ") : "";
+  const isApplied = !!applied;
+  useEffect(() => {
+    const act = asked.current;
+    if (!act || isApplied !== (act.to === "apply")) return;
+    asked.current = null;
+    announce(act.to === "apply" ? appliedText : `Code ${act.code} removed.`);
+    const at = document.activeElement;
+    if (!at || at === document.body) (isApplied ? removeButton : input).current?.focus({ preventScroll: true });
+    // the words are those of the quote that swapped the box
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isApplied]);
+  useEffect(() => {
+    if (message) asked.current = null; // refused: a later change of the code is not this press's
+  }, [message]);
+
   if (applied)
     return (
       <>
@@ -1986,7 +2008,16 @@ function DiscountBox({
           <span>
             ✓ <b>{applied.code}</b> · {applied.label}
           </span>
-          <button type="button" className="co-link" onClick={onRemove}>
+          <button
+            type="button"
+            className="co-link"
+            ref={removeButton}
+            aria-label={`Remove code ${applied.code}`}
+            onClick={() => {
+              asked.current = { to: "remove", code: applied.code };
+              onRemove();
+            }}
+          >
             Remove
           </button>
         </div>
@@ -1999,13 +2030,18 @@ function DiscountBox({
         className="co-code__row"
         onSubmit={(e) => {
           e.preventDefault();
+          if (value.trim()) asked.current = { to: "apply" };
           onApply();
         }}
       >
         <input
           className="sh-input"
+          ref={input}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            asked.current = null;
+            onChange(e.target.value);
+          }}
           placeholder="Discount code"
           aria-label="Discount code"
           autoCapitalize="characters"
