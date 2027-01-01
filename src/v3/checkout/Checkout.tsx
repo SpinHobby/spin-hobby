@@ -41,6 +41,7 @@ import {
   codeTakenOff,
   declinedBy,
   noCertainAnswer,
+  optionReplaced,
   refusedForCertain,
   totalsMovedBy,
   unconfirmedBy,
@@ -313,6 +314,9 @@ export default function Checkout() {
   const [ship, setShip] = useLocalState<Address>("spinhobby-checkout-address", EMPTY_ADDRESS);
   // the courier option the shopper chose themselves (an id from the quote's shippingOptions); null: each quote prices the cheapest one
   const [picked, setPicked] = useState<string | null>(null);
+  const pickedName = useRef("");
+  // the option they chose and a fresh quote no longer offered: said until they choose again
+  const [lostOption, setLostOption] = useState<{ id: string; name: string } | null>(null);
   const [billingSame, setBillingSame] = useState(true);
   /** Apple Pay, Google Pay or Afterpay, when Square offers them to this shopper. */
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
@@ -444,6 +448,7 @@ export default function Checkout() {
       cartEmptied();
       setAppliedCode("");
       setCodeOff(null);
+      setLostOption(null);
       refusedForPickup.current = null;
     }
   }, [hasItems, restoring, paying]);
@@ -594,8 +599,11 @@ export default function Checkout() {
   useEffect(() => {
     // (an answer about choices that changed since says nothing of the new ones: a code refused for the email typed before)
     if (!answer || askedKey !== quoteKey) return;
-    // the option they chose isn't offered any more: the quote priced the cheapest one, as when none is chosen
-    if (picked && answer.shippingOption && answer.shippingOption.id !== picked) setPicked(null);
+    // the option they chose isn't offered any more: the quote priced the cheapest one, as when none is chosen, and the page says so
+    if (picked && answer.shippingOption && answer.shippingOption.id !== picked) {
+      setLostOption({ id: picked, name: pickedName.current });
+      setPicked(null);
+    }
     // a code that doesn't (or no longer) applies is dropped with its reason, so it never blocks paying
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
@@ -677,7 +685,11 @@ export default function Checkout() {
   // "Update my cart" (removing it stays their choice).
   const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
   const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
-  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff);
+  const optionGone =
+    lostOption && quote?.shippingOption && !pickup
+      ? optionReplaced(lostOption.name, optionName(quote.shippingOption), !!quote.shippingOptions?.some((o) => o.id === lostOption.id))
+      : "";
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff || !!optionGone);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
@@ -738,6 +750,8 @@ export default function Checkout() {
       if (pickup) refusedForPickup.current = { code: appliedCode };
       setCodeMessage(fresh.discountMessage ?? "That code is no longer available.");
     }
+    // the sentence of the stopped payment says so already
+    if (picked && !fresh.paymentChecking && fresh.shippingOption && fresh.shippingOption.id !== picked) setPicked(null);
   };
 
   /** What a checkout of this cart holds. */
@@ -1191,6 +1205,7 @@ export default function Checkout() {
           setEndedElsewhere([]);
           setPayError("");
           setCodeOff(null);
+          setLostOption(null);
         }}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
@@ -1402,7 +1417,15 @@ export default function Checkout() {
                 <i>2</i>
                 {pickup ? "Pickup" : "Shipping"}
               </h2>
-              <DeliveryChoice offer={offer} delivery={delivery} onChange={setDelivery} hasPreorder={hasPreorder} />
+              <DeliveryChoice
+                offer={offer}
+                delivery={delivery}
+                onChange={(to) => {
+                  setDelivery(to);
+                  setLostOption(null);
+                }}
+                hasPreorder={hasPreorder}
+              />
               {pickup ? (
                 <PickupContact
                   value={ship}
@@ -1434,7 +1457,16 @@ export default function Checkout() {
                     const on = (chosen?.id ?? options[0]!.id) === o.id;
                     return (
                       <label key={o.id} className={`co-method ${on ? "is-active" : ""}`}>
-                        <input type="radio" name="method" checked={on} onChange={() => setPicked(o.id)} />
+                        <input
+                          type="radio"
+                          name="method"
+                          checked={on}
+                          onChange={() => {
+                            pickedName.current = optionName(o);
+                            setPicked(o.id);
+                          }}
+                          onClick={() => setLostOption(null)} // also a press on the one already selected
+                        />
                         <span className="co-method__main">
                           <b>{optionName(o)}</b>
                           <span>{optionTime(o)}</span>
@@ -1450,6 +1482,7 @@ export default function Checkout() {
               ) : (
                 <p className="co-note">{quoting ? "Finding delivery options…" : "Delivery options show once your cart is priced."}</p>
               )}
+              {quoteProblem && optionGone && <p className="co-note">{optionGone}</p>}
               {!pickup && isOn("holidayNotice") && cart.lines.every((l) => !l.isPreorder) && (
                 <HolidayNotice where="checkout" choices={checkoutChoices(options, ship.country)} />
               )}
@@ -1491,6 +1524,7 @@ export default function Checkout() {
                   {quoteProblem && (
                     <QuoteProblem
                       id={`${reasonId}-quote`}
+                      optionGone={optionGone}
                       codeOff={codeOff ? codeTakenOff(codeOff.code, codeOff.why, totals ? totalLabel : "") : ""}
                       warnings={warnings}
                       error={quoteError}

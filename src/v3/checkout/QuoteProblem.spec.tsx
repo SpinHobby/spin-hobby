@@ -5,13 +5,14 @@ import { QuoteProblem } from "./QuoteProblem";
 const sold = { variationId: "var-1", code: "SOLD_OUT", message: "Figure just sold out." };
 const fewer = { variationId: "var-2", code: "LOW_STOCK", message: "Only 1 of Keychain is left." };
 
-function show(problem: { codeOff?: string; warnings?: (typeof sold)[]; error?: string }) {
+function show(problem: { codeOff?: string; optionGone?: string; warnings?: (typeof sold)[]; error?: string }) {
   const onUpdate = vi.fn();
   const onRetry = vi.fn();
   render(
     <QuoteProblem
       id="why"
       codeOff={problem.codeOff ?? ""}
+      optionGone={problem.optionGone ?? ""}
       warnings={problem.warnings ?? []}
       error={problem.error ?? ""}
       onUpdate={onUpdate}
@@ -52,6 +53,15 @@ describe("QuoteProblem", () => {
     const box = screen.getByRole("alert");
     expect(box.textContent).toContain("The code TEN has been taken off.");
     expect(box.textContent).toContain(sold.message);
+  });
+
+  it("says that the delivery option chosen went, in one alert with a code that was taken off", () => {
+    const gone = "Xpresspost isn't offered for this order any more.";
+    show({ optionGone: gone, codeOff: "The code TEN has been taken off." });
+    const box = screen.getByRole("alert");
+    expect(box.textContent).toContain(gone);
+    expect(box.textContent).toContain("The code TEN has been taken off.");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows a failed price check in one alert, with Try again", () => {

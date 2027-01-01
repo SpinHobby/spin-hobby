@@ -1759,6 +1759,69 @@ describe("Checkout's delivery options", () => {
     await total("62.40");
   });
 
+  describe("once the one the shopper chose goes", () => {
+    const FAST: Courier = { service: "Xpresspost", fullCents: 2500 };
+    const GONE =
+      "Canada Post · Xpresspost isn't offered for this order any more. Canada Post · Expedited Parcel is selected: check it before you pay.";
+    /** Xpresspost is offered everywhere but in the small town. */
+    const notInTown = (asked: { postalCode?: string }) => (asked.postalCode === SMALL_TOWN ? [A, B2] : [A, B2, FAST]);
+    const B2: Courier = { ...B, fullCents: 1500 };
+    const loseFast = async () => {
+      open();
+      await payable();
+      fireEvent.click(radio(FAST));
+      await total("75.00");
+      typePostal(SMALL_TOWN);
+      await total("62.40");
+      await payable();
+    };
+
+    it("say which one is selected instead, by the Pay button too, until the shopper chooses", async () => {
+      shopWithCouriers(notInTown);
+      await loseFast();
+      expect(screen.getByRole("alert").textContent).toBe(GONE); // the one that is announced
+      expect(screen.getAllByText(GONE)).toHaveLength(2);
+      expect(radio(A).checked).toBe(true);
+      fireEvent.click(radio(A));
+      expect(screen.queryByText(GONE)).toBeNull();
+      await payable();
+    });
+
+    it("say so still, and which is selected, when it is offered again", async () => {
+      shopWithCouriers(notInTown);
+      await loseFast();
+      typePostal("T2G 0K6");
+      const again = "Canada Post · Xpresspost is offered again, but Canada Post · Expedited Parcel is selected: check it before you pay.";
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(again));
+    });
+
+    it("say nothing of it to a shopper who chose none", async () => {
+      shopWithCouriers(notInTown);
+      open();
+      await payable();
+      typePostal(SMALL_TOWN);
+      await waitFor(() => expect(screen.queryByRole("radio", { name: /Xpresspost/ })).toBeNull());
+      await payable();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("say it once when it goes at the press on Pay", async () => {
+      let offered = [A, FAST];
+      shopWithCouriers(() => offered);
+      open();
+      await payable();
+      fireEvent.click(radio(FAST));
+      await total("75.00");
+      await payable();
+      offered = [A];
+      fireEvent.click(payButton());
+      await screen.findByText(/The delivery option shown isn't offered any more/);
+      await payable();
+      screen.getByRole("alert"); // throws if there were two
+      expect(radio(A).checked).toBe(true);
+    });
+  });
+
   it("stop the payment, with the reason, when the one shown went since the totals were", async () => {
     let offered = [A, { ...B, fullCents: 1500 }];
     const shop = shopWithCouriers(() => offered);

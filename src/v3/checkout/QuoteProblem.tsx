@@ -27,12 +27,13 @@ export function CartChanged({ warnings, onUpdate }: { warnings: QuoteWarning[]; 
 }
 
 /**
- * Above the Pay button: that the code was taken off, and the quote's warnings, or why the cart couldn't be priced with "Try again".
+ * Above the Pay button: that the delivery option chosen went or the code was taken off, and the quote's warnings, or why the cart couldn't be priced with "Try again".
  * Nothing when the quote is fine.
  */
 export function QuoteProblem({
   id,
   codeOff,
+  optionGone,
   warnings,
   error,
   onUpdate,
@@ -42,14 +43,17 @@ export function QuoteProblem({
   id: string;
   /** Why the total rose when a code that applied was taken off, or "". Paying stays possible. */
   codeOff: string;
+  /** That the delivery option the shopper chose isn't offered any more, and which one is selected, or "". Paying stays possible. */
+  optionGone: string;
   warnings: QuoteWarning[];
   error: string;
   onUpdate: () => void;
   onRetry: () => void;
 }) {
-  if (!codeOff && !warnings.length && !error) return null;
+  if (!codeOff && !optionGone && !warnings.length && !error) return null;
   return (
     <div id={id} className={`co-alert ${error && !warnings.length ? "co-alert--error" : "co-alert--warn"}`} role="alert">
+      {optionGone && <p className="co-alert__text">{optionGone}</p>}
       {codeOff && <p className="co-alert__text">{codeOff}</p>}
       {warnings.length > 0 ? (
         <CartChanged warnings={warnings} onUpdate={onUpdate} />

@@ -43,6 +43,12 @@ export function codeTakenOff(code: string, why: string, total: string): string {
   return `The code ${code.toUpperCase()} has been taken off. ${why}${total && ` Your total is now ${total}.`}`;
 }
 
+/** By the delivery options and the Pay button, once the option the shopper chose went: what is selected in its place. */
+export function optionReplaced(chosen: string, selected: string, offeredAgain: boolean): string {
+  const why = offeredAgain ? "is offered again, but" : "isn't offered for this order any more.";
+  return `${chosen} ${why} ${selected} is selected: check it before you pay.`;
+}
+
 /**
  * Why paying stopped, when the server's totals differ from the ones on screen: the code is no longer available, a price changed,
  * an item sold or can't be had in that number, the courier option went. Ends with the new total when the cart can be paid as it
