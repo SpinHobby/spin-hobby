@@ -2040,6 +2040,23 @@ describe("Checkout, with a discount code for one use per customer", () => {
 });
 
 describe("Checkout, telling only what it knows about the money and the order", () => {
+  it("names an item that left the catalog, and takes only that one out when the cart is updated", async () => {
+    const shop = fakeShop();
+    const gone = { variationId: MIKU.variationId, code: "OUT_OF_STOCK", message: "An item in your cart is no longer available." };
+    shop.quote = (asked) => ({
+      ...totals({ items: asked.items.filter((i) => i.variationId !== MIKU.variationId) }),
+      warnings: asks(asked, MIKU) ? [gone] : [],
+    });
+    fillCart(REM, MIKU);
+    open();
+    expect((await screen.findByRole("alert")).textContent).toContain("Miku figure is no longer available.");
+    expect(screen.queryByText(gone.message)).toBeNull();
+    expect(payButton().disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Update my cart" })[0]!);
+    await cartHolds(REM);
+    await payable();
+  });
+
   it("shows no $0.00 and no shipping-only total when the one item left was refused", async () => {
     const shop = fakeShop();
     shop.quote = () => ({

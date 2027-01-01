@@ -207,6 +207,9 @@ const optionTime = (o: ShippingOption) =>
         ? shopOptionTime("standard")
         : "Tracked";
 
+/** The API's words for an item that is no longer in the catalog (spin-hobby-server, quote.service.ts). */
+const NO_LONGER_LISTED = "An item in your cart is no longer available.";
+
 // Fallback when the server doesn't expose /checkout/config yet. Only PayPal can work without it,
 // and only if the client ID matches the server's PAYPAL_CLIENT_ID.
 const ENV_PAYPAL_ID: string | undefined = import.meta.env.VITE_PAYPAL_CLIENT_ID;
@@ -702,7 +705,12 @@ export default function Checkout() {
   // What the buyer's own unsure payment holds may count as sold only because of that payment: it is never called so, nor taken out by
   // "Update my cart" (removing it stays their choice).
   const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
-  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
+  // an item that left the catalog has no name there any more: the cart still knows it
+  const named = (w: Quote["warnings"][number]) => {
+    const name = w.message === NO_LONGER_LISTED && cart.lines.find((l) => l.variationId === w.variationId)?.name;
+    return name ? { ...w, message: `${name} is no longer available.` } : w;
+  };
+  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId)).map(named);
   const optionGone =
     lostOption && quote?.shippingOption && !pickup
       ? optionReplaced(lostOption.name, optionName(quote.shippingOption), !!quote.shippingOptions?.some((o) => o.id === lostOption.id))
