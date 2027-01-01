@@ -54,7 +54,7 @@ export default function Support() {
 
   const shipping = config
     ? `Standard shipping is ${price(config.shippingStandardCents)} and express is ${price(config.shippingExpressCents)}. ${config.freeShippingThresholdCents > 0 ? `Orders of ${price(config.freeShippingThresholdCents)} or more ship free. ` : ""}All prices are in CAD (you can browse in USD, but you're charged in CAD).`
-    : "Shipping costs are shown in your cart before you pay, and larger orders ship free.";
+    : "Shipping costs are shown in your cart before you pay.";
 
   return (
     <>

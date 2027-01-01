@@ -812,7 +812,7 @@ function supportBody(config) {
   const shipping =
     config?.shippingStandardCents != null && config.freeShippingThresholdCents != null
       ? `Standard shipping is ${money(config.shippingStandardCents)}${config.shippingExpressCents != null ? ` and express is ${money(config.shippingExpressCents)}` : ""}. ${config.freeShippingThresholdCents > 0 ? `Orders of ${money(config.freeShippingThresholdCents)} or more ship free. ` : ""}All prices are in CAD.`
-      : "Shipping costs are shown in your cart before you pay, and larger orders ship free.";
+      : "Shipping costs are shown in your cart before you pay.";
   const qa = (id, q, a) => `<h3 id="${id}">${escapeHtml(q)}</h3><p>${a}</p>`;
   return [
     "<h1>Help &amp; support</h1>",

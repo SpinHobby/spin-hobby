@@ -124,6 +124,18 @@ describe("a shop whose free-shipping amount is 0 offers no free shipping", () =>
   });
 });
 
+it("the help page says nothing of free shipping before the shop's amounts are read", () => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <Support />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(document.body.textContent).toContain("Shipping costs are shown in your cart before you pay.");
+  expect(document.body.textContent).not.toMatch(PROMISE);
+});
+
 describe("a shop with a free-shipping amount still says so", () => {
   it.each(PLACES)("in %s", async (_name, place) => {
     storeFormat.freeShippingThresholdCents = 7500;

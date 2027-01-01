@@ -143,6 +143,12 @@ test("with a free-shipping amount of 0 no page promises free shipping, and no pr
   assert.match(page.html("/support"), /Standard shipping is \$8\.99 and express is \$19\.99\. All prices are in CAD\./);
 });
 
+test("the help page says nothing of free shipping when the shop's amounts could not be read", async (t) => {
+  const page = await buildSite(t, { products: [product] });
+  assert.match(page.html("/support"), /Shipping costs are shown in your cart before you pay\./);
+  assert.doesNotMatch(page.html("/support"), /ship free/i);
+});
+
 test("a category uses its own copy, any other the general pattern, and a section's twin points to the section", async (t) => {
   const { categories } = JSON.parse(readFileSync(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
   const written = categories.find((c) => c.path === "/category/figures-scale-figures");
