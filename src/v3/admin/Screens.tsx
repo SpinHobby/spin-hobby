@@ -81,6 +81,8 @@ import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
+import { useProductSearch } from "./useProductSearch";
+import { useProductsById, type MissingProduct } from "./useProductsById";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
 import { RedoDialog } from "./Redo";
@@ -1960,6 +1962,15 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
         .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))),
     [ctx.data.products],
   );
+  // the products picked for the ads can be any in the shop, not only the ones the admin starts with
+  const {
+    products,
+    missing,
+    add: addProduct,
+  } = useProductsById(
+    slides.flatMap((sl) => sl.product_ids ?? []),
+    ctx.data.products,
+  );
   // face points marked in this screen, by product, so the preview shows them at once (the shop sends them on the home page)
   const [faces, setFaces] = useState<Record<string, Record<string, PhotoFrame>>>({});
   const onFaces = useCallback(
@@ -1972,10 +1983,10 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     const hero = liveSlides.length ? null : productsHero(framed([...welcome, ...recent]));
     if (hero) return [hero];
     const shown = liveSlides.length ? liveSlides : ctx.data.previewSlides;
-    const dealt = dealBackdrops(shown, ctx.data.products, recent);
+    const dealt = dealBackdrops(shown, products, recent);
     return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, ctx.data.events, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  }, [slides, ctx.data.events, ctx.data.previewSlides, products, recent, faces]);
   const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
@@ -2039,7 +2050,9 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
               last={i === slides.length - 1}
               onMove={(d) => move(i, d)}
               events={savedEvents}
-              products={ctx.data.products}
+              products={products}
+              missing={missing}
+              onPick={addProduct}
               onFaces={onFaces}
               onSave={(patch) => saveSlide(s, patch)}
               onRemove={() => removeSlide(s)}
@@ -2067,12 +2080,20 @@ const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "chosen", label: "Products I pick", help: "Pick the products to show, to promote a series. Up to five show at once." },
 ];
 
+const MISSING_WORDS: Record<MissingProduct, string> = {
+  loading: "Loading…",
+  failed: "Could not load",
+  gone: "No longer in the shop",
+};
+
 export function SlideRow({
   s,
   first,
   last,
   events,
   products,
+  missing = () => "gone",
+  onPick,
   onFaces,
   onMove,
   onSave,
@@ -2082,7 +2103,12 @@ export function SlideRow({
   first: boolean;
   last: boolean;
   events: StoreEvent[];
+  /** The ones known so far, every picked one the shop has among them. */
   products: Product[];
+  /** Why a picked product is not in `products`. */
+  missing?: (id: string) => MissingProduct;
+  /** A product chosen from the search, just before the ad is saved with it. */
+  onPick?: (p: Product) => void;
   /** Tells the screen a product's face points (loaded, or just saved), for the preview. */
   onFaces: (productId: string, focus: Record<string, PhotoFrame>) => void;
   onMove: (d: number) => void;
@@ -2108,17 +2134,9 @@ export function SlideRow({
   const backdrop: AdBackdrop = s.backdrop ?? (s.image_url ? "photo" : "products");
   const picked = s.product_ids ?? [];
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const words = find.trim().toLowerCase();
-  const found = useMemo(
-    () =>
-      words.length < 2
-        ? []
-        : products
-            .filter((p) => !picked.includes(p.id) && `${p.name} ${p.series ?? ""} ${p.character ?? ""}`.toLowerCase().includes(words))
-            .slice(0, 8),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [words, products, picked.join("|")],
-  );
+  // the ones already on the ad are left out below, so as many more are asked for
+  const search = useProductSearch<Product>(find, `limit=${Math.min(8 + picked.length, 60)}`);
+  const found = (search.found ?? []).filter((p) => !picked.includes(p.id)).slice(0, 8);
   // the picked product whose face is being marked; the points already saved for the picked ones are loaded for the preview
   const [facing, setFacing] = useState<string | null>(null);
   // the ad's own photo while the point to keep in view is being marked on it
@@ -2288,7 +2306,7 @@ export function SlideRow({
                     return (
                       <li key={id} className={i >= BACKDROP_PHOTOS ? "is-extra" : ""}>
                         {p?.images[0] ? <img src={resized(p.images[0], 96)} alt="" /> : <i aria-hidden />}
-                        <span title={p?.name}>{p ? p.name : "No longer in the shop"}</span>
+                        <span title={p?.name}>{p ? p.name : MISSING_WORDS[missing(id)]}</span>
                         {p?.images[0] && (
                           <button
                             type="button"
@@ -2345,7 +2363,13 @@ export function SlideRow({
                     <ul className="ad-ads__found">
                       {found.map((p) => (
                         <li key={p.id}>
-                          <button type="button" onClick={() => onSave({ product_ids: [...picked, p.id] })}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onPick?.(p);
+                              onSave({ product_ids: [...picked, p.id] });
+                            }}
+                          >
                             {p.images[0] ? <img src={resized(p.images[0], 96)} alt="" /> : <i aria-hidden />}
                             <span>{p.name}</span>
                             {!p.images.length && <em>no photo</em>}
@@ -2354,7 +2378,15 @@ export function SlideRow({
                       ))}
                     </ul>
                   )}
-                  {words.length >= 2 && found.length === 0 && <span className="ad-muted ad-sm">No product matches.</span>}
+                  {search.searching ? (
+                    found.length === 0 && <span className="ad-muted ad-sm">Searching…</span>
+                  ) : search.failed ? (
+                    <span className="ad-muted ad-sm" role="alert">
+                      The search did not work. Change a letter to try again.
+                    </span>
+                  ) : (
+                    search.found && found.length === 0 && <span className="ad-muted ad-sm">No product matches.</span>
+                  )}
                 </>
               )}
             </div>
