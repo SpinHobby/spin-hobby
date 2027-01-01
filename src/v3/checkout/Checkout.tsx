@@ -23,6 +23,7 @@ import { fieldId, goToField, type FieldProblem } from "./fields";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
+import { ADDRESS_KEY, EMAIL_KEY, keepOwner, openSavedDetails } from "./savedDetails";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { confirmedWords, useOrderConfirmation } from "./orderConfirmation";
 import { CartChanged, QuoteProblem } from "./QuoteProblem";
@@ -310,8 +311,10 @@ export default function Checkout() {
   useEffect(() => {
     if (hasItems) countCheckoutView(cartKey);
   }, [hasItems, cartKey]);
-  const [email, setEmail] = useLocalState("spinhobby-checkout-email", "");
-  const [ship, setShip] = useLocalState<Address>("spinhobby-checkout-address", EMPTY_ADDRESS);
+  // whose the email and address below are: an account, "" for a guest, null when an earlier version didn't note it (./savedDetails.ts)
+  const [detailsOwner, setDetailsOwner] = useState(() => openSavedDetails(account));
+  const [email, setEmail] = useLocalState(EMAIL_KEY, "");
+  const [ship, setShip] = useLocalState<Address>(ADDRESS_KEY, EMPTY_ADDRESS);
   // the courier option the shopper chose themselves (an id from the quote's shippingOptions); null: each quote prices the cheapest one
   const [picked, setPicked] = useState<string | null>(null);
   const pickedName = useRef("");
@@ -325,6 +328,21 @@ export default function Checkout() {
   // the boxes the last press of Pay stopped at, each until it is corrected: what the summary by the Pay button lists
   const [stoppedAt, setStoppedAt] = useState<string[]>([]);
   const [blurred, setBlurred] = useState<Set<string>>(new Set()); // boxes (by id) the shopper left, or a press of Pay stopped at: show their problems
+  // someone signed in while the page is open: what a guest typed is theirs, what another account left is forgotten before it is shown
+  // (signed out, the details stay as they are: the session may have ended by itself in the middle of checkout)
+  if (account && detailsOwner !== null && detailsOwner !== account) {
+    if (detailsOwner) {
+      setEmail("");
+      setShip(EMPTY_ADDRESS);
+      setBill(EMPTY_ADDRESS);
+      setBillingSame(true);
+      setBlurred(new Set());
+    }
+    setDetailsOwner(account);
+  }
+  useEffect(() => {
+    if (detailsOwner !== null) keepOwner(detailsOwner);
+  }, [detailsOwner, email, ship]);
   const leave = (...ids: string[]) => setBlurred((b) => (ids.every((id) => b.has(id)) ? b : new Set([...b, ...ids])));
   const [payError, setPayError] = useState("");
   // late: the payment check recorded an earlier payment of this tab; left: the other lines still in the cart, still being checked
@@ -849,7 +867,11 @@ export default function Checkout() {
     const { orderId, status } = paid;
     // A late one says nothing the page doesn't know about that order: the form may have changed while it waited (pickup chosen, the
     // address edited), so no address is saved from it and the confirmation asks the server whether it ships or is picked up.
-    if (!late && auth.email && saveForNext && !pickup) {
+    // Nor is one that may be someone else's saved to this account (kept by an earlier version under another email, or the account
+    // changed while the payment was under way).
+    const theirs = detailsOwner === account && accountRef.current === account;
+    if (!late && detailsOwner === null) setDetailsOwner(account); // an order was placed with them
+    if (!late && auth.email && saveForNext && !pickup && theirs) {
       const a = toServerAddress(ship);
       // best effort: the order is placed either way
       void api("/account/address", {

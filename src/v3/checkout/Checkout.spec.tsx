@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouteAnnouncer } from "../../components/navigation/RouteAnnouncer";
-import { getSession } from "../../lib/api";
+import { getSession, signOut } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import { useCart, type CartLine } from "../storefront/data";
 import { noteTakenOut, savedLines } from "../storefront/savedLines";
@@ -1686,6 +1686,106 @@ describe("Checkout, with a free-shipping code", () => {
     await pass(1000);
     expect(rows().some(([label]) => label?.startsWith("Code"))).toBe(false);
     expect(document.body.textContent).not.toContain(FOR_PICKUP);
+  });
+});
+
+describe("Checkout, on a computer more than one person uses", () => {
+  const [ANA, BEN] = ["ana@example.com", "ben@example.com"];
+  const OWNER = "spinhobby-checkout-owner";
+  const ADDRESS = "spinhobby-checkout-address";
+  const BENS = {
+    firstName: "Ben",
+    lastName: "Roy",
+    address1: "5 King St",
+    address2: null,
+    city: "Calgary",
+    province: "AB",
+    postalCode: "T2P 1J9",
+    country: "CA",
+    phone: null,
+  };
+  /** Ben's account holds his own saved address. */
+  function shopOfBen() {
+    const shop = fakeShop();
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url).pathname === "/account/address" && !init?.method
+        ? Promise.resolve(json(200, { address: getSession()?.user.email === BEN ? BENS : null }))
+        : answer(url, init),
+    );
+    return shop;
+  }
+  /** What checkout kept of Ana's: her email and street, and whose they are (null: kept before that was noted). */
+  const keptOfAna = (owner: string | null) => {
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(ANA));
+    const hers = { ...(JSON.parse(localStorage.getItem(ADDRESS)!) as object), firstName: "Ana", address1: "9 Elm Ave" };
+    localStorage.setItem(ADDRESS, JSON.stringify(hers));
+    if (owner !== null) localStorage.setItem(OWNER, owner);
+  };
+  const values = () => [...document.querySelectorAll<HTMLInputElement>(".co-main input.sh-input")].map((i) => i.value);
+  const saves = (shop: ReturnType<typeof fakeShop>) => shop.sent.filter((s) => s.path === "/account/address" && s.method === "PUT");
+  const pay = async () => {
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+  };
+  afterEach(() => signedInAs(""));
+
+  it("shows and saves only the details of the account signed in now", async () => {
+    const shop = shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(BEN);
+    open();
+    expect(values()).not.toContain("9 Elm Ave");
+    await waitFor(() => expect(values()).toContain("5 King St"));
+    expect(values()).toContain(BEN);
+    expect(values()).not.toContain("Ana");
+    await pay();
+    expect(saves(shop)).toHaveLength(1);
+    expect(saves(shop)[0]!.body).toMatchObject({ firstName: "Ben", address: { address1: "5 King St" } });
+  });
+
+  it("starts again when another account signs in while the page is open", async () => {
+    shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(ANA);
+    open();
+    await payable();
+    signedInAs(""); // the session ended by itself: the form stays
+    expect(values()).toContain("9 Elm Ave");
+    signedInAs(BEN);
+    await waitFor(() => expect(values()).toContain("5 King St"));
+    expect(values()).toContain(BEN);
+    expect(values()).not.toContain("9 Elm Ave");
+    expect(localStorage.getItem(OWNER)).toBe(BEN);
+  });
+
+  it("keeps what a guest typed when they sign in", async () => {
+    const shop = shopOfBen();
+    open();
+    await payable();
+    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "77 Oak Rd" } });
+    signedInAs(BEN);
+    await pay();
+    expect(saves(shop)[0]!.body).toMatchObject({ address: { address1: "77 Oak Rd" } });
+  });
+
+  it("doesn't save an address kept by an earlier version under another email to the account", async () => {
+    const shop = shopOfBen();
+    keptOfAna(null);
+    signedInAs(BEN);
+    open();
+    expect(values()).toContain("9 Elm Ave");
+    await pay();
+    expect(saves(shop)).toEqual([]);
+  });
+
+  it("keeps nothing in the browser once the shopper signs out", async () => {
+    shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(ANA);
+    await act(() => signOut());
+    for (const key of ["spinhobby-checkout-email", ADDRESS, OWNER]) expect(localStorage.getItem(key)).toBeNull();
   });
 });
 
