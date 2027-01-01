@@ -355,6 +355,7 @@ export default function Storefront() {
   const keyChangedAt = useRef(0);
   const pageScrollAt = useRef(0);
   const landedKey = useRef<string | null>(null);
+  const landedProduct = useRef<string | null>(null);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -399,8 +400,13 @@ export default function Storefront() {
     hold.current = null;
     const sameEntry = landedKey.current === location.key;
     landedKey.current = location.key;
+    // The product page puts the product's full link in the address once it has loaded (ProductPage.tsx): still the same page, which the
+    // visitor may have scrolled by then, so it stays where it is.
+    const product = productId?.toLowerCase() ?? null;
+    const sameProduct = navType === "REPLACE" && landedProduct.current === product;
+    landedProduct.current = product;
     if (productId) {
-      window.scrollTo(0, 0);
+      if (!sameProduct) window.scrollTo(0, 0);
       return;
     }
     // Back to where the visitor was, and a link to a place on the page (/#events, from another page or this one), are held there while
@@ -413,7 +419,7 @@ export default function Storefront() {
     const target = hashTarget(location.hash);
     if (target && location.hash === window.location.hash) return holdHash(target);
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
-  }, [location.key, location.hash, productId, scrollMemory]);
+  }, [location.key, location.hash, productId, navType, scrollMemory]);
 
   const openProduct = useCallback(
     (p: Product) => {
