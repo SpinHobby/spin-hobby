@@ -21,7 +21,7 @@ export interface Place {
 }
 
 /**
- * Let go once the page has not changed (no move, no new height) for this long, in ms; never hold a place longer than LONGEST once it is
+ * Let go once the page has not changed (no move, no new height, nothing still loading) for this long, in ms; never hold a place longer than LONGEST once it is
  * on the page, and stop looking for one that has not come after FIND (a slow phone may take seconds to bring the rows).
  */
 const QUIET = 1200;
@@ -40,6 +40,8 @@ function sectionKey(el: Element) {
   const s = el.closest("section");
   return s ? s.getAttribute("aria-labelledby") || s.id || s.classList[0] || "" : "";
 }
+/** Part of the page is still on its way (it says so with aria-busy): what comes can push the held place down. */
+const loading = () => document.querySelector('main [aria-busy="true"]') !== null;
 const drawn = (el: Element) => el.getBoundingClientRect().height > 0;
 /** How far down the page it is, wherever the window is scrolled to. */
 const topOf = (el: Element) => el.getBoundingClientRect().top + window.scrollY;
@@ -153,6 +155,7 @@ function hold(find: () => Element | null, offsetOf: (el: Element) => number, fal
       height = page;
       changedAt = now;
     }
+    if (loading()) changedAt = now;
     held = el;
     if (el) heldTop = topOf(el);
     const target = el ? heldTop - offsetOf(el) : fallbackY;
