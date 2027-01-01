@@ -67,13 +67,16 @@ export function PackedSizeFill({
   const shown = [...usingDefault, ...sizedSince.map((d) => d.product)];
   const chosen = shown.filter((p) => ticked.has(p.id));
   const unsavedCount = unsaved.length + unsavedCategories.length;
+  /** A shared size typed for ticked products and not applied to them. */
+  const unapplied = chosen.length > 0 && !isBlankSize(shared);
+  const wouldLose = unsavedCount > 0 || unapplied;
 
   useEffect(() => {
-    if (!unsavedCount) return;
+    if (!wouldLose) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsavedCount]);
+  }, [wouldLose]);
 
   const type = useCallback(
     (product: UnsizedProduct, key: keyof PackedSizeForm, value: string) =>
@@ -139,7 +142,7 @@ export function PackedSizeFill({
         };
       for (let i = 0; i < items.length; i += BATCH) {
         const batch = items.slice(i, i + BATCH);
-        await api("/admin/shipping/packed-sizes", {
+        const request = api("/admin/shipping/packed-sizes", {
           method: "PUT",
           body: JSON.stringify({
             items: batch.map(({ draft, size }) => ({
@@ -150,6 +153,13 @@ export function PackedSizeFill({
               heightCm: size!.parcelHeightCm,
             })),
           }),
+        });
+        await request.catch((e: unknown) => {
+          if (!i) throw e;
+          // the server speaks of this part only: the parts before it are saved
+          const reason = (e instanceof Error ? e.message : "Something went wrong").replace(/\s*Nothing was saved\.?/, "");
+          const left = items.length - i;
+          throw new Error(`Saved ${products(i)}. The other ${left} ${left === 1 ? "was" : "were"} not saved: ${reason}`);
         });
         // what was typed in a saved row meanwhile stays, unsaved
         setDrafts((cur) =>
@@ -199,7 +209,7 @@ export function PackedSizeFill({
     <ProductRow key={p.id} product={p} form={drafts[p.id]?.form ?? BLANK_SIZE} ticked={ticked.has(p.id)} onType={type} onTick={tick} />
   );
   const now = usingDefault[0]?.size;
-  const close = () => (unsavedCount ? setLeaving(true) : onClose());
+  const close = () => (wouldLose ? setLeaving(true) : onClose());
   return (
     <>
       <Dialog
@@ -214,7 +224,7 @@ export function PackedSizeFill({
               </div>
             )}
             <span className="ad-muted ad-sm" style={{ marginRight: "auto", alignSelf: "center" }}>
-              {unsavedCount ? `Not saved yet: ${unsavedCount}` : "Nothing unsaved"}
+              {unsavedCount ? `Not saved yet: ${unsavedCount}` : unapplied ? "Not applied to the ticked products yet" : "Nothing unsaved"}
             </span>
             <Button variant="ghost" onClick={close}>
               Close
@@ -301,7 +311,12 @@ export function PackedSizeFill({
       {leaving && (
         <ConfirmDialog
           title="Close without saving?"
-          message={`${unsavedCount} typed size${unsavedCount === 1 ? " is" : "s are"} not saved and will be lost.`}
+          message={[
+            unsavedCount && `${unsavedCount} typed size${unsavedCount === 1 ? " is" : "s are"} not saved and will be lost.`,
+            unapplied && `The size typed for the ticked products (${chosen.length}) is not applied and will be lost.`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
           confirmLabel="Close without saving"
           cancelLabel="Keep editing"
           danger

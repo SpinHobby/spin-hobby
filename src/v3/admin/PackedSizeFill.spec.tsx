@@ -194,7 +194,28 @@ describe("filling in packed sizes", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("sends more than 200 in parts, and a failed part keeps only its own typing", async () => {
+  it("asks before closing with a shared size typed but not applied to the ticked products", async () => {
+    await open();
+    type("Weight in grams", "the ticked products", "300");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tick Item d" }));
+    screen.getByText("Not applied to the ticked products yet");
+    pressClose();
+    const ask = screen.getByRole("dialog", { name: "Close without saving?" });
+    within(ask).getByText("The size typed for the ticked products (1) is not applied and will be lost.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(box("Weight in grams", "the ticked products").value).toBe("300");
+    // applied and saved: nothing left to lose, though the shared boxes keep their numbers
+    press("Apply to ticked");
+    press("Save 1 product");
+    await screen.findByText("Saved the size of 1 product.");
+    pressClose();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each([
+    ["Too busy.", "Saved 200 products. The other 1 was not saved: Too busy."],
+    ["Product not found: n200. Nothing was saved.", "Saved 200 products. The other 1 was not saved: Product not found: Item n200."],
+  ])("sends more than 200 in parts, and a part failed with %j keeps its typing and says what was saved", async (reason, shown) => {
     const usingDefault = Array.from({ length: 201 }, (_, i) => product(`n${String(i).padStart(3, "0")}`, "Badges"));
     server = { total: 201, counts: { product: 0, category: 0, shop: 201 }, usingDefault, categories: [] };
     await open();
@@ -203,11 +224,11 @@ describe("filling in packed sizes", () => {
     press("Apply to ticked");
     const answer = vi.mocked(api).getMockImplementation()!;
     vi.mocked(api).mockImplementation(async (path, init) => {
-      if (init && sent.length === 1) refuse = "Too busy.";
+      if (init && sent.length === 1) refuse = reason;
       return answer(path, init);
     });
     press("Save 201 products");
-    await screen.findByText("Too busy.");
+    await screen.findByText(shown);
     expect(sent.map((s) => (s.body as { items: unknown[] }).items.length)).toEqual([200, 1]);
     await screen.findByText("Not saved yet: 1");
   });
