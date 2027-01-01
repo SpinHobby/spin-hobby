@@ -98,7 +98,8 @@ async function buildSite(t, { products, categories = [], appEnv = "" }) {
   const folder = mkdtempSync(join(tmpdir(), "seo-pages-"));
   t.after(() => {
     api.close();
-    rmSync(folder, { recursive: true, force: true });
+    // on Windows a file just written can still be held for a moment (a virus scan)
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
   mkdirSync(join(folder, "dist"));
   mkdirSync(join(folder, "src/seo"), { recursive: true });
