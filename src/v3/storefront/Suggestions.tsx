@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { refusedAddress } from "../email/refusal";
 import { normalizeStatus, price, type Currency } from "../format";
 import { productPhoto } from "../photo";
 import type { Product } from "../types";
@@ -133,6 +134,11 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
   const [picked, setPicked] = useState<Set<string>>(new Set(preorders.map(optionKey)));
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState("");
+  /** What the error is about, when it is something in the form. */
+  const [wrong, setWrong] = useState<"email" | "ticks" | null>(null);
+  /** Times sent with nothing ticked. Each is a new alert, as the same words in the same one are not read out again. */
+  const [unticked, setUnticked] = useState(0);
+  const errorId = useId();
   useEffect(() => {
     setState("idle");
     setError("");
@@ -147,15 +153,21 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const follows = chosen([...preorders, ...arrivals]);
-    if (!follows.length) return setError("Tick at least one.");
+    if (!follows.length) {
+      setWrong("ticks");
+      setUnticked((n) => n + 1);
+      return setError("Tick at least one.");
+    }
     setState("busy");
     setError("");
+    setWrong(null);
     try {
       for (const o of follows)
         await api(o.path, { method: "POST", body: JSON.stringify({ email: value.trim(), kind: o.kind, name: o.name }) });
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save that.");
+      setWrong(refusedAddress(err) ? "email" : null);
       setState("idle");
     }
   };
@@ -174,7 +186,12 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
     );
   }
   const boxes = (options: FollowOption[], labelId: string) => (
-    <div className="sf-follow__options" role="group" aria-labelledby={labelId}>
+    <div
+      className="sf-follow__options"
+      role="group"
+      aria-labelledby={labelId}
+      aria-describedby={error && wrong === "ticks" ? errorId : undefined}
+    >
       {options.map((o) => (
         <label key={optionKey(o)}>
           <input
@@ -228,6 +245,8 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
           required
           placeholder="you@example.com"
           aria-label="Your email"
+          aria-invalid={error && wrong === "email" ? true : undefined}
+          aria-describedby={error && wrong !== "ticks" ? errorId : undefined}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
@@ -235,7 +254,11 @@ export function FollowBox({ p, email }: { p: Product; email: string | null }) {
           {state === "busy" ? "Saving…" : "Email me"}
         </button>
       </div>
-      {error && <span className="sf-error">{error}</span>}
+      {error && (
+        <span key={unticked} id={errorId} className="sf-error" role="alert">
+          {error}
+        </span>
+      )}
       <span className="sf-muted sf-follow__small">
         {arrivals.length ? "Only news about what you tick." : "Only pre-order news for what you tick."} Every email has a link to stop.
       </span>
@@ -248,6 +271,8 @@ export function PreorderDigestBox({ email }: { email: string | null }) {
   const [value, setValue] = useState(email ?? "");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState("");
+  const [badEmail, setBadEmail] = useState(false);
+  const errorId = useId();
   useEffect(() => {
     if (email) setValue((cur) => cur || email);
   }, [email]);
@@ -256,11 +281,13 @@ export function PreorderDigestBox({ email }: { email: string | null }) {
     e.preventDefault();
     setState("busy");
     setError("");
+    setBadEmail(false);
     try {
       await api("/follows", { method: "POST", body: JSON.stringify({ email: value.trim(), kind: "all" }) });
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save that.");
+      setBadEmail(refusedAddress(err));
       setState("idle");
     }
   };
@@ -283,6 +310,8 @@ export function PreorderDigestBox({ email }: { email: string | null }) {
           required
           placeholder="you@example.com"
           aria-label="Your email"
+          aria-invalid={badEmail || undefined}
+          aria-describedby={error ? errorId : undefined}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
@@ -290,7 +319,11 @@ export function PreorderDigestBox({ email }: { email: string | null }) {
           {state === "busy" ? "Saving…" : "Email me"}
         </button>
       </div>
-      {error && <span className="sf-error">{error}</span>}
+      {error && (
+        <span id={errorId} className="sf-error" role="alert">
+          {error}
+        </span>
+      )}
       <span className="sf-muted sf-follow__small">Only when there's something new. Every email has a link to stop.</span>
     </form>
   );

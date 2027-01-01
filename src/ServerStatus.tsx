@@ -75,7 +75,11 @@ export function ServerStatus() {
         }}
       />
       <span style={{ minWidth: 0 }}>
-        <b>{title}</b> <span style={{ opacity: 0.75 }}>{seconds}s</span>
+        {/* hidden from screen readers: in a live region a changing number reads the whole message out again every second */}
+        <b>{title}</b>{" "}
+        <span aria-hidden="true" style={{ opacity: 0.75 }}>
+          {seconds}s
+        </span>
         <span style={{ display: "block", opacity: 0.8, fontSize: 13 }}>{detail}</span>
       </span>
       <style>{"@keyframes sh-server-spin { to { transform: rotate(360deg); } }"}</style>

@@ -102,6 +102,7 @@ import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
 import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
 import { hashTarget } from "./keepPlace.js";
 import { SearchEmpty } from "./SearchEmpty";
+import { useResultsNews } from "./resultsNews";
 import { useHeaderTuck, usePhoneHeader } from "./headerTuck";
 import { categoryTabs, tabPathOfCategory, type CategoryTab } from "./navTabs";
 import { ShopFacts } from "./ShopFacts";
@@ -442,6 +443,8 @@ export default function Storefront() {
   };
   /** Go to a shop address (a section, category or series page), remembering where we were for Back. */
   const go = (path: string) => {
+    // the same page with another search or price range is another list, not another page
+    if (path.replace(/[?#].*$/, "") === location.pathname) sayResults();
     if (location.pathname + location.search === path) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -488,6 +491,15 @@ export default function Storefront() {
 
   const facets = store.facets;
   const results = useProducts(filters, wishOnly ? wishlist.list : null);
+  // a list the shopper asked for (a search, a filter, the sort, the wishlist) is said once it is there; a change of page is not said
+  // here (RouteAnnouncer.tsx)
+  const sayResults = useResultsNews({
+    question: JSON.stringify([wishOnly, filters]),
+    loading: results.loading || (wishOnly && !wishlist.loaded),
+    hidden: !!productId,
+    news: { query: filters.query, wishOnly, total: results.total, closeMatches: results.closeMatches, failed: !!results.error },
+    say,
+  });
 
   // the server's own name for the series, there even when every piece has sold; the last list stays on screen while a new one loads,
   // so its name counts only for this address
@@ -566,6 +578,7 @@ export default function Storefront() {
       go("/");
       return;
     }
+    sayResults();
     leaveProduct();
     setFilters((f) => ({ ...f, category: value, categoryId: null, nav: "Category" }));
     scrollShop();
@@ -577,6 +590,7 @@ export default function Storefront() {
     const path = q ? `/?q=${encodeURIComponent(q)}` : "/";
     if (path !== location.pathname + location.search) {
       scrollMemory.set(location.key, placeNow());
+      if (q || location.pathname === "/") sayResults();
       navigate(path, { replace: !!urlQuery && !!q });
     }
     if (q) scrollShop();
@@ -586,6 +600,7 @@ export default function Storefront() {
     search(draftQuery);
   };
   const clearFilters = () => {
+    if (location.pathname === "/") sayResults();
     setWishOnly(false);
     setDraftQuery("");
     setFilters((f) => ({
@@ -605,6 +620,7 @@ export default function Storefront() {
   const priceEntry = priceEntryNamed(filters.price);
   /** A range picked in the sidebar. On a price entry's page it takes the place of the entry, so it leaves that address too. */
   const pickPrice = (price: Filters["price"]) => {
+    sayResults();
     setFilters((f) => ({ ...f, price }));
     if (!priceEntry || price === priceEntry.name) return;
     go(price === "Any" ? "/" : "/#shop"); // the results are below the home page's rows
@@ -1117,7 +1133,10 @@ export default function Storefront() {
               id="sf-sort"
               className="sf-select"
               value={filters.sort}
-              onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as ShopSort }))}
+              onChange={(e) => {
+                sayResults();
+                setFilters((f) => ({ ...f, sort: e.target.value as ShopSort }));
+              }}
             >
               {(isOn("mixedGrid") ? [{ value: "mixed" as ShopSort, label: "Recommended" }, ...SORTS] : SORTS).map((s) => (
                 <option key={s.value} value={s.value}>
@@ -1181,7 +1200,14 @@ export default function Storefront() {
           <div className="sf-empty">
             <strong>We couldn't load the shop right now</strong>
             <span>{results.error}</span>
-            <button type="button" className="sh-btn" onClick={results.retry}>
+            <button
+              type="button"
+              className="sh-btn"
+              onClick={() => {
+                sayResults(true);
+                results.retry();
+              }}
+            >
               Try again
             </button>
           </div>
@@ -1538,6 +1564,7 @@ export default function Storefront() {
               aria-pressed={wishOnly}
               onClick={() => {
                 leaveProduct();
+                sayResults();
                 setWishOnly((w) => !w);
                 scrollShop();
               }}
@@ -1666,7 +1693,10 @@ export default function Storefront() {
                     <input
                       type="checkbox"
                       checked={filters.avail[a.name]}
-                      onChange={() => setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }))}
+                      onChange={() => {
+                        sayResults();
+                        setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }));
+                      }}
                     />
                     <span className="sf-dot" style={{ background: a.color }} />
                     <span className="sf-check__name">{a.name}</span>
@@ -2145,7 +2175,7 @@ function CategoryTabLinks({ tabs, onOpen }: { tabs: CategoryTab[]; onOpen: (path
   );
 }
 
-function Footer({
+export function Footer({
   currency,
   onCurrency,
   onNav,
@@ -2221,12 +2251,22 @@ function Footer({
       )}
       <div className="sf-wrap sf-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
-        <span className="sf-currency">
+        <span className="sf-currency" role="group" aria-label="Currency">
           Prices in
-          <button type="button" className={currency === "CAD" ? "is-active" : ""} onClick={() => onCurrency("CAD")}>
+          <button
+            type="button"
+            className={currency === "CAD" ? "is-active" : ""}
+            aria-pressed={currency === "CAD"}
+            onClick={() => onCurrency("CAD")}
+          >
             CAD
           </button>
-          <button type="button" className={currency === "USD" ? "is-active" : ""} onClick={() => onCurrency("USD")}>
+          <button
+            type="button"
+            className={currency === "USD" ? "is-active" : ""}
+            aria-pressed={currency === "USD"}
+            onClick={() => onCurrency("USD")}
+          >
             USD
           </button>
           {currency === "USD" && <span className="sf-currency__note">USD is an estimate · you pay in CAD</span>}
