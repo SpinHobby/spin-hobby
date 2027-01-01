@@ -94,3 +94,30 @@
     gap: 8px;
   }
 }
+
+.acct-orders__more {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+// every tab of the account on a phone: no word under 12 px, and what the keyboard moves to stops clear of the bar at the top
+@media (max-width: 640px) {
+  .ui-panel .ui-content {
+    .sh-badge,
+    .ui-field__top small,
+    .sf-card__series,
+    .sf-card__chip {
+      font-size: 12px;
+    }
+    .sf-price__code {
+      font-size: max(0.62em, 12px);
+    }
+    .sf-cart-btn {
+      min-height: 44px;
+    }
+    :is(a, button, input, select, textarea, summary) {
+      scroll-margin-block: calc(var(--ui-bar-h) + 8px) 8px;
+    }
+  }
+}
