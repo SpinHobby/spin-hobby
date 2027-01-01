@@ -112,6 +112,81 @@ describe("Square's pay button", () => {
   });
 });
 
+describe("Square's card form, when its script is slow or fails to load", () => {
+  const scripts = () => [...document.head.querySelectorAll('script[src*="squarecdn"]')];
+  const end = (how: "load" | "error") => act(async () => void scripts().at(-1)!.dispatchEvent(new Event(how)));
+  const arrives = () => {
+    const none = () => Promise.reject(new Error("not here"));
+    const card = { attach: () => Promise.resolve(), tokenize: vi.fn(), destroy: () => Promise.resolve() };
+    const payments = { card: () => Promise.resolve(card), paymentRequest: () => ({ update: vi.fn() }), applePay: none, googlePay: none };
+    vi.stubGlobal("Square", { payments: () => payments });
+    return end("load");
+  };
+  const config = { provider: "square", squareEnv: "sandbox", squareApplicationId: "app", squareLocationId: "place" } as CheckoutConfig;
+  const billing = { givenName: "", familyName: "", email: "", countryCode: "CA", city: "", postalCode: "", addressLines: [] };
+  const open = (onError: (message: string) => void, settings = config) =>
+    render(
+      <SquarePay
+        config={settings}
+        disabled={false}
+        repricing={false}
+        amountLabel="$58.99"
+        amountCents={5899}
+        billing={billing}
+        pay={() => Promise.resolve()}
+        onError={onError}
+      />,
+    );
+  const payable = () => waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Pay $58.99" }).disabled).toBe(false));
+  const again = () => screen.queryByRole("button", { name: "Try again" });
+
+  it("waits for the same download when checkout is left and opened again before it came", async () => {
+    const onError = vi.fn();
+    open(onError).unmount();
+    open(onError);
+    await act(async () => undefined);
+    expect(scripts()).toHaveLength(1);
+    await arrives();
+    await payable();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("offers to try again after a failed download, which downloads it once more", async () => {
+    const onError = vi.fn();
+    open(onError);
+    await end("error");
+    expect(onError).toHaveBeenLastCalledWith("Couldn't load the payment form.");
+    expect(scripts()).toHaveLength(0);
+    fireEvent.click(again()!);
+    expect(onError).toHaveBeenLastCalledWith("");
+    expect(again()).toBeNull();
+    expect(scripts()).toHaveLength(1);
+    await arrives();
+    await payable();
+  });
+
+  it("downloads it again the next time checkout is opened after a failure", async () => {
+    const first = open(vi.fn());
+    const [failed] = scripts();
+    await end("error");
+    first.unmount();
+    open(vi.fn());
+    await act(async () => undefined);
+    expect(scripts()).toHaveLength(1);
+    expect(scripts()[0]).not.toBe(failed);
+    await arrives();
+    await payable();
+  });
+
+  it("doesn't offer to try again when the shop has no card payments set up", async () => {
+    const onError = vi.fn();
+    open(onError, { ...config, squareApplicationId: null });
+    await act(async () => undefined);
+    expect(onError).toHaveBeenCalledWith("Card payments aren't configured yet.");
+    expect(again()).toBeNull();
+  });
+});
+
 describe("Square's pay button and the bank's check", () => {
   const config = { provider: "square", squareEnv: "sandbox", squareApplicationId: "app", squareLocationId: "place" } as CheckoutConfig;
   const billing = {

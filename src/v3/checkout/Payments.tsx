@@ -104,19 +104,35 @@ async function walletToken(wallet: SquareWallet) {
   if (result.status !== "OK" || !result.token) throw new Error(result.errors?.[0]?.message ?? "The wallet couldn't complete the payment.");
   return { sourceId: result.token };
 }
-function loadScript(src: string) {
-  return new Promise<void>((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) {
-      resolve();
-      return;
-    }
+const LOAD_FAILED = "Couldn't load the payment form.";
+
+/** Square's script while it is being downloaded, by address: every checkout opened meanwhile waits for the same download. */
+const loading = new Map<string, Promise<void>>();
+
+/** Loads Square's script once. After a failure nothing of it is left, so the next call downloads it again. */
+function loadSquare(src: string): Promise<void> {
+  const underWay = loading.get(src);
+  if (underWay) return underWay;
+  const earlier = document.querySelector(`script[src="${src}"]`);
+  if (earlier && squareSdk()) return Promise.resolve();
+  earlier?.remove(); // it ended without bringing Square's code
+  const load = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = src;
     s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Couldn't load the payment form."));
+    s.onload = () => {
+      loading.delete(src);
+      resolve();
+    };
+    s.onerror = () => {
+      loading.delete(src);
+      s.remove();
+      reject(new Error(LOAD_FAILED));
+    };
     document.head.appendChild(s);
   });
+  loading.set(src, load);
+  return load;
 }
 
 export function SquarePay({
@@ -155,6 +171,9 @@ export function SquarePay({
   onError: (message: string) => void;
 }) {
   const [ready, setReady] = useState(false);
+  // the form couldn't be loaded: "Try again" takes its place, and each press raises `attempt`, which sets it up again
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<SquareCard | null>(null);
   const paymentsRef = useRef<SquarePayments | null>(null);
@@ -169,11 +188,12 @@ export function SquarePay({
     const src =
       config.squareEnv === "production" ? "https://web.squarecdn.com/v1/square.js" : "https://sandbox.web.squarecdn.com/v1/square.js";
     (async () => {
+      if (!config.squareApplicationId || !config.squareLocationId) return onError("Card payments aren't configured yet.");
       try {
-        if (!config.squareApplicationId || !config.squareLocationId) throw new Error("Card payments aren't configured yet.");
-        await loadScript(src);
+        await loadSquare(src);
+        if (cancelled) return;
         const sdk = squareSdk();
-        if (!sdk) throw new Error("Couldn't load the payment form.");
+        if (!sdk) throw new Error(LOAD_FAILED);
         const payments = sdk.payments(config.squareApplicationId, config.squareLocationId);
         const card = await payments.card();
         if (cancelled) {
@@ -181,6 +201,10 @@ export function SquarePay({
           return;
         }
         await card.attach("#sq-card");
+        if (cancelled) {
+          void card.destroy();
+          return;
+        }
         paymentsRef.current = payments;
         cardRef.current = card;
         setReady(true);
@@ -219,17 +243,26 @@ export function SquarePay({
           }
         }
       } catch (e) {
-        onError(e instanceof Error ? e.message : "Couldn't load the payment form.");
+        if (cancelled) return; // the page was left, or the form is being set up again
+        setFailed(!cardRef.current);
+        onError(e instanceof Error ? e.message : LOAD_FAILED);
       }
     })();
     return () => {
       cancelled = true;
+      setReady(false);
       cardRef.current?.destroy();
       cardRef.current = null;
       for (const w of made) void w.destroy?.();
       setWallets({});
     };
-  }, [config.squareApplicationId, config.squareLocationId, config.squareEnv, onError]);
+  }, [config.squareApplicationId, config.squareLocationId, config.squareEnv, onError, attempt]);
+
+  const tryAgain = () => {
+    setFailed(false);
+    onError(""); // the message that the form couldn't be loaded
+    setAttempt((n) => n + 1);
+  };
 
   useEffect(() => {
     if (amountCents != null) requestRef.current?.update({ total: walletTotal(amountCents) });
@@ -313,7 +346,13 @@ export function SquarePay({
       )}
       {ENVIRONMENT === "local" && config.squareEnv === "sandbox" && <SandboxTestCard />}
       <div id="sq-card" className="co-square__card" />
-      {!ready && <div className="sh-skeleton" style={{ height: 48 }} />}
+      {failed ? (
+        <button type="button" className="sh-btn sh-btn--ghost" onClick={tryAgain}>
+          Try again
+        </button>
+      ) : (
+        !ready && <div className="sh-skeleton" style={{ height: 48 }} />
+      )}
       <button
         type="button"
         className="sh-btn co-pay-btn"
