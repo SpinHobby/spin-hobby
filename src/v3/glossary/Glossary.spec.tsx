@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Glossary from "./Glossary";
@@ -74,8 +74,8 @@ describe("Glossary", () => {
 
   it("scrolls to and lights up the term in the address", async () => {
     open("/glossary#prize-figure");
-    await screen.findByRole("searchbox");
-    expect(scrolledTo).toHaveBeenCalledWith("prize-figure");
+    // the page scrolls just after it shows the terms (an effect), so the scroll itself is waited for, not the terms
+    await waitFor(() => expect(scrolledTo).toHaveBeenCalledWith("prize-figure"));
     expect(document.getElementById("prize-figure")?.classList.contains("is-target")).toBe(true);
   });
 
