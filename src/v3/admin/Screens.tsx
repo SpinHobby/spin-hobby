@@ -1793,6 +1793,12 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
             <span>−{money(o.discount_cents)}</span>
           </div>
         )}
+        {o.free_shipping_code && (
+          <div className="ad-between ad-text2" style={{ paddingTop: 10, fontSize: 13.5 }}>
+            <span>Code ({o.discount_code})</span>
+            <span>Free shipping</span>
+          </div>
+        )}
         <div className="ad-between ad-text2" style={{ paddingTop: 10, fontSize: 13.5 }}>
           <span>{pickupLabel(o) ?? `Shipping (${o.shipping_method === "express" ? "Express" : "Standard"})`}</span>
           <span>{o.shipping_cents ? money(o.shipping_cents) : "Free"}</span>

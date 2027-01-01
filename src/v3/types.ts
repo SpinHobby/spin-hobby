@@ -269,6 +269,8 @@ export interface Order {
   /** What a discount code took off (0 without one); total = subtotal - discount + shipping + tax. */
   discount_code?: string | null;
   discount_cents?: number;
+  /** The code gave free shipping, not money off (discount_cents is 0). Absent for every other order. */
+  free_shipping_code?: boolean;
   shipping_cents: number;
   tax_cents: number;
   total_cents: number;

@@ -34,6 +34,10 @@ test("each reason the server gives for taking a code off reads as one sentence n
     ["That code isn't valid.", "The code RACE1 isn't valid, so it has been taken off."],
     ["That code isn't active yet.", "The code RACE1 isn't active yet, so it has been taken off."],
     ["That code has expired.", "The code RACE1 has expired, so it has been taken off."],
+    [
+      "That code is for free shipping, and pickup is already free.",
+      "The code RACE1 is for free shipping, and pickup is already free, so it has been taken off.",
+    ],
     ["That code has been used up.", "The code RACE1 has been used up, so it has been taken off."],
     ["That code needs an order of $50.00 or more.", "The code RACE1 needs an order of $50.00 or more, so it has been taken off."],
   ];
@@ -109,6 +113,14 @@ test("free shipping: the line shows only when the code is what takes the items u
   );
   // under the line before the code too: the code costs nothing
   assert.equal(codeLosesFreeShipping(quote({ discountCents: 500, discount: { code: "FIVE" } }), 7500, false, money), null);
+  // a free-shipping code takes nothing off the goods, so it never costs the free shipping, also with a faster option to pay for
+  const free = quote({
+    subtotalCents: 7900,
+    discount: { code: "SHIPFREE", label: "Free shipping", freeShipping: true },
+    shippingCents: 1100,
+  });
+  assert.equal(codeLosesFreeShipping(free, 7500, false, money), null);
+  assert.equal(codeLosesFreeShipping({ ...free, subtotalCents: 4400 }, 7500, false, money), null);
   // still over the line after the code
   assert.equal(
     codeLosesFreeShipping(

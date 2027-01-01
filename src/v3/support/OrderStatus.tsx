@@ -24,6 +24,8 @@ interface FoundOrder {
   subtotalCents: number;
   discountCode?: string | null;
   discountCents?: number;
+  /** The code gave free shipping, not money off. Absent for every other order. */
+  freeShippingCode?: boolean;
   shippingCents: number;
   taxCents: number;
   totalCents: number;
@@ -170,6 +172,12 @@ function OrderCard({ order: o }: { order: FoundOrder }) {
           <>
             <dt>Discount{o.discountCode ? ` (${o.discountCode})` : ""}</dt>
             <dd>−{price(o.discountCents)}</dd>
+          </>
+        )}
+        {o.freeShippingCode && (
+          <>
+            <dt>Code ({o.discountCode})</dt>
+            <dd>Free shipping</dd>
           </>
         )}
         <dt>{pickup ? "Pickup in Calgary" : `Shipping (${o.shippingMethod})`}</dt>
