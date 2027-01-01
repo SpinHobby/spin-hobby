@@ -23,7 +23,10 @@ export function resultsSentence({ query, wishOnly, total, closeMatches, failed }
   return `${total} ${total === 1 ? "result" : "results"} for ${q}.`;
 }
 
-/** The pause before speaking: two quick ticks are said once, and after a page change the new page's title (RouteAnnouncer) comes first. */
+/**
+ * The pause before speaking, so that two quick ticks are said once. It does not wait for the new page's title (RouteAnnouncer): a search
+ * made from a product page says its result first and the title after, because the search page has no h1 and RouteAnnouncer waits for one.
+ */
 const PAUSE_MS = 300;
 /** A press that has not changed the list's question by now was for what is already shown. */
 const NO_CHANGE_MS = 500;
