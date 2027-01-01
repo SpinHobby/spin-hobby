@@ -17,11 +17,15 @@ import {
 import type { Ctx } from "./Screens";
 import { shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 
+/** A percentage or dollars off the goods, or free shipping (the order's cheapest shipping option costs nothing). */
+type DiscountKind = "percent" | "amount" | "shipping";
+
 /** A code as GET /admin/discounts returns it. */
 interface DiscountCode {
   id: string;
   code: string;
-  kind: "percent" | "amount";
+  kind: DiscountKind;
+  /** Percent, or cents; means nothing for a free-shipping code. */
   value: number;
   min_subtotal_cents: number;
   starts_at: string | null;
@@ -35,7 +39,8 @@ interface DiscountCode {
 }
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
-const label = (c: Pick<DiscountCode, "kind" | "value">) => (c.kind === "percent" ? `${c.value}% off` : `${money(c.value)} off`);
+const label = (c: Pick<DiscountCode, "kind" | "value">) =>
+  c.kind === "shipping" ? "Free shipping" : c.kind === "percent" ? `${c.value}% off` : `${money(c.value)} off`;
 /** A saved start or end as its date field's value: the shop's day (Calgary) it falls on, or "" for none. */
 const dayInput = (iso: string | null) => (iso ? shopDay(new Date(iso)) : "");
 
@@ -134,8 +139,8 @@ export function DiscountsScreen({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <p className="ad-muted" style={{ margin: 0 }}>
-        Codes shoppers type at checkout for money off their goods (not shipping). Tax is worked out on the lower price. Switch a code off to
-        stop it straight away; its past orders keep their discount.
+        Codes shoppers type at checkout, for money off their goods or for free shipping. Tax is worked out on the lower price. Switch a code
+        off to stop it straight away; its past orders keep what it gave them.
       </p>
       <NewCode
         onMade={(c) => {
@@ -176,7 +181,7 @@ export function DiscountsScreen({ ctx }: { ctx: Ctx }) {
 
 function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
   const [code, setCode] = useState("");
-  const [kind, setKind] = useState<"percent" | "amount">("percent");
+  const [kind, setKind] = useState<DiscountKind>("percent");
   const [value, setValue] = useState("");
   const [min, setMin] = useState("");
   const [starts, setStarts] = useState("");
@@ -191,8 +196,9 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
     e.preventDefault();
     setError(null);
     const n = Number(value);
-    if (!code.trim() || !(n > 0)) {
-      setError("Enter a code and how much it takes off.");
+    const freeShipping = kind === "shipping";
+    if (!code.trim() || !(freeShipping || n > 0)) {
+      setError(freeShipping ? "Enter a code." : "Enter a code and how much it takes off.");
       return;
     }
     setSaving(true);
@@ -202,7 +208,7 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
         body: JSON.stringify({
           code: code.trim(),
           kind,
-          value: kind === "percent" ? Math.round(n) : Math.round(n * 100),
+          ...(freeShipping ? {} : { value: kind === "percent" ? Math.round(n) : Math.round(n * 100) }),
           minSubtotalCents: min ? Math.round(Number(min) * 100) : 0,
           startsAt: shopDayStartIso(starts),
           endsAt: shopDayEndIso(ends),
@@ -246,18 +252,26 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
             options={[
               { value: "percent", label: "% off" },
               { value: "amount", label: "$ off" },
+              { value: "shipping", label: "Free shipping" },
             ]}
             size="sm"
           />
-          <TextField
-            label={kind === "percent" ? "Percent off" : "Dollars off"}
-            inputMode="decimal"
-            value={value}
-            onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
-            placeholder={kind === "percent" ? "10" : "5.00"}
-            suffix={kind === "percent" ? "%" : undefined}
-            prefix={kind === "amount" ? "$" : undefined}
-          />
+          {kind === "shipping" ? (
+            <p className="ad-muted ad-sm" style={{ margin: 0 }}>
+              The cheapest shipping is free; faster options cost only the difference. Nothing comes off the goods, and it can't be used on a
+              pickup order.
+            </p>
+          ) : (
+            <TextField
+              label={kind === "percent" ? "Percent off" : "Dollars off"}
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder={kind === "percent" ? "10" : "5.00"}
+              suffix={kind === "percent" ? "%" : undefined}
+              prefix={kind === "amount" ? "$" : undefined}
+            />
+          )}
         </div>
         <TextField
           label="Minimum order (optional)"
@@ -377,8 +391,8 @@ function EditDrawer({ code, onClose, onSaved }: { code: DiscountCode; onClose: (
         }}
       >
         <p className="ad-muted ad-sm" style={{ margin: 0 }}>
-          {label(code)} · the code, its kind and its amount can't be changed here — past orders depend on them. You can change its end date,
-          use limit, one use per customer and note.
+          {label(code)} · the code{code.kind === "shipping" ? " and its kind" : ", its kind and its amount"} can't be changed here — past
+          orders depend on them. You can change its end date, use limit, one use per customer and note.
         </p>
         <TextField
           label="Ends (optional)"
