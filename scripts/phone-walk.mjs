@@ -161,7 +161,11 @@ async function walk(name, width) {
   const context = await browser.newContext(profile(width));
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(`${e.name}: ${e.message} ${e.stack ?? ""}`.replace(/\s+/g, " ").slice(0, 400)));
+  page.on("pageerror", (e) => {
+    // a browser's note that a size watcher goes on in the next frame: no fault of the page, and nothing a shopper sees
+    if (/ResizeObserver loop/.test(e.message)) return;
+    errors.push(`${e.name}: ${e.message} ${e.stack ?? ""}`.replace(/\s+/g, " ").slice(0, 400));
+  });
   const result = { page: name, width, findings: [], numbers: {} };
   const note = (found, where) => {
     for (const f of found)

@@ -8247,6 +8247,7 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   .sf .sf-card__series,
   .sf .sf-sold__tag,
   .sf .sf-fresh__new,
+  .sf .sf-wall__price,
   .sf .sf-prices__entry small,
   .sf .sf-series__name small,
   .sf .sf-series-pick__text small {
@@ -8302,8 +8303,10 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     -webkit-line-clamp: 3;
     overflow-wrap: anywhere; // a long first word (Evangelion:) goes on in the next line instead of being cut
   }
-  .sf .sf-duo .sf-mini .sf-price__code {
-    display: block;
+  // "CAD" goes under the amount
+  .sf .sf-duo :is(.sf-mini__price, .sf-mini__add) {
+    width: min-content;
+    white-space: normal;
     text-align: right;
   }
 }
