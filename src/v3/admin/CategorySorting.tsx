@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { buildTree, indentLabel } from "../categoryTree";
 import { useEscape } from "../hooks";
@@ -18,11 +18,13 @@ export function StandardTreeDialog({ ctx, onClose, onAdded }: { ctx: Ctx; onClos
   const [tree, setTree] = useState<StandardNode[] | null>(null);
   const [busy, setBusy] = useState(false);
   useEscape(onClose);
+  // not ctx: it can be a new object whenever the admin renders, and the list is only read once
+  const { flash } = ctx;
   useEffect(() => {
     api<{ tree: StandardNode[] }>("/admin/categories/standard")
       .then((r) => setTree(r.tree))
-      .catch((e) => ctx.flash(errMsg(e)));
-  }, [ctx]);
+      .catch((e) => flash(errMsg(e)));
+  }, [flash]);
   const missing = (tree ?? []).reduce((n, t) => n + (t.exists ? 0 : 1) + t.children.filter((c) => !c.exists).length, 0);
 
   const add = async () => {
@@ -118,10 +120,16 @@ export function SortProductsDialog({ ctx, onClose, onApplied }: { ctx: Ctx; onCl
   useEscape(onClose);
   const tree = useMemo(() => buildTree(ctx.data.categories as ShopCategory[]), [ctx.data.categories]);
 
+  // Only a change of `all`, Apply and Try again read the list: reading it ticks every suggestion again.
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const id = ++latest.current;
     setItems(null);
+    setError(null);
     try {
       const res = await api<{ items: Suggestion[] }>(`/admin/categories/suggestions${all ? "?all=1" : ""}`);
+      if (id !== latest.current) return; // the list has been asked for again since
       // a product already in its suggested category needs nothing
       const list = res.items.filter((i) => !(i.currentCategoryId && i.currentCategoryId === i.suggestedCategoryId));
       setItems(list);
@@ -129,9 +137,9 @@ export function SortProductsDialog({ ctx, onClose, onApplied }: { ctx: Ctx; onCl
       setTicked(new Set(list.filter((i) => i.suggestedCategoryId).map((i) => i.id)));
       setShown(PAGE);
     } catch (e) {
-      ctx.flash(errMsg(e));
+      if (id === latest.current) setError(errMsg(e));
     }
-  }, [all, ctx]);
+  }, [all]);
   useEffect(() => {
     load();
   }, [load]);
@@ -217,7 +225,14 @@ export function SortProductsDialog({ ctx, onClose, onApplied }: { ctx: Ctx; onCl
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also re-sort products that already have a
             category
           </label>
-          {!items ? (
+          {error ? (
+            <p className="ad-muted" role="alert">
+              The products could not load: {error}{" "}
+              <button type="button" className="ad-link" onClick={() => void load()}>
+                Try again
+              </button>
+            </p>
+          ) : !items ? (
             <p className="ad-muted">Looking at the products…</p>
           ) : items.length === 0 ? (
             <p>Every product is in a category. 🎉</p>
@@ -322,7 +337,7 @@ export function SortProductsDialog({ ctx, onClose, onApplied }: { ctx: Ctx; onCl
             </>
           )}
           <div className="ad-imports__actions ad-sort__apply">
-            <button type="button" className="sh-btn" disabled={busy || ready.length === 0} onClick={apply}>
+            <button type="button" className="sh-btn" disabled={busy || !items || ready.length === 0} onClick={apply}>
               {busy ? "Saving…" : `Put ${ready.length} product${ready.length === 1 ? "" : "s"} in their categories`}
             </button>
             <button type="button" className="sh-btn sh-btn--ghost" onClick={onClose}>

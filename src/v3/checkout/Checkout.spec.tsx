@@ -1612,6 +1612,18 @@ describe("Checkout, with a free-shipping code", () => {
     expect(screen.queryByText(/^With this code your items come to/)).toBeNull();
   });
 
+  it("promises no free shipping while the shop offers none, but still says what the code gives", async () => {
+    const shop = shopWithCode();
+    shop.settings = { freeShippingThresholdCents: 0 };
+    fillCart(REM);
+    open();
+    await payable();
+    expect(document.querySelector(".co-meter")).toBeNull();
+    expect(screen.queryByText(/free standard shipping|more for free|cheapest courier is free/)).toBeNull();
+    await apply();
+    screen.getByText("Your code gives you free standard shipping");
+  });
+
   it("asks only the difference for a faster option, and everything is as before once the code is removed", async () => {
     shopWithCode();
     fillCart(REM);
