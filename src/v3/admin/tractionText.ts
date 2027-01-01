@@ -121,8 +121,8 @@ export function signupSummary(signups: Signup[], now = new Date()) {
     capped: signups.length >= SIGNUPS_CAP,
     thisWeek: signups.filter((s) => new Date(s.createdAt).getTime() >= monday).length,
     byComputer: [...byComputer.entries()].sort((a, b) => b[1] - a[1]).map(([computer, n]) => ({ label: computerName(computer), n })),
-    /** "From a friend 4, Search 2, Not said 3"; null until someone has answered (also with an API older than the question). */
-    heardFrom: answers.length ? [...answers, ...(notSaid ? [`Not said ${notSaid}`] : [])].join(", ") : null,
+    /** "From a friend 4, Search 2, Not said 3"; null with no sign-ups, or from an API older than the question, which does not send the field. */
+    heardFrom: signups.some((s) => s.heardFrom !== undefined) ? [...answers, ...(notSaid ? [`Not said ${notSaid}`] : [])].join(", ") : null,
   };
 }
 

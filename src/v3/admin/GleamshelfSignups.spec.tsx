@@ -85,15 +85,20 @@ describe("Gleamshelf sign-ups on the dashboard", () => {
     expect(copied.split("\n").pop()).toBe(`How they heard about Gleamshelf: ${totals}.`);
   });
 
-  it("says nothing about how they heard with an API that does not send it, or before anyone has answered", async () => {
-    for (const over of [{}, { heardFrom: null }]) {
-      list = [signup(over)];
-      show();
-      await screen.findByRole("list", { name: "Sign-ups" });
-      expect(screen.queryByText(/heard/)).toBeNull();
-      expect(applicationText({ windowDays: 30, sales: null, usage: null, signups: list })).not.toMatch(/heard|Not said/);
-      cleanup();
-    }
+  it("says nothing about how they heard with an API that does not send it", async () => {
+    show();
+    await screen.findByRole("list", { name: "Sign-ups" });
+    expect(screen.queryByText(/heard/)).toBeNull();
+    expect(applicationText({ windowDays: 30, sales: null, usage: null, signups: list })).not.toMatch(/heard|Not said/);
+  });
+
+  it("counts those who have not said, also before anyone has answered", async () => {
+    list = list.map((s) => ({ ...s, heardFrom: null }));
+    show();
+    await screen.findByText("How they heard about Gleamshelf: Not said 2");
+    expect(applicationText({ windowDays: 30, sales: null, usage: null, signups: list })).toContain(
+      "How they heard about Gleamshelf: Not said 2.",
+    );
   });
 
   it("stops news for one person and shows it", async () => {
