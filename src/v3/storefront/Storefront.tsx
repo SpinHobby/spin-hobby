@@ -742,7 +742,7 @@ export default function Storefront() {
   const wallOn = isOn("varietyWall") && isOn("mixedGrid") && isHome && filters.sort === "mixed" && isPlainHome(filters);
   const moreRef = useRef<HTMLDivElement>(null);
   const autoLoads = useRef(0);
-  const { cursor, loading: listLoading, loadingMore, error: listError, loadMore } = results;
+  const { cursor, loading: listLoading, loadingMore, error: listError, moreError, loadMore } = results;
   useEffect(() => {
     if (!wallOn) {
       autoLoads.current = 0;
@@ -750,7 +750,7 @@ export default function Storefront() {
     }
     const el = moreRef.current;
     const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (!el || saver || !cursor || listLoading || loadingMore || listError || autoLoads.current >= 2) return;
+    if (!el || saver || !cursor || listLoading || loadingMore || listError || moreError || autoLoads.current >= 2) return;
     if (typeof IntersectionObserver === "undefined") return;
     const watch = new IntersectionObserver(
       (seen) => {
@@ -763,7 +763,7 @@ export default function Storefront() {
     );
     watch.observe(el);
     return () => watch.disconnect();
-  }, [wallOn, cursor, listLoading, loadingMore, listError, loadMore]);
+  }, [wallOn, cursor, listLoading, loadingMore, listError, moreError, loadMore]);
   const shopTitle = wishOnly
     ? "Your wishlist"
     : filters.categoryId
@@ -1278,6 +1278,7 @@ export default function Storefront() {
             <span className="sf-muted">
               Showing {results.items.length} of {results.total}
             </span>
+            {results.moreError && <span role="status">More products couldn't be loaded.</span>}
             {/* flag on: the new cards' places show as skeletons in the grid, the button keeps its words and its focus (aria-disabled
                 instead of disabled, so the keyboard stays on it), and a screen reader is told in words */}
             <button
@@ -1288,7 +1289,7 @@ export default function Storefront() {
               aria-disabled={lively && results.loadingMore ? true : undefined}
               aria-busy={lively && results.loadingMore ? true : undefined}
             >
-              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : "Show more"}
+              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : results.moreError ? "Try again" : "Show more"}
             </button>
             {lively && (
               <span className="sh-visually-hidden" role="status">

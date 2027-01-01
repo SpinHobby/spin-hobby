@@ -186,3 +186,23 @@ describe("the wishlist in the shop", () => {
     await shopHeading(/^All products/);
   });
 });
+
+describe("the shop's list when a later request fails", () => {
+  it("keeps its products and offers the next ones again beside them", async () => {
+    let down = true;
+    answer = (q) => {
+      if (!q.get("cursor")) return page([REM], { total: 2, cursor: "2" });
+      if (down) throw Object.assign(new Error("The server is busy."), { status: 500 });
+      return page([MIKU], { total: 2 });
+    };
+    open("/figures");
+    const grid = (await shopHeading(/^Shop .*figures/)).closest("section")!;
+    fireEvent.click(await within(grid).findByRole("button", { name: "Show more" }, SOON));
+    await within(grid).findByText("More products couldn't be loaded.", {}, SOON);
+    expect(within(grid).getAllByRole("link", { name: /Rem Figure/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("We couldn't load the shop right now")).toBeNull();
+    down = false;
+    fireEvent.click(within(grid).getByRole("button", { name: "Try again" }));
+    expect((await within(grid).findAllByRole("link", { name: /Miku Plush/ }, SOON)).length).toBeGreaterThan(0);
+  });
+});

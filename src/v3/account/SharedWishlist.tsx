@@ -72,7 +72,8 @@ function SharedItems({ ids, members }: { ids: string[]; members: boolean }) {
   const results = useProducts(NO_FILTERS, ids);
   const { items, loadMore } = results;
   // the whole list, page after page (a link holds a hundred items at most), so "Save all" really is all of it
-  const more = Boolean(results.cursor) && !results.loading && !results.error;
+  const failed = results.error ?? results.moreError;
+  const more = Boolean(results.cursor) && !results.loading && !failed;
   useEffect(() => {
     if (more) loadMore();
   }, [more, loadMore]);
@@ -114,9 +115,9 @@ function SharedItems({ ids, members }: { ids: string[]; members: boolean }) {
         )}
       </div>
 
-      {results.error ? (
-        <Banner tone="error" action={{ label: "Retry", onClick: results.retry }}>
-          {results.error}
+      {failed ? (
+        <Banner tone="error" action={{ label: "Retry", onClick: results.error ? results.retry : loadMore }}>
+          {failed}
         </Banner>
       ) : (
         !results.loading && items.length === 0 && <p className="ui-muted">These items are no longer available.</p>

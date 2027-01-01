@@ -274,8 +274,11 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const retry = useCallback(() => void refetch(), [refetch]);
 
+  // the pages on screen answer these very filters (not the ones kept from before them), so a later request that fails takes none away:
+  // a failed next page is told beside "Show more", and a failed quiet refresh not at all
+  const own = !!list.data && !list.isPlaceholderData;
   // waiting for the debounce, the first answer, the answer to new filters, or a retry
-  const loading = active !== query || list.isPending || list.isPlaceholderData || (list.isError && list.isFetching && !isFetchingNextPage);
+  const loading = active !== query || list.isPending || list.isPlaceholderData || (!own && list.isError && list.isFetching);
   return {
     items: useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]),
     total: first?.total ?? 0,
@@ -287,7 +290,9 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     seriesNames: first?.seriesNames,
     loading,
     loadingMore: isFetchingNextPage,
-    error: loading ? null : errorMessage(list.error),
+    error: loading || own ? null : errorMessage(list.error),
+    /** The next page could not be loaded; `loadMore` asks for it again. */
+    moreError: !loading && own && list.isFetchNextPageError && !isFetchingNextPage ? errorMessage(list.error) : null,
     loadMore,
     retry,
   };
