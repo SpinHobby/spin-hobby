@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
 import { SignupsCard } from "./GleamshelfTraction";
-import { SIGNUPS_KEY, type Signup } from "./tractionText";
+import { SIGNUPS_KEY, applicationText, type Signup } from "./tractionText";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 
@@ -66,6 +66,34 @@ describe("Gleamshelf sign-ups on the dashboard", () => {
     within(rows[0]).getByRole("button", { name: "Stop news for owner@corner-cards.example" });
     expect(within(rows[1]).queryByText("Stop news")).toBeNull();
     within(rows[1]).getByRole("button", { name: "Delete download@only.example" });
+  });
+
+  it("shows how each person heard about Gleamshelf when they said, with one line of totals, also in the copied text", async () => {
+    const answers = ["search", "friend", null, "friend", "a_new_answer", "shop_or_event", "social", "marketplace_group", "other"];
+    list = answers.map((heardFrom, i) => signup({ id: `id-${i}`, email: `shop${i}@example.com`, heardFrom }));
+    show();
+    const rows = within(await screen.findByRole("list", { name: "Sign-ups" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("Dec 20, 2026 · wants news · heard: Search");
+    expect(rows[1].textContent).toContain("heard: From a friend");
+    expect(rows[2].textContent).not.toContain("heard");
+    // an answer added to the form later than to this page
+    expect(rows[4].textContent).toContain("heard: a_new_answer");
+    const totals =
+      "From a friend 2, Search 1, a_new_answer 1, At a shop or event 1, Social media 1, A marketplace or sellers' group 1, Somewhere else 1, Not said 1";
+    screen.getByText(`How they heard about Gleamshelf: ${totals}`);
+    const copied = applicationText({ windowDays: 30, sales: null, usage: null, signups: list });
+    expect(copied.split("\n").pop()).toBe(`How they heard about Gleamshelf: ${totals}.`);
+  });
+
+  it("says nothing about how they heard with an API that does not send it, or before anyone has answered", async () => {
+    for (const over of [{}, { heardFrom: null }]) {
+      list = [signup(over)];
+      show();
+      await screen.findByRole("list", { name: "Sign-ups" });
+      expect(screen.queryByText(/heard/)).toBeNull();
+      expect(applicationText({ windowDays: 30, sales: null, usage: null, signups: list })).not.toMatch(/heard|Not said/);
+      cleanup();
+    }
   });
 
   it("stops news for one person and shows it", async () => {

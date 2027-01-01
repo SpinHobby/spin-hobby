@@ -39,6 +39,8 @@ export interface Signup {
   /** The last time they sent the form; the list is in this order. */
   consentedAt: string;
   createdAt: string;
+  /** Their answer to "How did you hear about Gleamshelf?"; null when they did not say, missing from an older API. */
+  heardFrom?: string | null;
 }
 
 export const USAGE_WEEKS = 12;
@@ -46,6 +48,16 @@ const SIGNUPS_CAP = 1000;
 export const SIGNUPS_KEY = ["admin", "gleamshelf-signups"];
 const COMPUTERS: Record<string, string> = { mac: "Mac", windows: "Windows", both: "Mac and Windows" };
 export const computerName = (computer: string) => COMPUTERS[computer] ?? computer;
+/** The form's answers (server HEARD_FROM in gleamshelf-updates/dto/usage.dto.ts). A word this list does not know yet is shown as it is. */
+const HEARD_FROM: Record<string, string> = {
+  search: "Search",
+  friend: "From a friend",
+  shop_or_event: "At a shop or event",
+  social: "Social media",
+  marketplace_group: "A marketplace or sellers' group",
+  other: "Somewhere else",
+};
+export const heardFromName = (answer: string) => HEARD_FROM[answer] ?? answer;
 
 const days = (d: number) => `${d} ${d === 1 ? "day" : "days"}`;
 export const share = (s: number | null) => (s == null ? "–" : `${Math.round(s * 1000) / 10}%`);
@@ -100,11 +112,17 @@ export function signupSummary(signups: Signup[], now = new Date()) {
   const monday = mondayOf(now).getTime();
   const byComputer = new Map<string, number>();
   for (const s of signups) byComputer.set(s.computer, (byComputer.get(s.computer) ?? 0) + 1);
+  const byAnswer = new Map<string, number>();
+  for (const s of signups) if (s.heardFrom) byAnswer.set(s.heardFrom, (byAnswer.get(s.heardFrom) ?? 0) + 1);
+  const answers = [...byAnswer.entries()].sort((a, b) => b[1] - a[1]).map(([answer, n]) => `${heardFromName(answer)} ${n}`);
+  const notSaid = signups.filter((s) => !s.heardFrom).length;
   return {
     total: signups.length,
     capped: signups.length >= SIGNUPS_CAP,
     thisWeek: signups.filter((s) => new Date(s.createdAt).getTime() >= monday).length,
     byComputer: [...byComputer.entries()].sort((a, b) => b[1] - a[1]).map(([computer, n]) => ({ label: computerName(computer), n })),
+    /** "From a friend 4, Search 2, Not said 3"; null until someone has answered (also with an API older than the question). */
+    heardFrom: answers.length ? [...answers, ...(notSaid ? [`Not said ${notSaid}`] : [])].join(", ") : null,
   };
 }
 
@@ -148,6 +166,7 @@ export function applicationText({
     const s = signupSummary(signups, now);
     const by = s.byComputer.map((c) => `${c.label} ${c.n}`).join(", ");
     lines.push(`Sign-ups: ${s.total}${s.capped ? "+" : ""} in total, ${s.thisWeek} this week${by ? ` (${by})` : ""}.`);
+    if (s.heardFrom) lines.push(`How they heard about Gleamshelf: ${s.heardFrom}.`);
   }
   return lines.join("\n");
 }
