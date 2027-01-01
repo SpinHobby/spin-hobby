@@ -28,6 +28,7 @@ import { useEscape } from "../hooks";
 import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, StoreSettings } from "../types";
 import { BoxPhotosCheck, ConditionFields } from "./ConditionFields";
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
+import { changedStock } from "./stockChange";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
 import { WeekByWeek } from "./WeekByWeek";
@@ -1128,6 +1129,8 @@ export function ProductDrawer({
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  // the count the stock field started from: it is sent only when changed here, and refused if the count moved meanwhile (a sale)
+  const [openedStock, setOpenedStock] = useState(p.stockCount);
   // for each photo edited here, the one it replaces: it takes over that one's alt text
   const [replaces, setReplaces] = useState<Record<string, string>>({});
   const [size, setSize] = useState(() => packedSizeForm(p));
@@ -1166,6 +1169,7 @@ export function ProductDrawer({
       return;
     }
     setBusy(true);
+    const stock = catalog.stock === openedStock ? {} : { stockCount: catalog.stock, expectedStock: openedStock };
     try {
       if (manual) {
         await api(`/admin/products/${encodeURIComponent(p.id)}/catalog`, {
@@ -1173,13 +1177,21 @@ export function ProductDrawer({
           body: JSON.stringify({
             name: catalog.name.trim(),
             priceCents,
-            stockCount: catalog.stock,
+            ...stock,
             imageUrls: catalog.photos,
             photoReplaces: Object.fromEntries(Object.entries(replaces).filter(([url]) => catalog.photos.includes(url))),
           }),
         });
       }
-      if (manual) onSaved({ name: catalog.name.trim(), priceCents, stockCount: catalog.stock, images: catalog.photos });
+      if (manual) {
+        setOpenedStock(catalog.stock);
+        onSaved({
+          name: catalog.name.trim(),
+          priceCents,
+          images: catalog.photos,
+          ...("stockCount" in stock && { stockCount: catalog.stock }),
+        });
+      }
       await patchProduct(ctx, p.id, {
         availability: form.availability,
         release_month: form.release ? `${form.release}-01` : "",
@@ -1224,6 +1236,13 @@ export function ProductDrawer({
       onClose();
       ctx.reload(); // status is derived server-side
     } catch (e) {
+      // it changed while this was open: nothing was saved, so show the count as it is and keep the rest as typed
+      const changed = changedStock(e);
+      if (changed) {
+        setOpenedStock(changed.stockCount);
+        setCatalog((c) => ({ ...c, stock: changed.stockCount }));
+        onSaved({ stockCount: changed.stockCount });
+      }
       ctx.flash(errMsg(e));
     } finally {
       setBusy(false);
@@ -1312,6 +1331,12 @@ export function ProductDrawer({
               <div className="ad-field">
                 Stock
                 <StockField value={catalog.stock} onChange={(stock) => setCatalog((c) => ({ ...c, stock }))} />
+                {!!p.reservedPreorders && (
+                  <span className="ad-muted ad-sm">
+                    {p.reservedPreorders === 1 ? "1 paid pre-order unit is" : `${p.reservedPreorders} paid pre-order units are`} still to be
+                    sent. Enter every unit you have: the shop keeps {p.reservedPreorders} back.
+                  </span>
+                )}
               </div>
             </section>
           ) : (
