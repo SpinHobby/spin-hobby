@@ -30,7 +30,7 @@ describe("a US ZIP code and the state chosen", () => {
     };
     expect(us("90001", "WA")).toEqual(problem);
     expect(us("90001-1234", "WA")).toEqual(problem);
-    expect(us("20500", "WA")?.message).toContain("20500 is in the District of Columbia,");
+    expect(us("20001", "WA")?.message).toContain("20001 is in the District of Columbia,");
   });
 
   it("knows a ZIP code for every state offered", () => {
