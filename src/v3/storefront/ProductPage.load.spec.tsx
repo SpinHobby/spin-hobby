@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
@@ -42,6 +42,12 @@ const asked = () =>
     .filter((path) => path.startsWith("/square/catalog/"));
 const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute("content") ?? null;
 
+/** The address the page is at, as text on it. */
+function At() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="at">{pathname + search + hash}</output>;
+}
+
 const open = (at = "/product/abc", initial: Product | null = null) =>
   render(
     <QueryClientProvider client={queryClient}>
@@ -61,6 +67,7 @@ const open = (at = "/product/abc", initial: Product | null = null) =>
           onHome={() => {}}
           onToast={() => {}}
         />
+        <At />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -116,6 +123,13 @@ describe("a product page whose product could not be read", () => {
     await vi.waitFor(() => expect(queryClient.getQueryState(["product", "abc"])?.status).toBe("error"));
     expect(screen.getByRole("heading", { name: "Rem Figure" })).toBeTruthy();
     expect(robots()).toBeNull();
+  });
+});
+
+describe("a product page opened at an older name's address", () => {
+  it("moves to the name of today and keeps the rest of the link", async () => {
+    open("/product/ABC/old-name?utm_source=email#reviews");
+    await vi.waitFor(() => expect(screen.getByTestId("at").textContent).toBe("/product/abc/rem-figure?utm_source=email#reviews"));
   });
 });
 

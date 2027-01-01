@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import type { Product } from "../types";
 import { productPath } from "./data";
+import { holdHash } from "./placeHold";
 import Storefront from "./Storefront";
 
 vi.mock("../../lib/api", async (original) => ({
@@ -14,6 +15,8 @@ vi.mock("../../lib/api", async (original) => ({
   getSession: () => null,
   completeOAuthRedirect: async () => null,
 }));
+// (a place is held frame by frame against the real layout, which these tests do not have: placeHold.spec.ts covers it)
+vi.mock("./placeHold", async (original) => ({ ...(await original<typeof import("./placeHold")>()), holdHash: vi.fn(() => () => {}) }));
 // the page as shoppers have it with every flag off
 vi.mock("../../features", async (original) => ({ ...(await original<typeof import("../../features")>()), isOn: () => false }));
 // the whole shop is drawn in each test: leave it time on a busy computer
@@ -252,5 +255,28 @@ describe("a list whose pieces have all sold", () => {
     open("/figures");
     expect((await screen.findAllByRole("link", { name: /Rem Figure/ }, SOON)).length).toBeGreaterThan(0);
     expect(soldCounts()).toHaveLength(0);
+  });
+});
+
+describe("where a product page opens", () => {
+  beforeEach(async () => {
+    // the home page goes to its top two frames after it opens: let an earlier test's do so first
+    for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
+    vi.mocked(window.scrollTo).mockClear();
+    vi.mocked(holdHash).mockClear();
+  });
+
+  it("opens at the place the link names", async () => {
+    open("/product/rem/rem-figure#reviews");
+    await screen.findByRole("heading", { level: 1, name: "Rem Figure" }, SOON);
+    expect(vi.mocked(holdHash).mock.calls).toEqual([["reviews"]]);
+    expect(window.scrollTo).not.toHaveBeenCalledWith(0, 0);
+  });
+
+  it.each(["", "#%E0%A4"])("opens at the top without one that can be read (%j)", async (hash) => {
+    open(`/product/rem/rem-figure${hash}`);
+    await screen.findByRole("heading", { level: 1, name: "Rem Figure" }, SOON);
+    expect(holdHash).not.toHaveBeenCalled();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });

@@ -248,8 +248,8 @@ export function ProductPage({
   useEffect(() => {
     if (!p) return;
     const path = productPath(p);
-    if (location.pathname !== path) navigate(path + location.search, { replace: true, state: location.state });
-  }, [p, location.pathname, location.search, location.state, navigate]);
+    if (location.pathname !== path) navigate(path + location.search + location.hash, { replace: true, state: location.state });
+  }, [p, location.pathname, location.search, location.hash, location.state, navigate]);
 
   const crumbTrail =
     p?.categoryId && tree.byId.has(p.categoryId)

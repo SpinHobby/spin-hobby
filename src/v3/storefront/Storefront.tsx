@@ -401,6 +401,9 @@ export default function Storefront() {
     const sameEntry = landedKey.current === location.key;
     landedKey.current = location.key;
     if (productId) {
+      // a product opens at its top, unless the link names a place on it (#reviews, from the email that asks for one)
+      const target = hashTarget(location.hash);
+      if (target && location.hash === window.location.hash) return holdHash(target);
       window.scrollTo(0, 0);
       return;
     }
