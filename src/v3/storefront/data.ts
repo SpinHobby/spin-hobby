@@ -174,8 +174,10 @@ export const productQuery = (id: string) =>
     queryKey: ["product", id.toLowerCase()],
     queryFn: async () => {
       const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
-      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
-      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
+      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case, and answers "not found"
+      const res = await load(id).catch((e: { status?: number }) =>
+        e.status === 404 && id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e),
+      );
       return res.item;
     },
     // Stock and price must be current, so a product opened before is asked for again each time (0). The one exception is the answer
