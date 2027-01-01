@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckboxField, SearchInput, SectionLabel, Tag, Toolbar } from "../../components";
-import { api } from "../../lib/api";
 import { money } from "../format";
+import { useProductSearch } from "./useProductSearch";
 
 /** A product a shopper can see, as /products lists it (only what the picker needs). */
 export interface PickedProduct {
@@ -34,24 +34,8 @@ export function ProductPicker({
   note?: (p: PickedProduct) => string | null;
 }) {
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<PickedProduct[] | null>(null);
-  useEffect(() => {
-    const text = q.trim();
-    if (text.length < 2) {
-      setFound(null);
-      return;
-    }
-    let stale = false;
-    const t = setTimeout(() => {
-      api<{ items: PickedProduct[] }>(`/products?q=${encodeURIComponent(text)}&limit=8`)
-        .then((r) => !stale && setFound(r.items))
-        .catch(() => !stale && setFound([]));
-    }, 250);
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
-  }, [q]);
+  const search = useProductSearch<PickedProduct>(q, "limit=8");
+  const found = search.failed ? [] : search.found;
   const chosen = new Set(picked.map((p) => p.id));
   const toggle = (p: PickedProduct) => onChange(chosen.has(p.id) ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
   return (

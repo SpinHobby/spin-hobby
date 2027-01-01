@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { dateLabel } from "../format";
 import { resized } from "../photo";
@@ -6,6 +6,10 @@ import { Banner, Button, Card, EmptyState } from "../../components";
 import { productPath } from "../storefront/data";
 import type { Product } from "../types";
 import type { Ctx } from "./Screens";
+import { useProductSearch } from "./useProductSearch";
+
+/** A listing to send shoppers to: what the search shows of it, and the answer needs. */
+type Listing = Pick<Product, "id" | "name" | "images">;
 
 /** One item shoppers asked for, as GET /admin/requests returns it. */
 interface RequestedItem {
@@ -65,19 +69,12 @@ function RequestCard({ item, ctx, onDone }: { item: RequestedItem; ctx: Ctx; onD
   const [message, setMessage] = useState("");
   const [find, setFind] = useState("");
   // the listing shoppers are sent to: the item itself once it is back in stock, or another listing picked here
-  const [listing, setListing] = useState<Product | null>(null);
+  const [listing, setListing] = useState<Listing | null>(null);
   const [busy, setBusy] = useState(false);
   const back = canBuy(item.status);
-  const words = find.trim().toLowerCase();
-  const found = useMemo(
-    () =>
-      words.length < 2
-        ? []
-        : ctx.data.products
-            .filter((p) => p.id !== item.productId && canBuy(p.status) && `${p.name} ${p.series ?? ""}`.toLowerCase().includes(words))
-            .slice(0, 6),
-    [words, ctx.data.products, item.productId],
-  );
+  // the whole shop, for what can be bought now; one more than is shown, as the item asked for may be among them
+  const search = useProductSearch<Listing>(find, "status=in,low,pre&limit=7");
+  const found = (search.found ?? []).filter((p) => p.id !== item.productId).slice(0, 6);
 
   const answer = async (isFound: boolean) => {
     const people = `${item.count} shopper${item.count === 1 ? "" : "s"}`;
@@ -168,7 +165,15 @@ function RequestCard({ item, ctx, onDone }: { item: RequestedItem; ctx: Ctx; onD
                   ))}
                 </ul>
               )}
-              {words.length >= 2 && found.length === 0 && <span className="ad-muted ad-sm">No listing in stock matches.</span>}
+              {search.searching ? (
+                found.length === 0 && <span className="ad-muted ad-sm">Searching…</span>
+              ) : search.failed ? (
+                <span className="ad-muted ad-sm" role="alert">
+                  The search did not work. Change a letter to try again.
+                </span>
+              ) : (
+                search.found && found.length === 0 && <span className="ad-muted ad-sm">No listing in stock matches.</span>
+              )}
             </>
           )}
         </div>
