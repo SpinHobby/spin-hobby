@@ -78,3 +78,46 @@ describe.each(["Asia/Tokyo", "Pacific/Honolulu", "America/Edmonton"])("a discoun
     await waitFor(() => expect(sent("PATCH")).toEqual([{ endsAt: null }]));
   });
 });
+
+describe("a free-shipping code", () => {
+  const free = { ...saved, id: "code-2", code: "SHIPFREE", kind: "shipping", value: 1, uses: 3 };
+  const show = () => render(<DiscountsScreen ctx={{ flash: vi.fn() } as unknown as Ctx} />);
+
+  it("is made with no value: the value box goes, and none is sent", async () => {
+    show();
+    type(/^Percent off/, "10"); // typed before the kind was changed
+    fireEvent.click(screen.getByRole("radio", { name: "Free shipping" }));
+    expect(screen.queryByLabelText(/^(Percent|Dollars) off/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create code" }));
+    screen.getByText("Enter a code.");
+    type(/^Code/, "shipfree");
+    type(/^Minimum order/, "20");
+    fireEvent.click(screen.getByRole("button", { name: "Create code" }));
+    await waitFor(() => expect(sent("POST")).toHaveLength(1));
+    expect(sent("POST")[0]).toMatchObject({ code: "SHIPFREE", kind: "shipping", minSubtotalCents: 2000 });
+    expect(sent("POST")[0]).not.toHaveProperty("value");
+  });
+
+  it("still asks the other kinds for a value", () => {
+    show();
+    type(/^Code/, "SPRING10");
+    fireEvent.click(screen.getByRole("button", { name: "Create code" }));
+    screen.getByText("Enter a code and how much it takes off.");
+    expect(sent("POST")).toHaveLength(0);
+  });
+
+  it("is listed as free shipping, never by an amount, and its limits can be edited", async () => {
+    vi.mocked(api).mockImplementation((async (_path: string, init?: RequestInit) =>
+      init?.method ? { code: { ...free, ...JSON.parse(String(init.body)) } } : { codes: [free] }) as typeof api);
+    show();
+    const row = (await screen.findByText("SHIPFREE")).closest<HTMLElement>('[role="row"]')!;
+    expect(row.textContent).toContain("Free shipping");
+    expect(row.textContent).not.toMatch(/\$| off/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const drawer = within(screen.getByRole("dialog"));
+    drawer.getByText(/^Free shipping · the code and its kind can't be changed here/);
+    type(/^Use limit/, "9", drawer);
+    fireEvent.click(drawer.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH")).toEqual([{ maxUses: 9 }]));
+  });
+});
