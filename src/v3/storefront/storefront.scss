@@ -4831,7 +4831,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   max-width: 560px;
 }
 
-// "Order today, arrives around …" under the price (in-stock items)
+// "Order today, arrives around …" under the price (in-stock items), or with the trust line under the buy buttons (--under)
 .sf-pp__arrival {
   margin: 0 0 12px;
   font-size: 14px;
@@ -4840,6 +4840,12 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   .sf-muted {
     display: block;
     font-size: 12px;
+  }
+  &--under {
+    margin: 10px 0 0;
+    + .sf-trustline {
+      margin-top: 4px;
+    }
   }
 }
 
