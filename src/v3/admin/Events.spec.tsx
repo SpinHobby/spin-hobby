@@ -55,7 +55,13 @@ afterEach(() => {
 function show() {
   function Screen() {
     const [data, setData] = useState({ events: [OTHER] } as AdminData);
-    return <EventsCard ctx={{ data, setData, flash, reload: vi.fn() } as unknown as Ctx} />;
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button onClick={() => setOpen(!open)}>Other screen</button>
+        {open && <EventsCard ctx={{ data, setData, flash, reload: vi.fn() } as unknown as Ctx} />}
+      </>
+    );
   }
   render(<Screen />);
 }
@@ -71,6 +77,8 @@ const addNamed = (name: string) => {
   fireEvent.click(screen.getByRole("button", { name: "+ Add event" }));
   fill("Event name", name);
 };
+const leave = () => fireEvent.click(screen.getByRole("button", { name: "Other screen" }));
+const comeBack = leave;
 const sent = () => asked.map((r) => `${r.method} ${r.path}`);
 
 describe("adding an event", () => {
@@ -125,6 +133,33 @@ describe("adding an event", () => {
     fill("Start date", "2027-05-21");
     expect(sent()).toEqual(["POST /admin/events", "POST /admin/events"]);
     expect(asked[1].body).toMatchObject({ name: "Otafest", city: "Calgary", startDate: "2027-05-21" });
+  });
+
+  it("makes one event when the screen is left and opened again while it is being made", async () => {
+    show();
+    addNamed("Otafest");
+    leave();
+    comeBack();
+    fill("City", "Calgary");
+    const start = field("Start date");
+    expect(sent()).toEqual(["POST /admin/events"]);
+    await asked[0].answer();
+    expect(field("Start date")).toBe(start); // the same row goes on
+    fill("Start date", "2027-05-21");
+    expect(sent()).toEqual(["POST /admin/events", "PUT /admin/events/event-1"]);
+    await asked[1].answer();
+    expect(sent().slice(2)).toEqual(["PUT /admin/events/event-1"]);
+    expect(asked[2].body).toMatchObject({ name: "Otafest", city: "Calgary", startDate: "2027-05-21" });
+  });
+
+  it("keeps what is changed in a saved event when the screen was left during its save", async () => {
+    show();
+    fill("City", "Edmonton", 0);
+    leave();
+    comeBack();
+    fill("Start date", "2027-06-01", 0);
+    await asked[0].answer();
+    expect(asked[1].body).toMatchObject({ city: "Edmonton", startDate: "2027-06-01" });
   });
 
   it("removes one that is taken away while it is being made", async () => {

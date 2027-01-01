@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Card, CheckboxField, EmptyState } from "../../components";
 import { api } from "../../lib/api";
 import type { StoreEvent } from "../types";
@@ -26,6 +26,25 @@ interface Saving {
   removed: boolean;
 }
 
+/** The saves on their way, and what they need to finish. */
+interface Work {
+  /** The list with every change so far, also those not drawn yet. */
+  latest: StoreEvent[];
+  /** Each event added here: its id by its row key, and its row key by its id. */
+  ids: Map<string, string>;
+  keys: Map<string, string>;
+  saving: Map<string, Saving>;
+  /** The "Confirmed" mark the shop has, while a change of it is on its way. */
+  marks: Map<string, boolean | undefined>;
+}
+/** Kept with the admin's own data, not with the card: a save goes on when the screen is left, and the card opened next must know of it. */
+const works = new WeakMap<Ctx["setData"], Work>();
+function workOf({ setData, data }: Ctx): Work {
+  let work = works.get(setData);
+  if (!work) works.set(setData, (work = { latest: data.events, ids: new Map(), keys: new Map(), saving: new Map(), marks: new Map() }));
+  return work;
+}
+
 /**
  * Admin > Homepage > Events. Each field saves itself when left. A row has one request at a time, so a new event is made once however
  * fast it is filled in: what is changed meanwhile goes with the next one. A row keeps its key when its event gets its real id, so the
@@ -33,50 +52,44 @@ interface Saving {
  */
 export function EventsCard({ ctx }: { ctx: Ctx }) {
   const events = ctx.data.events;
-  // the list with every change so far, also those not drawn yet
-  const latest = useRef(events);
+  const work = workOf(ctx);
+  const { ids, keys, saving, marks } = work;
   useLayoutEffect(() => {
-    latest.current = events;
-  }, [events]);
+    work.latest = events;
+  }, [work, events]);
   const update = (change: (list: StoreEvent[]) => StoreEvent[]) => {
-    latest.current = change(latest.current);
+    work.latest = change(work.latest);
     ctx.setData((d) => ({ ...d, events: change(d.events) }));
   };
 
-  /** The row key of each event added here, by the id it was given. */
-  const [keys, setKeys] = useState<Record<string, string>>({});
-  const ids = useRef(new Map<string, string>());
-  const saving = useRef(new Map<string, Saving>());
-  /** The "Confirmed" mark the shop has, while a change of it is on its way. */
-  const marks = useRef(new Map<string, boolean | undefined>());
   const find = (key: string) => {
-    const id = ids.current.get(key) ?? key;
-    return latest.current.find((e) => e.id === id);
+    const id = ids.get(key) ?? key;
+    return work.latest.find((e) => e.id === id);
   };
 
   const send = async (key: string, patch: Partial<StoreEvent>) => {
     const event = find(key);
     if (!event) return;
     const job: Saving = { held: null, removed: false };
-    saving.current.set(key, job);
+    saving.set(key, job);
     const body = eventBody(event, patch.is_confirmed);
     let failed: unknown = null;
     try {
       if (isSavedEvent(event)) await api(`/admin/events/${event.id}`, { method: "PUT", body });
       else {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
-        ids.current.set(key, res.event.id);
-        setKeys((k) => ({ ...k, [res.event.id]: key }));
+        ids.set(key, res.event.id);
+        keys.set(res.event.id, key);
         update((list) => list.map((x) => (x.id === event.id ? { ...res.event, ...job.held } : x)));
       }
-      if (patch.is_confirmed !== undefined) marks.current.set(key, patch.is_confirmed);
+      if (patch.is_confirmed !== undefined) marks.set(key, patch.is_confirmed);
     } catch (e) {
       failed = e ?? new Error();
     }
-    saving.current.delete(key);
+    saving.delete(key);
 
     if (job.removed) {
-      const id = ids.current.get(key) ?? event.id;
+      const id = ids.get(key) ?? event.id;
       if (isSavedEvent({ ...event, id })) await drop(id);
       return;
     }
@@ -84,14 +97,14 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash(errMsg(failed));
       // the ads tied to the event read its mark, so a refused one goes back to what the shop has
       if (patch.is_confirmed !== undefined && job.held?.is_confirmed === undefined) {
-        const mark = marks.current.get(key);
+        const mark = marks.get(key);
         update((list) => list.map((x) => (x.id === event.id ? { ...x, is_confirmed: mark } : x)));
       }
     }
     // an event that could not be made waits, as typed, for the next change
     const next = find(key);
     if (job.held && next && isSavedEvent(next)) return send(key, job.held);
-    marks.current.delete(key);
+    marks.delete(key);
     if (!failed) ctx.flash("Event saved");
   };
 
@@ -103,9 +116,9 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
       ctx.flash("End date must be after the start date");
       return;
     }
-    if (patch.is_confirmed !== undefined && !marks.current.has(key)) marks.current.set(key, now.is_confirmed);
+    if (patch.is_confirmed !== undefined && !marks.has(key)) marks.set(key, now.is_confirmed);
     update((list) => list.map((x) => (x.id === now.id ? { ...x, ...patch } : x)));
-    const job = saving.current.get(key);
+    const job = saving.get(key);
     if (job) job.held = { ...job.held, ...patch };
     else void send(key, patch);
   };
@@ -123,7 +136,7 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
     const event = find(key);
     if (!event) return;
     update((list) => list.filter((x) => x.id !== event.id));
-    const job = saving.current.get(key);
+    const job = saving.get(key);
     if (job)
       job.removed = true; // removed once its save has answered
     else if (isSavedEvent(event)) void drop(event.id);
@@ -157,7 +170,7 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
     >
       {events.length === 0 && <EmptyState>No events yet.</EmptyState>}
       {events.map((e) => {
-        const key = keys[e.id] ?? e.id;
+        const key = keys.get(e.id) ?? e.id;
         return <EventRow key={key} e={e} onSave={(patch) => save(key, patch)} onRemove={() => remove(key)} />;
       })}
       <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
