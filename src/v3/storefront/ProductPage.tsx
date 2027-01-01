@@ -19,6 +19,7 @@ import {
   normalizeStatus,
   STATUS_META,
   statusLabel,
+  offersFreeShipping,
   storeFormat,
   type Currency,
 } from "../format";
@@ -114,7 +115,7 @@ function productJsonLd(p: Product, categoryPathText: string | null, reviews?: Re
 
 /** Standard shipping to Canada and the US, as Google Shopping asks for it: free over the threshold, the shop's rate below. */
 function shippingJsonLd(p: Product) {
-  const free = p.priceCents >= storeFormat.freeShippingThresholdCents;
+  const free = offersFreeShipping() && p.priceCents >= storeFormat.freeShippingThresholdCents;
   const days = (min: number, max: number) => ({ "@type": "QuantitativeValue", minValue: min, maxValue: max, unitCode: "DAY" });
   return {
     "@type": "OfferShippingDetails",
@@ -1045,10 +1046,15 @@ export function BuyBox({
       </div>
 
       <ul className="sf-pp__perks">
-        <li className={gapWith === 0 ? "is-good" : ""}>
+        <li className={offersFreeShipping() && gapWith === 0 ? "is-good" : ""}>
           <ShopIcon name="truck" size={20} />
           <div>
-            {gapWith === 0 ? (
+            {!offersFreeShipping() ? (
+              <>
+                <b>Tracked shipping</b>
+                <span>Across Canada & the US</span>
+              </>
+            ) : gapWith === 0 ? (
               <>
                 <b>{justAdded || room === 0 ? "Your order ships free" : "This order ships free"}</b>
                 <span>

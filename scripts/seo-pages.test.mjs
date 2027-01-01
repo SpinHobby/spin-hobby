@@ -44,12 +44,13 @@ test("index.html names <title> exactly once, so the prebuilt pages keep their sc
 });
 
 /** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader.
- *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. */
-async function buildSite(t, { products, categories = [], appEnv = "" }) {
+ *  `config` is its store settings (none: the API does not answer that question). `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. */
+async function buildSite(t, { products, categories = [], appEnv = "", config }) {
   const answers = {
     "/products/feed": { items: products },
     "/products": { items: products },
     "/homepage": { categories },
+    ...(config ? { "/checkout/config": config } : {}),
   };
   const api = createServer((req, res) => {
     const answer = answers[req.url.split("?")[0]];
@@ -125,6 +126,21 @@ test("an API that sends no Japanese names still builds, with the English copy", 
     intro:
       "Official Vocaloid merchandise, authentic and officially licensed, priced in Canadian dollars and shipped across Canada and the US.",
   });
+});
+
+test("with a free-shipping amount of 0 no page promises free shipping, and no product ships free", async (t) => {
+  const page = await buildSite(t, {
+    products: [{ ...product, series: "Vocaloid" }],
+    categories: [{ id: "mini", name: "Tiny Things", parentId: null }],
+    config: { shippingStandardCents: 899, shippingExpressCents: 1999, freeShippingThresholdCents: 0 },
+  });
+  const paths = ["/figures", "/about", "/support", "/series/vocaloid", "/category/tiny-things", "/product/prz1-figure-re-zero-rem"];
+  for (const path of paths.filter((p) => page.exists(p))) {
+    assert.doesNotMatch(page.html(path), /free shipping|ship free|shipping is free|\{freeShipping\}/i, path);
+    assert.match(page(path).description, /\.$/, path);
+  }
+  assert.ok(paths.filter((p) => page.exists(p)).length >= 5);
+  assert.match(page.html("/support"), /Standard shipping is \$8\.99 and express is \$19\.99\. All prices are in CAD\./);
 });
 
 test("a category uses its own copy, any other the general pattern, and a section's twin points to the section", async (t) => {

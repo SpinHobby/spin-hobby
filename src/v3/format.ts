@@ -14,6 +14,9 @@ export const storeFormat = {
   paypal: false,
 };
 
+/** Whether orders over some amount ship free: an amount of 0 means the shop offers no free shipping (the API reads it the same way). */
+export const offersFreeShipping = () => storeFormat.freeShippingThresholdCents > 0;
+
 /**
  * How shoppers can pay, for "Secure checkout" lines: "card or PayPal" only when checkout really offers PayPal (it's the payment
  * provider in Admin > Settings and the server has its key; /checkout/config says so), else "card". Until the config loads: "card".

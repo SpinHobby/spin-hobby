@@ -162,7 +162,7 @@ function fakeShop(provider: Provider = "test") {
     quotes: [] as Asked[],
     quoteStatus: 200,
     /** Settings of the shop beside the usual ones (an offer of local pickup). */
-    settings: {} as { pickupInstructions?: string },
+    settings: {} as { pickupInstructions?: string; freeShippingThresholdCents?: number },
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
@@ -1580,6 +1580,18 @@ describe("Checkout, with a free-shipping code", () => {
     screen.getByText("Your code gives you free standard shipping");
     // nor is the code said to cost the order its free shipping
     expect(screen.queryByText(/^With this code your items come to/)).toBeNull();
+  });
+
+  it("promises no free shipping while the shop offers none, but still says what the code gives", async () => {
+    const shop = shopWithCode();
+    shop.settings = { freeShippingThresholdCents: 0 };
+    fillCart(REM);
+    open();
+    await payable();
+    expect(document.querySelector(".co-meter")).toBeNull();
+    expect(screen.queryByText(/free standard shipping|more for free|cheapest courier is free/)).toBeNull();
+    await apply();
+    screen.getByText("Your code gives you free standard shipping");
   });
 
   it("asks only the difference for a faster option, and everything is as before once the code is removed", async () => {

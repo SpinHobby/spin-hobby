@@ -76,6 +76,7 @@ export function useStoreConfig() {
   return useStoreConfigState() ?? null;
 }
 
+/** The free-shipping amount ("$75 CAD"). Only for a shop that has one: ask offersFreeShipping (format.ts) first. */
 export function freeShippingLabel() {
   const { amount, code } = priceParts(storeFormat.freeShippingThresholdCents);
   return `${amount.replace(/\.00$/, "")} ${code}`;

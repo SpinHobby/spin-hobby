@@ -17,7 +17,7 @@ import { PointsChip } from "../rewards/PointsChip";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
-import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
+import { handlingLabel, price, normalizeStatus, offersFreeShipping, storeFormat, type Currency } from "../format";
 import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent, recentPastEvents } from "../events/dates";
 import { useAuth, useLocalState, useTheme, useToast } from "../hooks";
@@ -1444,7 +1444,11 @@ export default function Storefront() {
                 <ShopFacts />
               ) : (
                 <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
-                  {!cart.count ? (
+                  {!offersFreeShipping() ? (
+                    <>
+                      <span className="sf-gold">●</span> Tracked shipping · Canada &amp; US
+                    </>
+                  ) : !cart.count ? (
                     <>
                       <span className="sf-gold">●</span> Free shipping <span className="sf-utility__extra">on orders </span>over{" "}
                       {freeShippingLabel()} · Canada &amp; US
@@ -1914,7 +1918,11 @@ export function TrustStrip({ events, when }: { events: number; when: string }) {
         }
       : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
     { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
-    { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
+    {
+      icon: "truck",
+      title: offersFreeShipping() ? `Free shipping over ${freeShippingLabel()}` : "Tracked shipping",
+      text: `Canada & US · ships in ${handlingLabel()}`,
+    },
     ...(isOn("noDutiesLine")
       ? [{ icon: "box" as const, title: "No duties or brokerage within Canada", text: "Orders ship from Calgary", ownRow: true }]
       : []),

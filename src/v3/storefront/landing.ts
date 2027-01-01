@@ -2,8 +2,8 @@
 // each with its own heading, intro and Google title, so search engines have a page to rank for "anime figures Canada" or
 // "Frieren merch". The same addresses and copy are written as static pages at build time (scripts/generate-seo.mjs).
 import copy from "../../seo/sections.json";
-import { seriesText } from "../../seo/seriesText.js";
-import { money, storeFormat } from "../format";
+import { FREE_SHIPPING_SLOT, freeShippingPromise, seriesText } from "../../seo/seriesText.js";
+import { money, offersFreeShipping, storeFormat } from "../format";
 import { SITE_URL } from "../seo";
 import type { CategoryTree } from "../categoryTree";
 import { slugify, type NavKey } from "./data";
@@ -36,7 +36,9 @@ interface WrittenCategory {
 
 /** "$75", as the prebuilt pages write it, so a description reads the same to a search engine before and after the app starts. */
 const freeShipping = () => money(storeFormat.freeShippingThresholdCents).replace(/\.00$/, "");
-const fill = (text: string) => text.replace(/\{freeShipping\}/g, freeShipping());
+/** ", free shipping over $75" as the descriptions end, or nothing when the shop offers none. */
+const promise = () => freeShippingPromise(offersFreeShipping() ? freeShipping() : null);
+const fill = (text: string) => text.split(FREE_SHIPPING_SLOT).join(promise());
 export const SECTIONS = copy.sections as SectionCopy[];
 const byNav = new Map(SECTIONS.map((s) => [s.nav, s]));
 const byPath = new Map(SECTIONS.map((s) => [s.path, s]));
@@ -92,7 +94,7 @@ export function categoryCopy(tree: CategoryTree, id: string): LandingCopy {
     title: written?.title ?? `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
     description: written
       ? fill(written.description)
-      : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping()}.`,
+      : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US${promise()}.`,
     intro: written
       ? fill(written.intro)
       : `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine, priced in Canadian dollars and shipped with tracking across Canada and the US.`,
@@ -112,7 +114,7 @@ export function sectionTwin(tree: CategoryTree, id: string) {
 }
 
 export function seriesCopy(series: string, slug: string, japanese?: string | null): LandingCopy {
-  const { fullName, title, description } = seriesText(series, japanese, freeShipping());
+  const { fullName, title, description } = seriesText(series, japanese, offersFreeShipping() ? freeShipping() : null);
   return {
     h1: `${series} merch`,
     title,

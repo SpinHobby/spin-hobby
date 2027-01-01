@@ -3,6 +3,7 @@ import { Button, CheckboxField, ConfirmDialog, Dialog, RadioGroup, TextField } f
 import { api } from "../../lib/api";
 import { money } from "../format";
 import type { Order } from "../types";
+import { dollarsToCents } from "./dollars";
 import { can } from "./orderStage";
 import { chargeMayHaveMoved, needsPerson, providerName, stockWasShort } from "./orderPayment";
 import { UnansweredCancelWords } from "./PaymentWords";
@@ -48,13 +49,6 @@ interface RefundAnswer {
 const shipped = (o: Order) => o.status === "shipped" || !!o.shipped_at;
 /** What is left to refund, in cents. */
 const leftToRefund = (o: RefundableOrder) => Math.max(o.total_cents - (o.refunded_cents ?? 0), 0);
-/** "12.50" → 1250; anything else (more than two decimals, letters, nothing) → null. */
-const dollarsToCents = (text: string): number | null => {
-  const t = text.trim().replace(/^\$/, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  const [whole, part = ""] = t.split(".");
-  return Number(whole) * 100 + Number(part.padEnd(2, "0"));
-};
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()

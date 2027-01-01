@@ -75,6 +75,7 @@ import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize"
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
+import { dollarsToCents } from "./dollars";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
 import { useSavedForm } from "./mergeSaved";
@@ -2617,45 +2618,8 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
   };
 
   const save = async () => {
-    const cents = (v: string) => Math.round(Number(v) * 100);
-    const numeric = {
-      shipping_standard_cents: cents(form.standard),
-      shipping_express_cents: cents(form.express),
-      free_shipping_threshold_cents: cents(form.free),
-      low_stock_threshold: Number(form.low),
-      fx_cad_usd: Number(form.fx),
-      handling_days_min: Number(form.hMin),
-      handling_days_max: Number(form.hMax),
-    };
-    if (Object.values(numeric).some((v) => !Number.isFinite(v) || v < 0)) {
-      ctx.flash("Check the numbers. Values must be zero or more");
-      return;
-    }
-    if (numeric.handling_days_max < numeric.handling_days_min) {
-      ctx.flash("Handling max must be at least the min");
-      return;
-    }
-    const parcel = {
-      parcel_weight_g: Number(form.pWeight),
-      parcel_length_cm: Number(form.pLength),
-      parcel_width_cm: Number(form.pWidth),
-      parcel_height_cm: Number(form.pHeight),
-    };
-    if (Object.values(parcel).some((v) => !Number.isInteger(v) || v < 1) || !(Number(form.pack) >= 0)) {
-      ctx.flash("The parcel size needs whole numbers above 0");
-      return;
-    }
-    const values: Partial<StoreSettings> = {
-      ...numeric,
-      ...parcel,
-      packaging_weight_g: Math.round(Number(form.pack)),
-      ship_from_postal: form.fromPostal.trim() || null,
-      ship_from_city: form.fromCity.trim() || null,
-      ship_from_province: form.fromProvince.trim() || null,
-      maintenance_message: form.maintenanceMessage.trim() || null,
-      // the API takes the playlist's address or id and keeps the id (blank turns the button off)
-      music_playlist_id: form.playlist.trim() || null,
-    };
+    const { values, problem } = readForm(form);
+    if (!values) return ctx.flash(problem);
     // only what was changed here is sent, so a setting changed elsewhere meanwhile is left alone
     const changed = (Object.keys(SETTING_OF) as (keyof typeof SETTING_OF)[]).filter((k) => form[k] !== saved[k]);
     const patch = Object.fromEntries(changed.map((k) => [SETTING_OF[k], values[SETTING_OF[k]]])) as Partial<StoreSettings>;
@@ -2792,7 +2756,7 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
             </label>
             <p className="ad-muted ad-sm" style={{ margin: 0 }}>
               With live courier rates (below), these flat prices are only used when a courier can't be reached. Over the free-shipping
-              amount the cheapest courier is free and faster ones cost only the difference.
+              amount the cheapest courier is free and faster ones cost only the difference. An amount of 0 means no free shipping.
             </p>
           </section>
           <section className="ad-card ad-pad">
@@ -2896,15 +2860,17 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
 }
 
 function SettingsPreview({ form, liveFx }: { form: ReturnType<typeof toForm>; liveFx: number | null }) {
-  const free = Number(form.free);
+  const free = dollarsToCents(form.free);
   const fx = liveFx ?? Number(form.fx);
   const days = form.hMin === form.hMax ? form.hMin : `${form.hMin}–${form.hMax}`;
   const low = Number(form.low);
   return (
     <StorefrontPreview label="How shoppers see these settings">
       <div className="ad-preview__bar">
-        <span style={{ color: "var(--gold)" }}>●</span> Free shipping on orders over $
-        {Number.isFinite(free) ? (Number.isInteger(free) ? free : free.toFixed(2)) : "—"} CAD · Canada &amp; US
+        <span style={{ color: "var(--gold)" }}>●</span>{" "}
+        {free === 0
+          ? "Tracked shipping · Canada & US (no free shipping)"
+          : `Free shipping on orders over ${free === null ? "$—" : money(free).replace(/\.00$/, "")} CAD · Canada & US`}
       </div>
       <div className="ad-preview__lines">
         <span style={{ color: "var(--teal)" }}>In stock · ships in {days} days</span>
@@ -2943,6 +2909,54 @@ const SETTING_OF = {
   pHeight: "parcel_height_cm",
   pack: "packaging_weight_g",
 } as const satisfies Record<keyof ReturnType<typeof toForm>, keyof StoreSettings>;
+
+/** The form's number fields: what each is called, and how its text is read. `zero`: what a 0 means, where it may be one. */
+const NUMBER_FIELDS: { key: keyof typeof SETTING_OF; name: string; kind: "dollars" | "whole" | "size" | "rate"; zero?: string }[] = [
+  { key: "standard", name: "Standard shipping", kind: "dollars", zero: "if it should be free" },
+  { key: "express", name: "Express shipping", kind: "dollars", zero: "if it should be free" },
+  { key: "free", name: "Free standard shipping over", kind: "dollars", zero: "for no free shipping" },
+  { key: "low", name: "Low-stock threshold", kind: "whole" },
+  { key: "fx", name: "Backup rate", kind: "rate" },
+  { key: "hMin", name: "Handling time: minimum days", kind: "whole" },
+  { key: "hMax", name: "Handling time: maximum days", kind: "whole" },
+  { key: "pWeight", name: "Default item: weight", kind: "size" },
+  { key: "pLength", name: "Default item: length", kind: "size" },
+  { key: "pWidth", name: "Default item: width", kind: "size" },
+  { key: "pHeight", name: "Default item: height", kind: "size" },
+  { key: "pack", name: "Packaging per order", kind: "whole" },
+];
+const NUMBER_RULES = {
+  dollars: { read: dollarsToCents, ask: "an amount such as 8.99" },
+  whole: { read: (t: string) => (/^\d+$/.test(t) ? Number(t) : null), ask: "a whole number, 0 or more" },
+  size: { read: (t: string) => (/^\d+$/.test(t) && Number(t) > 0 ? Number(t) : null), ask: "a whole number above 0" },
+  rate: { read: (t: string) => (/^\d*\.?\d+$/.test(t) && Number(t) > 0 ? Number(t) : null), ask: "a number above 0, such as 0.73" },
+};
+
+/** Every setting as the form has it, or what is wrong with the first field that can't be saved. A blank number is never taken for 0. */
+function readForm(
+  form: ReturnType<typeof toForm>,
+): { values: Partial<StoreSettings>; problem?: undefined } | { values?: undefined; problem: string } {
+  const numbers: Partial<Record<keyof StoreSettings, number>> = {};
+  for (const { key, name, kind, zero } of NUMBER_FIELDS) {
+    const text = form[key].trim();
+    if (!text) return { problem: `${name} is empty.${zero ? ` Type 0 ${zero}.` : ""}` };
+    const n = NUMBER_RULES[kind].read(text);
+    if (n === null) return { problem: `${name} must be ${NUMBER_RULES[kind].ask}` };
+    numbers[SETTING_OF[key]] = n;
+  }
+  if (numbers.handling_days_max! < numbers.handling_days_min!) return { problem: "Handling max must be at least the min" };
+  return {
+    values: {
+      ...(numbers as Partial<StoreSettings>),
+      ship_from_postal: form.fromPostal.trim() || null,
+      ship_from_city: form.fromCity.trim() || null,
+      ship_from_province: form.fromProvince.trim() || null,
+      maintenance_message: form.maintenanceMessage.trim() || null,
+      // the API takes the playlist's address or id and keeps the id (blank turns the button off)
+      music_playlist_id: form.playlist.trim() || null,
+    },
+  };
+}
 
 function toForm(s: StoreSettings) {
   return {

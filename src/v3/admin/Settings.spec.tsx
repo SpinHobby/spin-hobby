@@ -115,4 +115,35 @@ describe("Settings", () => {
     expect(field("City").value).toBe("Calgary");
     expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
+
+  it.each([
+    [/^Standard .*days/, "  ", "Standard shipping is empty. Type 0 if it should be free."],
+    [/^Free standard shipping over/, "", "Free standard shipping over is empty. Type 0 for no free shipping."],
+    ["Minimum days", "", "Handling time: minimum days is empty."],
+    [/^Backup rate/, "", "Backup rate is empty."],
+    ["Width in cm", "", "Default item: width is empty."],
+    [/^Standard .*days/, "8.999", "Standard shipping must be an amount such as 8.99"],
+    [/^Express .*days/, "8.9.9", "Express shipping must be an amount such as 8.99"],
+    [/^Low-stock/, "1.5", "Low-stock threshold must be a whole number, 0 or more"],
+    ["Width in cm", "0", "Default item: width must be a whole number above 0"],
+    [/^Backup rate/, "0", "Backup rate must be a number above 0, such as 0.73"],
+  ])("does not save %s as %j, and says why", (label, value, why) => {
+    show();
+    type(label, value);
+    fireEvent.click(button("Save settings"));
+    expect(flash).toHaveBeenCalledWith(why);
+    expect(sent()).toEqual([]);
+  });
+
+  it("saves a typed 0, and says that no amount means no free shipping", async () => {
+    show();
+    expect(document.body.textContent).toContain("Free shipping on orders over $75 CAD");
+    type(/^Standard .*days/, "0");
+    type(/^Free standard shipping over/, "0");
+    type("Packaging per order (g)", "0");
+    expect(document.body.textContent).toContain("no free shipping)");
+    fireEvent.click(button("Save settings"));
+    await waitFor(() => expect(flash).toHaveBeenCalledWith("Settings saved"));
+    expect(sent()).toEqual([{ shipping_standard_cents: 0, free_shipping_threshold_cents: 0, packaging_weight_g: 0 }]);
+  });
 });

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ScrollRow } from "../../components/layout/ScrollRow";
+import { offersFreeShipping } from "../format";
 import { freeShippingLabel } from "../storeConfig";
 import "./ShopFacts.scss";
 
@@ -13,7 +14,7 @@ export function ShopFacts() {
       <ScrollRow className="sf-facts__track" label="Shopping with us">
         <ul>
           <li>100% authentic</li>
-          <li>Free shipping over {freeShippingLabel()}</li>
+          <li>{offersFreeShipping() ? `Free shipping over ${freeShippingLabel()}` : "Tracked shipping"}</li>
           <li>Ships from Calgary</li>
           <li>
             <Link to="/events">Events</Link>
