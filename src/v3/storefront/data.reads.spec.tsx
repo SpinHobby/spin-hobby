@@ -169,6 +169,14 @@ describe("useWishlist when a guest signs in", () => {
     expect(onError.mock.calls).toEqual([["Your wishlist couldn't be loaded. Try again in a moment."]]);
   });
 
+  it("is not still loading for a guest who signed out while it was on its way", async () => {
+    const shop = renderHook(({ user }) => useWishlist(user, onError), { initialProps: { user: "u1" as string | null } });
+    expect(shop.result.current.loading).toBe(true);
+    shop.rerender({ user: null });
+    await act(async () => {});
+    expect(shop.result.current.loading).toBe(false);
+  });
+
   it("does not bring back a kept heart that the shopper saved and then took off", async () => {
     localStorage.setItem(KEY, JSON.stringify(["a"]));
     refuse = { a: 429 };

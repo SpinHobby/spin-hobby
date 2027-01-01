@@ -2,17 +2,19 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../lib/api";
+import { api, type Session } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import type { Product } from "../types";
 import { productPath } from "./data";
 import { holdHash } from "./placeHold";
 import Storefront from "./Storefront";
 
+/** Who is signed in; nobody unless a test says so. */
+const signedIn = vi.hoisted(() => ({ session: null as Session | null }));
 vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
   api: vi.fn(),
-  getSession: () => null,
+  getSession: () => signedIn.session,
   completeOAuthRedirect: async () => null,
 }));
 // (a place is held frame by frame against the real layout, which these tests do not have: placeHold.spec.ts covers it)
@@ -106,6 +108,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   queryClient.clear();
+  signedIn.session = null;
   vi.mocked(api).mockReset();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
@@ -187,6 +190,24 @@ describe("the wishlist in the shop", () => {
     expect(screen.queryByText("Your wishlist is empty")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Browse the shop" }));
     await shopHeading(/^All products/);
+  });
+
+  it("is not called empty while an account's list that failed to load is asked for again", async () => {
+    signedIn.session = { user: { id: "u1", email: "shopper@example.com" } } as Session;
+    const rest = vi.mocked(api).getMockImplementation()!;
+    const reads: { give: (answer: { items: Product[] }) => void; fail: (e: Error) => void }[] = [];
+    vi.mocked(api).mockImplementation(((path: string, init?: RequestInit) =>
+      path === "/wishlist" ? new Promise<unknown>((give, fail) => reads.push({ give, fail })) : rest(path, init)) as typeof api);
+    open("/?wishlist=1");
+    await waitFor(() => expect(reads).toHaveLength(1), SOON);
+    await act(async () => reads[0].fail(Object.assign(new Error("The server is busy."), { status: 500 })));
+    const failed = (await screen.findByText("We couldn't load your wishlist right now", {}, SOON)).closest("section")!;
+    fireEvent.click(within(failed).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(reads).toHaveLength(2), SOON);
+    expect(screen.queryByText("Your wishlist is empty")).toBeNull();
+    expect(within(failed).getByLabelText("Loading products")).toBeTruthy();
+    await act(async () => reads[1].give({ items: [REM] }));
+    expect((await within(failed).findAllByRole("link", { name: /Rem Figure/ }, SOON)).length).toBeGreaterThan(0);
   });
 });
 

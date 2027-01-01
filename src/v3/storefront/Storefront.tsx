@@ -494,8 +494,8 @@ export default function Storefront() {
   // the wishlist shows every saved item, sold ones included, whatever the shop's filters are; only the chosen order applies
   const wishFilters = useMemo<Filters>(() => ({ ...NO_FILTERS, sort: filters.sort }), [filters.sort]);
   const results = useProducts(wishOnly ? wishFilters : filters, wishOnly ? wishlist.list : null);
-  /** The saved list itself is still on its way from the account, so nothing can be said about it yet. */
-  const wishWaiting = wishOnly && !wishlist.loaded;
+  /** The saved list itself is still on its way from the account (also when it is asked for again), so nothing can be said about it yet. */
+  const wishWaiting = wishOnly && (!wishlist.loaded || wishlist.loading);
 
   // Nothing to buy here: the pieces may all have sold, which the shop hides unless asked. Not on the Sale and Pre-Orders pages, which say
   // why they are empty, nor once the shopper has changed the availability boxes.
@@ -1299,7 +1299,14 @@ export default function Storefront() {
           <div className="sf-empty">
             <strong>We couldn't load your wishlist right now</strong>
             <span>{wishlist.error}</span>
-            <button type="button" className="sh-btn" onClick={() => void wishlist.retry()}>
+            <button
+              type="button"
+              className="sh-btn"
+              onClick={() => {
+                sayResults(true);
+                wishlist.retry();
+              }}
+            >
               Try again
             </button>
           </div>

@@ -571,7 +571,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
     count: ids.length,
     items: userId ? account : [],
     loaded: !userId || loadedFor === userId,
-    loading,
+    loading: !!userId && loading,
     error,
     retry: load,
     toggle,
