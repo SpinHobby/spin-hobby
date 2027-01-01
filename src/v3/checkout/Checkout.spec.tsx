@@ -89,13 +89,18 @@ vi.mock("@paypal/react-paypal-js", () => ({
 }));
 /** What Square's card form answers when Pay is pressed. */
 let cardAnswers: () => Promise<{ sourceId: string }>;
+/** The billing details Square's card form was given last, for the bank's check. */
+let cardBilling: object;
 vi.mock("./Payments", async (original) => ({
   ...(await original<typeof import("./Payments")>()),
-  SquarePay: ({ disabled, pay }: { disabled: boolean; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => (
-    <button type="button" disabled={disabled} onClick={() => void pay(cardAnswers)}>
-      Pay
-    </button>
-  ),
+  SquarePay: (p: { disabled: boolean; billing: object; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => {
+    cardBilling = p.billing;
+    return (
+      <button type="button" disabled={p.disabled} onClick={() => void p.pay(cardAnswers)}>
+        Pay
+      </button>
+    );
+  },
 }));
 
 const TOKEN = "t".repeat(43);
@@ -2135,6 +2140,49 @@ describe("Checkout, telling only what it knows about the money and the order", (
   it("falls back to the form's email for a payment kept without one", async () => {
     await confirmedAfterEdit(() => waitOn(ORDER, REM));
     screen.getByText("typed-since@example.com");
+  });
+});
+
+describe("Checkout, telling the bank's card check who pays", () => {
+  const HANA = { givenName: "Hana", familyName: "Sato", email: "hana@example.com" };
+
+  it("gives the billing address: the shipping one, or the shopper's own when they enter another", async () => {
+    const shop = fakeShop("square");
+    open();
+    await payable();
+    const shipped = { countryCode: "CA", state: "AB", city: "Calgary", postalCode: "T2G 0K6", addressLines: ["100 8 Ave SE"] };
+    expect(cardBilling).toEqual({ ...HANA, ...shipped });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
+    const typed = { firstName: " Mei ", lastName: "Chan", address1: "10 Jasper Ave", city: "Edmonton", postalCode: "T5J 0N3" };
+    for (const [name, value] of Object.entries(typed))
+      fireEvent.change(document.getElementById(`co-billing-${name}`)!, { target: { value } });
+    expect(cardBilling).toEqual({
+      givenName: "Mei",
+      familyName: "Chan",
+      email: HANA.email,
+      countryCode: "CA",
+      state: "AB",
+      city: "Edmonton",
+      postalCode: "T5J 0N3",
+      addressLines: ["10 Jasper Ave"],
+    });
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+    const sent = shop.sent.find((s) => s.path === "/checkout/intent")!.body;
+    expect(sent).toMatchObject({ shipping: { firstName: "Hana" }, billing: { firstName: "Mei", postalCode: "T5J 0N3" } });
+  });
+
+  it("gives no address for an order that is picked up", async () => {
+    const shop = fakeShop("square");
+    shop.settings = { pickupInstructions: "Weekdays 4-7 pm" };
+    open();
+    fireEvent.click(await screen.findByRole("radio", { name: /Pick up in Calgary/ }));
+    await payable();
+    expect(cardBilling).toEqual(HANA);
+    fireEvent.change(screen.getByRole("textbox", { name: "Phone number after +1" }), { target: { value: "4165550123" } });
+    expect(cardBilling).toEqual({ ...HANA, phone: "+1 416-555-0123" });
   });
 });
 

@@ -158,14 +158,17 @@ export function SquarePay({
   amountCents: number | null;
   /** Told which of Apple Pay, Google Pay and Afterpay this shopper can use, for the "accepted" list. */
   onMethods?: (names: string[]) => void;
+  /** The billing details of the order, for the bank's check; a pickup order has no address. */
   billing: {
     givenName: string;
     familyName: string;
     email: string;
-    countryCode: string;
-    city: string;
-    postalCode: string;
-    addressLines: string[];
+    phone?: string;
+    countryCode?: string;
+    state?: string;
+    city?: string;
+    postalCode?: string;
+    addressLines?: string[];
   };
   pay: (tokenize: (amountCents: number) => Promise<{ sourceId: string; verificationToken?: string }>) => Promise<void>;
   onError: (message: string) => void;

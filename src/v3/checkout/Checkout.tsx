@@ -776,6 +776,27 @@ export default function Checkout() {
     phone: phoneWithCountry(a.phone),
   });
 
+  /** Who pays, for the bank's check of the card: the billing details the order is saved with (createIntent). */
+  const billingContact = () => {
+    const payer = toServerAddress(billingSame || pickup ? ship : bill);
+    const phone = pickup && payer.phone;
+    return {
+      givenName: payer.firstName,
+      familyName: payer.lastName,
+      email: email.trim(),
+      ...(phone ? { phone } : {}),
+      ...(pickup
+        ? {}
+        : {
+            countryCode: payer.country,
+            state: payer.province,
+            city: payer.city,
+            postalCode: payer.postalCode,
+            addressLines: [payer.address1, payer.address2].filter((line): line is string => !!line),
+          }),
+    };
+  };
+
   /**
    * The server's quote replaces the totals on screen. A code it no longer accepts is dropped with its reason, as when a fresh quote
    * says so (the next quote is then asked without it, the way the server priced this one).
@@ -1614,15 +1635,7 @@ export default function Checkout() {
                         onMethods={setSquareExtras}
                         pay={onSquarePay}
                         onError={setPayError}
-                        billing={{
-                          givenName: ship.firstName,
-                          familyName: ship.lastName,
-                          email,
-                          countryCode: ship.country,
-                          city: ship.city,
-                          postalCode: ship.postalCode,
-                          addressLines: [ship.address1, ship.address2].filter(Boolean),
-                        }}
+                        billing={billingContact()}
                       />
                     ) : (
                       <div className="co-alert">
