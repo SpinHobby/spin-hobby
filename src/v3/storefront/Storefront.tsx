@@ -101,7 +101,7 @@ import { VarietyWall } from "./VarietyWall";
 import { EventsBand } from "./EventsBand";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
-import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
+import { followHashJumps, holdHash, holding, holdPlace, placeNow, type Place } from "./placeHold";
 import { hashTarget } from "./keepPlace.js";
 import { SearchEmpty } from "./SearchEmpty";
 import { useResultsNews } from "./resultsNews";
@@ -357,6 +357,8 @@ export default function Storefront() {
   const keyChangedAt = useRef(0);
   const pageScrollAt = useRef(0);
   const landedKey = useRef<string | null>(null);
+  /** The last place on a product page that was held, and whether its hold was over when the address changed. */
+  const productHold = useRef<{ place: string; over: boolean } | null>(null);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -404,7 +406,16 @@ export default function Storefront() {
     if (productId) {
       // a product opens at its top, unless the link names a place on it (#reviews, from the email that asks for one)
       const target = hashTarget(location.hash);
-      if (target && location.hash === window.location.hash) return holdHash(target);
+      if (target && location.hash === window.location.hash) {
+        const place = productId + location.hash;
+        // the address only got the product's own name (ProductPage.tsx): a visitor who has moved on since is left where they are
+        if (navType === "REPLACE" && productHold.current?.place === place && productHold.current.over) return;
+        const release = holdHash(target);
+        return () => {
+          productHold.current = { place, over: !holding() };
+          release();
+        };
+      }
       window.scrollTo(0, 0);
       return;
     }
@@ -418,7 +429,7 @@ export default function Storefront() {
     const target = hashTarget(location.hash);
     if (target && location.hash === window.location.hash) return holdHash(target);
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
-  }, [location.key, location.hash, productId, scrollMemory]);
+  }, [location.key, location.hash, productId, navType, scrollMemory]);
 
   const openProduct = useCallback(
     (p: Product) => {

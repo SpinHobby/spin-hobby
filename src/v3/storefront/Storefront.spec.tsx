@@ -6,7 +6,7 @@ import { api, type Session } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import type { Product } from "../types";
 import { productPath } from "./data";
-import { holdHash } from "./placeHold";
+import { holdHash, holding } from "./placeHold";
 import Storefront from "./Storefront";
 
 /** Who is signed in; nobody unless a test says so. */
@@ -18,7 +18,11 @@ vi.mock("../../lib/api", async (original) => ({
   completeOAuthRedirect: async () => null,
 }));
 // (a place is held frame by frame against the real layout, which these tests do not have: placeHold.spec.ts covers it)
-vi.mock("./placeHold", async (original) => ({ ...(await original<typeof import("./placeHold")>()), holdHash: vi.fn(() => () => {}) }));
+vi.mock("./placeHold", async (original) => ({
+  ...(await original<typeof import("./placeHold")>()),
+  holdHash: vi.fn(() => () => {}),
+  holding: vi.fn(() => true),
+}));
 // the page as shoppers have it with every flag off
 vi.mock("../../features", async (original) => ({ ...(await original<typeof import("../../features")>()), isOn: () => false }));
 // the whole shop is drawn in each test: leave it time on a busy computer
@@ -291,6 +295,20 @@ describe("where a product page opens", () => {
     open("/product/rem/rem-figure#reviews");
     await screen.findByRole("heading", { level: 1, name: "Rem Figure" }, SOON);
     expect(vi.mocked(holdHash).mock.calls).toEqual([["reviews"]]);
+    expect(window.scrollTo).not.toHaveBeenCalledWith(0, 0);
+  });
+
+  it.each([
+    ["is held there again when the address gets the product's new name", true, 2],
+    ["is left where the visitor went when the address gets the product's new name", false, 1],
+  ])("%s", async (_, still, holds) => {
+    vi.mocked(holding).mockReturnValue(still);
+    const shop = open("/product/rem/old-name#reviews");
+    await waitFor(() => expect(shop.at()).toBe(productPath(REM)), SOON);
+    await screen.findByRole("heading", { level: 1, name: "Rem Figure" }, SOON);
+    await new Promise((done) => setTimeout(done, 300)); // the page is drawn at the new address a moment after the router has it
+    expect(shop.router.state.location.hash).toBe("#reviews");
+    expect(holdHash).toHaveBeenCalledTimes(holds);
     expect(window.scrollTo).not.toHaveBeenCalledWith(0, 0);
   });
 
