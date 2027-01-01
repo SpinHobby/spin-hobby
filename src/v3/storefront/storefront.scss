@@ -8294,6 +8294,10 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
     width: 40px !important; // over the size set on the element itself
     height: 40px !important;
   }
+  .sf .sf-duo .sf-mini__name {
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere; // a long first word (Evangelion:) goes on in the next line instead of being cut
+  }
   .sf .sf-duo .sf-mini .sf-price__code {
     display: block;
     text-align: right;
