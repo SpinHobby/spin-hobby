@@ -1,0 +1,150 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../lib/api";
+import { queryClient } from "../../lib/query";
+import type { Product } from "../types";
+import { productPath } from "./data";
+import Storefront from "./Storefront";
+
+vi.mock("../../lib/api", async (original) => ({
+  ...(await original<typeof import("../../lib/api")>()),
+  api: vi.fn(),
+  getSession: () => null,
+  completeOAuthRedirect: async () => null,
+}));
+// the page as shoppers have it with every flag off
+vi.mock("../../features", async (original) => ({ ...(await original<typeof import("../../features")>()), isOn: () => false }));
+// the whole shop is drawn in each test: leave it time on a busy computer
+vi.setConfig({ testTimeout: 30_000 });
+const SOON = { timeout: 15_000 };
+
+const product = (id: string, name: string, more: Partial<Product> = {}) =>
+  ({
+    id,
+    variationId: `${id}-v`,
+    name,
+    series: null,
+    character: null,
+    category: null,
+    images: [],
+    priceCents: 5500,
+    compareAtCents: null,
+    currency: "CAD",
+    status: "in",
+    stockCount: 1,
+    releaseMonth: null,
+    orderByDate: null,
+    rank: null,
+    maxPerCustomer: null,
+    ...more,
+  }) as Product;
+const REM = product("rem", "Rem Figure");
+const MIKU = product("miku", "Miku Plush");
+
+/** The server's products for a list's question; a test may answer with its own. */
+let answer: (q: URLSearchParams) => unknown;
+const lists = () =>
+  vi
+    .mocked(api)
+    .mock.calls.map(([path]) => path)
+    .filter((path) => path.startsWith("/products?"))
+    .map((path) => new URLSearchParams(path.slice("/products?".length)));
+const page = (items: Product[], more: object = {}) => ({ success: true, items, total: items.length, ...more });
+
+const open = (address: string) => {
+  // the page reads its first filters from the window's own address
+  window.history.replaceState(null, "", address);
+  const router = createMemoryRouter([{ path: "*", element: <Storefront /> }], { initialEntries: [address] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return {
+    router,
+    at: () => router.state.location.pathname + router.state.location.search,
+    back: () => act(async () => void (await router.navigate(-1))),
+  };
+};
+const heart = () => screen.getByRole("button", { name: /^Wishlist, / });
+const shopHeading = (name: RegExp | string) => screen.findByRole("heading", { level: 2, name }, SOON);
+const save = (...ids: string[]) => localStorage.setItem("spinhobby-wishlist-v3", JSON.stringify(ids));
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  const quiet = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  vi.stubGlobal("ResizeObserver", quiet);
+  vi.stubGlobal("IntersectionObserver", quiet);
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubGlobal("CSS", { escape: (text: string) => text });
+  vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: false, addEventListener() {}, removeEventListener() {} }));
+  answer = (q) => {
+    const all = [REM, MIKU];
+    const ids = q.get("ids");
+    return page(ids === null ? all : all.filter((p) => ids.split(",").includes(p.id)));
+  };
+  vi.mocked(api).mockImplementation((async (path: string) => {
+    if (path === "/homepage")
+      return { slides: [], featuredItems: [], preorders: [], ranking: [], newInStock: [], events: [], categories: [] };
+    if (path === "/products/facets") return { total: 2, categories: [], shopCategories: [], status: { in: 2, pre: 0, out: 0 } };
+    if (path.startsWith("/products?")) return answer(new URLSearchParams(path.slice("/products?".length)));
+    if (path.startsWith("/square/catalog/")) return { item: REM };
+    if (path === "/checkout/config") throw Object.assign(new Error("no settings in this test"), { status: 500 });
+    return {};
+  }) as typeof api);
+});
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.mocked(api).mockReset();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("the wishlist in the shop", () => {
+  it("opens from the heart on a product page, with one press", async () => {
+    save("rem");
+    const shop = open("/product/rem");
+    await screen.findByRole("heading", { level: 1, name: "Rem Figure" }, SOON);
+    fireEvent.click(heart());
+    await shopHeading(/^Your wishlist/);
+    await waitFor(() => expect(lists().some((q) => q.get("ids") === "rem")).toBe(true), SOON);
+    expect(shop.at()).toBe("/?wishlist=1");
+    expect(heart().getAttribute("aria-pressed")).toBe("true");
+    expect(document.title).toBe("Your wishlist | Spin Hobby");
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+  });
+
+  it("is still there on Back from a product opened from it, and after a reload", async () => {
+    save("rem");
+    const shop = open("/?wishlist=1");
+    const grid = (await shopHeading(/^Your wishlist/)).closest("section")!;
+    fireEvent.click((await within(grid).findAllByRole("link", { name: /Rem Figure/ }, SOON))[0]);
+    await waitFor(() => expect(shop.at()).toBe(productPath(REM)), SOON);
+    await shop.back();
+    await shopHeading(/^Your wishlist/);
+    expect(shop.at()).toBe("/?wishlist=1");
+  });
+
+  it("closes with a second press of the heart, and when a section is chosen", async () => {
+    save("rem");
+    const shop = open("/?wishlist=1");
+    await shopHeading(/^Your wishlist/);
+    fireEvent.click(heart());
+    await shopHeading(/^All products/);
+    expect(shop.at()).toBe("/");
+    fireEvent.click(heart());
+    await shopHeading(/^Your wishlist/);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Shop sections" })).getByRole("link", { name: "Figures" }));
+    await waitFor(() => expect(shop.at()).toBe("/figures"), SOON);
+    expect(heart().getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("heading", { level: 2, name: /^Your wishlist/ })).toBeNull();
+  });
+});

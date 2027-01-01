@@ -105,7 +105,7 @@ import { SearchEmpty } from "./SearchEmpty";
 import { useHeaderTuck, usePhoneHeader } from "./headerTuck";
 import { categoryTabs, tabPathOfCategory, type CategoryTab } from "./navTabs";
 import { ShopFacts } from "./ShopFacts";
-import { seriesOfSearch, startFilters } from "./startFilters";
+import { isWishlistSearch, seriesOfSearch, startFilters, WISHLIST_PATH } from "./startFilters";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
@@ -185,7 +185,6 @@ export default function Storefront() {
   // How the shop lists products: cards, smaller cards (more per screen), or rows. The shop's default until the shopper picks one.
   const [pickedView, setView] = useLocalState<ProductView | null>("spinhobby-view-picked", null);
   const view = pickedView ?? layout.productView;
-  const [wishOnly, setWishOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [notify, setNotify] = useState<Product | null>(null);
@@ -435,11 +434,6 @@ export default function Storefront() {
     },
     [navigate, location.key, scrollMemory, productId],
   );
-  /** Header and footer controls act on the shop, so leave the product page first. */
-  const leaveProduct = () => {
-    if (!productId) return;
-    navigate("/");
-  };
   /** Go to a shop address (a section, category or series page), remembering where we were for Back. */
   const go = (path: string) => {
     if (location.pathname + location.search === path) {
@@ -457,13 +451,15 @@ export default function Storefront() {
   // The address decides which section, category or series the shop shows (each has its own page for search engines).
   const landing = useMemo(() => (productId ? null : landingFromPath(location.pathname)), [productId, location.pathname]);
   const landingCategory = landing?.kind === "category" ? categoryBySlug(tree, landing.slug) : null;
+  // The wishlist has its address too (/?wishlist=1), so the heart opens it from any page and Back and a reload keep it. It is the whole
+  // saved list: a search or price beside it in the address is not read.
+  const wishOnly = !productId && !landing && isWishlistSearch(location.search);
   // A search lives in the address (/?q=miku), so it can be shared, bookmarked and undone with Back.
-  const urlQuery = productId || landing ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
-  const urlSeries = productId || landing ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
-  const urlPrice = productId || landing ? null : priceOfAddress(new URLSearchParams(location.search));
+  const urlQuery = productId || landing || wishOnly ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
+  const urlSeries = productId || landing || wishOnly ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
+  const urlPrice = productId || landing || wishOnly ? null : priceOfAddress(new URLSearchParams(location.search));
   useEffect(() => {
     if (productId) return;
-    setWishOnly(false);
     // a home page price entry is only on at its own address; a range picked in the sidebar stays, as before
     setFilters((f) => ({ ...f, price: urlPrice?.name ?? (priceEntryNamed(f.price) ? "Any" : f.price) }));
     if (landing?.kind === "section")
@@ -520,11 +516,17 @@ export default function Storefront() {
     ((!landing && !["/", "/shop", "/index"].includes(bare)) || (landing?.kind === "category" && tree.flat.length > 0 && !landingCategory));
   useDocumentHead({
     enabled: !productId,
-    title: notFound ? "Page not found | Spin Hobby" : urlQuery ? `Search: ${urlQuery} | Spin Hobby` : (page?.title ?? intro.title),
+    title: notFound
+      ? "Page not found | Spin Hobby"
+      : wishOnly
+        ? "Your wishlist | Spin Hobby"
+        : urlQuery
+          ? `Search: ${urlQuery} | Spin Hobby`
+          : (page?.title ?? intro.title),
     description: page?.description ?? intro.description,
     path: notFound ? bare : page ? (page.canonical ?? page.crumbs[page.crumbs.length - 1].path) : "/",
     jsonLd: page && !notFound ? breadcrumbJsonLd(page.crumbs) : null,
-    noindex: notFound || !!urlQuery || !!urlPrice, // search results and price ranges are for shoppers, not search engines
+    noindex: notFound || wishOnly || !!urlQuery || !!urlPrice, // the wishlist, searches and price ranges are for shoppers, not search engines
   });
 
   // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
@@ -548,14 +550,10 @@ export default function Storefront() {
   }, []);
 
   /** Open the page of a tab, or of a link to the same page. */
-  const openTab = (path: string) => {
-    setWishOnly(false);
-    go(path);
-  };
+  const openTab = (path: string) => go(path);
   const setNav = (nav: NavKey) => openTab(sectionPath(nav));
   /** value: ALL, "id:<shop category id>", or a Square category name (flat fallback). */
   const setCategory = (value: string) => {
-    setWishOnly(false);
     setFiltersOpen(false);
     const id = value.startsWith("id:") ? value.slice(3) : null;
     if (id) {
@@ -566,7 +564,7 @@ export default function Storefront() {
       go("/");
       return;
     }
-    leaveProduct();
+    if (productId || wishOnly) go("/"); // a category without a page of its own is shown on the shop's page
     setFilters((f) => ({ ...f, category: value, categoryId: null, nav: "Category" }));
     scrollShop();
   };
@@ -586,7 +584,6 @@ export default function Storefront() {
     search(draftQuery);
   };
   const clearFilters = () => {
-    setWishOnly(false);
     setDraftQuery("");
     setFilters((f) => ({
       ...f,
@@ -1537,8 +1534,7 @@ export default function Storefront() {
               className={`sf-head-link sf-wish ${wishOnly ? "is-on" : ""}`}
               aria-pressed={wishOnly}
               onClick={() => {
-                leaveProduct();
-                setWishOnly((w) => !w);
+                go(wishOnly ? "/" : WISHLIST_PATH);
                 scrollShop();
               }}
               aria-label={`Wishlist, ${wishlist.count} items`}
