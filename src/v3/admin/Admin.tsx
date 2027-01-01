@@ -193,7 +193,13 @@ export default function Admin() {
           </PanelStatus>
           <PanelStatus color="var(--gold)">
             Payments:{" "}
-            {checkoutProvider === "test" ? "test payments (no money)" : data.settings.payment_provider === "square" ? "Square" : "PayPal"}
+            {checkoutProvider === "test"
+              ? "test payments (no money)"
+              : !data.settingsLoaded
+                ? "not known"
+                : data.settings.payment_provider === "square"
+                  ? "Square"
+                  : "PayPal"}
           </PanelStatus>
           <button type="button" className="ui-side__sync" onClick={syncNow} disabled={syncing}>
             {syncing ? "Syncing…" : "Sync with Square"}

@@ -4,6 +4,7 @@ import { Card } from "../../components";
 import type { StoreSettings } from "../types";
 import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
 import type { Ctx } from "./Screens";
+import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { isOn } from "../../features";
 import { AnnouncementFields } from "./AnnouncementFields";
 import { SponsorFields } from "./SponsorFields";
@@ -56,6 +57,15 @@ const asShown = (layout: StorefrontLayout): StorefrontLayout => ({ ...layout, se
  * columns, photo shape, where the filters sit, page width, top bar). Owner only; saved for every shopper.
  */
 export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
+  if (ctx.data.settingsLoaded) return <PageLayoutForm ctx={ctx} />;
+  return (
+    <Card title="Page layout" padded>
+      <SettingsNotLoaded ctx={ctx} />
+    </Card>
+  );
+}
+
+function PageLayoutForm({ ctx }: { ctx: Ctx }) {
   const stored = ctx.data.settings.storefront_layout ?? DEFAULT_LAYOUT;
   const saved = useMemo(() => asShown(stored), [stored]);
   const [form, setForm] = useState<StorefrontLayout>(saved);

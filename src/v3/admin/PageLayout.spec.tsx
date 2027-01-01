@@ -10,11 +10,11 @@ import type { Ctx } from "./Screens";
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 
 const announcement = { text: "Closed Dec 24-28", link: null, startsAt: null, endsAt: null, countdown: false };
-const show = (layout: Partial<StorefrontLayout> = {}) => {
+const show = (layout: Partial<StorefrontLayout> = {}, settingsLoaded = true) => {
   const settings = { storefront_layout: { ...DEFAULT_LAYOUT, announcement, ...layout } };
   render(
     <MemoryRouter>
-      <PageLayoutCard ctx={{ data: { settings }, isOwner: true, flash: vi.fn(), setData: vi.fn() } as unknown as Ctx} />
+      <PageLayoutCard ctx={{ data: { settings, settingsLoaded }, isOwner: true, flash: vi.fn(), setData: vi.fn() } as unknown as Ctx} />
     </MemoryRouter>,
   );
 };
@@ -69,6 +69,13 @@ describe("the order of the blocks in Page layout", () => {
     expect(listed()).toEqual(DEFAULT_LAYOUT.sections.map((s) => SECTION_LABELS[s.id].name));
     expect(save().disabled).toBe(true);
   });
+});
+
+it("has nothing to change or save until the shop's own layout has loaded", () => {
+  show({}, false);
+  expect(screen.getByText(/The settings could not load/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save layout" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Use the default" })).toBeNull();
 });
 
 describe("the sponsor badge in Page layout", () => {

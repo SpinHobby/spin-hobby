@@ -80,7 +80,10 @@ export interface AdminData {
   orders: Order[];
   slides: HeroSlide[];
   events: StoreEvent[];
+  /** The built-in defaults until `settingsLoaded`: fine for reading a threshold, never to be shown or saved as the shop's own. */
   settings: StoreSettings;
+  /** Whether `settings` came from the server. */
+  settingsLoaded: boolean;
   /** The Bank of Canada rate the shop uses for US dollar estimates; null when it can't be reached (`fx_cad_usd` is used then). */
   liveFx: { cadUsd: number; date: string } | null;
   readiness: Readiness | null;
@@ -115,6 +118,7 @@ export function useAdminData(enabled: boolean) {
     slides: [],
     events: [],
     settings: DEFAULT_SETTINGS,
+    settingsLoaded: false,
     liveFx: null,
     readiness: null,
     categories: [],
@@ -146,21 +150,24 @@ export function useAdminData(enabled: boolean) {
         .filter((r): r is PromiseRejectedResult => r.status === "rejected")
         .map((r) => (r.reason as Error)?.message ?? "Request failed");
       const val = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
-      setData({
+      const shop = val(settings);
+      setData((d) => ({
         dashboard: val(dash),
         products: val(products) ?? [],
         orders: val(orders)?.items ?? [],
         slides: val(slides)?.slides ?? [],
         events: val(events)?.events ?? [],
-        settings: val(settings)?.settings ?? DEFAULT_SETTINGS,
-        liveFx: val(settings)?.liveFx ?? null,
+        // when they can't be read, the ones from before stay
+        settings: shop?.settings ?? d.settings,
+        settingsLoaded: shop?.settings ? true : d.settingsLoaded,
+        liveFx: shop ? (shop.liveFx ?? null) : d.liveFx,
         readiness: val(readiness)?.readiness ?? null,
         categories: val(categories)?.categories ?? [],
         previewSlides: (val(home)?.slides ?? []) as HeroSlide[],
         promos: val(home)?.promos ?? { closingSoon: 0, maxDiscountPct: 0 },
         loading: false,
         errors: Array.from(new Set(errors)),
-      });
+      }));
     });
     return () => {
       active = false;

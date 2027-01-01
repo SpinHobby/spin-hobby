@@ -76,6 +76,7 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
+import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -2577,6 +2578,16 @@ function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Part
 
 // ================================================================ Settings
 export function SettingsScreen({ ctx }: { ctx: Ctx }) {
+  return (
+    <>
+      {!ctx.isOwner && <div className="ad-banner">Settings are read-only for staff accounts.</div>}
+      <EbaySettings ctx={ctx} />
+      {ctx.data.settingsLoaded ? <ShopSettings ctx={ctx} /> : <SettingsNotLoaded ctx={ctx} />}
+    </>
+  );
+}
+
+function ShopSettings({ ctx }: { ctx: Ctx }) {
   const s = ctx.data.settings;
   const r = ctx.data.readiness;
   const [form, setForm] = useState(() => toForm(s));
@@ -2645,7 +2656,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
       ctx.flash("The parcel size needs whole numbers above 0");
       return;
     }
-    const patch: Partial<StoreSettings> = {
+    const values: Partial<StoreSettings> = {
       ...numeric,
       ...parcel,
       packaging_weight_g: Math.round(Number(form.pack)),
@@ -2656,6 +2667,13 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
       // the API takes the playlist's address or id and keeps the id (blank turns the button off)
       music_playlist_id: form.playlist.trim() || null,
     };
+    // only what was changed here is sent, so a setting changed elsewhere meanwhile is left alone
+    const before = toForm(s);
+    const patch = Object.fromEntries(
+      (Object.keys(SETTING_OF) as (keyof typeof SETTING_OF)[])
+        .filter((k) => form[k] !== before[k])
+        .map((k) => [SETTING_OF[k], values[SETTING_OF[k]]]),
+    ) as Partial<StoreSettings>;
     setSaving(true);
     try {
       await put(patch);
@@ -2684,8 +2702,6 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      {!ctx.isOwner && <div className="ad-banner">Settings are read-only for staff accounts.</div>}
-      <EbaySettings ctx={ctx} />
       <section className="ad-card ad-pad" style={{ marginBottom: 16, borderColor: s.maintenance_mode ? "var(--red)" : undefined }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
@@ -2921,6 +2937,27 @@ function SettingsPreview({ form, liveFx }: { form: ReturnType<typeof toForm>; li
     </StorefrontPreview>
   );
 }
+
+/** The setting each field of the form is saved to. */
+const SETTING_OF = {
+  standard: "shipping_standard_cents",
+  express: "shipping_express_cents",
+  free: "free_shipping_threshold_cents",
+  low: "low_stock_threshold",
+  fx: "fx_cad_usd",
+  hMin: "handling_days_min",
+  hMax: "handling_days_max",
+  maintenanceMessage: "maintenance_message",
+  playlist: "music_playlist_id",
+  fromPostal: "ship_from_postal",
+  fromCity: "ship_from_city",
+  fromProvince: "ship_from_province",
+  pWeight: "parcel_weight_g",
+  pLength: "parcel_length_cm",
+  pWidth: "parcel_width_cm",
+  pHeight: "parcel_height_cm",
+  pack: "packaging_weight_g",
+} as const satisfies Record<keyof ReturnType<typeof toForm>, keyof StoreSettings>;
 
 function toForm(s: StoreSettings) {
   return {
