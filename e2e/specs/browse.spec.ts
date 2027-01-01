@@ -1,4 +1,4 @@
-import { cartDrawer, addToCart, openProduct } from "../pages";
+import { addToCart, openCart, openProduct } from "../pages";
 import { expect, expectFits, test } from "../test";
 
 test("the home page loads with products", { tag: "@smoke" }, async ({ page }) => {
@@ -28,8 +28,7 @@ test("search finds a product", { tag: "@smoke" }, async ({ page, shop }) => {
 test("a product is added to the cart, its quantity changed, and taken out", { tag: "@smoke" }, async ({ page, shop }) => {
   const product = await shop.product({ stock: 3 });
   await addToCart(page, product);
-  await page.getByRole("button", { name: "Cart 1 item" }).click();
-  const cart = cartDrawer(page);
+  const cart = await openCart(page, 1);
   await expect(cart.getByText(product.name)).toBeVisible();
   const quantity = cart.getByLabel(`Quantity for ${product.name}`);
   const subtotal = cart.locator(".sf-cart-foot__row");
@@ -46,7 +45,7 @@ test("a product is added to the cart, its quantity changed, and taken out", { ta
 
   // the cart is still there after a reload
   await page.reload();
-  await page.getByRole("button", { name: "Cart 3 items" }).click();
+  await openCart(page, 3);
   for (const left of ["$40.00", "$20.00"]) {
     await quantity.getByRole("button", { name: "Decrease" }).click();
     await expect(subtotal).toContainText(left);

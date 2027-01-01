@@ -55,12 +55,24 @@ export async function addToCart(page: Page, product: TestProduct) {
   await expect(page.getByRole("status").filter({ hasText: "In your cart" })).toBeVisible();
 }
 
+/**
+ * Opens the cart from the header, which must say how many items it holds. On a phone the header's first row, with the cart in it, goes
+ * up with the page: back to the top first. (Left to Playwright, WebKit would click while it is still bringing the row back.)
+ */
+export async function openCart(page: Page, items: number): Promise<Locator> {
+  const button = page.getByRole("button", { name: `Cart ${items} ${items === 1 ? "item" : "items"}` });
+  await expect(button).toBeAttached();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await button.click();
+  await expect(cartDrawer(page)).toBeVisible();
+  return cartDrawer(page);
+}
+
 /** From the product page to checkout, through the cart drawer. */
 export async function goToCheckout(page: Page) {
-  await page.getByRole("button", { name: /^Cart \d/ }).click();
-  await cartDrawer(page)
-    .getByRole("link", { name: /Secure checkout/ })
-    .click();
+  const cart = await openCart(page, 1);
+  await cart.getByRole("link", { name: /Secure checkout/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
 }
 
