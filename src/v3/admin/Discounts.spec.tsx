@@ -79,6 +79,40 @@ describe.each(["Asia/Tokyo", "Pacific/Honolulu", "America/Edmonton"])("a discoun
   });
 });
 
+describe("the amount and minimum of a new code", () => {
+  /** Fills in the form and presses Create code; returns what it says is wrong, if anything. */
+  const create = (kind: "percent" | "amount", value: string, min = "") => {
+    render(<DiscountsScreen ctx={{ flash: vi.fn() } as unknown as Ctx} />);
+    type(/^Code/, "SPRING10");
+    if (kind === "amount") fireEvent.click(screen.getByRole("radio", { name: "$ off" }));
+    type(/^(Percent|Dollars) off/, value);
+    type(/^Minimum order/, min);
+    fireEvent.click(screen.getByRole("button", { name: "Create code" }));
+    return document.querySelector(".ad-discount-form__error")?.textContent;
+  };
+
+  it.each([
+    ["percent", "12.5", "", "The percentage must be a whole number from 1 to 100."],
+    ["percent", "101", "", "The percentage must be a whole number from 1 to 100."],
+    ["percent", "0", "", "The percentage must be a whole number from 1 to 100."],
+    ["amount", "5.555", "", "Enter how much it takes off as an amount such as 5.00."],
+    ["amount", "0.00", "", "Enter how much it takes off as an amount such as 5.00."],
+    ["amount", "10", "50.00.", "Enter the minimum as an amount such as 50.00, or leave it empty."],
+  ] as const)("refuses %s %j with minimum %j", (kind, value, min, why) => {
+    expect(create(kind, value, min)).toBe(why);
+    expect(sent("POST")).toHaveLength(0);
+  });
+
+  it.each([
+    ["percent", "10", "", { value: 10, minSubtotalCents: 0 }],
+    ["amount", "$5.50", "50", { value: 550, minSubtotalCents: 5000 }],
+  ] as const)("sends %s %j with minimum %j as typed", async (kind, value, min, body) => {
+    expect(create(kind, value, min)).toBeUndefined();
+    await waitFor(() => expect(sent("POST")).toHaveLength(1));
+    expect(sent("POST")[0]).toMatchObject({ kind, ...body });
+  });
+});
+
 describe("a free-shipping code", () => {
   const free = { ...saved, id: "code-2", code: "SHIPFREE", kind: "shipping", value: 1, uses: 3 };
   const show = () => render(<DiscountsScreen ctx={{ flash: vi.fn() } as unknown as Ctx} />);
