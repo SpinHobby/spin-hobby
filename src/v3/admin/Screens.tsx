@@ -1331,6 +1331,12 @@ export function ProductDrawer({
               <div className="ad-field">
                 Stock
                 <StockField value={catalog.stock} onChange={(stock) => setCatalog((c) => ({ ...c, stock }))} />
+                {!!p.reservedPreorders && (
+                  <span className="ad-muted ad-sm">
+                    {p.reservedPreorders === 1 ? "1 paid pre-order unit is" : `${p.reservedPreorders} paid pre-order units are`} still to be
+                    sent. Enter every unit you have: the shop keeps {p.reservedPreorders} back.
+                  </span>
+                )}
               </div>
             </section>
           ) : (

@@ -45,8 +45,8 @@ const context = (p: Product) =>
     setData: vi.fn(),
   }) as unknown as Ctx;
 
-const openDrawer = () => {
-  const p = product(1);
+const openDrawer = (more: Partial<Product> = {}) => {
+  const p = { ...product(1), ...more };
   const ctx = context(p);
   const onSaved = vi.fn();
   const nothing = () => {};
@@ -128,4 +128,12 @@ it("puts the count back when the change could not be saved", async () => {
   fireEvent.click(screen.getByRole("button", { name: "One more Keychain" }));
   await waitFor(() => expect(ctx.flash).toHaveBeenCalledWith("No connection"));
   expect(screen.getByText("3")).toBeTruthy();
+});
+
+it("says how many units are kept for paid pre-orders, so staff enter every unit they have", () => {
+  openDrawer({ reservedPreorders: 5 });
+  expect(screen.getByText(/5 paid pre-order units are still to be sent\. Enter every unit you have: the shop keeps 5 back\./)).toBeTruthy();
+  cleanup();
+  openDrawer({ reservedPreorders: 0 });
+  expect(screen.queryByText(/still to be sent/)).toBeNull();
 });
