@@ -7,22 +7,10 @@ import { useDocumentHead } from "../seo";
 import { SignInPanel } from "../SignIn";
 import { addedMessage } from "../storefront/nudges";
 import { NotifyDialog } from "../storefront/Overlays";
-import { ALL, productPath, useCart, useProducts, useWishlist, type Filters } from "../storefront/data";
+import { NO_FILTERS, productPath, useCart, useProducts, useWishlist } from "../storefront/data";
 import type { Product } from "../types";
 import { sharedIds } from "./shareLink";
 import "./wishlist.scss";
-
-// sold-out items show too: the owner of the list chose them, so they are not hidden
-const SHARED_FILTERS: Filters = {
-  nav: "Home",
-  category: ALL,
-  categoryId: null,
-  avail: { "In stock": true, "Pre-order": true, "Sold out": true },
-  price: "Any",
-  sort: "featured",
-  query: "",
-  series: null,
-};
 
 /**
  * The page a share link opens: /wishlist/shared?access=view|members&ids=... (ShareWishlist.tsx makes the link).
@@ -80,7 +68,8 @@ function SharedItems({ ids, members }: { ids: string[]; members: boolean }) {
   const [notify, setNotify] = useState<Product | null>(null);
   // the visitor's own wishlist: a ♡ here saves the product for them (guests keep it in this browser)
   const mine = useWishlist(auth.user?.id ?? null, flash);
-  const results = useProducts(SHARED_FILTERS, ids);
+  // sold-out items show too: the owner of the list chose them, so they are not hidden
+  const results = useProducts(NO_FILTERS, ids);
   const { items, loadMore } = results;
   // the whole list, page after page (a link holds a hundred items at most), so "Save all" really is all of it
   const more = Boolean(results.cursor) && !results.loading && !results.error;

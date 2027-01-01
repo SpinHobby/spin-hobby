@@ -147,4 +147,42 @@ describe("the wishlist in the shop", () => {
     expect(heart().getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByRole("heading", { level: 2, name: /^Your wishlist/ })).toBeNull();
   });
+
+  it("lists every saved item, sold ones too, whatever filters the page had, in the chosen order", async () => {
+    save("rem", "miku");
+    answer = (q) => {
+      const all = [REM, product("miku", "Miku Plush", { status: "out", stockCount: 0 })];
+      const ids = q.get("ids")?.split(",") ?? [];
+      const statuses = q.get("status")?.split(",") ?? ["in", "out"];
+      return page(all.filter((p) => ids.includes(p.id) && statuses.includes(p.status) && !q.get("group")));
+    };
+    open("/plushies");
+    await shopHeading(/^Shop .*plush/);
+    fireEvent.click(screen.getByRole("button", { name: "Under $25" }));
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "price_desc" } });
+    fireEvent.click(heart());
+    const grid = (await shopHeading(/^Your wishlist/)).closest("section")!;
+    expect((await within(grid).findAllByRole("link", { name: /Miku Plush/ }, SOON)).length).toBeGreaterThan(0);
+    expect(within(grid).getAllByText(/Sold out/i).length).toBeGreaterThan(0);
+    expect(within(grid).getAllByRole("link", { name: /Rem Figure/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Your wishlist is empty")).toBeNull();
+    const asked = lists().filter((q) => q.has("ids"));
+    expect(asked.map((q) => Object.fromEntries(q))).toEqual([{ limit: "30", sort: "price_desc", ids: "rem,miku" }]);
+    // the controls that would do nothing here are away
+    expect(screen.queryByRole("button", { name: "Under $25" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Sold out/ })).toBeNull();
+  });
+
+  it("is called empty only with nothing saved", async () => {
+    open("/?wishlist=1");
+    expect(await screen.findByText("Your wishlist is empty", {}, SOON)).toBeTruthy();
+    cleanup();
+
+    save("gone");
+    open("/?wishlist=1");
+    expect(await screen.findByText("Your saved items are no longer in the shop", {}, SOON)).toBeTruthy();
+    expect(screen.queryByText("Your wishlist is empty")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Browse the shop" }));
+    await shopHeading(/^All products/);
+  });
 });

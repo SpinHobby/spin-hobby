@@ -69,6 +69,7 @@ import {
   useCart,
   useProducts,
   isPlainHome,
+  NO_FILTERS,
   useStorefront,
   useWishlist,
   type Filters,
@@ -483,7 +484,11 @@ export default function Storefront() {
   }, [productId, landing, landingCategory, urlQuery, urlSeries, urlPrice]);
 
   const facets = store.facets;
-  const results = useProducts(filters, wishOnly ? wishlist.list : null);
+  // the wishlist shows every saved item, sold ones included, whatever the shop's filters are; only the chosen order applies
+  const wishFilters = useMemo<Filters>(() => ({ ...NO_FILTERS, sort: filters.sort }), [filters.sort]);
+  const results = useProducts(wishOnly ? wishFilters : filters, wishOnly ? wishlist.list : null);
+  /** The saved list itself is still on its way from the account, so nothing can be said about it yet. */
+  const wishWaiting = wishOnly && !wishlist.loaded;
 
   // the server's own name for the series, there even when every piece has sold; the last list stays on screen while a new one loads,
   // so its name counts only for this address
@@ -1049,7 +1054,7 @@ export default function Storefront() {
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
             </span>{" "}
             <span key={results.loading ? "" : results.total} className="sf-count">
-              {results.loading || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
+              {results.loading || wishWaiting || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
             </span>
           </h2>
           {!!filters.query.trim() && !!results.understood?.length && (
@@ -1099,14 +1104,16 @@ export default function Storefront() {
               />
             )}
           <div className="sf-shop__tools">
-            <button
-              type="button"
-              className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
-              onClick={() => setFiltersOpen(true)}
-            >
-              {FILTERS_LABEL}
-              {hasFilters ? " •" : ""}
-            </button>
+            {!wishOnly && (
+              <button
+                type="button"
+                className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
+                onClick={() => setFiltersOpen(true)}
+              >
+                {FILTERS_LABEL}
+                {hasFilters ? " •" : ""}
+              </button>
+            )}
             <label className="sf-muted sf-sort-label" htmlFor="sf-sort">
               Sort
             </label>
@@ -1163,7 +1170,7 @@ export default function Storefront() {
           </p>
         )}
 
-        {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
+        {((results.loading || wishWaiting) && !results.items.length) || (swapping && swap.phase === "slow") ? (
           <div
             className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`}
             aria-busy="true"
@@ -1215,12 +1222,30 @@ export default function Storefront() {
               Shop what's in stock
             </button>
           </div>
+        ) : results.items.length === 0 && wishOnly && wishlist.error ? (
+          <div className="sf-empty">
+            <strong>We couldn't load your wishlist right now</strong>
+            <span>{wishlist.error}</span>
+            <button type="button" className="sh-btn" onClick={() => void wishlist.retry()}>
+              Try again
+            </button>
+          </div>
+        ) : results.items.length === 0 && wishOnly ? (
+          <div className="sf-empty">
+            <strong>{wishlist.count ? "Your saved items are no longer in the shop" : "Your wishlist is empty"}</strong>
+            <span>
+              {wishlist.count
+                ? "New stock is added weekly. Tap ♡ on any product to save it here."
+                : "Tap ♡ on any product to save it here."}
+            </span>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
+              Browse the shop
+            </button>
+          </div>
         ) : results.items.length === 0 ? (
           <div className="sf-empty">
-            <strong>{wishOnly ? "Your wishlist is empty" : "Nothing matches these filters"}</strong>
-            <span>
-              {wishOnly ? "Tap ♡ on any product to save it here." : "Try another category or clear filters. New stock is added weekly."}
-            </span>
+            <strong>Nothing matches these filters</strong>
+            <span>Try another category or clear filters. New stock is added weekly.</span>
             <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
               Clear filters
             </button>
@@ -1655,40 +1680,43 @@ export default function Storefront() {
                   ))}
                 </div>
               )}
-              <div className="sf-panel sf-filters">
-                <div className="sh-eyebrow">Availability</div>
-                {AVAIL.map((a) => (
-                  <label key={a.name} className="sf-check">
-                    <input
-                      type="checkbox"
-                      checked={filters.avail[a.name]}
-                      onChange={() => setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }))}
-                    />
-                    <span className="sf-dot" style={{ background: a.color }} />
-                    <span className="sf-check__name">{a.name}</span>
-                    <span className="sf-muted sf-small">{availCounts[a.name]}</span>
-                  </label>
-                ))}
-                <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
-                <div className="sf-pills">
-                  {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
-                    <button
-                      key={pr.name}
-                      type="button"
-                      className={filters.price === pr.name ? "is-active" : ""}
-                      aria-pressed={filters.price === pr.name}
-                      onClick={() => pickPrice(pr.name)}
-                    >
-                      {pr.name}
-                    </button>
+              {/* the wishlist is the whole saved list: these would change nothing there */}
+              {!wishOnly && (
+                <div className="sf-panel sf-filters">
+                  <div className="sh-eyebrow">Availability</div>
+                  {AVAIL.map((a) => (
+                    <label key={a.name} className="sf-check">
+                      <input
+                        type="checkbox"
+                        checked={filters.avail[a.name]}
+                        onChange={() => setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }))}
+                      />
+                      <span className="sf-dot" style={{ background: a.color }} />
+                      <span className="sf-check__name">{a.name}</span>
+                      <span className="sf-muted sf-small">{availCounts[a.name]}</span>
+                    </label>
                   ))}
+                  <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
+                  <div className="sf-pills">
+                    {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
+                      <button
+                        key={pr.name}
+                        type="button"
+                        className={filters.price === pr.name ? "is-active" : ""}
+                        aria-pressed={filters.price === pr.name}
+                        onClick={() => pickPrice(pr.name)}
+                      >
+                        {pr.name}
+                      </button>
+                    ))}
+                  </div>
+                  {hasFilters && (
+                    <button type="button" className="sf-clear" onClick={clearFilters}>
+                      Clear all filters
+                    </button>
+                  )}
                 </div>
-                {hasFilters && (
-                  <button type="button" className="sf-clear" onClick={clearFilters}>
-                    Clear all filters
-                  </button>
-                )}
-              </div>
+              )}
               {sidebarDiscord && (
                 <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
                   <img src={MASCOT} alt="" />

@@ -83,6 +83,17 @@ export interface Filters {
 export const ALL = "All categories";
 // Sold-out items are hidden until a shopper ticks "Sold out": most of the catalog is out of stock, and the shop should lead with what can be bought.
 export const DEFAULT_AVAIL: Filters["avail"] = { "In stock": true, "Pre-order": true, "Sold out": false };
+/** No filter at all, sold-out items included: for a list someone chose by hand (the wishlist, a shared list), which nothing may shorten. */
+export const NO_FILTERS: Filters = {
+  nav: "Home",
+  category: ALL,
+  categoryId: null,
+  avail: { "In stock": true, "Pre-order": true, "Sold out": true },
+  price: "Any",
+  sort: "featured",
+  query: "",
+  series: null,
+};
 // 30, not 24: the shop page shows more before "Show more" (the owner, 2026-11-24), and 30 fills whole rows at 2, 3, 5 and 6 a row
 const PAGE = 30;
 
