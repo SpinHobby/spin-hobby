@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { itemCondition } from "../src/seo/condition.js";
+import { fillFreeShipping } from "../src/seo/freeShipping.js";
 import { seriesText } from "../src/seo/seriesText.js";
 import { shopDay } from "../src/shopTime.js";
 import { SHOP_TRANSIT } from "../src/seo/shopTransit.js";
@@ -199,6 +200,9 @@ function breadcrumbJsonLd(crumbs) {
 
 // The shop's shipping settings (from /checkout/config in main), for the shipping part of each product's structured data.
 const SHIP = { freeShippingCents: 7500, standardCents: 899, handlingMin: 2, handlingMax: 3 };
+/** Standard shipping for one item: free at the threshold (0: the shop offers no free shipping), the shop's rate below. */
+const standardRate = (cents) =>
+  SHIP.freeShippingCents > 0 && cents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2);
 
 /** The product's barcode when it is a real GTIN (JAN/EAN-13, UPC-12, EAN-8 or GTIN-14 with a correct check digit), else null. */
 function validGtin(code) {
@@ -305,7 +309,7 @@ export function productJsonLd(p) {
         "@type": "OfferShippingDetails",
         shippingRate: {
           "@type": "MonetaryAmount",
-          value: p.priceCents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2),
+          value: standardRate(p.priceCents),
           currency: "CAD",
         },
         shippingDestination: ["CA", "US"].map((addressCountry) => ({ "@type": "DefinedRegion", addressCountry })),
@@ -357,7 +361,7 @@ function merchantFeed(products) {
     const brand = brandOf(p);
     const googleCategory = googleCategoryOf(p);
     // the same rate the product page's structured data states: standard shipping, free at the threshold
-    const shipping = p.priceCents >= SHIP.freeShippingCents ? "0.00" : (SHIP.standardCents / 100).toFixed(2);
+    const shipping = standardRate(p.priceCents);
     return [
       "<item>",
       `<g:id>${x(p.id)}</g:id>`,
@@ -430,8 +434,9 @@ async function main() {
   } catch {
     /* default */
   }
-  const freeShipping = money(freeShippingCents).replace(/\.00$/, "");
-  const fill = (text) => text.replace(/\{freeShipping\}/g, freeShipping);
+  // 0: the shop offers no free shipping, so no page may promise it
+  const freeShipping = freeShippingCents > 0 ? money(freeShippingCents).replace(/\.00$/, "") : null;
+  const fill = (text) => fillFreeShipping(text, freeShipping);
 
   if (IS_STAGING) {
     await writeFile(join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n", "utf8");
@@ -439,6 +444,8 @@ async function main() {
     // listed by its address. "noindex" in the response says never to list it, whatever kind of file it is (pages, the sitemap, pictures).
     await writeFile(join(DIST, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n", "utf8");
   }
+
+  const tracked = fill("Ships with tracking across Canada and the US; free shipping over {freeShipping}.");
 
   const urls = []; // for the sitemap
   const sell = (list) => [
@@ -551,7 +558,7 @@ async function main() {
         title: written?.title ?? `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
         description: written
           ? fill(written.description)
-          : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping}.`,
+          : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. ${fill("Shipped across Canada & the US, free shipping over {freeShipping}.")}`,
         path: twin ?? path,
         shareImage: hubImage(items),
         jsonLd: breadcrumbJsonLd(trail),
@@ -630,8 +637,8 @@ async function main() {
         : "",
       p.description ? `<p>${escapeHtml(p.description)}</p>` : `<p>${escapeHtml(productDescription(p))}</p>`,
       condition.isNew
-        ? `<p>Authentic and officially licensed. Ships with tracking across Canada and the US; free shipping over ${freeShipping}.</p>`
-        : `<p><strong>Condition: ${escapeHtml(condition.label)}.</strong> This piece is not new: the photos and description show its condition. Ships with tracking across Canada and the US; free shipping over ${freeShipping}.</p>`,
+        ? `<p>Authentic and officially licensed. ${tracked}</p>`
+        : `<p><strong>Condition: ${escapeHtml(condition.label)}.</strong> This piece is not new: the photos and description show its condition. ${tracked}</p>`,
       sameSeries.length ? `<h2>More ${escapeHtml(p.series)}</h2>${productList(sameSeries)}` : "",
       sold
         ? `<p>This piece has sold. Choose Notify me to hear if it comes back; most of our stock is one of a kind, so here is what is in stock now. See ${link("/new-arrivals", "everything in stock")} or ${link("/events", "where to meet us next")}.</p>` +
@@ -794,7 +801,7 @@ async function aboutBody(homeIntro, freeShipping) {
     "<h2>What we promise</h2><ul>",
     "<li><strong>Authentic only.</strong> Officially licensed figures, plushies, cards and goods. No bootlegs, ever.</li>",
     `<li><strong>Packed for collectors.</strong> Every order is packed with care for collectors, and ships in ${SHIP.handlingMin}–${SHIP.handlingMax} business days.</li>`,
-    `<li><strong>Tracked across Canada &amp; the US.</strong> Every parcel is tracked, and shipping is free over ${freeShipping}.</li>`,
+    `<li><strong>Tracked across Canada &amp; the US.</strong> Every parcel is tracked${freeShipping === null ? "" : `, and shipping is free over ${freeShipping}`}.</li>`,
     "<li><strong>Pre-orders you can count on.</strong> Reserve upcoming releases before they sell out; they ship the day they reach us.</li></ul>",
     `<h2>Meet us in person</h2><p>You'll find our table at anime conventions and community events. ${link("/events", "All events")}.</p>`,
     /<h2>Coming up<\/h2><ul>.*?<\/ul>/s.exec(events)?.[0].replace("<h2>Coming up</h2>", "") ?? "",
@@ -806,7 +813,7 @@ async function aboutBody(homeIntro, freeShipping) {
 function supportBody(config) {
   const shipping =
     config?.shippingStandardCents != null && config.freeShippingThresholdCents != null
-      ? `Standard shipping is ${money(config.shippingStandardCents)}${config.shippingExpressCents != null ? ` and express is ${money(config.shippingExpressCents)}` : ""}. Orders of ${money(config.freeShippingThresholdCents)} or more ship free. All prices are in CAD.`
+      ? `Standard shipping is ${money(config.shippingStandardCents)}${config.shippingExpressCents != null ? ` and express is ${money(config.shippingExpressCents)}` : ""}.${config.freeShippingThresholdCents > 0 ? ` Orders of ${money(config.freeShippingThresholdCents)} or more ship free.` : ""} All prices are in CAD.`
       : "Shipping costs are shown in your cart before you pay, and larger orders ship free.";
   const qa = (id, q, a) => `<h3 id="${id}">${escapeHtml(q)}</h3><p>${a}</p>`;
   return [

@@ -52,7 +52,7 @@ import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import { bannerAds, type BannerAd } from "../../components/shop/adRules";
-import { freeShippingLabel, useStoreConfig } from "../storeConfig";
+import { freeShippingLabel, offersFreeShipping, useStoreConfig } from "../storeConfig";
 import { DEFAULT_LAYOUT, homeSections, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
   ALL,
@@ -1470,7 +1470,11 @@ export default function Storefront() {
                 <ShopFacts />
               ) : (
                 <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
-                  {!cart.count ? (
+                  {!offersFreeShipping() ? (
+                    <>
+                      <span className="sf-gold">●</span> Tracked shipping · Canada &amp; US
+                    </>
+                  ) : !cart.count ? (
                     <>
                       <span className="sf-gold">●</span> Free shipping <span className="sf-utility__extra">on orders </span>over{" "}
                       {freeShippingLabel()} · Canada &amp; US
@@ -1944,7 +1948,11 @@ export function TrustStrip({ events, when }: { events: number; when: string }) {
         }
       : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
     { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
-    { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
+    {
+      icon: "truck",
+      title: offersFreeShipping() ? `Free shipping over ${freeShippingLabel()}` : "Tracked shipping",
+      text: `Canada & US · ships in ${handlingLabel()}`,
+    },
     ...(isOn("noDutiesLine")
       ? [{ icon: "box" as const, title: "No duties or brokerage within Canada", text: "Orders ship from Calgary", ownRow: true }]
       : []),

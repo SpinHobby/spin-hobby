@@ -2,9 +2,11 @@
 // each with its own heading, intro and Google title, so search engines have a page to rank for "anime figures Canada" or
 // "Frieren merch". The same addresses and copy are written as static pages at build time (scripts/generate-seo.mjs).
 import copy from "../../seo/sections.json";
+import { fillFreeShipping } from "../../seo/freeShipping.js";
 import { seriesText } from "../../seo/seriesText.js";
 import { money, storeFormat } from "../format";
 import { SITE_URL } from "../seo";
+import { offersFreeShipping } from "../storeConfig";
 import type { CategoryTree } from "../categoryTree";
 import { slugify, type NavKey } from "./data";
 import { pricePath, type PriceEntry } from "./priceRanges";
@@ -34,9 +36,10 @@ interface WrittenCategory {
   intro: string;
 }
 
-/** "$75", as the prebuilt pages write it, so a description reads the same to a search engine before and after the app starts. */
-const freeShipping = () => money(storeFormat.freeShippingThresholdCents).replace(/\.00$/, "");
-const fill = (text: string) => text.replace(/\{freeShipping\}/g, freeShipping());
+/** "$75", as the prebuilt pages write it, so a description reads the same to a search engine before and after the app starts.
+ *  Null while the shop offers no free shipping. */
+const freeShipping = () => (offersFreeShipping() ? money(storeFormat.freeShippingThresholdCents).replace(/\.00$/, "") : null);
+const fill = (text: string) => fillFreeShipping(text, freeShipping());
 export const SECTIONS = copy.sections as SectionCopy[];
 const byNav = new Map(SECTIONS.map((s) => [s.nav, s]));
 const byPath = new Map(SECTIONS.map((s) => [s.path, s]));
@@ -92,7 +95,7 @@ export function categoryCopy(tree: CategoryTree, id: string): LandingCopy {
     title: written?.title ?? `${name} | Authentic Anime ${name} in Canada | Spin Hobby`,
     description: written
       ? fill(written.description)
-      : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. Shipped across Canada & the US, free shipping over ${freeShipping()}.`,
+      : `Shop authentic, officially licensed anime ${name.toLowerCase()} at Spin Hobby, a Canadian anime shop. ${fill("Shipped across Canada & the US, free shipping over {freeShipping}.")}`,
     intro: written
       ? fill(written.intro)
       : `Authentic, officially licensed ${name.toLowerCase()} from your favourite anime and games. Every item is genuine, priced in Canadian dollars and shipped with tracking across Canada and the US.`,

@@ -3,7 +3,7 @@ import "./about.scss";
 import { DISCORD_URL, EBAY_URL, INSTAGRAM_URL, SHOW_EBAY_STORE, SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
 import { handlingLabel } from "../format";
-import { freeShippingLabel, useStoreConfig } from "../storeConfig";
+import { freeShippingLabel, offersFreeShipping, useStoreConfig } from "../storeConfig";
 import { homeCopy } from "../storefront/landing";
 import { EVENTS } from "../events/data";
 import { MASCOTS } from "../mascots";
@@ -32,7 +32,10 @@ export default function About() {
   const promises: [string, string][] = [
     ["Authentic only", "Officially licensed figures, plushies, cards and goods. No bootlegs, ever."],
     ["Packed for collectors", `Every order is packed with care for collectors, and ships in ${handlingLabel()}.`],
-    ["Tracked across Canada & the US", `Every parcel is tracked, and shipping is free over ${freeShippingLabel()}.`],
+    [
+      "Tracked across Canada & the US",
+      offersFreeShipping() ? `Every parcel is tracked, and shipping is free over ${freeShippingLabel()}.` : "Every parcel is tracked.",
+    ],
     ["Pre-orders you can count on", "Reserve upcoming releases before they sell out; they ship the day they reach us."],
   ];
 

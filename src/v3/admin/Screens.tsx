@@ -2829,7 +2829,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             </label>
             <p className="ad-muted ad-sm" style={{ margin: 0 }}>
               With live courier rates (below), these flat prices are only used when a courier can't be reached. Over the free-shipping
-              amount the cheapest courier is free and faster ones cost only the difference.
+              amount the cheapest courier is free and faster ones cost only the difference. 0 turns free shipping off.
             </p>
           </section>
           <section className="ad-card ad-pad">
@@ -2940,8 +2940,15 @@ function SettingsPreview({ form, liveFx }: { form: ReturnType<typeof toForm>; li
   return (
     <StorefrontPreview label="How shoppers see these settings">
       <div className="ad-preview__bar">
-        <span style={{ color: "var(--gold)" }}>●</span> Free shipping on orders over $
-        {Number.isFinite(free) ? (Number.isInteger(free) ? free : free.toFixed(2)) : "—"} CAD · Canada &amp; US
+        <span style={{ color: "var(--gold)" }}>●</span>{" "}
+        {free === 0 ? (
+          <>Tracked shipping · Canada &amp; US</>
+        ) : (
+          <>
+            Free shipping on orders over ${Number.isFinite(free) ? (Number.isInteger(free) ? free : free.toFixed(2)) : "—"} CAD · Canada
+            &amp; US
+          </>
+        )}
       </div>
       <div className="ad-preview__lines">
         <span style={{ color: "var(--teal)" }}>In stock · ships in {days} days</span>

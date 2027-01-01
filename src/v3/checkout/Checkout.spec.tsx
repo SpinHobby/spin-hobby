@@ -1,9 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announce } from "../../components/hooks";
 import { RouteAnnouncer } from "../../components/navigation/RouteAnnouncer";
-import { getSession } from "../../lib/api";
+import { getSession, signOut } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import { useCart, type CartLine } from "../storefront/data";
 import { noteTakenOut, savedLines } from "../storefront/savedLines";
@@ -40,6 +41,10 @@ import {
   type PaymentNews,
   type SettledPayment,
 } from "./paymentSettled";
+
+// each test waits through several real pricing pauses, and a busy computer makes every one of them longer
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 // The providers' own buttons load their scripts from PayPal and Square; here each is a plain button that calls checkout the same way.
 /** The PayPal window stays open after Pay is pressed, until "Close PayPal"; otherwise it is approved at once. */
@@ -87,13 +92,20 @@ vi.mock("@paypal/react-paypal-js", () => ({
     );
   },
 }));
+/** What Square's card form answers when Pay is pressed. */
+let cardAnswers: () => Promise<{ sourceId: string }>;
+/** The billing details Square's card form was given last, for the bank's check. */
+let cardBilling: object;
 vi.mock("./Payments", async (original) => ({
   ...(await original<typeof import("./Payments")>()),
-  SquarePay: ({ disabled, pay }: { disabled: boolean; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => (
-    <button type="button" disabled={disabled} onClick={() => void pay(() => Promise.resolve({ sourceId: "card-token" }))}>
-      Pay
-    </button>
-  ),
+  SquarePay: (p: { disabled: boolean; billing: object; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => {
+    cardBilling = p.billing;
+    return (
+      <button type="button" disabled={p.disabled} onClick={() => void p.pay(cardAnswers)}>
+        Pay
+      </button>
+    );
+  },
 }));
 
 const TOKEN = "t".repeat(43);
@@ -160,9 +172,11 @@ type Provider = "test" | "square" | "paypal";
 function fakeShop(provider: Provider = "test") {
   const shop = {
     quotes: [] as Asked[],
+    /** Everything sent to the shop, in order. */
+    sent: [] as { method: string; path: string; body: unknown }[],
     quoteStatus: 200,
     /** Settings of the shop beside the usual ones (an offer of local pickup). */
-    settings: {} as { pickupInstructions?: string },
+    settings: {} as { pickupInstructions?: string; freeShippingThresholdCents?: number },
     payments: 0,
     order: ORDER,
     quote: (asked: Asked): object => totals(asked),
@@ -174,7 +188,9 @@ function fakeShop(provider: Provider = "test") {
     confirmation: (): Response => json(404, { error: "Not found" }),
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    switch (new URL(url).pathname) {
+    const path = new URL(url).pathname;
+    shop.sent.push({ method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    switch (path) {
       case "/checkout/config":
         return json(200, { provider, paypalClientId: "test-client", freeShippingThresholdCents: 7500, ...shop.settings });
       case "/cart/quote": {
@@ -255,6 +271,7 @@ let clock = 0;
 beforeEach(() => {
   paypalStaysOpen = false;
   paypalOpened = 0;
+  cardAnswers = () => Promise.resolve({ sourceId: "card-token" });
   // the page asks again every 30 seconds: the tests step over that, while everything else runs at its own pace
   vi.useFakeTimers({ shouldAdvanceTime: true, now: Math.max(Date.now(), clock + 1) });
   vi.stubGlobal("scrollTo", vi.fn());
@@ -783,6 +800,19 @@ describe("Checkout, after a payment is refused", () => {
     await payAndBeRefused("square", payment, (asked) => ({ ...totals(asked), ...STILL }));
     await screen.findByText(new RegExp(CHECKING));
     expect(payButton().disabled).toBe(true);
+  });
+
+  it("makes no order and no charge when the card form hands over no card", async () => {
+    const shop = fakeShop("square");
+    const why = "Your bank's check wasn't completed, so you haven't been charged.";
+    cardAnswers = () => Promise.reject(new Error(why));
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await screen.findByText(why);
+    await payable();
+    expect(shop.sent.map((s) => s.path)).not.toContain("/checkout/intent");
+    expect(shop.payments).toBe(0);
   });
 
   it("leaves the totals as they are after a declined card", async () => {
@@ -1593,9 +1623,86 @@ describe("Checkout, with a free-shipping code", () => {
     await waitFor(() => expect(rows()).toContainEqual(["Shipping (Express)", "$11.00 CAD"]));
     expect(rows()).toContainEqual(["Code (SHIPFREE)", "Free shipping"]);
     fireEvent.click(screen.getByRole("radio", { name: /^Standard/ }));
-    fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove code SHIPFREE" }));
     await waitFor(() => expect(rows()).toEqual(before));
     screen.getByText("Add $25.00 CAD more for free shipping.");
+  });
+
+  describe("answers the shopper's own press", () => {
+    const said = () => document.querySelector("[data-announcer]")?.textContent ?? "";
+    const codeBox = () => screen.getByLabelText<HTMLInputElement>("Discount code");
+    const removeButton = () => screen.findByRole("button", { name: "Remove code SHIPFREE" });
+    /** Types the code and presses Enter in its box, where the keyboard stays. */
+    const enterCode = async () => {
+      await payable();
+      act(() => codeBox().focus());
+      fireEvent.change(codeBox(), { target: { value: CODE } });
+      fireEvent.submit(codeBox().form!);
+    };
+    beforeEach(() => announce(""));
+
+    it("says that the code applies or was removed, and keeps the keyboard in its place", async () => {
+      shopWithCode();
+      open();
+      await enterCode();
+      const remove = await removeButton();
+      expect(document.activeElement).toBe(remove);
+      await pass(200);
+      expect(said()).toBe("Code SHIPFREE applied: Free shipping.");
+
+      fireEvent.click(remove);
+      await waitFor(() => expect(document.activeElement).toBe(codeBox()));
+      await pass(200);
+      expect(said()).toBe("Code SHIPFREE removed.");
+    });
+
+    it("says it but leaves the keyboard alone when the shopper has moved on meanwhile", async () => {
+      shopWithCode();
+      open();
+      await enterCode();
+      const city = screen.getByRole("textbox", { name: "City" });
+      act(() => city.focus());
+      await removeButton();
+      await pass(200);
+      expect(document.activeElement).toBe(city);
+      expect(said()).toBe("Code SHIPFREE applied: Free shipping.");
+    });
+
+    it("says and moves nothing for a code remembered from before", async () => {
+      shopWithCode();
+      rememberCode(CODE);
+      open();
+      await removeButton();
+      await pass(500);
+      expect(document.activeElement).toBe(document.body);
+      expect(said()).toBe("");
+    });
+
+    it("leaves a refused code to its alert, with the keyboard in its box", async () => {
+      const shop = fakeShop();
+      shop.quote = (asked) => ({ ...totals(asked), discountMessage: asked.discountCode ? "That code has expired." : null });
+      open();
+      await enterCode();
+      expect((await screen.findByRole("alert")).textContent).toBe("That code has expired.");
+      await pass(500);
+      expect(document.activeElement).toBe(codeBox());
+      expect(said()).toBe("");
+    });
+  });
+
+  it("promises free shipping only by the code when the shop offers none (an amount of 0)", async () => {
+    const shop = shopWithCode();
+    const priced = shop.quote;
+    shop.quote = (asked) => ({ ...priced(asked), shippingLive: true });
+    shop.settings = { freeShippingThresholdCents: 0 };
+    open();
+    await payable();
+    expect(rows()).toContainEqual(["Shipping (Standard)", "$8.99 CAD"]);
+    expect(document.body.textContent).not.toMatch(/unlocked|free standard shipping|more for free|cheapest courier is free/);
+    await apply();
+    expect(rows()).toContainEqual(["Shipping (Standard)", "Free"]);
+    screen.getByText("Your code gives you free standard shipping");
+    screen.getByText(/^The cheapest courier is free on this order/);
   });
 
   const FOR_PICKUP = "That code is for free shipping, and pickup is already free.";
@@ -1666,6 +1773,254 @@ describe("Checkout, with a free-shipping code", () => {
     await pass(1000);
     expect(rows().some(([label]) => label?.startsWith("Code"))).toBe(false);
     expect(document.body.textContent).not.toContain(FOR_PICKUP);
+  });
+});
+
+describe("Checkout, on a computer more than one person uses", () => {
+  const [ANA, BEN] = ["ana@example.com", "ben@example.com"];
+  const OWNER = "spinhobby-checkout-owner";
+  const ADDRESS = "spinhobby-checkout-address";
+  const BENS = {
+    firstName: "Ben",
+    lastName: "Roy",
+    address1: "5 King St",
+    address2: null,
+    city: "Calgary",
+    province: "AB",
+    postalCode: "T2P 1J9",
+    country: "CA",
+    phone: null,
+  };
+  /** Ben's account holds his own saved address. */
+  function shopOfBen() {
+    const shop = fakeShop();
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url).pathname === "/account/address" && !init?.method
+        ? Promise.resolve(json(200, { address: getSession()?.user.email === BEN ? BENS : null }))
+        : answer(url, init),
+    );
+    return shop;
+  }
+  /** What checkout kept of Ana's: her email and street, and whose they are (null: kept before that was noted). */
+  const keptOfAna = (owner: string | null) => {
+    localStorage.setItem("spinhobby-checkout-email", JSON.stringify(ANA));
+    const hers = { ...(JSON.parse(localStorage.getItem(ADDRESS)!) as object), firstName: "Ana", address1: "9 Elm Ave" };
+    localStorage.setItem(ADDRESS, JSON.stringify(hers));
+    if (owner !== null) localStorage.setItem(OWNER, owner);
+  };
+  const values = () => [...document.querySelectorAll<HTMLInputElement>(".co-main input.sh-input")].map((i) => i.value);
+  const saves = (shop: ReturnType<typeof fakeShop>) => shop.sent.filter((s) => s.path === "/account/address" && s.method === "PUT");
+  const pay = async () => {
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+  };
+  afterEach(() => signedInAs(""));
+
+  it("shows and saves only the details of the account signed in now", async () => {
+    const shop = shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(BEN);
+    open();
+    expect(values()).not.toContain("9 Elm Ave");
+    await waitFor(() => expect(values()).toContain("5 King St"));
+    expect(values()).toContain(BEN);
+    expect(values()).not.toContain("Ana");
+    await pay();
+    expect(saves(shop)).toHaveLength(1);
+    expect(saves(shop)[0]!.body).toMatchObject({ firstName: "Ben", address: { address1: "5 King St" } });
+  });
+
+  it("starts again when another account signs in while the page is open", async () => {
+    shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(ANA);
+    open();
+    await payable();
+    signedInAs(""); // the session ended by itself: the form stays
+    expect(values()).toContain("9 Elm Ave");
+    signedInAs(BEN);
+    await waitFor(() => expect(values()).toContain("5 King St"));
+    expect(values()).toContain(BEN);
+    expect(values()).not.toContain("9 Elm Ave");
+    expect(localStorage.getItem(OWNER)).toBe(BEN);
+  });
+
+  it("keeps what a guest typed when they sign in", async () => {
+    const shop = shopOfBen();
+    open();
+    await payable();
+    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "77 Oak Rd" } });
+    signedInAs(BEN);
+    await pay();
+    expect(saves(shop)[0]!.body).toMatchObject({ address: { address1: "77 Oak Rd" } });
+  });
+
+  it("doesn't save an address kept by an earlier version under another email to the account", async () => {
+    const shop = shopOfBen();
+    keptOfAna(null);
+    signedInAs(BEN);
+    open();
+    expect(values()).toContain("9 Elm Ave");
+    await pay();
+    expect(saves(shop)).toEqual([]);
+  });
+
+  it("keeps nothing in the browser once the shopper signs out", async () => {
+    shopOfBen();
+    keptOfAna(ANA);
+    signedInAs(ANA);
+    await act(() => signOut());
+    for (const key of ["spinhobby-checkout-email", ADDRESS, OWNER]) expect(localStorage.getItem(key)).toBeNull();
+  });
+});
+
+describe("Checkout's delivery options", () => {
+  type Courier = { service: string; fullCents: number };
+  const A: Courier = { service: "Expedited Parcel", fullCents: 1240 };
+  const B: Courier = { service: "Regular Parcel", fullCents: 1000 };
+  const idOf = (c: Courier) => `canada-post:${c.service.toLowerCase().replace(/ /g, "-")}`;
+  const SMALL_TOWN = "T0J 0A0";
+  const sentOption = (asked: unknown) => (asked as { shippingOption?: string }).shippingOption;
+
+  /** Prices as the API does: cheapest first, free over $75, and the option asked for while it is offered. */
+  function shopWithCouriers(offered: (asked: Asked & { postalCode?: string }) => Courier[]) {
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      const rates = [...offered(asked)].sort((a, b) => a.fullCents - b.fullCents);
+      const off = plain.subtotalCents >= 7500 ? rates[0]!.fullCents : 0;
+      const options = rates.map((c) => ({
+        id: idOf(c),
+        carrier: "Canada Post",
+        service: c.service,
+        cents: c.fullCents - off,
+        fullCents: c.fullCents,
+        days: 3,
+        free: c.fullCents === off,
+      }));
+      const chosen = options.find((o) => o.id === sentOption(asked)) ?? options[0]!;
+      const shipping = { shippingOptions: options, shippingOption: chosen, shippingLive: true, shippingCents: chosen.cents };
+      return { ...plain, ...shipping, totalCents: plain.subtotalCents + chosen.cents };
+    };
+    return shop;
+  }
+  /** A alone costs less at the address saved, B in the small town. */
+  const cheaperInTown = (asked: { postalCode?: string }) => (asked.postalCode === SMALL_TOWN ? [A, B] : [A, { ...B, fullCents: 1500 }]);
+  const radio = (c: Courier) => screen.getByRole<HTMLInputElement>("radio", { name: new RegExp(c.service) });
+  const typePostal = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Postal code" }), { target: { value } });
+  const intent = (shop: ReturnType<typeof fakeShop>) =>
+    shop.sent.find((s) => s.path === "/checkout/intent")?.body as { quote: object } | undefined;
+
+  it("are the cheapest of each quote while the shopper has chosen none", async () => {
+    const shop = shopWithCouriers(cheaperInTown);
+    fillCart(REM, MIKU); // $80, over the free-shipping line
+    open();
+    await payable();
+    expect(radio(A).checked).toBe(true);
+    typePostal(SMALL_TOWN);
+    await total("80.00");
+    await payable();
+    expect(radio(B).checked).toBe(true);
+    expect(shop.quotes.at(-1)).toMatchObject({ postalCode: SMALL_TOWN });
+    expect(shop.quotes.map(sentOption).filter(Boolean)).toEqual([]);
+
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(sentOption(intent(shop)!.quote)).toBe(idOf(B)); // the one on screen
+  });
+
+  it("keep the one the shopper chose while it is offered", async () => {
+    const shop = shopWithCouriers(cheaperInTown);
+    open();
+    await payable();
+    fireEvent.click(radio(B));
+    await total("65.00");
+    fireEvent.click(radio(A));
+    await total("62.40");
+    typePostal(SMALL_TOWN);
+    await waitFor(() => expect(shop.quotes.at(-1)).toMatchObject({ postalCode: SMALL_TOWN }));
+    await payable();
+    expect(radio(A).checked).toBe(true);
+    await total("62.40");
+  });
+
+  describe("once the one the shopper chose goes", () => {
+    const FAST: Courier = { service: "Xpresspost", fullCents: 2500 };
+    const GONE =
+      "Canada Post · Xpresspost isn't offered for this order any more. Canada Post · Expedited Parcel is selected: check it before you pay.";
+    /** Xpresspost is offered everywhere but in the small town. */
+    const notInTown = (asked: { postalCode?: string }) => (asked.postalCode === SMALL_TOWN ? [A, B2] : [A, B2, FAST]);
+    const B2: Courier = { ...B, fullCents: 1500 };
+    const loseFast = async () => {
+      open();
+      await payable();
+      fireEvent.click(radio(FAST));
+      await total("75.00");
+      typePostal(SMALL_TOWN);
+      await total("62.40");
+      await payable();
+    };
+
+    it("say which one is selected instead, by the Pay button too, until the shopper chooses", async () => {
+      shopWithCouriers(notInTown);
+      await loseFast();
+      expect(screen.getByRole("alert").textContent).toBe(GONE); // the one that is announced
+      expect(screen.getAllByText(GONE)).toHaveLength(2);
+      expect(radio(A).checked).toBe(true);
+      fireEvent.click(radio(A));
+      expect(screen.queryByText(GONE)).toBeNull();
+      await payable();
+    });
+
+    it("say so still, and which is selected, when it is offered again", async () => {
+      shopWithCouriers(notInTown);
+      await loseFast();
+      typePostal("T2G 0K6");
+      const again = "Canada Post · Xpresspost is offered again, but Canada Post · Expedited Parcel is selected: check it before you pay.";
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(again));
+    });
+
+    it("say nothing of it to a shopper who chose none", async () => {
+      shopWithCouriers(notInTown);
+      open();
+      await payable();
+      typePostal(SMALL_TOWN);
+      await waitFor(() => expect(screen.queryByRole("radio", { name: /Xpresspost/ })).toBeNull());
+      await payable();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("say it once when it goes at the press on Pay", async () => {
+      let offered = [A, FAST];
+      shopWithCouriers(() => offered);
+      open();
+      await payable();
+      fireEvent.click(radio(FAST));
+      await total("75.00");
+      await payable();
+      offered = [A];
+      fireEvent.click(payButton());
+      await screen.findByText(/The delivery option shown isn't offered any more/);
+      await payable();
+      screen.getByRole("alert"); // throws if there were two
+      expect(radio(A).checked).toBe(true);
+    });
+  });
+
+  it("stop the payment, with the reason, when the one shown went since the totals were", async () => {
+    let offered = [A, { ...B, fullCents: 1500 }];
+    const shop = shopWithCouriers(() => offered);
+    open();
+    await payable();
+    offered = [{ ...B, fullCents: 1500 }];
+    fireEvent.click(payButton());
+    const alert = await screen.findByText(/The delivery option shown isn't offered any more, so the next one is selected\./);
+    expect(alert.textContent).toContain("Your new total is $65.00 CAD");
+    await payable();
+    expect(radio(B).checked).toBe(true);
+    expect(intent(shop)).toBeUndefined();
   });
 });
 
@@ -1772,6 +2127,23 @@ describe("Checkout, with a discount code for one use per customer", () => {
 });
 
 describe("Checkout, telling only what it knows about the money and the order", () => {
+  it("names an item that left the catalog, and takes only that one out when the cart is updated", async () => {
+    const shop = fakeShop();
+    const gone = { variationId: MIKU.variationId, code: "OUT_OF_STOCK", message: "An item in your cart is no longer available." };
+    shop.quote = (asked) => ({
+      ...totals({ items: asked.items.filter((i) => i.variationId !== MIKU.variationId) }),
+      warnings: asks(asked, MIKU) ? [gone] : [],
+    });
+    fillCart(REM, MIKU);
+    open();
+    expect((await screen.findByRole("alert")).textContent).toContain("Miku figure is no longer available.");
+    expect(screen.queryByText(gone.message)).toBeNull();
+    expect(payButton().disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Update my cart" })[0]!);
+    await cartHolds(REM);
+    await payable();
+  });
+
   it("shows no $0.00 and no shipping-only total when the one item left was refused", async () => {
     const shop = fakeShop();
     shop.quote = () => ({
@@ -1835,6 +2207,215 @@ describe("Checkout, telling only what it knows about the money and the order", (
   it("falls back to the form's email for a payment kept without one", async () => {
     await confirmedAfterEdit(() => waitOn(ORDER, REM));
     screen.getByText("typed-since@example.com");
+  });
+});
+
+describe("Checkout, when the shopper changes the lines in the summary", () => {
+  const said = () => document.querySelector("[data-announcer]")?.textContent ?? "";
+  const lineOf = (item: { name: string }) => within(screen.getByLabelText(`Quantity for ${item.name}`));
+  const press = (item: { name: string }, button: string) => {
+    const el = lineOf(item).getByRole("button", { name: button });
+    act(() => el.focus());
+    fireEvent.click(el);
+  };
+  beforeEach(() => announce(""));
+
+  it("keeps the keyboard in the list, and says what was removed with the new total", async () => {
+    fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    press(REM, "Remove");
+    await waitFor(() => expect(document.activeElement).toBe(lineOf(MIKU).getByRole("button", { name: "Decrease" })));
+    await payable();
+    await pass(200);
+    expect(said()).toBe("Rem figure removed. Total $38.99 CAD.");
+
+    press(MIKU, "Decrease"); // the last one
+    const heading = await screen.findByRole("heading", { name: "Your cart is empty" });
+    expect(document.activeElement).toBe(heading);
+    await pass(200);
+    expect(said()).toBe("Miku figure removed.");
+  });
+
+  it("says a quantity once after quick presses", async () => {
+    fakeShop();
+    open();
+    await payable();
+    press(REM, "Increase");
+    press(REM, "Increase");
+    await pass(200);
+    expect(said()).toBe(""); // its total is still being worked out
+    await payable();
+    await pass(200);
+    expect(said()).toBe("Quantity of Rem figure: 3. Total $158.99 CAD.");
+    expect(document.activeElement).toBe(lineOf(REM).getByRole("button", { name: "Increase" }));
+  });
+
+  it("says and moves nothing when another tab takes a line out", async () => {
+    fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    fillCart(MIKU);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: CART })));
+    await waitFor(() => expect(screen.queryByText(REM.name)).toBeNull());
+    await payable();
+    await pass(500);
+    expect(said()).toBe("");
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("Checkout, saving the cart for a reminder email", () => {
+  const [WRONG, RIGHT] = ["ana@example.co", "ana@example.com"];
+  const shopWithReminders = () => {
+    const shop = fakeShop();
+    const answer = globalThis.fetch;
+    const reminders = { refuse: false };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const answered = await answer(url, init);
+      return new URL(url).pathname === "/checkout/cart-reminder" ? json(reminders.refuse ? 500 : 200, { error: "Busy" }) : answered;
+    });
+    return Object.assign(reminders, {
+      /** What was asked of the reminders, in order: whose, and for how many lines (0 removes it). */
+      asked: () =>
+        shop.sent
+          .filter((s) => s.path === "/checkout/cart-reminder")
+          .map((s) => s.body as { email: string; lines: unknown[] })
+          .map((b) => [b.email, b.lines.length]),
+    });
+  };
+  const emailBox = () => screen.getByPlaceholderText<HTMLInputElement>("you@example.com");
+  const tick = () => fireEvent.click(screen.getByRole("checkbox", { name: /Email me my cart/ }));
+  const enter = (value: string) => {
+    act(() => emailBox().focus());
+    typeEmail(value);
+  };
+  const leaveBox = async () => {
+    act(() => emailBox().blur());
+    await pass(2000);
+  };
+
+  it("removes the one of a mistyped address, and only then saves it for the corrected one", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    enter(WRONG);
+    tick(); // (a press by the test leaves the keyboard in the email box)
+    await pass(3000);
+    expect(reminders.asked()).toEqual([]); // still in the box: an address being typed is nobody's yet
+    await leaveBox();
+    expect(reminders.asked()).toEqual([[WRONG, 1]]);
+    enter(RIGHT);
+    await pass(3000);
+    expect(reminders.asked()).toHaveLength(1);
+    await leaveBox();
+    expect(reminders.asked().slice(1)).toEqual([
+      [WRONG, 0],
+      [RIGHT, 1],
+    ]);
+    await pass(3000);
+    expect(reminders.asked()).toHaveLength(3);
+  });
+
+  it("removes it after a reload too, and when the box is unticked with the correction", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    tick();
+    typeEmail(WRONG);
+    await pass(2000);
+    expect(reminders.asked()).toEqual([[WRONG, 1]]);
+    cleanup();
+    open();
+    await payable();
+    tick();
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked().slice(1)).toEqual([[WRONG, 0]]);
+  });
+
+  it("saves no second one while the first couldn't be removed, and tries again at the next change", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    tick();
+    typeEmail(WRONG);
+    await pass(2000);
+    reminders.refuse = true;
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked().slice(1)).toEqual([[WRONG, 0]]);
+    reminders.refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Increase" }));
+    await pass(2000);
+    expect(reminders.asked().slice(2)).toEqual([
+      [WRONG, 0],
+      [RIGHT, 1],
+    ]);
+  });
+
+  it("removes it once the box is unticked, and asks nothing for a shopper who never ticked it", async () => {
+    const reminders = shopWithReminders();
+    open();
+    await payable();
+    typeEmail(WRONG);
+    await pass(2000);
+    typeEmail(RIGHT);
+    await pass(2000);
+    expect(reminders.asked()).toEqual([]);
+    tick();
+    await pass(2000);
+    tick();
+    await pass(2000);
+    expect(reminders.asked()).toEqual([
+      [RIGHT, 1],
+      [RIGHT, 0],
+    ]);
+  });
+});
+
+describe("Checkout, telling the bank's card check who pays", () => {
+  const HANA = { givenName: "Hana", familyName: "Sato", email: "hana@example.com" };
+
+  it("gives the billing address: the shipping one, or the shopper's own when they enter another", async () => {
+    const shop = fakeShop("square");
+    open();
+    await payable();
+    const shipped = { countryCode: "CA", state: "AB", city: "Calgary", postalCode: "T2G 0K6", addressLines: ["100 8 Ave SE"] };
+    expect(cardBilling).toEqual({ ...HANA, ...shipped });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Same as the shipping address" }));
+    const typed = { firstName: " Mei ", lastName: "Chan", address1: "10 Jasper Ave", city: "Edmonton", postalCode: "T5J 0N3" };
+    for (const [name, value] of Object.entries(typed))
+      fireEvent.change(document.getElementById(`co-billing-${name}`)!, { target: { value } });
+    expect(cardBilling).toEqual({
+      givenName: "Mei",
+      familyName: "Chan",
+      email: HANA.email,
+      countryCode: "CA",
+      state: "AB",
+      city: "Edmonton",
+      postalCode: "T5J 0N3",
+      addressLines: ["10 Jasper Ave"],
+    });
+    await payable();
+    fireEvent.click(payButton());
+    await confirmed();
+    const sent = shop.sent.find((s) => s.path === "/checkout/intent")!.body;
+    expect(sent).toMatchObject({ shipping: { firstName: "Hana" }, billing: { firstName: "Mei", postalCode: "T5J 0N3" } });
+  });
+
+  it("gives no address for an order that is picked up", async () => {
+    const shop = fakeShop("square");
+    shop.settings = { pickupInstructions: "Weekdays 4-7 pm" };
+    open();
+    fireEvent.click(await screen.findByRole("radio", { name: /Pick up in Calgary/ }));
+    await payable();
+    expect(cardBilling).toEqual(HANA);
+    fireEvent.change(screen.getByRole("textbox", { name: "Phone number after +1" }), { target: { value: "4165550123" } });
+    expect(cardBilling).toEqual({ ...HANA, phone: "+1 416-555-0123" });
   });
 });
 
@@ -2201,6 +2782,34 @@ describe("Checkout, when Pay is pressed with details missing", () => {
     for (const name of ["Phone number after +1", "Apartment, suite, etc. (optional)"])
       expect(box(name).getAttribute("aria-required")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks for the state of a US address, chosen by nobody else, and shows the totals meanwhile", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    fireEvent.change(screen.getByRole("combobox", { name: "Country" }), { target: { value: "US" } });
+    fireEvent.change(box("City"), { target: { value: "Los Angeles" } });
+    fireEvent.change(box("ZIP code"), { target: { value: "90001" } });
+    const state = screen.getByRole<HTMLSelectElement>("combobox", { name: "State" });
+    expect(state.selectedOptions[0]!.textContent).toBe("Choose a state");
+    await pass(1000);
+    expect(shop.quotes.at(-1)).toMatchObject({ country: "US", province: "WA" }); // a real one: the API prices no empty state
+    await total("58.99");
+    await pressPay();
+    await focused(() => state);
+    expect(listedProblems().map((a) => a.textContent)).toEqual(["State"]);
+    expect(shop.payments).toBe(0);
+
+    fireEvent.change(state, { target: { value: "WA" } });
+    const [error, note] = description(box("ZIP code"));
+    expect(error).toBe("Not in this state");
+    expect(note).toContain("90001 is in California, but the state chosen is Washington.");
+    fireEvent.change(state, { target: { value: "CA" } });
+    expect(box("ZIP code").getAttribute("aria-invalid")).toBeNull();
+    await pressPay();
+    await confirmed();
+    expect(shop.sent.find((s) => s.path === "/checkout/intent")!.body).toMatchObject({ shipping: { province: "CA" } });
   });
 
   it("describes a postal code from another province by its error and by the note that explains it", async () => {

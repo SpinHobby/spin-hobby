@@ -2,6 +2,7 @@
 // Set VITE_API_URL at build time to override; see DEFAULT_API below.
 
 import type { AppUser } from "../v3/types";
+import { forgetSavedDetails } from "../v3/checkout/savedDetails";
 import { watchedFetch } from "./serverStatus";
 
 // Production builds default to the shop's own address for the API (it points at the Render service, which also still answers at
@@ -363,8 +364,10 @@ export function isRecoveryLink() {
   return new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
 }
 
+/** The shopper's own sign-out (a session that ends by itself keeps what they are typing at checkout). */
 export async function signOut() {
   const token = session?.accessToken;
+  forgetSavedDetails();
   setSession(null);
   if (token) await request("/auth/logout", { method: "POST" }, token).catch(() => undefined);
 }
