@@ -63,9 +63,11 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
+import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
+import { EventsCard } from "./Events";
+import { isSavedEvent } from "./savedEvent";
 import { FeaturedCard } from "./FeaturedCard";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
@@ -2406,147 +2408,6 @@ export function SlideRow({
         aria-label="Visible on storefront"
         onClick={() => onSave({ is_visible: !s.is_visible })}
       />
-    </div>
-  );
-}
-
-/** Whether the shop has the event: one just added has a made-up id until its name is saved. */
-const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
-
-function EventsCard({ ctx }: { ctx: Ctx }) {
-  const events = ctx.data.events;
-  const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
-
-  const save = async (e: StoreEvent, patch: Partial<StoreEvent>) => {
-    const next = { ...e, ...patch };
-    if (next.start_date && next.end_date && next.end_date < next.start_date) {
-      ctx.flash("End date must be after the start date");
-      return;
-    }
-    setEvents(events.map((x) => (x.id === e.id ? next : x)));
-    const body = JSON.stringify({
-      name: next.name,
-      city: next.city,
-      startDate: next.start_date,
-      endDate: next.end_date,
-      boothInfo: next.booth_info,
-      isVisible: next.is_visible,
-      sortOrder: next.sort_order,
-      // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
-      isConfirmed: patch.is_confirmed,
-    });
-    try {
-      if (!isSavedEvent(e)) {
-        const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
-        setEvents(events.map((x) => (x.id === e.id ? res.event : x)));
-      } else {
-        await api(`/admin/events/${e.id}`, { method: "PUT", body });
-      }
-      ctx.flash("Event saved");
-    } catch (err) {
-      ctx.flash(errMsg(err));
-      // same for the mark: the ads tied to the event read it
-      if (patch.is_confirmed !== undefined)
-        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
-    }
-  };
-
-  const remove = async (e: StoreEvent) => {
-    setEvents(events.filter((x) => x.id !== e.id));
-    if (!isSavedEvent(e)) return;
-    try {
-      await api(`/admin/events/${e.id}`, { method: "DELETE" });
-      ctx.flash("Event removed");
-    } catch (err) {
-      ctx.flash(errMsg(err));
-      ctx.reload();
-    }
-  };
-
-  const add = () =>
-    setEvents([
-      ...events,
-      {
-        id: `new-${Date.now()}`,
-        name: "",
-        city: null,
-        start_date: null,
-        end_date: null,
-        booth_info: null,
-        is_visible: true,
-        sort_order: events.length,
-      },
-    ]);
-
-  return (
-    <Card
-      title="Events"
-      action={
-        <button type="button" className="ad-link" onClick={add}>
-          + Add event
-        </button>
-      }
-    >
-      {events.length === 0 && <Empty>No events yet.</Empty>}
-      {events.map((e) => (
-        <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
-      ))}
-      <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
-        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
-        change.
-      </div>
-    </Card>
-  );
-}
-
-function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Partial<StoreEvent>) => void; onRemove: () => void }) {
-  const [name, setName] = useState(e.name);
-  const [city, setCity] = useState(e.city ?? "");
-  const named = name.trim();
-  return (
-    <div className="ad-event">
-      <input
-        className="ad-event__name"
-        value={name}
-        placeholder="Event name"
-        aria-label="Event name"
-        onChange={(x) => setName(x.target.value)}
-        onBlur={() => named && name !== e.name && onSave({ name: named })}
-      />
-      <input
-        className="ad-event__name ad-event__city"
-        value={city}
-        placeholder="City"
-        aria-label="City"
-        onChange={(x) => setCity(x.target.value)}
-        onBlur={() => named && city !== (e.city ?? "") && onSave({ name: named, city: city.trim() || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="Start date"
-        value={e.start_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, start_date: x.target.value || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="End date"
-        value={e.end_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, end_date: x.target.value || null })}
-      />
-      <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
-        ×
-      </button>
-      {e.is_confirmed !== undefined && (
-        <CheckboxField
-          label="Confirmed"
-          aria-label={`Confirmed: ${e.name}`}
-          checked={e.is_confirmed}
-          onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
-        />
-      )}
     </div>
   );
 }
