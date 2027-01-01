@@ -18,7 +18,7 @@ import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
 import { madeSmallerNote, shopPhotoSide, WEBSITE_ONLY_SIDE } from "./photoSize";
-import { changedStock } from "./stockChange";
+import { changedStock, newAdditionKey } from "./stockChange";
 import type { Ctx } from "./Screens";
 
 const PREVIEW: CardActions = {
@@ -516,14 +516,20 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
     };
   }, [code, d.inSquare]);
 
+  // names one addition: pressing again after an error sends the same name, so units the server did add are not added twice
+  const addition = useRef({ what: "", key: "" });
   const addToExisting = async () => {
     if (!existing) return;
+    const quantity = Math.max(1, d.stock ?? 1);
+    const what = `${existing.id} ${quantity}`;
+    if (addition.current.what !== what) addition.current = { what, key: newAdditionKey() };
     setSaving(true);
     try {
       const r = await api<{ stockCount: number }>(`/admin/products/${encodeURIComponent(existing.id)}/add-stock`, {
         method: "POST",
-        body: JSON.stringify({ quantity: Math.max(1, d.stock ?? 1) }),
+        body: JSON.stringify({ quantity, requestKey: addition.current.key }),
       });
+      addition.current = { what: "", key: "" };
       ctx.reload();
       ctx.flash(`${existing.name}: stock is now ${r.stockCount}`);
       setD({ ...EMPTY, categoryId: d.categoryId, inSquare: squareConnected });

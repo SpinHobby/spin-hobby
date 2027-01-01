@@ -6,3 +6,9 @@ export function changedStock(error: unknown): { stockCount: number | null } | nu
   const payload = (error as { payload?: { code?: string; stockCount?: number | null } } | null)?.payload;
   return payload?.code === "STOCK_CHANGED" ? { stockCount: payload.stockCount ?? null } : null;
 }
+
+/** A name for one addition to a product's stock, so the server can tell a second try of it from a new one. */
+export const newAdditionKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `add-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
