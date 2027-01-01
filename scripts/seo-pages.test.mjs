@@ -1,7 +1,8 @@
 // Tests for what the prebuilt product pages (scripts/generate-seo.mjs) tell search engines, against the app's own sources.
 // Run with `npm run test:seo`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,9 +60,10 @@ async function buildSite(t, { products, categories = [], appEnv = "", files = []
   });
   await new Promise((done) => api.listen(0, "127.0.0.1", done));
   const folder = mkdtempSync(join(tmpdir(), "seo-pages-"));
-  t.after(() => {
+  t.after(async () => {
     api.close();
-    rmSync(folder, { recursive: true, force: true });
+    // Windows can hold the folder for a moment after the build that ran in it has ended: rm() tries again then, rmSync() does not
+    await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   mkdirSync(join(folder, "dist"));
   mkdirSync(join(folder, "src/seo"), { recursive: true });
