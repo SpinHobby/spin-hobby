@@ -45,6 +45,7 @@ import {
   EMPTY_FILTERS,
   filterQuery,
   filtersFromShortcut,
+  shortcutProductId,
   addedLabel,
   loadPrefs,
   PAGE_SIZES,
@@ -482,7 +483,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
   const [sort, setSort] = useState<Sort>(prefs.sort);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(prefs.pageSize);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => shortcutProductId(ctx.productFilter));
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set()); // kept across pages and filter changes
   const [bulkTarget, setBulkTarget] = useState("");

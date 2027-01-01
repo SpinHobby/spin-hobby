@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
@@ -23,13 +23,21 @@ import {
   CATALOG_HEALTH_KEY,
   CONFIDENCE_TEXT,
   PROBLEM_TEXT,
+  barcodeIssueText,
   descriptionText,
   downloadProblemCsv,
+  guessField,
+  knownProblems,
+  leftOutText,
+  thinText,
   useCatalogHealth,
+  type AnyProblemKey,
+  type GoogleHealth,
   type HealthItem,
   type HealthProblem,
-  type ProblemKey,
 } from "./catalogHealthData";
+import { productShortcut } from "./catalog";
+import { isOn } from "../../features";
 import type { Ctx } from "./Screens";
 import type { Screen } from "./data";
 
@@ -37,13 +45,18 @@ import type { Screen } from "./data";
 const num = (n: number) => n.toLocaleString("en-CA");
 
 /** Where in the admin a problem is fixed, when not on this screen. */
-const FIX_IN: Partial<Record<ProblemKey, Screen>> = {
+const FIX_IN: Partial<Record<AnyProblemKey, Screen>> = {
   noPhoto: "Photos",
   onePhoto: "Photos",
   noDescription: "Descriptions",
   noCategory: "Categories",
   noMenuSection: "Categories",
   noSeries: "Products",
+  valuableThin: "Photos",
+  noBarcode: "Products",
+  badBarcode: "Products",
+  noMaker: "Products",
+  conditionGuess: "Products",
 };
 
 /**
@@ -53,9 +66,11 @@ const FIX_IN: Partial<Record<ProblemKey, Screen>> = {
  */
 export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
   const health = useCatalogHealth();
-  const [key, setKey] = useState<ProblemKey>("noPhoto");
+  const [key, setKey] = useState<AnyProblemKey>("noPhoto");
   const h = health.data;
-  const problem = h?.problems.find((p) => p.key === key);
+  const problems = knownProblems(h?.problems);
+  const googleProblems = knownProblems(h?.google?.problems);
+  const problem = [...problems, ...googleProblems].find((p) => p.key === key);
 
   return (
     <>
@@ -75,31 +90,69 @@ export function CatalogHealthScreen({ ctx }: { ctx: Ctx }) {
           <p style={{ margin: "0 0 10px" }}>
             <b>{num(h.products)}</b> items for sale · <b>{num(h.units)}</b> units · <b>{money(h.valueCents)}</b> of stock
           </p>
-          <Stats
-            items={h.problems.map((p) => ({
-              label: PROBLEM_TEXT[p.key].label,
-              value: num(p.count),
-              // a $0 price holds no stock value by definition, so that card says how many units cannot be bought instead
-              note: !p.count
-                ? "All clear"
-                : p.key === "zeroPrice"
-                  ? `${num(p.units)} units held back`
-                  : `${money(p.valueCents)} · ${num(p.units)} units`,
-              onClick: () => setKey(p.key),
-            }))}
-          />
-          <div style={{ margin: "14px 0 10px" }}>
-            <FilterChips
-              label="Problem"
-              options={h.problems.map((p) => ({ key: p.key, label: PROBLEM_TEXT[p.key].label, count: p.count }))}
-              value={key}
-              onChange={setKey}
-            />
-          </div>
+          <ProblemGroup title="Cannot be sold or found" problems={problems} value={key} onChange={setKey} />
+          {h.google && (
+            <ProblemGroup title="Google Shopping" problems={googleProblems} value={key} onChange={setKey}>
+              <GoogleLine google={h.google} forSale={h.products} />
+            </ProblemGroup>
+          )}
           {problem && <ProblemCard key={problem.key} problem={problem} ctx={ctx} />}
         </>
       )}
     </>
+  );
+}
+
+/** One group of problems: a number for each, and chips to choose which list shows below. */
+function ProblemGroup({
+  title,
+  problems,
+  value,
+  onChange,
+  children,
+}: {
+  title: string;
+  problems: HealthProblem[];
+  value: AnyProblemKey;
+  onChange: (key: AnyProblemKey) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section aria-label={title} style={{ margin: "0 0 18px" }}>
+      <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>{title}</h2>
+      {children}
+      <Stats
+        items={problems.map((p) => ({
+          label: PROBLEM_TEXT[p.key].label,
+          value: num(p.count),
+          // a $0 price holds no stock value by definition, so that card says how many units cannot be bought instead
+          note: !p.count
+            ? "All clear"
+            : p.key === "zeroPrice"
+              ? `${num(p.units)} units held back`
+              : `${money(p.valueCents)} · ${num(p.units)} units`,
+          onClick: () => onChange(p.key),
+        }))}
+      />
+      <div style={{ margin: "14px 0 10px" }}>
+        <FilterChips
+          label={`Problem: ${title}`}
+          options={problems.map((p) => ({ key: p.key, label: PROBLEM_TEXT[p.key].label, count: p.count }))}
+          value={value}
+          onChange={onChange}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** How many for-sale items reach Google Shopping, how many do not and why, and how many go without a barcode. */
+function GoogleLine({ google, forSale }: { google: GoogleHealth; forSale: number }) {
+  return (
+    <p style={{ margin: "0 0 10px" }}>
+      <b>{num(google.reach)}</b> of {num(forSale)} items for sale reach Google Shopping. {leftOutText(google)}{" "}
+      <b>{num(google.withoutBarcode)}</b> of those that reach it {google.withoutBarcode === 1 ? "goes" : "go"} without a barcode.
+    </p>
   );
 }
 
@@ -122,7 +175,7 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
   const chosen = problem.items.filter((i) => ticked.has(i.id) && i.suggestion);
   const sureOnes = withSuggestion.filter((i) => i.suggestion?.confidence === "exact").map((i) => i.id);
   const addedHere = problem.owner === "square" && problem.items.some((i) => i.source === "manual");
-  const columns = columnsFor(problem.key, problem.owner);
+  const columns = columnsFor(problem.key, problem.owner, (id) => ctx.go("Products", { productFilter: productShortcut(id) }));
   const noMatch = <EmptyState>No item matches “{q}”.</EmptyState>;
 
   return (
@@ -141,7 +194,11 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
         <StatusBadge tone={problem.owner === "shop" ? "info" : "neutral"}>
           {problem.owner === "shop" ? "Shop data" : "Owned by Square"}
         </StatusBadge>{" "}
-        {text.why} {addedHere && "Items marked “Added in the admin” are not in Square: fix those in Products. "}
+        {text.why}{" "}
+        {problem.key === "conditionGuess" &&
+          !isOn("productCondition") &&
+          "The condition fields are not switched on here yet, so this list is for later. "}
+        {addedHere && "Items marked “Added in the admin” are not in Square: fix those in Products. "}
         {fixIn && problem.count > 0 && <LinkButton onClick={() => ctx.go(fixIn)}>Open {fixIn}</LinkButton>}
       </p>
       {problem.count > 0 && (
@@ -204,14 +261,14 @@ function ProblemCard({ problem, ctx }: { problem: HealthProblem; ctx: Ctx }) {
   );
 }
 
-/** The product and its category; on a Square-owned problem, an item added in the admin says so, since it is fixed in Products. */
-const nameColumn = (owner: HealthProblem["owner"]): Column<HealthItem> => ({
+/** The product, which opens its details in Products, and its category; on a Square-owned problem, an item added in the admin says so, since it is fixed in Products. */
+const nameColumn = (owner: HealthProblem["owner"], open: (id: string) => void): Column<HealthItem> => ({
   key: "name",
   header: "Product",
   width: "minmax(220px, 3fr)",
   render: (r) => (
     <span>
-      {r.name}
+      <LinkButton onClick={() => open(r.id)}>{r.name}</LinkButton>
       <br />
       <span className="ad-muted ad-sm">
         {r.category ?? "No category"}
@@ -226,8 +283,8 @@ const numberColumns: Column<HealthItem>[] = [
   { key: "value", header: "Value", width: "90px", align: "right", render: (r) => money(r.valueCents) },
 ];
 
-function columnsFor(key: ProblemKey, owner: HealthProblem["owner"]): Column<HealthItem>[] {
-  const name = nameColumn(owner);
+function columnsFor(key: AnyProblemKey, owner: HealthProblem["owner"], open: (id: string) => void): Column<HealthItem>[] {
+  const name = nameColumn(owner, open);
   if (key === "noSeries")
     return [
       name,
@@ -278,6 +335,45 @@ function columnsFor(key: ProblemKey, owner: HealthProblem["owner"]): Column<Heal
     return [
       name,
       { key: "why", header: "Description", width: "100px", render: (r) => descriptionText(r.descriptionIssue) },
+      ...numberColumns,
+    ];
+  if (key === "badBarcode")
+    return [
+      name,
+      {
+        key: "barcode",
+        header: "Barcode",
+        width: "minmax(170px, 1.2fr)",
+        render: (r) => (
+          <span>
+            {r.barcode}
+            <br />
+            <span className="ad-muted ad-sm">{barcodeIssueText(r.barcodeIssue)}</span>
+          </span>
+        ),
+      },
+      ...numberColumns,
+    ];
+  if (key === "valuableThin")
+    return [name, { key: "thin", header: "Has only", width: "minmax(170px, 1.2fr)", render: thinText }, ...numberColumns];
+  if (key === "conditionGuess")
+    return [
+      name,
+      {
+        key: "guess",
+        header: "Google is told",
+        width: "minmax(170px, 1.2fr)",
+        render: (r) =>
+          r.conditionGuess && (
+            <span>
+              {r.conditionGuess.label}
+              <br />
+              <span className="ad-muted ad-sm">
+                It says “{r.conditionGuess.matched}”. To set: {guessField(r).toLowerCase()}
+              </span>
+            </span>
+          ),
+      },
       ...numberColumns,
     ];
   return [name, ...numberColumns];

@@ -21,3 +21,6 @@ export function itemCondition(p: {
   categoryPath?: string | null;
   description?: string | null;
 }): ItemCondition;
+
+/** The rules themselves, first match first, for the test that holds them to google-rules.json. */
+export const CONDITION_RULES: { rule: string; label: string; field: "condition" | "boxCondition"; stored: string[]; pattern: RegExp }[];
