@@ -33,6 +33,12 @@ export const test = base.extend<{ watched: void }, { shop: Shop }>({
             : route.abort();
         },
       );
+      // A page that glides to a button is still moving when WebKit's click lands, where a person waits for it to stop: it jumps instead.
+      await context.addInitScript(() => {
+        const still = new CSSStyleSheet();
+        still.replaceSync("html { scroll-behavior: auto !important; }");
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+      });
       await run();
       if (!page.isClosed() && /^http/.test(page.url())) {
         await expect.soft(page.getByRole("heading", { name: "Something went wrong on our side" })).toHaveCount(0);
