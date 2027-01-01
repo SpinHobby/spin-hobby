@@ -87,10 +87,12 @@ vi.mock("@paypal/react-paypal-js", () => ({
     );
   },
 }));
+/** What Square's card form answers when Pay is pressed. */
+let cardAnswers: () => Promise<{ sourceId: string }>;
 vi.mock("./Payments", async (original) => ({
   ...(await original<typeof import("./Payments")>()),
   SquarePay: ({ disabled, pay }: { disabled: boolean; pay: (tokenize: () => Promise<{ sourceId: string }>) => Promise<void> }) => (
-    <button type="button" disabled={disabled} onClick={() => void pay(() => Promise.resolve({ sourceId: "card-token" }))}>
+    <button type="button" disabled={disabled} onClick={() => void pay(cardAnswers)}>
       Pay
     </button>
   ),
@@ -160,6 +162,8 @@ type Provider = "test" | "square" | "paypal";
 function fakeShop(provider: Provider = "test") {
   const shop = {
     quotes: [] as Asked[],
+    /** Everything sent to the shop, in order. */
+    sent: [] as { method: string; path: string; body: unknown }[],
     quoteStatus: 200,
     /** Settings of the shop beside the usual ones (an offer of local pickup). */
     settings: {} as { pickupInstructions?: string },
@@ -174,7 +178,9 @@ function fakeShop(provider: Provider = "test") {
     confirmation: (): Response => json(404, { error: "Not found" }),
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    switch (new URL(url).pathname) {
+    const path = new URL(url).pathname;
+    shop.sent.push({ method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    switch (path) {
       case "/checkout/config":
         return json(200, { provider, paypalClientId: "test-client", freeShippingThresholdCents: 7500, ...shop.settings });
       case "/cart/quote": {
@@ -255,6 +261,7 @@ let clock = 0;
 beforeEach(() => {
   paypalStaysOpen = false;
   paypalOpened = 0;
+  cardAnswers = () => Promise.resolve({ sourceId: "card-token" });
   // the page asks again every 30 seconds: the tests step over that, while everything else runs at its own pace
   vi.useFakeTimers({ shouldAdvanceTime: true, now: Math.max(Date.now(), clock + 1) });
   vi.stubGlobal("scrollTo", vi.fn());
@@ -783,6 +790,19 @@ describe("Checkout, after a payment is refused", () => {
     await payAndBeRefused("square", payment, (asked) => ({ ...totals(asked), ...STILL }));
     await screen.findByText(new RegExp(CHECKING));
     expect(payButton().disabled).toBe(true);
+  });
+
+  it("makes no order and no charge when the card form hands over no card", async () => {
+    const shop = fakeShop("square");
+    const why = "Your bank's check wasn't completed, so you haven't been charged.";
+    cardAnswers = () => Promise.reject(new Error(why));
+    open();
+    await payable();
+    fireEvent.click(payButton());
+    await screen.findByText(why);
+    await payable();
+    expect(shop.sent.map((s) => s.path)).not.toContain("/checkout/intent");
+    expect(shop.payments).toBe(0);
   });
 
   it("leaves the totals as they are after a declined card", async () => {

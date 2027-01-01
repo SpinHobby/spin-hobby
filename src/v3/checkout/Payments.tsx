@@ -77,7 +77,7 @@ type SquareWallet = {
 type PaymentRequest = { update: (changes: { total: { amount: string; label: string } }) => unknown };
 type SquarePayments = {
   card: () => Promise<SquareCard>;
-  verifyBuyer: (token: string, details: unknown) => Promise<{ token: string }>;
+  verifyBuyer: (token: string, details: unknown) => Promise<{ token?: string } | undefined>;
   paymentRequest: (options: unknown) => PaymentRequest;
   applePay: (request: PaymentRequest) => Promise<SquareWallet>;
   googlePay: (request: PaymentRequest) => Promise<SquareWallet>;
@@ -95,6 +95,8 @@ export class WalletCancelled extends Error {
     super("Payment cancelled.");
   }
 }
+
+const BANK_CHECK_STOPPED = "Your bank's check wasn't completed, so you haven't been charged. Try again, or use another card.";
 
 async function walletToken(wallet: SquareWallet) {
   const result = await wallet.tokenize();
@@ -240,19 +242,21 @@ export function SquarePay({
       await pay(async (amountCents) => {
         const result = await cardRef.current!.tokenize();
         if (result.status !== "OK" || !result.token) throw new Error(result.errors?.[0]?.message ?? "Check your card details.");
-        let verificationToken: string | undefined;
-        try {
-          const verified = await paymentsRef.current!.verifyBuyer(result.token, {
+        // the bank's check (3-D Secure): one that is closed, failed or broken off stops here, before any order is made
+        const verified = await paymentsRef
+          .current!.verifyBuyer(result.token, {
             amount: (amountCents / 100).toFixed(2),
             currencyCode: "CAD",
             intent: "CHARGE",
             billingContact: billing,
+          })
+          .catch((e: unknown) => {
+            const { name, message } = (e ?? {}) as { name?: string; message?: string };
+            console.warn("Square verifyBuyer:", name, message); // which of Square's errors it was, nothing of the card or buyer
+            throw new Error(BANK_CHECK_STOPPED);
           });
-          verificationToken = verified?.token;
-        } catch {
-          /* 3-D Secure not required for this card */
-        }
-        return { sourceId: result.token, verificationToken };
+        // an answer without a token: this card needs no check
+        return { sourceId: result.token, verificationToken: verified?.token };
       });
     } finally {
       setBusy(false);

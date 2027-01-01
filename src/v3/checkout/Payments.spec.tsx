@@ -111,3 +111,84 @@ describe("Square's pay button", () => {
     expect(pay).not.toHaveBeenCalled();
   });
 });
+
+describe("Square's pay button and the bank's check", () => {
+  const config = { provider: "square", squareEnv: "sandbox", squareApplicationId: "app", squareLocationId: "place" } as CheckoutConfig;
+  const billing = {
+    givenName: "Hana",
+    familyName: "Sato",
+    email: "hana@example.com",
+    countryCode: "CA",
+    city: "Calgary",
+    postalCode: "T2G 0K6",
+    addressLines: ["100 8 Ave SE"],
+  };
+  type Token = { sourceId: string; verificationToken?: string };
+
+  /** Presses Pay with this answer from the bank's check, and returns what checkout was given for the card. */
+  async function press(verifyBuyer: (token: string, details: unknown) => Promise<{ token?: string } | undefined>) {
+    const none = () => Promise.reject(new Error("not here"));
+    const card = {
+      attach: () => Promise.resolve(),
+      tokenize: () => Promise.resolve({ status: "OK", token: "card-token" }),
+      destroy: () => Promise.resolve(),
+    };
+    const payments = {
+      card: () => Promise.resolve(card),
+      paymentRequest: () => ({ update: vi.fn() }),
+      applePay: none,
+      googlePay: none,
+      verifyBuyer,
+    };
+    vi.stubGlobal("Square", { payments: () => payments });
+    const given: { token?: Token; error?: Error } = {};
+    const pay = (tokenize: (amountCents: number) => Promise<Token>) =>
+      tokenize(5899).then(
+        (token) => void (given.token = token),
+        (error: Error) => void (given.error = error),
+      );
+    render(
+      <SquarePay
+        config={config}
+        disabled={false}
+        repricing={false}
+        amountLabel="$58.99"
+        amountCents={5899}
+        billing={billing}
+        pay={pay}
+        onError={vi.fn()}
+      />,
+    );
+    act(() => void document.head.querySelector('script[src*="squarecdn"]')?.dispatchEvent(new Event("load")));
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Pay $58.99" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(given.token ?? given.error).toBeDefined());
+    await waitFor(() => expect(button.disabled).toBe(false)); // it can be pressed again
+    return given;
+  }
+
+  it("hands over no card when the check is not completed, and says that nothing was charged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const given = await press(() => Promise.reject(new Error("Verification cancelled")));
+    expect(given.token).toBeUndefined();
+    expect(given.error?.message).toBe("Your bank's check wasn't completed, so you haven't been charged. Try again, or use another card.");
+    expect(warn).toHaveBeenCalledWith("Square verifyBuyer:", "Error", "Verification cancelled");
+    warn.mockRestore();
+  });
+
+  it("passes the check's token on, with the amount and the billing details it was asked about", async () => {
+    const verifyBuyer = vi.fn(() => Promise.resolve({ token: "verified" }));
+    expect((await press(verifyBuyer)).token).toEqual({ sourceId: "card-token", verificationToken: "verified" });
+    expect(verifyBuyer).toHaveBeenCalledWith("card-token", {
+      amount: "58.99",
+      currencyCode: "CAD",
+      intent: "CHARGE",
+      billingContact: billing,
+    });
+  });
+
+  it("goes on without a token when the check answers that this card needs none", async () => {
+    expect((await press(() => Promise.resolve(undefined))).token).toEqual({ sourceId: "card-token", verificationToken: undefined });
+  });
+});
