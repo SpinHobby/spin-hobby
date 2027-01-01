@@ -80,7 +80,7 @@ test("a courier option that went is said, with the new total", () => {
   const fresh = quote({ shippingOption: { id: "canada-post:expedited", carrier: "Canada Post", service: "Expedited" }, totalCents: 6000 });
   assert.match(
     changedReason({ shippingOption: "canada-post:xpresspost" }, quote(), fresh, money),
-    /delivery option you picked isn't offered any more.*Your new total is \$60\.00/,
+    /delivery option shown isn't offered any more.*Your new total is \$60\.00/,
   );
 });
 

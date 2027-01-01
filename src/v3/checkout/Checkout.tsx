@@ -311,8 +311,8 @@ export default function Checkout() {
   }, [hasItems, cartKey]);
   const [email, setEmail] = useLocalState("spinhobby-checkout-email", "");
   const [ship, setShip] = useLocalState<Address>("spinhobby-checkout-address", EMPTY_ADDRESS);
-  // the courier option picked (an id from the quote's shippingOptions); null until the first quote picks the cheapest
-  const [option, setOption] = useState<string | null>(null);
+  // the courier option the shopper chose themselves (an id from the quote's shippingOptions); null: each quote prices the cheapest one
+  const [picked, setPicked] = useState<string | null>(null);
   const [billingSame, setBillingSame] = useState(true);
   /** Apple Pay, Google Pay or Afterpay, when Square offers them to this shopper. */
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
@@ -514,12 +514,12 @@ export default function Checkout() {
       country: ship.country,
       province: ship.province,
       ...(postalReady && !pickup ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
-      ...(option && !pickup ? { shippingOption: option } : {}),
+      ...(picked && !pickup ? { shippingOption: picked } : {}),
       ...(appliedCode ? { discountCode: appliedCode } : {}),
       ...(codeEmail ? { email: codeEmail } : {}),
       ...(pickup ? { delivery: "pickup" as const } : {}),
     }),
-    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode, codeEmail, pickup],
+    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, picked, appliedCode, codeEmail, pickup],
   );
 
   // The priced cart (GET-like: nothing is saved by asking). A short pause after each change, so typing a postal code
@@ -594,9 +594,8 @@ export default function Checkout() {
   useEffect(() => {
     // (an answer about choices that changed since says nothing of the new ones: a code refused for the email typed before)
     if (!answer || askedKey !== quoteKey) return;
-    // the option picked isn't offered for this address (or none was picked yet): use the one the quote priced
-    const pricedOption = answer.shippingOption?.id ?? null;
-    if (pricedOption) setOption((cur) => (cur === pricedOption ? cur : pricedOption));
+    // the option they chose isn't offered any more: the quote priced the cheapest one, as when none is chosen
+    if (picked && answer.shippingOption && answer.shippingOption.id !== picked) setPicked(null);
     // a code that doesn't (or no longer) applies is dropped with its reason, so it never blocks paying
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
@@ -608,7 +607,7 @@ export default function Checkout() {
       setCodeMessage("");
       codeApplied.current = true;
     }
-  }, [answer, askedKey, quoteKey, appliedCode, pickup]);
+  }, [answer, askedKey, quoteKey, appliedCode, pickup, picked]);
   // from pickup back to shipping: what was said of the code no longer holds, so it is asked for again (the server still decides)
   useEffect(() => {
     const refused = refusedForPickup.current;
@@ -751,6 +750,9 @@ export default function Checkout() {
     // their earlier payment is still being checked: never a second one (the server refuses it too)
     if (checking) throw unconfirmed(checkingText);
     if (!canPay) throw new Error("Complete your details first.");
+    // the option on screen goes with the order, whoever chose it: one the totals didn't show is never charged unseen
+    const shown = pickup ? undefined : quote?.shippingOption?.id;
+    const asked = shown ? { ...quoteInput, shippingOption: shown } : quoteInput;
     clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
     // shown and explained, never charged unseen. The fresh answer replaces the one on screen.
@@ -766,7 +768,7 @@ export default function Checkout() {
     // or it went through after this page last asked: its confirmation, never a second charge
     const paid = cartNews(fresh, { list: waitingList(), order: tabOrder(), unsure: "", about: heldNow() })?.paid;
     if (paid) throw new AlreadyPaid(paid);
-    const moved = changedReason(quoteInput, quote, fresh, price);
+    const moved = changedReason(asked, quote, fresh, price);
     if (moved) {
       takeServerQuote(fresh);
       throw new Error(moved);
@@ -791,7 +793,7 @@ export default function Checkout() {
       method: "POST",
       // the proof lets the server cancel this tab's own earlier unpaid checkout instead of counting it against this one
       body: withHold({
-        quote: quoteInput,
+        quote: asked,
         email: sent,
         shipping: pickup ? contact : toServerAddress(ship),
         billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
@@ -804,7 +806,7 @@ export default function Checkout() {
       const payload = (e as { payload?: { code?: string; quote?: Quote } }).payload;
       if (payload?.code !== "CART_CHANGED" || !payload.quote) throw e;
       takeServerQuote(payload.quote);
-      throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
+      throw new Error(changedReason(asked, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
     });
     const made: MadeCheckout = {
       order: res.orderId,
@@ -1432,7 +1434,7 @@ export default function Checkout() {
                     const on = (chosen?.id ?? options[0]!.id) === o.id;
                     return (
                       <label key={o.id} className={`co-method ${on ? "is-active" : ""}`}>
-                        <input type="radio" name="method" checked={on} onChange={() => setOption(o.id)} />
+                        <input type="radio" name="method" checked={on} onChange={() => setPicked(o.id)} />
                         <span className="co-method__main">
                           <b>{optionName(o)}</b>
                           <span>{optionTime(o)}</span>

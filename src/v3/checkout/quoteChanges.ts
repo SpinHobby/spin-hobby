@@ -69,7 +69,7 @@ export function changedReason(
       said.push(`The price of ${l.name} changed from ${money(before.get(l.variationId)!)} to ${money(l.unitPriceCents)}.`);
   }
   if (asked.shippingOption && fresh.shippingOption && fresh.shippingOption.id !== asked.shippingOption)
-    said.push("The delivery option you picked isn't offered any more, so the next one is selected.");
+    said.push("The delivery option shown isn't offered any more, so the next one is selected.");
   const canPay = fresh.lines.length > 0 && fresh.warnings.length === 0;
   if (!said.length) {
     if (!shown || shown.totalCents === fresh.totalCents) return canPay ? null : "Your cart changed. Update it to continue.";

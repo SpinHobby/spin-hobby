@@ -1689,6 +1689,91 @@ describe("Checkout, with a free-shipping code", () => {
   });
 });
 
+describe("Checkout's delivery options", () => {
+  type Courier = { service: string; fullCents: number };
+  const A: Courier = { service: "Expedited Parcel", fullCents: 1240 };
+  const B: Courier = { service: "Regular Parcel", fullCents: 1000 };
+  const idOf = (c: Courier) => `canada-post:${c.service.toLowerCase().replace(/ /g, "-")}`;
+  const SMALL_TOWN = "T0J 0A0";
+  const sentOption = (asked: unknown) => (asked as { shippingOption?: string }).shippingOption;
+
+  /** Prices as the API does: cheapest first, free over $75, and the option asked for while it is offered. */
+  function shopWithCouriers(offered: (asked: Asked & { postalCode?: string }) => Courier[]) {
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      const rates = [...offered(asked)].sort((a, b) => a.fullCents - b.fullCents);
+      const off = plain.subtotalCents >= 7500 ? rates[0]!.fullCents : 0;
+      const options = rates.map((c) => ({
+        id: idOf(c),
+        carrier: "Canada Post",
+        service: c.service,
+        cents: c.fullCents - off,
+        fullCents: c.fullCents,
+        days: 3,
+        free: c.fullCents === off,
+      }));
+      const chosen = options.find((o) => o.id === sentOption(asked)) ?? options[0]!;
+      const shipping = { shippingOptions: options, shippingOption: chosen, shippingLive: true, shippingCents: chosen.cents };
+      return { ...plain, ...shipping, totalCents: plain.subtotalCents + chosen.cents };
+    };
+    return shop;
+  }
+  /** A alone costs less at the address saved, B in the small town. */
+  const cheaperInTown = (asked: { postalCode?: string }) => (asked.postalCode === SMALL_TOWN ? [A, B] : [A, { ...B, fullCents: 1500 }]);
+  const radio = (c: Courier) => screen.getByRole<HTMLInputElement>("radio", { name: new RegExp(c.service) });
+  const typePostal = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Postal code" }), { target: { value } });
+  const intent = (shop: ReturnType<typeof fakeShop>) =>
+    shop.sent.find((s) => s.path === "/checkout/intent")?.body as { quote: object } | undefined;
+
+  it("are the cheapest of each quote while the shopper has chosen none", async () => {
+    const shop = shopWithCouriers(cheaperInTown);
+    fillCart(REM, MIKU); // $80, over the free-shipping line
+    open();
+    await payable();
+    expect(radio(A).checked).toBe(true);
+    typePostal(SMALL_TOWN);
+    await total("80.00");
+    await payable();
+    expect(radio(B).checked).toBe(true);
+    expect(shop.quotes.at(-1)).toMatchObject({ postalCode: SMALL_TOWN });
+    expect(shop.quotes.map(sentOption).filter(Boolean)).toEqual([]);
+
+    fireEvent.click(payButton());
+    await confirmed();
+    expect(sentOption(intent(shop)!.quote)).toBe(idOf(B)); // the one on screen
+  });
+
+  it("keep the one the shopper chose while it is offered", async () => {
+    const shop = shopWithCouriers(cheaperInTown);
+    open();
+    await payable();
+    fireEvent.click(radio(B));
+    await total("65.00");
+    fireEvent.click(radio(A));
+    await total("62.40");
+    typePostal(SMALL_TOWN);
+    await waitFor(() => expect(shop.quotes.at(-1)).toMatchObject({ postalCode: SMALL_TOWN }));
+    await payable();
+    expect(radio(A).checked).toBe(true);
+    await total("62.40");
+  });
+
+  it("stop the payment, with the reason, when the one shown went since the totals were", async () => {
+    let offered = [A, { ...B, fullCents: 1500 }];
+    const shop = shopWithCouriers(() => offered);
+    open();
+    await payable();
+    offered = [{ ...B, fullCents: 1500 }];
+    fireEvent.click(payButton());
+    const alert = await screen.findByText(/The delivery option shown isn't offered any more, so the next one is selected\./);
+    expect(alert.textContent).toContain("Your new total is $65.00 CAD");
+    await payable();
+    expect(radio(B).checked).toBe(true);
+    expect(intent(shop)).toBeUndefined();
+  });
+});
+
 describe("Checkout, with a discount code for one use per customer", () => {
   const USED = "You've already used this code.";
   const CODE = "FIRST1";
