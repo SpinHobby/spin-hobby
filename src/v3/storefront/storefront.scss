@@ -8247,13 +8247,14 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   .sf .sf-card__series,
   .sf .sf-sold__tag,
   .sf .sf-fresh__new,
-  .sf .sf-ads__price,
   .sf .sf-prices__entry small,
+  .sf .sf-series__name small,
   .sf .sf-series-pick__text small {
     font-size: 12px;
   }
   // the currency stays the smaller of the two, but readable beside a small price too
-  .sf .sf-price__code {
+  .sf .sf-price__code,
+  .sf .sf-ads__price .sf-price__code {
     font-size: max(0.62em, 12px);
   }
   .sf .sf-link,
@@ -8270,6 +8271,16 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   .sf .sf-currency button {
     min-height: 26px;
   }
+  .sf .sf-follow__options label {
+    min-height: 24px;
+  }
+  // the box around the assistant's round button takes no touch itself: with the button slid away it lay over the currency choice
+  .sa {
+    pointer-events: none;
+    > * {
+      pointer-events: auto;
+    }
+  }
 }
 // the smallest phones: a ranking row gives its name the room (it was down to one syllable): the currency goes under the amount
 @media (max-width: 374px) {
@@ -8278,6 +8289,10 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
   }
   .sf .sf-duo .sf-mini__rank {
     width: 18px;
+  }
+  .sf .sf-duo .sf-mini .sh-thumb {
+    width: 40px !important; // over the size set on the element itself
+    height: 40px !important;
   }
   .sf .sf-duo .sf-mini .sf-price__code {
     display: block;

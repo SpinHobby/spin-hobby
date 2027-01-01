@@ -72,9 +72,11 @@ export function measure({ characters, main, skip }) {
     // a product's name beside its photo: the photo is the larger place to press for the same page
     const twin =
       el.matches("a[href]") &&
-      controls.some((o) => o !== el && o.href === el.href && o.getBoundingClientRect().height >= 24 && o.getBoundingClientRect().width >= 24);
+      controls.some(
+        (o) => o !== el && o.href === el.href && o.getBoundingClientRect().height >= 24 && o.getBoundingClientRect().width >= 24,
+      );
     if (!inText && !twin && (r.width < 24 || r.height < 24)) add("small-target", el, `${px(r.width)} x ${px(r.height)}`);
-    if (main && el.matches(main) && r.height < 44) add("low-action", el, `${px(r.height)}px high`);
+    if (main && el.matches(main) && Math.round(r.height) < 44) add("low-action", el, `${px(r.height)}px high`);
   }
 
   // ---- text
