@@ -11,6 +11,8 @@ interface Usage {
   dailyLimit: number;
   monthlyLimit: number;
   waiting: { total: number; byKind: Record<"code" | "order" | "welcome" | "news", number>; oldestAt: string | null };
+  /** Waiting emails given up in the last 30 days: the mail provider refused the address (an older API does not say). */
+  failed?: number;
 }
 
 /** The next midnight UTC (when Resend's day turns over) on the shop's clock, e.g. "6:00 p.m. Calgary time". */
@@ -103,6 +105,11 @@ export function EmailUsage() {
           </>
         )}
       </p>
+      {!!u.failed && (
+        <p className="ad-sm" style={{ margin: "6px 0 0" }}>
+          {`${u.failed} could not be delivered in the last 30 days (the address was refused).`}
+        </p>
+      )}
     </Card>
   );
 }

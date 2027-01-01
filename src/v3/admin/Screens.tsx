@@ -1689,9 +1689,14 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
     }
     setBusy("ship");
     try {
-      await api(`/admin/orders/${o.id}/ship`, { method: "POST", body: JSON.stringify({ trackingNumber: tracking.trim(), carrier }) });
+      const res = await api<{ customerEmailed?: boolean }>(`/admin/orders/${o.id}/ship`, {
+        method: "POST",
+        body: JSON.stringify({ trackingNumber: tracking.trim(), carrier }),
+      });
       update({ status: "shipped", tracking_number: tracking.trim(), carrier, shipped_at: new Date().toISOString() });
-      ctx.flash(`Order #${o.id} marked shipped`);
+      ctx.flash(
+        `Order #${o.id} marked shipped${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+      );
       onClose();
     } catch (e) {
       ctx.flash(errMsg(e));
