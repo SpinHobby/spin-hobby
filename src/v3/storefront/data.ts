@@ -458,7 +458,8 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
  * - **Guests**: kept in this browser, since there is no account to save it to.
  * - **Signed in**: the account's list on the server is the one truth. A heart shows at once and the server is told; if the
  *   server refuses, the heart goes back and the shopper is told why.
- * - **Signing in** moves the guest's hearts into the account, then forgets the browser copy, so they show on every device.
+ * - **Signing in** moves the guest's hearts into the account, then forgets the browser copy, so they show on every device. A heart the
+ *   account could not take yet (the server busy or out of reach) stays in the browser and is added on the next visit.
  * - **Signing out** clears what's shown and the browser copy, so the next person on a shared computer doesn't see them (the
  *   account keeps them for next time).
  */
@@ -484,17 +485,27 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       const saved = (await api<{ items: Product[] }>("/wishlist")).items;
       // hearts made before signing in that the account doesn't have yet (a product that's gone is skipped)
       const toMove = guestNow.current.filter((id) => !saved.some((p) => p.id === id));
-      if (!toMove.length) return saved;
-      await Promise.all(
-        toMove.map((id) => api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) }).catch(() => {})),
-      );
-      return (await api<{ items: Product[] }>("/wishlist")).items;
+      if (!toMove.length) return { items: saved, left: [] };
+      const notYet: string[] = [];
+      // a few at a time: a long list sent all at once can itself be refused as too many requests
+      for (let i = 0; i < toMove.length; i += 4)
+        await Promise.all(
+          toMove.slice(i, i + 4).map((id) =>
+            api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) }).catch((e: { status?: number }) => {
+              // 400 is the server's "not available" for a product that is gone; anything else may work next time
+              if (e.status !== 400 && e.status !== 404) notYet.push(id);
+            }),
+          ),
+        );
+      const items = (await api<{ items: Product[] }>("/wishlist")).items;
+      return { items, left: notYet.filter((id) => !items.some((p) => p.id === id)) };
     })()
-      .then((items) => {
+      .then(({ items, left }) => {
         if (!live) return;
         setAccount(items);
-        setGuest([]);
+        setGuest(left);
         setLoadedFor(userId);
+        if (left.length) onError("Some saved items couldn't be added to your account yet. We'll try again next time you visit.");
       })
       .catch((e: Error) => {
         if (!live) return;
@@ -532,11 +543,14 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
         setGuest((list) => (on ? list.filter((id) => id !== p.id) : [p.id, ...list]));
         return;
       }
+      // one still waiting in the browser to be added (see load) no longer waits once this press has settled it
+      const settle = () => setGuest((list) => (list.includes(p.id) ? list.filter((id) => id !== p.id) : list));
+      if (on) settle();
       setAccount((list) => (on ? list.filter((i) => i.id !== p.id) : [{ ...p, addedAt: new Date().toISOString() }, ...list]));
       const request = on
         ? api(`/wishlist/${encodeURIComponent(p.id)}`, { method: "DELETE" })
         : api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: p.id }) });
-      request.catch((e: Error) => {
+      request.then(settle).catch((e: Error) => {
         // the server said no: show the heart as it really is
         setAccount((list) =>
           on ? [{ ...p, addedAt: new Date().toISOString() }, ...list.filter((i) => i.id !== p.id)] : list.filter((i) => i.id !== p.id),

@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import type { Product } from "../types";
-import { NO_FILTERS, useProducts, type Filters } from "./data";
+import { NO_FILTERS, useProducts, useWishlist, type Filters } from "./data";
 
 vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import("../../lib/api")>()), api: vi.fn() }));
 
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+// requests fail and are asked for again here: leave that time on a busy computer
+vi.setConfig({ testTimeout: 30_000 });
 const SOON = { timeout: 10_000 };
 const item = (id: string) => ({ id, name: id }) as Product;
 const busy = () => Promise.reject(Object.assign(new Error("The server is busy."), { status: 500 }));
@@ -73,5 +75,122 @@ describe("useProducts when a request fails", () => {
     down.first = true;
     rerender({ ...NO_FILTERS, query: "miku" });
     await waitFor(() => expect(result.current.error).toBe("The server is busy."), SOON);
+  });
+});
+
+describe("useWishlist when a guest signs in", () => {
+  const KEY = "spinhobby-wishlist-v3";
+  const kept = () => JSON.parse(localStorage.getItem(KEY) ?? "[]") as string[];
+  /** The account's list on the server, and the status each heart's request is refused with. */
+  let account: string[];
+  let refuse: Record<string, number>;
+  let readsFailAfter: number;
+  let atOnce: { now: number; most: number };
+  const posted = () =>
+    vi
+      .mocked(api)
+      .mock.calls.filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => (JSON.parse(String(init?.body)) as { squareItemId: string }).squareItemId);
+  const onError = vi.fn();
+  const signedIn = () => renderHook(() => useWishlist("u1", onError));
+
+  beforeEach(() => {
+    account = [];
+    refuse = {};
+    readsFailAfter = Infinity;
+    atOnce = { now: 0, most: 0 };
+    onError.mockReset();
+    vi.mocked(api).mockImplementation((async (path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        const id = (JSON.parse(String(init.body)) as { squareItemId: string }).squareItemId;
+        atOnce.most = Math.max(atOnce.most, ++atOnce.now);
+        await new Promise((done) => setTimeout(done, 1));
+        atOnce.now--;
+        if (refuse[id]) throw Object.assign(new Error("Refused."), { status: refuse[id] });
+        account.push(id);
+        return {};
+      }
+      if (init?.method === "DELETE") {
+        account = account.filter((id) => !path.endsWith(`/${id}`));
+        return {};
+      }
+      if (readsFailAfter-- <= 0) throw Object.assign(new Error("The server is busy."), { status: 500 });
+      return { items: account.map(item) };
+    }) as typeof api);
+  });
+  const settled = async (r: { current: ReturnType<typeof useWishlist> }) => waitFor(() => expect(r.current.loaded).toBe(true), SOON);
+
+  it("keeps the hearts the account could not take yet, says so once, and adds only those next time", async () => {
+    localStorage.setItem(KEY, JSON.stringify(["a", "b", "c"]));
+    refuse = { c: 500 };
+    const first = signedIn();
+    await settled(first.result);
+    expect(first.result.current.list).toEqual(["a", "b"]);
+    expect(kept()).toEqual(["c"]);
+    expect(onError.mock.calls).toEqual([["Some saved items couldn't be added to your account yet. We'll try again next time you visit."]]);
+    first.unmount();
+
+    refuse = {};
+    vi.mocked(api).mockClear();
+    const second = signedIn();
+    await settled(second.result);
+    expect(posted()).toEqual(["c"]);
+    expect(second.result.current.list).toEqual(["a", "b", "c"]);
+    expect(kept()).toEqual([]);
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("drops a heart whose product is gone, without a message", async () => {
+    localStorage.setItem(KEY, JSON.stringify(["a", "gone"]));
+    refuse = { gone: 400 };
+    const { result } = signedIn();
+    await settled(result);
+    expect(result.current.list).toEqual(["a"]);
+    expect(kept()).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("empties the browser's list once the account has every heart, asking for a few at a time", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    localStorage.setItem(KEY, JSON.stringify(many));
+    const { result } = signedIn();
+    await settled(result);
+    expect([...result.current.list].sort()).toEqual(many);
+    expect(kept()).toEqual([]);
+    expect(atOnce.most).toBeLessThanOrEqual(4);
+  });
+
+  it("keeps them all when the account's list cannot be read again", async () => {
+    localStorage.setItem(KEY, JSON.stringify(["a", "b"]));
+    readsFailAfter = 1;
+    const { result } = signedIn();
+    await settled(result);
+    expect(kept()).toEqual(["a", "b"]);
+    expect(onError.mock.calls).toEqual([["Your wishlist couldn't be loaded. Try again in a moment."]]);
+  });
+
+  it("does not bring back a kept heart that the shopper saved and then took off", async () => {
+    localStorage.setItem(KEY, JSON.stringify(["a"]));
+    refuse = { a: 429 };
+    const first = signedIn();
+    await settled(first.result);
+    expect(kept()).toEqual(["a"]);
+
+    // refused once more: the heart is still kept for next time
+    await act(async () => first.result.current.toggle(item("a")));
+    await waitFor(() => expect(first.result.current.list).toEqual([]), SOON);
+    expect(kept()).toEqual(["a"]);
+
+    refuse = {};
+    await act(async () => first.result.current.toggle(item("a")));
+    await waitFor(() => expect(kept()).toEqual([]), SOON);
+    await act(async () => first.result.current.toggle(item("a")));
+    await waitFor(() => expect(account).toEqual([]), SOON);
+    first.unmount();
+
+    vi.mocked(api).mockClear();
+    const second = signedIn();
+    await settled(second.result);
+    expect(posted()).toEqual([]);
   });
 });
