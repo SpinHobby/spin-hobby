@@ -97,18 +97,23 @@ function productJsonLd(p: Product, categoryPathText: string | null, reviews?: Re
     ...(reviews?.count && reviews.average != null
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average, reviewCount: reviews.count } }
       : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: p.currency,
-      price: (p.priceCents / 100).toFixed(2),
-      availability,
-      // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
-      itemCondition: conditionOf(p, categoryPathText).schema,
-      url: `${SITE_URL}${productPath(p)}`,
-      seller: { "@type": "Organization", name: "Spin Hobby" },
-      shippingDetails: shippingJsonLd(p),
-      hasMerchantReturnPolicy: RETURN_POLICY,
-    },
+    // no online price (stored as 0, "Ask for price"): nothing is offered at a price
+    ...(!noPrice(p)
+      ? {
+          offers: {
+            "@type": "Offer",
+            priceCurrency: p.currency,
+            price: (p.priceCents / 100).toFixed(2),
+            availability,
+            // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
+            itemCondition: conditionOf(p, categoryPathText).schema,
+            url: `${SITE_URL}${productPath(p)}`,
+            seller: { "@type": "Organization", name: "Spin Hobby" },
+            shippingDetails: shippingJsonLd(p),
+            hasMerchantReturnPolicy: RETURN_POLICY,
+          },
+        }
+      : {}),
   };
 }
 

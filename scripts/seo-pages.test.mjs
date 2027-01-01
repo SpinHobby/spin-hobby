@@ -34,6 +34,28 @@ test("a price over $999.99 has a comma where people read it, and none where a se
   assert.equal(productJsonLd({ ...product, priceCents: 123450 }).offers.price, "1234.50");
 });
 
+test("an item without an online price is offered at no price, and the pages say to ask for it", async (t) => {
+  const unpriced = { ...product, id: "ASK1", name: "Miku Figure", series: "Vocaloid", priceCents: 0, compareAtCents: 5000 };
+  const { offers, ...block } = productJsonLd(unpriced);
+  assert.equal(offers, undefined);
+  assert.equal(block["@type"], "Product");
+  assert.equal(block.name, "Miku Figure");
+
+  const page = await buildSite(t, { products: [unpriced, { ...product, series: "Vocaloid", compareAtCents: 4500 }] });
+  for (const path of ["/product/ask1/miku-figure", "/series/vocaloid"]) {
+    const html = page.html(path);
+    assert.match(html, /Ask for price/, path);
+    assert.ok(!html.includes("$0.00"), path);
+    assert.ok(!html.includes('"price":"0.00"'), path);
+  }
+  assert.ok(!page.html("/product/ask1/miku-figure").includes("(was"));
+  // a priced item reads as before
+  assert.ok(page.html("/series/vocaloid").includes("</a> — $39.00 CAD · In stock</li>"));
+  const priced = page.html("/product/prz1/figure-re-zero-rem");
+  assert.ok(priced.includes("<strong>$39.00 CAD</strong> (was $45.00) · In stock"));
+  assert.ok(priced.includes('"price":"39.00"'));
+});
+
 // generate-seo.mjs swaps the page title by replacing from the first "<title>" in index.html to the next "</title>". A second
 // "<title>" earlier in the file, even inside a comment, makes it cut from there instead: the comment is never closed and
 // every prebuilt page loses its scripts (blank pages on staging, 2026-12-22).

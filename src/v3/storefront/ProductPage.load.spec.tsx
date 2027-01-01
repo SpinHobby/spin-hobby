@@ -118,3 +118,19 @@ describe("a product page whose product could not be read", () => {
     expect(robots()).toBeNull();
   });
 });
+
+describe("what the product page tells search engines", () => {
+  const offers = () =>
+    (
+      JSON.parse(document.head.querySelector('script[data-seo="jsonld"]')?.textContent ?? "[]") as { "@type": string; offers?: object }[]
+    ).find((block) => block["@type"] === "Product")?.offers;
+
+  it("gives a priced item's price, and offers an item without an online price at none", async () => {
+    open("/product/abc", rem);
+    expect(offers()).toMatchObject({ price: "55.00", priceCurrency: "CAD" });
+    cleanup();
+    open("/product/abc", { ...rem, priceCents: 0 });
+    expect(document.head.querySelector('script[data-seo="jsonld"]')?.textContent).toContain('"name":"Rem Figure"');
+    expect(offers()).toBeUndefined();
+  });
+});
