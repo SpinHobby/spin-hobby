@@ -1522,6 +1522,79 @@ describe("Checkout, while another tab of the browser pays or waits for its answe
   });
 });
 
+describe("Checkout, with a free-shipping code", () => {
+  const CODE = "SHIPFREE";
+  const option = (service: string, cents: number, fullCents: number) => ({
+    id: `spin-hobby:${service.toLowerCase()}`,
+    carrier: "Spin Hobby",
+    service,
+    cents,
+    fullCents,
+    days: null,
+    free: cents === 0,
+  });
+  /** The server's prices: standard $8.99 and express $19.99; the code makes standard free and express the difference. */
+  function shopWithCode() {
+    const shop = fakeShop();
+    shop.quote = (asked) => {
+      const plain = totals(asked);
+      const off = asked.discountCode ? 899 : 0;
+      const options = [option("Standard", 899 - off, 899), option("Express", 1999 - off, 1999)];
+      const chosen = options.find((o) => o.id === (asked as { shippingOption?: string }).shippingOption) ?? options[0]!;
+      return {
+        ...plain,
+        discount: off ? { code: CODE, label: "Free shipping", freeShipping: true } : null,
+        shippingOptions: options,
+        shippingOption: chosen,
+        shippingCents: chosen.cents,
+        totalCents: plain.subtotalCents + chosen.cents,
+      };
+    };
+    return shop;
+  }
+  const rows = () =>
+    [...document.querySelectorAll(".co-summary .co-row, .co-totals .co-row")].map((r) => [...r.children].map((c) => c.textContent));
+  const apply = async () => {
+    fireEvent.change(await screen.findByLabelText("Discount code"), { target: { value: CODE } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText(/· Free shipping$/);
+  };
+
+  it("shows shipping free with the code named, no money off, and no call to spend more for free shipping", async () => {
+    shopWithCode();
+    fillCart(REM);
+    open();
+    await payable();
+    screen.getByText("Add $25.00 CAD more for free shipping.");
+    await apply();
+    expect(rows()).toContainEqual(["Code (SHIPFREE)", "Free shipping"]);
+    expect(rows()).toContainEqual(["Shipping (Standard)", "Free"]);
+    expect(rows()).toContainEqual(["Total", "$50.00 CAD"]);
+    expect(rows().some(([label]) => label?.startsWith("Discount"))).toBe(false);
+    expect(document.body.textContent).not.toContain("−$");
+    expect(screen.queryByText(/more for free/)).toBeNull();
+    screen.getByText("Your code gives you free standard shipping");
+    // nor is the code said to cost the order its free shipping
+    expect(screen.queryByText(/^With this code your items come to/)).toBeNull();
+  });
+
+  it("asks only the difference for a faster option, and everything is as before once the code is removed", async () => {
+    shopWithCode();
+    fillCart(REM);
+    open();
+    await payable();
+    const before = rows();
+    await apply();
+    fireEvent.click(screen.getByRole("radio", { name: /^Express/ }));
+    await waitFor(() => expect(rows()).toContainEqual(["Shipping (Express)", "$11.00 CAD"]));
+    expect(rows()).toContainEqual(["Code (SHIPFREE)", "Free shipping"]);
+    fireEvent.click(screen.getByRole("radio", { name: /^Standard/ }));
+    fireEvent.click(within(document.querySelector<HTMLElement>(".co-code")!).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(rows()).toEqual(before));
+    screen.getByText("Add $25.00 CAD more for free shipping.");
+  });
+});
+
 describe("Checkout, with a discount code for one use per customer", () => {
   const USED = "You've already used this code.";
   const CODE = "FIRST1";

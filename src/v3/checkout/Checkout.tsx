@@ -158,8 +158,8 @@ interface Quote {
   subtotalCents: number;
   /** What the discount code took off the goods. */
   discountCents: number;
-  /** The code that applied, or null. */
-  discount: { code: string; label: string } | null;
+  /** The code that applied, or null. `freeShipping`: it makes the cheapest option free and takes nothing off the goods (discountCents 0). */
+  discount: { code: string; label: string; freeShipping?: boolean } | null;
   /** Why the typed code doesn't apply, or null. */
   discountMessage: string | null;
   shippingCents: number;
@@ -1202,7 +1202,9 @@ export default function Checkout() {
   const goods = (totals?.subtotalCents ?? cart.subtotal) - (totals?.discountCents ?? 0);
   const options = quote?.shippingOptions ?? [];
   const chosen = quote?.shippingOption ?? null;
-  const freeLeft = config ? Math.max(config.freeShippingThresholdCents - goods, 0) : 0;
+  // ...or given by the code, whatever the goods come to
+  const freeByCode = !!quote?.discount?.freeShipping;
+  const freeLeft = config && !freeByCode ? Math.max(config.freeShippingThresholdCents - goods, 0) : 0;
 
   const shipOk = Object.keys(shipErrors).length === 0;
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
@@ -1690,6 +1692,8 @@ export default function Checkout() {
                 <span>
                   {goods >= threshold ? (
                     <b>You've unlocked free standard shipping 🎉</b>
+                  ) : freeByCode ? (
+                    <b>Your code gives you free standard shipping</b>
                   ) : (
                     <>
                       Add <b>{price(threshold - goods)}</b> more for free standard shipping
@@ -1697,7 +1701,7 @@ export default function Checkout() {
                   )}
                 </span>
                 <div className="co-meter__bar">
-                  <i style={{ width: `${Math.min(goods / threshold, 1) * 100}%` }} />
+                  <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
                 </div>
               </div>
               {!buyingNow && <CheckoutAddOns itemIds={cart.lines.map((l) => l.itemId)} currency="CAD" onAdd={(p) => fullCart.add(p, 1)} />}
@@ -1727,6 +1731,7 @@ export default function Checkout() {
                 {!!quote?.discountCents && (
                   <Row label={`Discount${quote.discount ? ` (${quote.discount.code})` : ""}`} value={`−${price(quote.discountCents)}`} />
                 )}
+                {freeByCode && <Row label={`Code (${quote!.discount!.code})`} value="Free shipping" />}
                 <Row
                   label={pickup ? "Pickup in Calgary" : `Shipping${chosen ? ` (${optionName(chosen)})` : ""}`}
                   value={totals ? (totals.shippingCents ? price(totals.shippingCents) : "Free") : "—"}
