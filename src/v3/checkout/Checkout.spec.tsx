@@ -249,11 +249,14 @@ const signedInAs = (email: string) => {
   act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "spinhobby-session" })));
 };
 
+// Where the clock of the test before stopped. Tests step over minutes, so a clock set back to the real time for each could mark a payment
+// waited on at the very millisecond an earlier test marked one of the same order: ownHold would take it for that one, ended already.
+let clock = 0;
 beforeEach(() => {
   paypalStaysOpen = false;
   paypalOpened = 0;
   // the page asks again every 30 seconds: the tests step over that, while everything else runs at its own pace
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: Math.max(Date.now(), clock + 1) });
   vi.stubGlobal("scrollTo", vi.fn());
   localStorage.setItem("spinhobby-checkout-email", JSON.stringify("hana@example.com"));
   localStorage.setItem(
@@ -282,6 +285,7 @@ afterEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
+  clock = Date.now();
   vi.useRealTimers();
 });
 
