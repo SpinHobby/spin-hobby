@@ -2,53 +2,42 @@
 // Run with `npm run test:seo` (Node's own test runner; the website has no other test setup).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { itemCondition } from "../src/seo/condition.js";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { CONDITION_RULES, itemCondition } from "../src/seo/condition.js";
+import { productJsonLd } from "./generate-seo.mjs";
 
-const cases = [
-  // [name, category, description, expected Google condition, rule]
-  ["[Figure] Kantai Collection<Kashima>", "Figures - Open Box", "Open box", "used", "open box"],
-  ["Hanayome open box", null, null, "used", "open box"],
-  ["[Figure] THE IDOLM@STER CINDERELLA GIRLS<Ranko Kanzaki>", "Figure", "Opened Box", "used", "open box"],
-  ["No Box Figures", "Non Box Figure", null, "used", "no box"],
-  ["[Figure] Evangelion <Ayanami Rei> No box", "Figures", null, "used", "no box"],
-  ["[TCG Play Mat] Hololive <Pekora>", "TCG Suply", "Used : Pekora Birth Day 2022", "used", "used"],
-  ["Pre-owned Nendoroid", null, null, "used", "used"],
-  ["[Figure] Drifters <Nasuno Yoichi>", "Junk Figure", null, "used", "junk or damaged"],
-  // a damaged box alone is "box damaged" (UsedCondition): never new, but the piece itself is not called damaged
-  ["Miku figure", null, "Box damaged", "used", "box damaged"],
-  ["[Figure] Re:ZERO <Rem>", "Prize Figures", "The box is dented", "used", "box damaged"],
-  ["Rem figure", null, "Damage on the box", "used", "box damaged"],
-  ["Rem figure", null, "Box slightly crushed", "used", "box damaged"],
-  ["Rem figure", null, "Figure damaged, box damaged too", "used", "junk or damaged"],
-  // packaging missing, in its other spellings
-  ["Rem figure w/o box", null, null, "used", "no box"],
-  ["Rem figure", null, "Comes without the box.", "used", "no box"],
-  ["Rem figure box-less", null, null, "used", "no box"],
-  ["Loose Nendoroid", null, null, "used", "no box"],
-  ["Rem figure", null, "Out of the box once for photos", "used", "open box"],
-  // used, in its other spellings
-  ["Pre-loved Nendoroid", null, null, "used", "used"],
-  ["Rem figure", null, "Like new", "used", "used"],
-  ["Rem figure", null, "Displayed only", "used", "used"],
-  ["Rem figure", null, "Used for display", "used", "used"],
-  ["Rem figure", null, "Used to be on display at the shop", "used", "used"],
-  ["中古 フィギュア", null, null, "used", "used"],
-  ["Denpa Onna nendroid missing part", null, null, "used", "junk or damaged"],
-  // the most serious rule wins: junk and no box together is reported as junk
-  ["[Figure] Evangelion <Asuka>", "Junk Figure", "No Box", "used", "junk or damaged"],
-  // new stock, including wording that only looks like a condition
-  ["Frieren Pop Up Parade", "Prize Figures", "Sealed in its original box.", "new", null],
-  ["Acrylic stand", "Acrylic Stand", "Can be used as a phone stand.", "new", null],
-  ["Scale figure", null, "Box never opened, never used.", "new", null],
-  ["Sealed figure", null, "Unopened, no damage.", "new", null],
-  ["Sealed figure", null, "Never been used, not opened.", "new", null],
-  ["Sealed figure", null, "No scratches or damage; the box is not damaged.", "new", null],
-  ["Amused Miku plush", null, "A focused smile.", "new", null],
-];
+// The cases are in src/seo/google-rules.json, which the API's tests read too: it has a copy of these rules.
+const shared = JSON.parse(readFileSync(new URL("../src/seo/google-rules.json", import.meta.url), "utf8"));
 
-for (const [name, category, description, condition, rule] of cases) {
-  test(`${name} (${category ?? "no category"}; ${description ?? "no description"}) is ${condition}`, () => {
-    const c = itemCondition({ name, category, description });
+test("google-rules.json is the same file as the API has", () => {
+  // Changed the file? Copy it to spin-hobby-server's src/modules/catalog/google-rules.json, then put the new value here and in
+  // item-condition.spec.ts there.
+  const hash = createHash("sha256").update(JSON.stringify(shared)).digest("hex");
+  assert.equal(hash, "e371f60526bfa22eed48f7507e51cc351a49647fe65784da61908cc24fee293b");
+});
+
+test("the rules are those of google-rules.json, in the same order", () => {
+  const rules = CONDITION_RULES.map(({ rule, label, field, stored, pattern }) => ({
+    rule,
+    label,
+    field,
+    stored,
+    pattern: pattern.source,
+    flags: pattern.flags,
+  }));
+  assert.deepEqual(rules, shared.conditionRules);
+});
+
+for (const { code, gtin, why } of shared.barcodes) {
+  test(`the barcode ${code} (${why}) is sent to Google as ${gtin ?? "none"}`, () => {
+    assert.equal(productJsonLd({ id: "x", name: "Rem", images: [], priceCents: 100, currency: "CAD", janCode: code }).gtin ?? null, gtin);
+  });
+}
+
+for (const { name, category, categoryPath, description, condition, rule } of shared.conditionFromText) {
+  test(`${name} (${category ?? categoryPath ?? "no category"}; ${description ?? "no description"}) is ${condition}`, () => {
+    const c = itemCondition({ name, category, categoryPath, description });
     assert.equal(c.condition, condition);
     assert.equal(c.rule, rule);
     assert.equal(c.isNew, condition === "new");
@@ -72,33 +61,7 @@ test("missing fields are fine", () => {
 });
 
 // What staff chose for the item and its box (Admin > Products): it decides, and the text fills in only what they left blank.
-const stored = [
-  // [condition, box condition, description, expected Google condition, rule]
-  ["new", "sealed", null, "new", null],
-  ["new", null, null, "new", null],
-  [null, "sealed", null, "new", null],
-  ["like_new", null, null, "used", "used"],
-  ["used", "sealed", null, "used", "used"],
-  ["damaged", "sealed", null, "used", "junk or damaged"],
-  // a damaged, opened or missing box is never new, whatever the piece
-  ["new", "damaged", null, "used", "box damaged"],
-  ["new", "opened", null, "used", "open box"],
-  ["new", "no_box", null, "used", "no box"],
-  [null, "opened", null, "used", "open box"],
-  // one field chosen: the text is still read for the other
-  ["new", null, "Box damaged", "used", "box damaged"],
-  [null, "opened", "Missing part", "used", "junk or damaged"],
-  // "new" and "sealed" never overrule the item's own text
-  ["new", "sealed", "Open box", "used", "open box"],
-  ["new", "sealed", "Pre-owned", "used", "used"],
-  // any other choice does
-  ["used", "no_box", "Junk, open box", "used", "used"],
-  ["new", "no_box", "Box damaged", "used", "no box"],
-  // a value this version does not know is read as blank
-  ["refurbished", "crushed", "Open box", "used", "open box"],
-];
-
-for (const [condition, boxCondition, description, expected, rule] of stored) {
+for (const { condition, boxCondition, description, google: expected, rule } of shared.conditionFromStaff) {
   test(`stored ${condition ?? "nothing"}, box ${boxCondition ?? "nothing"} (${description ?? "no description"}) is ${expected}`, () => {
     const c = itemCondition({ name: "Rem", condition, boxCondition, description });
     assert.equal(c.condition, expected);
