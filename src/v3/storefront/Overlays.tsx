@@ -1,5 +1,6 @@
-import { FormEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
+import { refusedAddress } from "../email/refusal";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
 import { livelyOn, prefersReducedMotion, useLineFocus, useModalFocus, usePresence } from "../../components/hooks";
@@ -308,6 +309,8 @@ export function NotifyDialog({
   const [value, setValue] = useState(email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [badEmail, setBadEmail] = useState(false);
+  const errorId = useId();
   const panel = useRef<HTMLFormElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   // a modal while open; the email box (data-autofocus) takes the focus
@@ -317,11 +320,13 @@ export function NotifyDialog({
     e.preventDefault();
     setBusy(true);
     setError("");
+    setBadEmail(false);
     try {
       await api("/alerts", { method: "POST", body: JSON.stringify({ email: value.trim(), variationId: product.variationId }) });
       onDone(`We'll email ${value.trim()} when it's back`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the alert.");
+      setBadEmail(refusedAddress(err));
       setBusy(false);
     }
   };
@@ -361,6 +366,8 @@ export function NotifyDialog({
         <input
           data-autofocus
           aria-label="Your email"
+          aria-invalid={badEmail || undefined}
+          aria-describedby={error ? errorId : undefined}
           className="sh-input"
           type="email"
           required
@@ -368,7 +375,11 @@ export function NotifyDialog({
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        {error && <span className="sf-error">{error}</span>}
+        {error && (
+          <span id={errorId} className="sf-error" role="alert">
+            {error}
+          </span>
+        )}
         <button className="sh-btn" disabled={busy}>
           {busy ? "Saving…" : "Notify me"}
         </button>
