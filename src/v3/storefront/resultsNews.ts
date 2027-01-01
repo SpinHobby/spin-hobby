@@ -9,13 +9,19 @@ export interface ResultsNews {
   closeMatches?: boolean;
   /** The list could not be loaded. */
   failed: boolean;
+  /** With nothing to buy in the list: how many pieces of it have sold. */
+  sold?: number;
+  /** How many items the wishlist holds, also those the shop no longer has. */
+  saved?: number;
 }
 
 /** What a screen-reader user hears when a list they asked for is there: the same facts as the heading and the empty states show. */
-export function resultsSentence({ query, wishOnly, total, closeMatches, failed }: ResultsNews): string {
-  if (failed) return "We couldn't load the shop right now.";
+export function resultsSentence({ query, wishOnly, total, closeMatches, failed, sold = 0, saved = 0 }: ResultsNews): string {
+  if (failed) return `We couldn't load ${wishOnly ? "your wishlist" : "the shop"} right now.`;
   const items = `${total} ${total === 1 ? "item" : "items"}.`;
-  if (wishOnly) return total ? `Wishlist: ${items}` : "Your wishlist is empty.";
+  if (wishOnly && total) return `Wishlist: ${items}`;
+  if (wishOnly) return saved ? "Your saved items are no longer in the shop." : "Your wishlist is empty.";
+  if (!total && sold) return sold === 1 ? "This piece has sold." : `All ${sold} pieces here have sold.`;
   const q = query.trim();
   if (!q) return total ? items : "Nothing matches these filters.";
   if (!total) return `No results for ${q}.`;

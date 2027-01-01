@@ -154,7 +154,11 @@ function withPage(template, { title, description, path, image, shareImage, jsonL
     preload ?? "",
     // the shop's square logo suits the small card; a product photo the large one
     `<meta name="twitter:card" content="${preview && preview !== SHOP_IMAGE ? "summary_large_image" : "summary"}" />`,
-    ...ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`),
+    // marked with the page they describe, so the app takes them away once it writes its own or shows another page (src/v3/seo.ts)
+    ...ld.map(
+      (o) =>
+        `<script type="application/ld+json" data-seo="jsonld-static" data-path="${escapeHtml(path)}">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`,
+    ),
     body
       ? `<style>.seo-pre{max-width:1100px;margin:0 auto;padding:24px 16px 48px;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:var(--text,#1d2a53);line-height:1.55}.seo-pre a{color:var(--blue,#3557c5)}.seo-pre ul{padding-left:18px}.seo-pre li{margin:4px 0}.seo-pre nav{font-size:14px;margin:8px 0}</style>`
       : "",
@@ -172,11 +176,13 @@ function withPage(template, { title, description, path, image, shareImage, jsonL
 const link = (path, text) => `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
 const crumbsHtml = (crumbs) =>
   `<nav aria-label="Breadcrumb">${[{ name: "Shop", path: "/" }, ...crumbs].map((c) => link(c.path, c.name)).join(" › ")}</nav>`;
+/** The price a visitor reads. An item without an online price is stored as 0: the app says "Ask for price" for it. */
+const priceText = (p) => (p.priceCents > 0 ? `${money(p.priceCents)} CAD` : "Ask for price");
 const productList = (items) =>
   `<ul>${items
     .map((p) => {
       const condition = itemCondition(p);
-      return `<li>${link(productPath(p), p.name)} — ${money(p.priceCents)} CAD · ${escapeHtml(statusText(p))}${condition.isNew ? "" : ` · ${escapeHtml(condition.label)}`}</li>`;
+      return `<li>${link(productPath(p), p.name)} — ${priceText(p)} · ${escapeHtml(statusText(p))}${condition.isNew ? "" : ` · ${escapeHtml(condition.label)}`}</li>`;
     })
     .join("")}</ul>`;
 /** A hub's list: every product that can be bought (so each one has a link a crawler can follow), then a few sold ones. */
@@ -294,38 +300,43 @@ export function productJsonLd(p) {
     ...(gtin ? { gtin } : {}),
     ...(brand ? { brand: { "@type": "Brand", name: brand } } : {}),
     ...(p.category ? { category: p.category } : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: p.currency,
-      price: (p.priceCents / 100).toFixed(2),
-      // a scheduled sale's price (Admin > Sales) says when it stops, so a page built during the sale doesn't promise it after
-      ...(p.saleEndsAt ? { priceValidUntil: p.saleEndsAt.slice(0, 10) } : {}),
-      availability:
-        s === "out" ? "https://schema.org/OutOfStock" : s === "pre" ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
-      itemCondition: itemCondition(p).schema,
-      url: `${SITE_URL}${productPath(p)}`,
-      seller: { "@type": "Organization", name: "Spin Hobby" },
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        shippingRate: {
-          "@type": "MonetaryAmount",
-          value: standardRate(p.priceCents),
-          currency: "CAD",
-        },
-        shippingDestination: ["CA", "US"].map((addressCountry) => ({ "@type": "DefinedRegion", addressCountry })),
-        deliveryTime: {
-          "@type": "ShippingDeliveryTime",
-          handlingTime: days(SHIP.handlingMin, SHIP.handlingMax),
-          transitTime: days(SHOP_TRANSIT.standard.min, SHOP_TRANSIT.standard.max),
-        },
-      },
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: ["CA", "US"],
-        returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
-        merchantReturnLink: `${SITE_URL}/support#returns`,
-      },
-    },
+    // no online price (stored as 0, "Ask for price"): nothing is offered at a price
+    ...(p.priceCents > 0
+      ? {
+          offers: {
+            "@type": "Offer",
+            priceCurrency: p.currency,
+            price: (p.priceCents / 100).toFixed(2),
+            // a scheduled sale's price (Admin > Sales) says when it stops, so a page built during the sale doesn't promise it after
+            ...(p.saleEndsAt ? { priceValidUntil: p.saleEndsAt.slice(0, 10) } : {}),
+            availability:
+              s === "out" ? "https://schema.org/OutOfStock" : s === "pre" ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
+            itemCondition: itemCondition(p).schema,
+            url: `${SITE_URL}${productPath(p)}`,
+            seller: { "@type": "Organization", name: "Spin Hobby" },
+            shippingDetails: {
+              "@type": "OfferShippingDetails",
+              shippingRate: {
+                "@type": "MonetaryAmount",
+                value: standardRate(p.priceCents),
+                currency: "CAD",
+              },
+              shippingDestination: ["CA", "US"].map((addressCountry) => ({ "@type": "DefinedRegion", addressCountry })),
+              deliveryTime: {
+                "@type": "ShippingDeliveryTime",
+                handlingTime: days(SHIP.handlingMin, SHIP.handlingMax),
+                transitTime: days(SHOP_TRANSIT.standard.min, SHOP_TRANSIT.standard.max),
+              },
+            },
+            hasMerchantReturnPolicy: {
+              "@type": "MerchantReturnPolicy",
+              applicableCountry: ["CA", "US"],
+              returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+              merchantReturnLink: `${SITE_URL}/support#returns`,
+            },
+          },
+        }
+      : {}),
   };
 }
 
@@ -631,7 +642,7 @@ async function main() {
     const body = [
       crumbsHtml(crumbs),
       `<h1>${escapeHtml(p.name)}</h1>`,
-      `<p><strong>${money(p.priceCents)} CAD</strong>${p.compareAtCents > p.priceCents ? ` (was ${money(p.compareAtCents)})` : ""} · ${escapeHtml(statusText(p))}</p>`,
+      `<p><strong>${priceText(p)}</strong>${p.priceCents > 0 && p.compareAtCents > p.priceCents ? ` (was ${money(p.compareAtCents)})` : ""} · ${escapeHtml(statusText(p))}</p>`,
       p.series
         ? `<p>Series: ${(bySeries.get(slugify(p.series)) ?? []).length >= 2 ? link(seriesPath(p.series), p.series) : escapeHtml(p.series)}</p>`
         : "",

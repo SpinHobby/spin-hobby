@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdHash, holdPlace } from "./placeHold";
+import { holdHash, holding, holdPlace } from "./placeHold";
 
 const WINDOW = 800;
 
@@ -49,6 +49,12 @@ describe("a held place", () => {
 
     expect(y).toBe(2600);
     expect(isHeld()).toBe(true);
+  });
+
+  it("is known to be over once the visitor touches the page", () => {
+    expect(holding()).toBe(true);
+    window.dispatchEvent(new Event("touchstart"));
+    expect(holding()).toBe(false);
   });
 
   it("lets go of a scroll no key, wheel or touch caused, while the page keeps its height", () => {
