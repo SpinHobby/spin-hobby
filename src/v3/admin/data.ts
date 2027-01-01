@@ -77,7 +77,10 @@ export const DEFAULT_SETTINGS: StoreSettings = {
 export interface AdminData {
   dashboard: Dashboard | null;
   products: Product[];
+  /** Orders waiting to ship, newest first, for the Dashboard's card: always with the oldest ones (ordersToShip). */
   orders: Order[];
+  /** How many orders wait to ship; null while that is not known (not loaded yet, or the request failed). */
+  toShipTotal: number | null;
   slides: HeroSlide[];
   events: StoreEvent[];
   settings: StoreSettings;
@@ -107,11 +110,25 @@ async function adminProductsUpFront() {
   return [...byId.values()];
 }
 
+/** The most orders the server sends at once. */
+const ORDERS_PAGE = 100;
+/** Orders asked for twice when there are more than a page: one placed between the two requests must not push out the oldest. */
+const ORDERS_OVERLAP = 10;
+
+/** The orders waiting to ship, newest first, and how many there are. Past a page of them, it is the page with the oldest. */
+async function ordersToShip() {
+  const ask = (offset: number) =>
+    api<{ items: Order[]; total: number }>(`/admin/orders?view=to-ship&limit=${ORDERS_PAGE}${offset ? `&offset=${offset}` : ""}`);
+  const first = await ask(0);
+  return first.total > ORDERS_PAGE ? ask(first.total - ORDERS_PAGE + ORDERS_OVERLAP) : first;
+}
+
 export function useAdminData(enabled: boolean) {
   const [data, setData] = useState<AdminData>({
     dashboard: null,
     products: [],
     orders: [],
+    toShipTotal: null,
     slides: [],
     events: [],
     settings: DEFAULT_SETTINGS,
@@ -132,7 +149,7 @@ export function useAdminData(enabled: boolean) {
     const jobs = [
       api<Dashboard>("/admin/dashboard"),
       adminProductsUpFront(),
-      api<{ items: Order[] }>("/admin/orders?limit=100"),
+      ordersToShip(),
       api<{ slides: HeroSlide[] }>("/admin/homepage/slides"),
       api<{ events: StoreEvent[] }>("/admin/events"),
       api<{ settings: StoreSettings; liveFx?: { cadUsd: number; date: string } | null }>("/admin/settings"),
@@ -150,6 +167,7 @@ export function useAdminData(enabled: boolean) {
         dashboard: val(dash),
         products: val(products) ?? [],
         orders: val(orders)?.items ?? [],
+        toShipTotal: val(orders)?.total ?? null,
         slides: val(slides)?.slides ?? [],
         events: val(events)?.events ?? [],
         settings: val(settings)?.settings ?? DEFAULT_SETTINGS,
