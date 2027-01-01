@@ -161,10 +161,19 @@ function StorefrontPreview({ label, children, className = "" }: { label: string;
 }
 
 // ================================================================ Dashboard
+/** How many orders the "Orders to ship" card lists: the oldest, the most overdue. */
+const DASHBOARD_ORDERS = 6;
+
 export function DashboardScreen({ ctx }: { ctx: Ctx }) {
   const d = ctx.data.dashboard;
   const loading = ctx.data.loading;
-  const toShip = ctx.data.orders.filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o));
+  // the server sends only orders to ship; one shipped or refunded in the admin since then is left out of the list and the count
+  const toShip = ctx.data.orders
+    .filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+  const oldestToShip = toShip.slice(0, DASHBOARD_ORDERS);
+  const waiting = ctx.data.toShipTotal === null ? null : ctx.data.toShipTotal - (ctx.data.orders.length - toShip.length);
+  const moreToShip = Math.max((waiting ?? 0) - oldestToShip.length, 0);
   const ordersToday = d?.ordersToday ?? 0;
   const kpis = [
     {
@@ -227,10 +236,10 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
             </button>
           }
         >
-          {toShip.length === 0 ? (
-            <Empty>{loading ? "Loading…" : "Nothing waiting to ship. Nice."}</Empty>
+          {oldestToShip.length + moreToShip === 0 ? (
+            <Empty>{loading ? "Loading…" : waiting === null ? "The orders could not load." : "Nothing waiting to ship. Nice."}</Empty>
           ) : (
-            toShip.slice(0, 6).map((o) => (
+            oldestToShip.map((o) => (
               <button key={o.id} type="button" className="ad-line ad-line--btn" onClick={() => openOrder(o.id)}>
                 <span className="ad-line__id">#{o.id}</span>
                 <span className="ad-line__main">
@@ -240,6 +249,13 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
                 <span className="ad-line__total">{money(o.total_cents)}</span>
               </button>
             ))
+          )}
+          {moreToShip > 0 && (
+            <div className="ad-line">
+              <button type="button" className="ad-link" onClick={() => ctx.go("Orders", { orderTab: "To ship" })}>
+                {moreToShip} more to ship →
+              </button>
+            </div>
           )}
         </Card>
         <div className="ad-stack">
