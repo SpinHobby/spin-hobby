@@ -77,6 +77,7 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
+import { useSavedForm } from "./mergeSaved";
 import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
@@ -2563,13 +2564,16 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 function ShopSettings({ ctx }: { ctx: Ctx }) {
   const s = ctx.data.settings;
   const r = ctx.data.readiness;
-  const [form, setForm] = useState(() => toForm(s));
+  const saved = useMemo(() => toForm(s), [s]);
+  // maintenance mode, the payment provider and the photo size are saved at once: what is typed in the other fields stays
+  const { form, setForm, wasSent, dirty } = useSavedForm(saved);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setForm(toForm(s)), [s]);
-  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(s));
+  const [switching, setSwitching] = useState(false);
 
-  const put = async (patch: Partial<StoreSettings>) => {
+  /** `fields`: the ones of the form this saves, as they were typed. */
+  const put = async (patch: Partial<StoreSettings>, fields: Partial<typeof form> = {}) => {
     const res = await api<{ settings: StoreSettings }>("/admin/settings", { method: "PUT", body: JSON.stringify(patch) });
+    wasSent(fields);
     ctx.setData((d) => ({ ...d, settings: res.settings }));
   };
 
@@ -2578,11 +2582,23 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
       ctx.flash("Only the owner can change this");
       return;
     }
+    const turnOn = !s.maintenance_mode;
+    if (turnOn && !window.confirm("Turn maintenance mode on? The shop and its checkout go offline for shoppers until you turn it off."))
+      return;
+    // the message on screen is the one shoppers are to read, saved or not
+    const message = form.maintenanceMessage;
+    const withMessage = turnOn && message !== saved.maintenanceMessage;
+    setSwitching(true);
     try {
-      await put({ maintenance_mode: !s.maintenance_mode });
-      ctx.flash(s.maintenance_mode ? "Site is back online" : "Site is now showing the maintenance page");
+      await put(
+        { maintenance_mode: turnOn, ...(withMessage ? { maintenance_message: message.trim() || null } : {}) },
+        withMessage ? { maintenanceMessage: message } : {},
+      );
+      ctx.flash(turnOn ? "Site is now showing the maintenance page" : "Site is back online");
     } catch (e) {
       ctx.flash(errMsg(e));
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -2641,15 +2657,11 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
       music_playlist_id: form.playlist.trim() || null,
     };
     // only what was changed here is sent, so a setting changed elsewhere meanwhile is left alone
-    const before = toForm(s);
-    const patch = Object.fromEntries(
-      (Object.keys(SETTING_OF) as (keyof typeof SETTING_OF)[])
-        .filter((k) => form[k] !== before[k])
-        .map((k) => [SETTING_OF[k], values[SETTING_OF[k]]]),
-    ) as Partial<StoreSettings>;
+    const changed = (Object.keys(SETTING_OF) as (keyof typeof SETTING_OF)[]).filter((k) => form[k] !== saved[k]);
+    const patch = Object.fromEntries(changed.map((k) => [SETTING_OF[k], values[SETTING_OF[k]]])) as Partial<StoreSettings>;
     setSaving(true);
     try {
-      await put(patch);
+      await put(patch, Object.fromEntries(changed.map((k) => [k, form[k]])));
       ctx.flash("Settings saved");
     } catch (e) {
       ctx.flash(errMsg(e));
@@ -2689,7 +2701,7 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
             type="button"
             className="sh-btn"
             style={s.maintenance_mode ? { background: "var(--red)" } : undefined}
-            disabled={!ctx.isOwner}
+            disabled={!ctx.isOwner || switching}
             onClick={toggleMaintenance}
           >
             {s.maintenance_mode ? "Turn maintenance mode off" : "Turn maintenance mode on"}
@@ -2869,7 +2881,7 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
           {ctx.isOwner && (
             <div className="ad-save-bar">
               {dirty && <span className="ad-muted ad-sm">Unsaved changes</span>}
-              <button type="button" className="sh-btn sh-btn--ghost" disabled={!dirty || saving} onClick={() => setForm(toForm(s))}>
+              <button type="button" className="sh-btn sh-btn--ghost" disabled={!dirty || saving} onClick={() => setForm(saved)}>
                 Reset
               </button>
               <button type="button" className="sh-btn" disabled={!dirty || saving} onClick={save}>

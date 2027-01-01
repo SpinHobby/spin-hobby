@@ -71,6 +71,24 @@ describe("the order of the blocks in Page layout", () => {
   });
 });
 
+it("keeps unsaved changes when only the theme was saved", () => {
+  const ctx = (settings: object) =>
+    ({ data: { settings, settingsLoaded: true }, isOwner: true, flash: vi.fn(), setData: vi.fn() }) as unknown as Ctx;
+  const page = (theme: string) => (
+    <MemoryRouter>
+      <PageLayoutCard ctx={ctx({ storefront_layout: { ...DEFAULT_LAYOUT, announcement }, storefront_theme: theme })} />
+    </MemoryRouter>
+  );
+  const { rerender } = render(page("classic"));
+  const width = () => screen.getByLabelText<HTMLSelectElement>("Page width");
+  type(/^Page width/, "wide");
+  rerender(page("sakura"));
+  expect(width().value).toBe("wide");
+  expect(save().disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(width().value).toBe(DEFAULT_LAYOUT.width);
+});
+
 it("has nothing to change or save until the shop's own layout has loaded", () => {
   show({}, false);
   expect(screen.getByText(/The settings could not load/)).toBeTruthy();

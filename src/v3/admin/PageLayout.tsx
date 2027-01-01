@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { Card } from "../../components";
 import type { StoreSettings } from "../types";
 import { DEFAULT_LAYOUT, homeSections, SECTION_LABELS, type StorefrontLayout } from "../storefront/layout";
 import type { Ctx } from "./Screens";
+import { useSavedForm } from "./mergeSaved";
 import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { isOn } from "../../features";
 import { AnnouncementFields } from "./AnnouncementFields";
@@ -68,10 +69,9 @@ export function PageLayoutCard({ ctx }: { ctx: Ctx }) {
 function PageLayoutForm({ ctx }: { ctx: Ctx }) {
   const stored = ctx.data.settings.storefront_layout ?? DEFAULT_LAYOUT;
   const saved = useMemo(() => asShown(stored), [stored]);
-  const [form, setForm] = useState<StorefrontLayout>(saved);
+  // another setting saved meanwhile (a theme) leaves the edits here alone
+  const { form, setForm, wasSent, dirty } = useSavedForm<StorefrontLayout>(saved);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setForm(saved), [saved]);
-  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   // a top-bar message or sponsor badge the server would refuse (markup, a bad link, an end before the start) keeps Save off until it is fixed
   const invalid =
     (isOn("announcement") && Object.keys(announcementProblems(form.announcement)).length > 0) ||
@@ -100,6 +100,7 @@ function PageLayoutForm({ ctx }: { ctx: Ctx }) {
         method: "PUT",
         body: JSON.stringify({ storefront_layout: layout }),
       });
+      wasSent(layout);
       ctx.setData((d) => ({ ...d, settings: res.settings }));
       ctx.flash("Page layout saved. Shoppers see it on their next visit");
     } catch (e) {

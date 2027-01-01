@@ -25,6 +25,7 @@ function show(data: Partial<AdminData> = {}) {
   let stored = SHOP;
   vi.mocked(api).mockImplementation((async (_path: string, init?: RequestInit) => {
     stored = { ...stored, ...JSON.parse(String(init?.body)) };
+    stored.ship_from_postal = stored.ship_from_postal?.toUpperCase();
     return { settings: stored };
   }) as typeof api);
   function Screen() {
@@ -34,6 +35,7 @@ function show(data: Partial<AdminData> = {}) {
   render(<Screen />);
 }
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const field = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 /** What was sent, in order. */
 const sent = () => vi.mocked(api).mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -67,5 +69,50 @@ describe("Settings", () => {
     fireEvent.click(button("Save settings"));
     await waitFor(() => expect(flash).toHaveBeenCalledWith("Settings saved"));
     expect(sent()).toEqual([{ handling_days_max: 5 }]);
+  });
+
+  it("keeps what is typed when another setting is saved at once", async () => {
+    show();
+    type(/^Standard .*days/, "9.50");
+    fireEvent.click(button(/^Square Payments/));
+    await waitFor(() => expect(flash).toHaveBeenCalledWith("Checkout now uses Square Payments"));
+    fireEvent.click(screen.getByRole("radio", { name: /Maximum/ }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()).toEqual([{ payment_provider: "square" }, { photo_max_side: 4096 }]);
+    expect(field(/^Standard .*days/).value).toBe("9.50");
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+    fireEvent.click(button("Reset"));
+    expect(field(/^Standard .*days/).value).toBe("12.99");
+  });
+
+  it("turns maintenance mode on with the message on screen, once it is confirmed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    show();
+    type(/^Message shown/, " Back at 6 pm ");
+    fireEvent.click(button("Turn maintenance mode on"));
+    expect(confirm.mock.calls[0][0]).toContain("offline for shoppers");
+    expect(sent()).toEqual([]);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(button("Turn maintenance mode on"));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn maintenance mode off" }));
+    expect(field(/^Message shown/).value).toBe("Back at 6 pm");
+    await waitFor(() => expect(button("Turn maintenance mode on").disabled).toBe(false));
+    expect(confirm).toHaveBeenCalledTimes(2); // turning it off asks nothing
+    expect(sent()).toEqual([{ maintenance_mode: true, maintenance_message: "Back at 6 pm" }, { maintenance_mode: false }]);
+  });
+
+  it("shows a saved field as the server keeps it, unless it was edited again meanwhile", async () => {
+    show();
+    type(/^Ship from: postal code/, "t3a 0a1");
+    type("City", "Calgary");
+    fireEvent.click(button("Save settings"));
+    type("City", "Edmonton");
+    await waitFor(() => expect(field(/^Ship from: postal code/).value).toBe("T3A 0A1"));
+    expect(sent()).toEqual([{ ship_from_postal: "t3a 0a1", ship_from_city: "Calgary" }]);
+    expect(field("City").value).toBe("Edmonton");
+    fireEvent.click(button("Reset"));
+    expect(field("City").value).toBe("Calgary");
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
 });
