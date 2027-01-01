@@ -159,6 +159,9 @@ const productListQuery = (query: string) =>
     },
     initialPageParam: "",
     getNextPageParam: (last) => (last.items.length ? last.cursor : undefined),
+    // Coming back to the tab refreshes a list of one page only: after "Show more" it would ask for every loaded page again, one after
+    // another. Stock is checked again on the product page and in the checkout quote.
+    refetchOnWindowFocus: (query) => (query.state.data?.pages.length ?? 0) <= 1,
   });
 
 /** Product ids whose page was asked for by prefetchStorefront, before the page itself was drawn, until that page is left. */
