@@ -2503,6 +2503,34 @@ describe("Checkout, when Pay is pressed with details missing", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("asks for the state of a US address, chosen by nobody else, and shows the totals meanwhile", async () => {
+    const shop = fakeShop();
+    open();
+    await payable();
+    fireEvent.change(screen.getByRole("combobox", { name: "Country" }), { target: { value: "US" } });
+    fireEvent.change(box("City"), { target: { value: "Los Angeles" } });
+    fireEvent.change(box("ZIP code"), { target: { value: "90001" } });
+    const state = screen.getByRole<HTMLSelectElement>("combobox", { name: "State" });
+    expect(state.selectedOptions[0]!.textContent).toBe("Choose a state");
+    await pass(1000);
+    expect(shop.quotes.at(-1)).toMatchObject({ country: "US", province: "WA" }); // a real one: the API prices no empty state
+    await total("58.99");
+    await pressPay();
+    await focused(() => state);
+    expect(listedProblems().map((a) => a.textContent)).toEqual(["State"]);
+    expect(shop.payments).toBe(0);
+
+    fireEvent.change(state, { target: { value: "WA" } });
+    const [error, note] = description(box("ZIP code"));
+    expect(error).toBe("Not in this state");
+    expect(note).toContain("90001 is in California, but the state chosen is Washington.");
+    fireEvent.change(state, { target: { value: "CA" } });
+    expect(box("ZIP code").getAttribute("aria-invalid")).toBeNull();
+    await pressPay();
+    await confirmed();
+    expect(shop.sent.find((s) => s.path === "/checkout/intent")!.body).toMatchObject({ shipping: { province: "CA" } });
+  });
+
   it("describes a postal code from another province by its error and by the note that explains it", async () => {
     fakeShop();
     savedAddress({ province: "BC" });

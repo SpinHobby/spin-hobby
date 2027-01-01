@@ -233,6 +233,7 @@ function addressErrors(a: Address) {
   if (!a.lastName.trim()) e.lastName = "Required";
   if (!a.address1.trim()) e.address1 = "Required";
   if (!a.city.trim()) e.city = "Required";
+  if (!a.province) e.province = "Required"; // a US address starts with no state chosen
   if (!POSTAL_RE[a.country].test(a.postalCode.trim())) e.postalCode = a.country === "CA" ? "Use A1A 1A1" : "Use 12345";
   // tax follows the address, so the server refuses a postal code that isn't in the province chosen; say so here first
   else if (regionMismatch(a)) e.postalCode = regionMismatch(a)?.field; // RegionNote, under the fields, says why
@@ -246,8 +247,10 @@ const CHECKED_FIELDS: [keyof Address, string][] = [
   ["lastName", "Last name"],
   ["address1", "Address"],
   ["city", "City"],
+  ["province", "Province"],
   ["postalCode", "Postal code"],
 ];
+const US_NAMES: Partial<Record<keyof Address, string>> = { province: "State", postalCode: "ZIP code" };
 
 /** The wrong fields of one address, named as on the page; a billing one says so, since both addresses may be listed together. */
 function addressProblems(
@@ -256,7 +259,7 @@ function addressProblems(
   country: Address["country"],
 ): FieldProblem[] {
   return CHECKED_FIELDS.filter(([k]) => errors[k]).map(([k, name]) => {
-    const label = k === "postalCode" && country === "US" ? "ZIP code" : name;
+    const label = (country === "US" && US_NAMES[k]) || name;
     return { id: fieldId(part, k), label: part === "billing" ? `${label} (billing address)` : label };
   });
 }
@@ -529,6 +532,9 @@ export default function Checkout() {
   const hasPreorder = cart.lines.some((l) => l.isPreorder);
   const pickup = !!offer && delivery === "pickup" && !hasPreorder;
 
+  // until a US state is chosen the cart is priced for a real one (the API takes no empty one), so its totals show; paying waits for
+  // the choice
+  const quotedProvince = ship.province || "WA";
   // the postal code goes with the quote once it looks complete: couriers price to it
   const postalReady = POSTAL_RE[ship.country].test(ship.postalCode.trim());
   // a code may be for one use per customer, so whose it is goes with it (never without one: typing an email then prices nothing again)
@@ -538,14 +544,14 @@ export default function Checkout() {
       items: cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })),
       shippingMethod: "standard" as const,
       country: ship.country,
-      province: ship.province,
+      province: quotedProvince,
       ...(postalReady && !pickup ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
       ...(picked && !pickup ? { shippingOption: picked } : {}),
       ...(appliedCode ? { discountCode: appliedCode } : {}),
       ...(codeEmail ? { email: codeEmail } : {}),
       ...(pickup ? { delivery: "pickup" as const } : {}),
     }),
-    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, picked, appliedCode, codeEmail, pickup],
+    [cart.lines, ship.country, quotedProvince, postalReady, ship.postalCode, ship.city, picked, appliedCode, codeEmail, pickup],
   );
 
   // The priced cart (GET-like: nothing is saved by asking). A short pause after each change, so typing a postal code
@@ -599,7 +605,12 @@ export default function Checkout() {
       Promise.all(
         toAsk.map(
           (on) =>
-            sameAccount(() => api<PaymentNews>("/cart/quote", { method: "POST", body: withHold(askAbout(on, ship), on.holdToken) }))
+            sameAccount(() =>
+              api<PaymentNews>("/cart/quote", {
+                method: "POST",
+                body: withHold(askAbout(on, { country: ship.country, province: quotedProvince }), on.holdToken),
+              }),
+            )
               .then((fresh) => ({ on, fresh }))
               .catch(() => null), // asked again in 30 seconds
         ),
@@ -2003,7 +2014,7 @@ function AddressForm({
     const shaped = k === "phone" ? formatPhone(typed) : k === "postalCode" ? formatPostal(typed, value.country) : typed;
     const next = { ...value, [k]: shaped } as Address;
     if (k === "country") {
-      next.province = typed === "CA" ? "AB" : "WA";
+      next.province = typed === "CA" ? "AB" : ""; // a state is never chosen for the shopper
       next.postalCode = formatPostal(value.postalCode, typed as Address["country"]);
     }
     onChange(next);
@@ -2052,8 +2063,25 @@ function AddressForm({
       <Field id={fieldId(prefix, "city")} label="City" className="co-c2" error={errors("city")} required>
         <input className="sh-input" value={value.city} onChange={set("city")} onBlur={left("city")} autoComplete={ac("address-level2")} />
       </Field>
-      <Field label={value.country === "CA" ? "Province" : "State"} className="co-c2">
-        <select className="sh-input" value={value.province} onChange={set("province")} autoComplete={ac("address-level1")}>
+      <Field
+        id={fieldId(prefix, "province")}
+        label={value.country === "CA" ? "Province" : "State"}
+        className="co-c2"
+        error={errors("province")}
+        required
+      >
+        <select
+          className="sh-input"
+          value={value.province}
+          onChange={set("province")}
+          onBlur={left("province")}
+          autoComplete={ac("address-level1")}
+        >
+          {value.country === "US" && (
+            <option value="" disabled>
+              Choose a state
+            </option>
+          )}
           {regions.map(([code, name]) => (
             <option key={code} value={code}>
               {name}
