@@ -66,6 +66,7 @@ import { photo } from "../photo";
 import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
 import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
+import { FeaturedCard } from "./FeaturedCard";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
 import { ProductShipping } from "./ShippingRange";
@@ -1881,7 +1882,6 @@ const SLIDE_FIELDS: Record<string, string> = {
 export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   const slides = ctx.data.slides;
   const setSlides = (next: HeroSlide[]) => ctx.setData((d) => ({ ...d, slides: next }));
-  const featured = ctx.data.products.filter((p) => p.isFeatured).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   // Only the fields that changed are sent, and the list is updated from its latest state. Two saves close together (leaving a text
   // field by clicking a button saves both) used to each send the whole ad as it was before the other, so one undid the other
@@ -1979,21 +1979,6 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
 
-  const moveFeatured = async (i: number, dir: number) => {
-    const j = i + dir;
-    if (j < 0 || j >= featured.length) return;
-    const next = [...featured];
-    [next[i], next[j]] = [next[j], next[i]];
-    const order = new Map(next.map((p, k) => [p.id, k + 1]));
-    ctx.setData((d) => ({ ...d, products: d.products.map((p) => (order.has(p.id) ? { ...p, sortOrder: order.get(p.id) } : p)) }));
-    try {
-      await api("/admin/products/front-page-order", { method: "PUT", body: JSON.stringify({ ids: next.map((p) => p.id) }) });
-    } catch (e) {
-      ctx.flash(errMsg(e));
-      ctx.reload();
-    }
-  };
-
   return (
     <>
       <StorefrontPreview
@@ -2062,51 +2047,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
           ))}
         </Card>
         <div className="ad-stack">
-          <Card
-            title={
-              <>
-                Featured products{" "}
-                <span className="ad-muted" style={{ fontWeight: 600, fontSize: 13 }}>
-                  · toggle in Products
-                </span>
-              </>
-            }
-          >
-            {featured.length === 0 ? (
-              <Empty>No featured products. Switch on “Featured” in Products.</Empty>
-            ) : (
-              featured.map((p, i) => (
-                <div key={p.id} className="ad-line">
-                  <span className="ad-slide__order ad-slide__order--row">
-                    <button type="button" onClick={() => moveFeatured(i, -1)} disabled={i === 0} aria-label={`Move ${p.name} up`}>
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveFeatured(i, 1)}
-                      disabled={i === featured.length - 1}
-                      aria-label={`Move ${p.name} down`}
-                    >
-                      ▼
-                    </button>
-                  </span>
-                  <span
-                    className="ad-muted"
-                    style={{ fontWeight: 800, width: 18 }}
-                    title={i < FRONT_PAGE_SLOTS ? undefined : `The homepage only shows the first ${FRONT_PAGE_SLOTS}`}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="ad-line__main">{p.name}</span>
-                  <span className="ad-strong">{money(p.priceCents)}</span>
-                </div>
-              ))
-            )}
-            <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-              The first {FRONT_PAGE_SLOTS} appear on the homepage in this order, and all of them come first when shoppers browse the
-              catalog. Arrange them in Products with the Featured filter, or here.
-            </div>
-          </Card>
+          <FeaturedCard flash={ctx.flash} />
           <EventsCard ctx={ctx} />
           {(isOn("eventsBand") || isOn("soldBoothPhotos") || isOn("organizerPage")) && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
