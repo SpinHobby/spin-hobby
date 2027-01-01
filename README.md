@@ -27,6 +27,7 @@ In development the website calls the API at `http://localhost:8080`; set `VITE_A
 | `npm run format` / `npm run format:check` | Prettier: fix / check the formatting of every file |
 | `npm test` / `npm run test:watch` | Vitest: run the tests once, or rerun them as you edit |
 | `npm run preview` | Serve the built `dist/` locally |
+| `npm run test:browser:shop -- --api ../spin-hobby-server` | The buying path in real browsers, against a local shop it starts ([CONTRIBUTING.md](CONTRIBUTING.md), "Browser tests") |
 
 Before pushing: `npm run lint && npm run format:check && npx tsc --noEmit && npm test`.
 
@@ -56,6 +57,8 @@ product card's buttons (`src/components/shop/ProductCards.spec.tsx`).
 | `src/features.ts` | Features that are on locally, on staging, or on the live site |
 | `docs/SEO.md` | How the shop gets found on Google |
 | `docs/PRODUCT-3D.md` | A product's 3D model on its page and in AR (switch `product3d`) |
+
+The buying path also has tests in real browsers (`e2e/`): see "Browser tests" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Branches and deploys
 
