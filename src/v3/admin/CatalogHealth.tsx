@@ -151,7 +151,8 @@ function GoogleLine({ google, forSale }: { google: GoogleHealth; forSale: number
   return (
     <p style={{ margin: "0 0 10px" }}>
       <b>{num(google.reach)}</b> of {num(forSale)} items for sale reach Google Shopping. {leftOutText(google)}{" "}
-      <b>{num(google.withoutBarcode)}</b> of those that reach it {google.withoutBarcode === 1 ? "goes" : "go"} without a barcode.
+      <b>{num(google.withoutBarcode)}</b> of those that reach it {google.withoutBarcode === 1 ? "goes" : "go"} without a usable barcode
+      (none, or one that is not valid).
     </p>
   );
 }

@@ -78,7 +78,7 @@ describe("Catalog health", () => {
     const google = await group("Google Shopping");
     expect(google.textContent).toContain("9 of 12 items for sale reach Google Shopping.");
     expect(google.textContent).toContain("3 are left out: 2 have no photo, 2 have no price, 1 of them has neither.");
-    expect(google.textContent).toContain("4 of those that reach it go without a barcode.");
+    expect(google.textContent).toContain("4 of those that reach it go without a usable barcode (none, or one that is not valid).");
     expect(within(google).queryByText("No photo")).toBeNull();
     expect(within(await group("Cannot be sold or found")).getAllByText(/^No photo/).length).toBeGreaterThan(0);
   });
