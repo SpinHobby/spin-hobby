@@ -32,6 +32,17 @@ on Render, marked `CSP`:
 WARN [CSP] would block script-src-elem https://evil.example/x.js on /checkout (from https://spinhobby.com/assets/build/index-abc.js:12)
 ```
 
+**Where to read them:** the owner's card **Security policy reports** at the bottom of Admin > Settings. It says in one sentence
+whether the last 7 days were clean, lists each kind of report with how often and when it was last seen, and ticks the parts of the
+checklist below that the shop's own numbers show. A new report is there within about a minute. The API keeps the counts per shop day
+for 60 days (`csp_reports_daily`), at most 300 different reports a day and the rest of that day counted together, and nothing about
+who sent one: no address, browser or search. Anyone can post a made-up report, so read the words in the table as a claim, and do not
+open an address from it. The log lines stay, with the line number the card leaves out.
+
+The card calls a week clean only when reports were counted for the whole of it, every finished day had visits, and nothing but the
+expected was reported. Expected is what "Known gaps" below names: Pyodide from `cdn.jsdelivr.net` on an admin page. On any other page
+that same address is listed as one to look at.
+
 Reports caused by browser extensions (which inject their own code into every page) are dropped. Past 30 reports a minute from one
 address the rest are dropped quietly, and reports never count against a shopper's request allowance, so a page with many
 blocked pictures cannot get the shopper's cart refused.
@@ -42,7 +53,8 @@ is either a browser add-on that slipped through or exactly what the policy is fo
 
 ## Turning it on (enforcing)
 
-After **a week of clean reports on the live site** that included at least one real card checkout, one Google Pay or Apple Pay
+After **a week of clean reports on the live site** (the card in Admin > Settings; it ticks the week, the card checkout and the PayPal
+checkout by itself, the rest is checked by hand) that included at least one real card checkout, one Google Pay or Apple Pay
 checkout if the shop offers them, a PayPal checkout if PayPal is on, the home page playlist, and a session of the admin's photo
 tools (Gleamshelf editor, barcode scanner). The 3D view is not in that list because `product3d` is off on the live site, so the live
 site can never report it; see "3D models" below before switching it on.
@@ -145,8 +157,8 @@ pointing elsewhere, and loading code from any other site.
 - `style-src` keeps `'unsafe-inline'`: PayPal's buttons and Square's form add inline styles, and so do parts of the app. Styles
   cannot run code; the scripts are what the policy guards.
 - The Gleamshelf editor's Model mode loads Python (Pyodide) from `cdn.jsdelivr.net`. That host serves any npm package, so allowing
-  it would let an attacker's script in; it is left out. Model mode's Python step will show up in the reports and would be blocked
-  when enforced, until Pyodide is served from the shop's own address.
+  it would let an attacker's script in; it is left out. Model mode's Python step will show up in the reports (the card in Admin >
+  Settings marks it as expected) and would be blocked when enforced, until Pyodide is served from the shop's own address.
 - The 3D viewer was checked with a sample model on a local computer only (see "3D models" for what was not tried), and the live site
   cannot report it while `product3d` is off there. Its code comes from the site itself and its decoders are pointed at the site's own
   `/model-decoders/` (`src/v3/storefront/modelViewerChunk.ts`); its model files must be on a host in `MODEL_HOSTS` (see "3D models").

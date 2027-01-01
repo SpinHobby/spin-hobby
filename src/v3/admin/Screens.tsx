@@ -76,6 +76,7 @@ import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
+import { PolicyReports } from "./PolicyReports";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -2950,6 +2951,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           )}
         </div>
       </div>
+      {ctx.isOwner && <PolicyReports />}
     </>
   );
 }
