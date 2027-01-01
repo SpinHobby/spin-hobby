@@ -2175,7 +2175,7 @@ function CategoryTabLinks({ tabs, onOpen }: { tabs: CategoryTab[]; onOpen: (path
   );
 }
 
-function Footer({
+export function Footer({
   currency,
   onCurrency,
   onNav,
@@ -2251,12 +2251,22 @@ function Footer({
       )}
       <div className="sf-wrap sf-footer__bottom">
         <span>© {new Date().getFullYear()} Spin Hobby · spinhobby.com</span>
-        <span className="sf-currency">
+        <span className="sf-currency" role="group" aria-label="Currency">
           Prices in
-          <button type="button" className={currency === "CAD" ? "is-active" : ""} onClick={() => onCurrency("CAD")}>
+          <button
+            type="button"
+            className={currency === "CAD" ? "is-active" : ""}
+            aria-pressed={currency === "CAD"}
+            onClick={() => onCurrency("CAD")}
+          >
             CAD
           </button>
-          <button type="button" className={currency === "USD" ? "is-active" : ""} onClick={() => onCurrency("USD")}>
+          <button
+            type="button"
+            className={currency === "USD" ? "is-active" : ""}
+            aria-pressed={currency === "USD"}
+            onClick={() => onCurrency("USD")}
+          >
             USD
           </button>
           {currency === "USD" && <span className="sf-currency__note">USD is an estimate · you pay in CAD</span>}
