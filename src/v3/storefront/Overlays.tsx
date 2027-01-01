@@ -2,7 +2,7 @@ import { FormEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState
 import { api } from "../../lib/api";
 import { greetingName, paymentLabel, price, storeFormat, type Currency } from "../format";
 import { useEscape } from "../hooks";
-import { livelyOn, prefersReducedMotion, useModalFocus, usePresence } from "../../components/hooks";
+import { livelyOn, prefersReducedMotion, useLineFocus, useModalFocus, usePresence } from "../../components/hooks";
 import type { AppUser, Product } from "../types";
 import { lineCap, type CartLine } from "./data";
 import { productPhoto, framedPhoto } from "../photo";
@@ -73,6 +73,11 @@ export function CartDrawer({
     keep: [backdrop],
     fallback: () => document.querySelector<HTMLElement>(".sf-cart-btn"),
   });
+  const takingOut = useLineFocus(
+    ".sf-cart-line",
+    lines.map((l) => l.variationId),
+    () => panel.current?.querySelector<HTMLElement>(".sf-cart-empty button"),
+  );
   const threshold = storeFormat.freeShippingThresholdCents;
   const remaining = Math.max(threshold - subtotal, 0);
   const progress = threshold ? Math.min(subtotal / threshold, 1) : 1;
@@ -209,7 +214,14 @@ export function CartDrawer({
                     <div className="sf-cart-line__name">{l.name}</div>
                     {l.isPreorder && <span className="sf-cart-line__pre">Pre-order</span>}
                     <div className="sf-stepper" aria-label={`Quantity for ${l.name}`}>
-                      <button type="button" onClick={() => onQty(l.variationId, l.quantity - 1)} aria-label="Decrease">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (l.quantity <= 1) takingOut(l.variationId);
+                          onQty(l.variationId, l.quantity - 1);
+                        }}
+                        aria-label="Decrease"
+                      >
                         −
                       </button>
                       <span>{l.quantity}</span>

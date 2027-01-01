@@ -11,7 +11,7 @@ import { countCheckoutView } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
 import { price } from "../format";
-import { announce } from "../../components/hooks";
+import { announce, useLineFocus } from "../../components/hooks";
 import { useAuth, useLocalState, useTheme } from "../hooks";
 import { SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
@@ -781,6 +781,28 @@ export default function Checkout() {
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) if (!ownHeld(l.variationId)) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
+  // The shopper's own changes to the lines in the summary: the keyboard stays in the list when a line goes, and what changed is said once,
+  // with the new total, after the last of several quick presses. Changes from elsewhere (another tab, "Update my cart") say nothing.
+  const emptyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const takingOut = useLineFocus(".co-line", cartIds, () => emptyHeadingRef.current);
+  const changedLines = useRef(new Map<string, string>()); // names by variation id
+  const changeQty = (l: { variationId: string; name: string }, quantity: number) => {
+    // (without its one item a "Buy now" checkout gives way to the cart's, a page change that is announced as one)
+    if (quantity > 0 || !buyingNow) changedLines.current.set(l.variationId, l.name);
+    if (quantity <= 0 && !buyingNow) takingOut(l.variationId);
+    cart.setQty(l.variationId, quantity);
+  };
+  useEffect(() => {
+    if (quoting || done || !changedLines.current.size) return;
+    const said = [...changedLines.current].map(([id, name]) => {
+      const line = cart.lines.find((l) => l.variationId === id);
+      return line ? `Quantity of ${name}: ${line.quantity}.` : `${name} removed.`;
+    });
+    changedLines.current.clear();
+    if (quote?.lines.length) said.push(`Total ${price(quote.totalCents)}.`);
+    announce(said.join(" "));
+  }, [quoting, done, cart.lines, quote]);
+
   // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
   const updateByPay = () => {
     updateCart();
@@ -1375,7 +1397,9 @@ export default function Checkout() {
         </header>
         <div className="co-empty">
           <img src={MASCOTS.clover} alt="" />
-          <h1 className="sh-display">{ordered ? "You've already ordered this item" : "Your cart is empty"}</h1>
+          <h1 className="sh-display" ref={emptyHeadingRef} tabIndex={-1} data-focus-start="">
+            {ordered ? "You've already ordered this item" : "Your cart is empty"}
+          </h1>
           <p>
             {ordered
               ? "There's nothing more to pay for it here. To buy another one, press Buy now on its page again."
@@ -1797,19 +1821,19 @@ export default function Checkout() {
                         <span className="co-line__name">{l.name}</span>
                         {l.isPreorder && <span className="co-pre">Pre-order</span>}
                         <div className="co-qty" aria-label={`Quantity for ${l.name}`}>
-                          <button type="button" onClick={() => cart.setQty(l.variationId, l.quantity - 1)} aria-label="Decrease">
+                          <button type="button" onClick={() => changeQty(l, l.quantity - 1)} aria-label="Decrease">
                             −
                           </button>
                           <span>{l.quantity}</span>
                           <button
                             type="button"
-                            onClick={() => cart.setQty(l.variationId, l.quantity + 1)}
+                            onClick={() => changeQty(l, l.quantity + 1)}
                             aria-label="Increase"
                             disabled={l.quantity >= lineCap(l)}
                           >
                             +
                           </button>
-                          <button type="button" className="co-qty__remove" onClick={() => cart.setQty(l.variationId, 0)}>
+                          <button type="button" className="co-qty__remove" onClick={() => changeQty(l, 0)}>
                             Remove
                           </button>
                         </div>

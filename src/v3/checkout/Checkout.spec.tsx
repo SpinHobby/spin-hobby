@@ -2206,6 +2206,63 @@ describe("Checkout, telling only what it knows about the money and the order", (
   });
 });
 
+describe("Checkout, when the shopper changes the lines in the summary", () => {
+  const said = () => document.querySelector("[data-announcer]")?.textContent ?? "";
+  const lineOf = (item: { name: string }) => within(screen.getByLabelText(`Quantity for ${item.name}`));
+  const press = (item: { name: string }, button: string) => {
+    const el = lineOf(item).getByRole("button", { name: button });
+    act(() => el.focus());
+    fireEvent.click(el);
+  };
+  beforeEach(() => announce(""));
+
+  it("keeps the keyboard in the list, and says what was removed with the new total", async () => {
+    fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    press(REM, "Remove");
+    await waitFor(() => expect(document.activeElement).toBe(lineOf(MIKU).getByRole("button", { name: "Decrease" })));
+    await payable();
+    await pass(200);
+    expect(said()).toBe("Rem figure removed. Total $38.99 CAD.");
+
+    press(MIKU, "Decrease"); // the last one
+    const heading = await screen.findByRole("heading", { name: "Your cart is empty" });
+    expect(document.activeElement).toBe(heading);
+    await pass(200);
+    expect(said()).toBe("Miku figure removed.");
+  });
+
+  it("says a quantity once after quick presses", async () => {
+    fakeShop();
+    open();
+    await payable();
+    press(REM, "Increase");
+    press(REM, "Increase");
+    await pass(200);
+    expect(said()).toBe(""); // its total is still being worked out
+    await payable();
+    await pass(200);
+    expect(said()).toBe("Quantity of Rem figure: 3. Total $158.99 CAD.");
+    expect(document.activeElement).toBe(lineOf(REM).getByRole("button", { name: "Increase" }));
+  });
+
+  it("says and moves nothing when another tab takes a line out", async () => {
+    fakeShop();
+    fillCart(REM, MIKU);
+    open();
+    await payable();
+    fillCart(MIKU);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: CART })));
+    await waitFor(() => expect(screen.queryByText(REM.name)).toBeNull());
+    await payable();
+    await pass(500);
+    expect(said()).toBe("");
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe("Checkout, saving the cart for a reminder email", () => {
   const [WRONG, RIGHT] = ["ana@example.co", "ana@example.com"];
   const shopWithReminders = () => {
