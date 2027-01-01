@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
-import { Details, Gallery, Slide } from "./ProductPage";
+import { BuyBox, Details, Gallery, Slide } from "./ProductPage";
+import type { CardActions } from "./ProductViews";
 
 const SIDE = 400;
 /** Each test has a photo of its own: what is known about a photo's shape is kept by its address. */
@@ -223,5 +226,81 @@ describe("a photo's alt text", () => {
     expect(screen.queryByAltText("Rem Figure")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Enlarge photo 1" }));
     expect(screen.getByAltText("Rem in a blue dress, <b>boxed</b>, photo 1 of 2")).toBeTruthy();
+  });
+});
+
+describe("keyboard focus after Add to cart", () => {
+  function Page({ stockCount }: { stockCount: number }) {
+    const [inCart, setInCart] = useState(0);
+    return (
+      <MemoryRouter>
+        <BuyBox
+          p={{ ...figure(), stockCount }}
+          a={{ currency: "CAD", wished: () => false } as unknown as CardActions}
+          inCartQty={inCart}
+          cartSubtotal={0}
+          onAddQty={(_, n) => setInCart((q) => q + n)}
+          onBuyNow={() => undefined}
+          onViewCart={() => undefined}
+          onToast={() => undefined}
+        />
+        <button type="button">Elsewhere</button>
+      </MemoryRouter>
+    );
+  }
+  function open(stockCount: number, { lively = false, reduced = false } = {}) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced && query.includes("reduce"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "livelyMotion" && lively);
+    render(<Page stockCount={stockCount} />);
+    return screen.getByRole("button", { name: /Add to cart/ });
+  }
+  const press = (button: HTMLElement, from = button) =>
+    act(() => {
+      from.focus();
+      button.click();
+    });
+  const box = () => document.querySelector(".sf-pp__added");
+
+  it.each([
+    ["with the lively motion off", {}],
+    ["for a shopper who asked for less motion", { lively: true, reduced: true }],
+  ])("moves to the In your cart box when the last one is added, %s", (_, how) => {
+    press(open(1, how));
+    expect(box()).not.toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("stays on the button while there are more to buy", () => {
+    const add = open(3);
+    press(add);
+    expect(box()).not.toBeNull();
+    expect(add.isConnected).toBe(true);
+    expect(document.activeElement).toBe(add);
+  });
+
+  it("is left alone when it is not in the buy row", () => {
+    const add = open(1);
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    press(add, elsewhere);
+    expect(box()).not.toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("with the lively motion on, moves only when the button has finished saying Added", () => {
+    vi.useFakeTimers();
+    try {
+      const add = open(1, { lively: true });
+      press(add);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(document.activeElement).toBe(add);
+      act(() => vi.advanceTimersByTime(400));
+      expect(document.activeElement).toBe(box());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

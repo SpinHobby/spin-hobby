@@ -687,6 +687,9 @@ export function Gallery({ p }: { p: Product }) {
 }
 
 // ---------------------------------------------------------------- buy box
+/** True while focus is in the buy row or the phone buy bar, which both go when the last unit is added. */
+const onAddButton = () => !!document.activeElement?.closest(".sf-pp__buyrow, .sf-pp__sticky");
+
 export function BuyBox({
   p,
   a,
@@ -773,7 +776,7 @@ export function BuyBox({
   const lastHeld = useRef(1);
   if (hold !== null) lastHeld.current = hold;
   const n = holding ? hold : room === 0 && rowLayer.mounted ? lastHeld.current : Math.max(1, Math.min(qty, room));
-  // keyboard users: if focus sat on an Add button when the hold ends, it moves to the box that takes the row's place
+  // keyboard users: if focus sat on an Add button when the row goes (at once, or when the hold ends), it moves to the box that takes over
   const boxRef = useRef<HTMLDivElement>(null);
   const focusBox = useRef(false);
   // the hold ends by a timer, and at once when the cart does not hold the whole amount (the add did not go through, or it was removed)
@@ -784,8 +787,7 @@ export function BuyBox({
       return;
     }
     const t = window.setTimeout(() => {
-      const at = document.activeElement;
-      focusBox.current = !!at && !!at.closest(".sf-pp__buyrow, .sf-pp__sticky");
+      focusBox.current = onAddButton();
       setHold(null);
     }, 1300);
     return () => window.clearTimeout(t);
@@ -821,6 +823,7 @@ export function BuyBox({
   const add = () => {
     if (holding) return; // the row is only showing Added; nothing can be pressed twice
     const lastUnit = room - n <= 0;
+    focusBox.current = lastUnit && !livelyCalm() && onAddButton(); // with the hold, this is settled when it ends
     onAddQty(p, n);
     setJustAdded(true);
     setQty(1);
@@ -890,11 +893,13 @@ export function BuyBox({
     </div>
   );
   const boxInZone = justAdded && zone && room === 0 && !holding;
+  // the box is there and the row with the Add button is not, in either layout
+  const boxTakesOver = justAdded && room === 0 && !holding;
   useEffect(() => {
-    if (!boxInZone || !focusBox.current) return;
+    if (!boxTakesOver || !focusBox.current) return;
     focusBox.current = false;
     boxRef.current?.focus({ preventScroll: true });
-  }, [boxInZone]);
+  }, [boxTakesOver]);
   const addedBox = (
     <div ref={boxRef} tabIndex={-1} className={`sf-pp__added${zone ? " sf-pp__added--in" : ""}`} role="status">
       <span>
