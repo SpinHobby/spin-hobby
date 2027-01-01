@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { price, type Currency } from "../format";
 import { useHeld, usePresence } from "../../components/hooks";
 import { productPhoto } from "../photo";
@@ -15,7 +15,7 @@ type Option =
 /**
  * The header's search box. While typing it offers the first matching products, series and categories; empty and focused it
  * offers this device's recent searches. Arrow keys move through the list, Enter opens the highlighted one (or searches),
- * Escape closes it. The list is an ARIA combobox, so screen readers announce it.
+ * Escape closes it, and so does moving on to something outside it. The list is an ARIA combobox, so screen readers announce it.
  */
 export function SearchField({
   id,
@@ -43,6 +43,9 @@ export function SearchField({
   const [recent, setRecent] = useState<string[]>([]);
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  /** Set while focus is put back in the box by Escape, which must not open the list again. */
+  const keepClosed = useRef(false);
   const { data, loading } = useSearchSuggest(value, open);
   const q = value.trim();
 
@@ -80,10 +83,6 @@ export function SearchField({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
-      setOpen(false);
-      return;
-    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setOpen(true);
@@ -102,6 +101,20 @@ export function SearchField({
     }
   };
 
+  // on the whole field, so Escape also works from "Clear recent searches"
+  const onEscape = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    setOpen(false);
+    if (document.activeElement === input.current) return;
+    keepClosed.current = true;
+    input.current?.focus();
+    keepClosed.current = false;
+  };
+  // Tab to something outside closes the list. Focus that goes nowhere (another window, a press on the list's scrollbar) does not.
+  const onLeave = (e: FocusEvent<HTMLDivElement>) => {
+    if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+  };
+
   const show = open && options.length > 0;
   // flag livelyMotion: the list lingers, inert, while it plays its exit; what it shows then is the last list that was on screen
   const layer = usePresence(show, 200);
@@ -110,8 +123,9 @@ export function SearchField({
   const lead = (kind: Option["kind"], i: number) => shownOptions.findIndex((o) => o.kind === kind) === i;
 
   return (
-    <div className="sf-suggest" ref={box}>
+    <div className="sf-suggest" ref={box} onKeyDown={onEscape} onBlur={onLeave}>
       <input
+        ref={input}
         id={id}
         type="search"
         role="combobox"
@@ -124,6 +138,7 @@ export function SearchField({
         placeholder={placeholder}
         value={value}
         onFocus={() => {
+          if (keepClosed.current) return;
           setRecent(recentSearches());
           setOpen(true);
         }}
@@ -193,8 +208,10 @@ export function SearchField({
               <button
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => {
+                onClick={(e) => {
                   clearRecentSearches();
+                  // this button goes away with the list, so focus on it moves to the box
+                  if (document.activeElement === e.currentTarget) input.current?.focus();
                   setRecent([]);
                 }}
               >
