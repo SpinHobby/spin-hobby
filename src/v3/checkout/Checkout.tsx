@@ -158,8 +158,8 @@ interface Quote {
   subtotalCents: number;
   /** What the discount code took off the goods. */
   discountCents: number;
-  /** The code that applied, or null. */
-  discount: { code: string; label: string } | null;
+  /** The code that applied, or null. `freeShipping`: it makes the cheapest option free and takes nothing off the goods (discountCents 0). */
+  discount: { code: string; label: string; freeShipping?: boolean } | null;
   /** Why the typed code doesn't apply, or null. */
   discountMessage: string | null;
   shippingCents: number;
@@ -391,6 +391,9 @@ export default function Checkout() {
   // refused as it is typed in the summary is answered there)
   const codeApplied = useRef(!!appliedCode);
   const [codeOff, setCodeOff] = useState<{ code: string; why: string } | null>(null);
+  // the code refused while pickup was chosen: pickup may be the only reason, so it is asked for again once they choose shipping
+  // (`code` is empty once they typed in the box: that one is no longer wanted, though what was said of it still goes)
+  const refusedForPickup = useRef<{ code: string } | null>(null);
   // ship or pick up in Calgary, and the gift note (PickupAndGift.tsx; behind the localPickup flag)
   const [delivery, setDelivery] = useState<Delivery>("ship");
   const [gift, setGift] = useState<Gift>(NO_GIFT);
@@ -441,6 +444,7 @@ export default function Checkout() {
       cartEmptied();
       setAppliedCode("");
       setCodeOff(null);
+      refusedForPickup.current = null;
     }
   }, [hasItems, restoring, paying]);
   const { add: addToCart, qtyOf: cartQtyOf, setQty: setCartQty } = fullCart;
@@ -597,13 +601,23 @@ export default function Checkout() {
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
       setAppliedCode("");
+      if (pickup) refusedForPickup.current = { code: appliedCode };
       if (codeApplied.current) setCodeOff({ code: appliedCode, why: answer.discountMessage });
       codeApplied.current = false;
     } else if (answer.discount) {
       setCodeMessage("");
       codeApplied.current = true;
     }
-  }, [answer, askedKey, quoteKey, appliedCode]);
+  }, [answer, askedKey, quoteKey, appliedCode, pickup]);
+  // from pickup back to shipping: what was said of the code no longer holds, so it is asked for again (the server still decides)
+  useEffect(() => {
+    const refused = refusedForPickup.current;
+    if (pickup || !refused) return;
+    refusedForPickup.current = null;
+    setCodeMessage("");
+    setCodeOff(null);
+    if (refused.code) setAppliedCode(refused.code);
+  }, [pickup]);
 
   const shipErrors: Partial<Record<keyof Address, string>> = pickup ? pickupErrors(ship) : addressErrors(ship);
   const billErrors: Partial<Record<keyof Address, string>> = billingSame || pickup ? {} : addressErrors(bill);
@@ -722,6 +736,7 @@ export default function Checkout() {
     client.setQueryData(["cart", "quote", quoteKey], { ...fresh, success: true });
     if (appliedCode && !fresh.discount) {
       setAppliedCode("");
+      if (pickup) refusedForPickup.current = { code: appliedCode };
       setCodeMessage(fresh.discountMessage ?? "That code is no longer available.");
     }
   };
@@ -1202,7 +1217,9 @@ export default function Checkout() {
   const goods = (totals?.subtotalCents ?? cart.subtotal) - (totals?.discountCents ?? 0);
   const options = quote?.shippingOptions ?? [];
   const chosen = quote?.shippingOption ?? null;
-  const freeLeft = config ? Math.max(config.freeShippingThresholdCents - goods, 0) : 0;
+  // ...or given by the code, whatever the goods come to
+  const freeByCode = !!quote?.discount?.freeShipping;
+  const freeLeft = config && !freeByCode ? Math.max(config.freeShippingThresholdCents - goods, 0) : 0;
 
   const shipOk = Object.keys(shipErrors).length === 0;
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
@@ -1690,6 +1707,8 @@ export default function Checkout() {
                 <span>
                   {goods >= threshold ? (
                     <b>You've unlocked free standard shipping 🎉</b>
+                  ) : freeByCode ? (
+                    <b>Your code gives you free standard shipping</b>
                   ) : (
                     <>
                       Add <b>{price(threshold - goods)}</b> more for free standard shipping
@@ -1697,14 +1716,17 @@ export default function Checkout() {
                   )}
                 </span>
                 <div className="co-meter__bar">
-                  <i style={{ width: `${Math.min(goods / threshold, 1) * 100}%` }} />
+                  <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
                 </div>
               </div>
               {!buyingNow && <CheckoutAddOns itemIds={cart.lines.map((l) => l.itemId)} currency="CAD" onAdd={(p) => fullCart.add(p, 1)} />}
               <DiscountBox
                 applied={quote?.discount ?? null}
                 value={codeInput}
-                onChange={setCodeInput}
+                onChange={(typed) => {
+                  setCodeInput(typed);
+                  if (refusedForPickup.current) refusedForPickup.current = { code: "" };
+                }}
                 message={codeMessage}
                 note={isOn("checkoutTruth") ? codeLosesFreeShipping(quote, threshold, pickup, price) : null}
                 busy={quoting && !!appliedCode && !quote?.discount}
@@ -1714,6 +1736,7 @@ export default function Checkout() {
                   setCodeMessage("");
                   setCodeOff(null);
                   codeApplied.current = false;
+                  refusedForPickup.current = null;
                   setAppliedCode(code);
                 }}
                 onRemove={() => {
@@ -1727,6 +1750,7 @@ export default function Checkout() {
                 {!!quote?.discountCents && (
                   <Row label={`Discount${quote.discount ? ` (${quote.discount.code})` : ""}`} value={`−${price(quote.discountCents)}`} />
                 )}
+                {freeByCode && <Row label={`Code (${quote!.discount!.code})`} value="Free shipping" />}
                 <Row
                   label={pickup ? "Pickup in Calgary" : `Shipping${chosen ? ` (${optionName(chosen)})` : ""}`}
                   value={totals ? (totals.shippingCents ? price(totals.shippingCents) : "Free") : "—"}

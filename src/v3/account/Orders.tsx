@@ -192,6 +192,12 @@ function OrderDetails({ order: o }: { order: OrderDetail }) {
             <span>−{price(o.discount_cents)}</span>
           </div>
         )}
+        {o.free_shipping_code && (
+          <div className="ui-between">
+            <span>Code ({o.discount_code})</span>
+            <span>Free shipping</span>
+          </div>
+        )}
         <div className="ui-between">
           <span>{pickup ? "Pickup in Calgary" : `Shipping (${o.shipping_method === "express" ? "Express" : "Standard"})`}</span>
           <span>{o.shipping_cents ? price(o.shipping_cents) : "Free"}</span>

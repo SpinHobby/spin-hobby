@@ -49,6 +49,30 @@ function deliveryColumn(overrides: Partial<ConfirmedOrder>) {
   return screen.getByRole("heading", { name: "Delivery" }).parentElement!.textContent;
 }
 
+describe("the confirmation card's totals", () => {
+  afterEach(cleanup);
+  const rows = () => [...document.querySelectorAll(".co-row")].map((r) => [...r.children].map((c) => c.textContent));
+
+  it("names a free-shipping code in words, with no amount off", () => {
+    deliveryColumn({ discountCode: "SHIPFREE", freeShippingCode: true, shippingCents: 0, taxCents: 250, totalCents: 5250 });
+    expect(rows()).toEqual([
+      ["Subtotal", "$50.00 CAD"],
+      ["Code (SHIPFREE)", "Free shipping"],
+      ["Shipping", "Free"],
+      ["Tax", "$2.50 CAD"],
+      ["Total paid", "$52.50 CAD"],
+    ]);
+  });
+
+  it("is as before for a code with money off, and for no code", () => {
+    deliveryColumn({ discountCode: "SPRING10", discountCents: 500 });
+    expect(rows()[1]).toEqual(["Discount (SPRING10)", "−$5.00 CAD"]);
+    cleanup();
+    deliveryColumn({});
+    expect(rows().map((r) => r[0])).toEqual(["Subtotal", "Shipping", "Tax", "Total paid"]);
+  });
+});
+
 describe("the confirmation card's Delivery column", () => {
   afterEach(cleanup);
 
