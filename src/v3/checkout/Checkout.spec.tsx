@@ -1593,6 +1593,76 @@ describe("Checkout, with a free-shipping code", () => {
     await waitFor(() => expect(rows()).toEqual(before));
     screen.getByText("Add $25.00 CAD more for free shipping.");
   });
+
+  const FOR_PICKUP = "That code is for free shipping, and pickup is already free.";
+  const EXPIRED = "That code has expired.";
+  /** As above, with pickup offered: the code is refused there, and everywhere once `expired`. */
+  function shopWithPickup() {
+    const shop = Object.assign(shopWithCode(), { expired: false });
+    shop.settings = { pickupInstructions: "Weekdays 4-7 pm" };
+    const shipped = shop.quote;
+    shop.quote = (asked) => {
+      const pickup = (asked as { delivery?: string }).delivery === "pickup";
+      const refused = asked.discountCode ? (pickup ? FOR_PICKUP : shop.expired ? EXPIRED : null) : null;
+      const plain = refused || pickup ? { ...asked, discountCode: undefined } : asked;
+      if (!pickup) return { ...shipped(plain), discountMessage: refused };
+      const t = totals(plain);
+      return { ...t, shippingCents: 0, totalCents: t.subtotalCents, discountMessage: refused };
+    };
+    return shop;
+  }
+  const choose = async (name: RegExp) => fireEvent.click(await screen.findByRole("radio", { name }));
+  const pickUp = async () => {
+    await choose(/Pick up in Calgary/);
+    await screen.findAllByText(new RegExp(FOR_PICKUP));
+    await waitFor(() => expect(rows()).toContainEqual(["Pickup in Calgary", "Free"]));
+  };
+
+  it("applies the code again, with nothing left said of pickup, when the shopper goes back to shipping", async () => {
+    shopWithPickup();
+    open();
+    await payable();
+    await apply();
+    await pickUp();
+    expect(rows().some(([label]) => label?.startsWith("Code"))).toBe(false);
+
+    await choose(/Ship it to me/);
+    await screen.findByText(/· Free shipping$/);
+    await payable();
+    expect(rows()).toContainEqual(["Code (SHIPFREE)", "Free shipping"]);
+    expect(rows()).toContainEqual(["Shipping (Standard)", "Free"]);
+    expect(document.body.textContent).not.toContain(FOR_PICKUP);
+  });
+
+  it("gives the new reason when the code no longer works once the shopper goes back to shipping", async () => {
+    const shop = shopWithPickup();
+    open();
+    await payable();
+    await apply();
+    await pickUp();
+    shop.expired = true;
+    queryClient.removeQueries({ queryKey: ["cart", "quote"], type: "inactive" });
+    await choose(/Ship it to me/);
+    await screen.findByText(EXPIRED);
+    await payable();
+    expect(rows()).toContainEqual(["Shipping (Standard)", "$8.99 CAD"]);
+    expect(document.body.textContent).not.toContain(FOR_PICKUP);
+  });
+
+  it("doesn't bring back a code the shopper cleared from the box while picking up", async () => {
+    shopWithPickup();
+    open();
+    await payable();
+    await apply();
+    await pickUp();
+    fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "" } });
+    await choose(/Ship it to me/);
+    await waitFor(() => expect(rows()).toContainEqual(["Shipping (Standard)", "$8.99 CAD"]));
+    await payable();
+    await pass(1000);
+    expect(rows().some(([label]) => label?.startsWith("Code"))).toBe(false);
+    expect(document.body.textContent).not.toContain(FOR_PICKUP);
+  });
 });
 
 describe("Checkout, with a discount code for one use per customer", () => {
