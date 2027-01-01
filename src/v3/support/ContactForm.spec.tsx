@@ -70,11 +70,13 @@ describe("the contact form", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getAllByRole("link", { name: "Email us", hidden: true })).toHaveLength(2);
+    expect(screen.getByText(/Email us and we'll get back to you/)).toBeTruthy();
     expect(askHref({ id: "FIG1", name: "Rem" })).toMatch(/^mailto:/);
   });
 
   it("opens with the topic pressed, and keeps the shop's address on the page", () => {
     show();
+    expect(screen.getByText(/Write to us and we'll get back to you/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(topic("Damaged or wrong item"));
     expect(topic("Damaged or wrong item").getAttribute("aria-pressed")).toBe("true");
@@ -149,7 +151,9 @@ describe("the contact form", () => {
 
   it.each([
     [refusal(503, "CONTACT_NOT_SENT"), "couldn't send your message"],
-    [refusal(404, "CONTACT_FORM_OFF"), "couldn't send your message"],
+    [refusal(503, "CONTACT_BUSY"), "Please email us at"],
+    [refusal(404, "CONTACT_FORM_OFF"), "Please email us at"],
+    [refusal(400, "CONTACT_REFUSED"), "Please email us at"],
     [refusal(0), "couldn't send your message"],
     [refusal(429, "RATE_LIMITED"), "Try again in an hour"],
   ])("never says sent when it was not, keeps the text and offers the address (%#)", async (error, words) => {
@@ -158,6 +162,8 @@ describe("the contact form", () => {
     fill();
     press();
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain(words));
+    // "try again" only where trying again can work
+    expect(/try again/i.test(screen.getByRole("status").textContent ?? "")).toBe(words !== "Please email us at");
     expect(within(screen.getByRole("status")).getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
     expect(box(/^How can we help/).value).toBe("Where is my parcel?\n");
     answer = () => Promise.resolve({ success: true });

@@ -977,7 +977,8 @@ export function BuyBox({
         {s !== "out" && noPrice(p) ? (
           <div className="sf-pp__notice">
             <p>
-              <b>No online price yet.</b> Email us and we'll tell you the price and hold it for you.
+              <b>No online price yet.</b> {isOn("contactForm") ? "Write to us" : "Email us"} and we'll tell you the price and hold it for
+              you.
             </p>
             <a className="sf-buy sf-pp__cta sf-center" href={askHref(p)}>
               Ask for the price

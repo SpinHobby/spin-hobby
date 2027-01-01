@@ -29,6 +29,14 @@ const FIELD_OF_CODE: Record<string, Field> = {
   NAME_INVALID: "name",
   MESSAGE_INVALID: "message",
 };
+/** Refusals that another press cannot change today: the message then gives only the shop's email address. */
+const EMAIL_INSTEAD = ["CONTACT_BUSY", "CONTACT_FORM_OFF", "CONTACT_REFUSED"];
+/** What is said, before the email address, when the message was not sent. */
+const NOT_SENT = {
+  failed: "We couldn't send your message. What you wrote is still here. Try again, or email us at ",
+  "too-many": "That's a lot of messages in a short time. What you wrote is still here. Try again in an hour, or email us at ",
+  "email-instead": "We can't take messages here right now. What you wrote is still here. Please email us at ",
+};
 const ERRORS: Record<Field, string> = {
   email: "Enter an email address like name@example.com.",
   orderNumber: "Enter only the number, like 123.",
@@ -82,7 +90,7 @@ export default function ContactForm({
   /** The hidden field that only a program fills in. */
   const [website, setWebsite] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [state, setState] = useState<"idle" | "sending" | "failed" | "too-many" | "sent">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | keyof typeof NOT_SENT>("idle");
   /** Set from the first press until the answer, so a second press sends nothing (the button is only disabled by the next render). */
   const inFlight = useRef(false);
   const openedAt = useRef(0);
@@ -135,9 +143,10 @@ export default function ContactForm({
       onSent();
     } catch (error) {
       const { status, payload } = error as { status?: number; payload?: { code?: string } };
-      const field = FIELD_OF_CODE[payload?.code ?? ""];
+      const code = payload?.code ?? "";
+      const field = FIELD_OF_CODE[code];
       if (field) refuse({ [field]: ERRORS[field] });
-      else setState(status === 429 ? "too-many" : "failed");
+      else setState(EMAIL_INSTEAD.includes(code) ? "email-instead" : status === 429 ? "too-many" : "failed");
     } finally {
       inFlight.current = false;
     }
@@ -183,11 +192,9 @@ export default function ContactForm({
       {/* always here, so a screen reader says each change of it */}
       <p className="sp-contact__result" role="status" aria-live="polite" ref={result} tabIndex={-1}>
         {state === "sent" && <>Thank you. We have your message and will answer at {values.email.trim()}.</>}
-        {(state === "failed" || state === "too-many") && (
+        {state in NOT_SENT && (
           <>
-            {state === "failed"
-              ? "We couldn't send your message. What you wrote is still here. Try again, or email us at "
-              : "That's a lot of messages in a short time. What you wrote is still here. Try again in an hour, or email us at "}
+            {NOT_SENT[state as keyof typeof NOT_SENT]}
             <a href={mailHref}>{SUPPORT_EMAIL}</a>.
           </>
         )}

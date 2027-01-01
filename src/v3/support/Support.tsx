@@ -118,7 +118,9 @@ export default function Support() {
           ← Back to the store
         </Link>
         <h1>Help &amp; support</h1>
-        <p className="sp-lead">Questions about an order, a pre-order or a product? Email us and we'll get back to you.</p>
+        <p className="sp-lead">
+          Questions about an order, a pre-order or a product? {form ? "Write to us" : "Email us"} and we'll get back to you.
+        </p>
 
         <section id="contact" className="sp-card" aria-labelledby="sp-contact" ref={contact} tabIndex={form ? -1 : undefined}>
           <h2 id="sp-contact">Contact us</h2>

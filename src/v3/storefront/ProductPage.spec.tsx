@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
-import { Details, Gallery, Slide } from "./ProductPage";
+import { BuyBox, Details, Gallery, Slide } from "./ProductPage";
 
 const SIDE = 400;
 /** Each test has a photo of its own: what is known about a photo's shape is kept by its address. */
@@ -223,5 +224,39 @@ describe("a photo's alt text", () => {
     expect(screen.queryByAltText("Rem Figure")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Enlarge photo 1" }));
     expect(screen.getByAltText("Rem in a blue dress, <b>boxed</b>, photo 1 of 2")).toBeTruthy();
+  });
+});
+
+describe("an item without an online price", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const show = (form: boolean) => {
+    vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "contactForm" && form);
+    const none = vi.fn();
+    const a = {
+      currency: "CAD" as const,
+      inCart: () => false,
+      wished: () => false,
+      onAdd: none,
+      onNotify: none,
+      onWish: none,
+      onOpen: none,
+    };
+    const p = { ...figure(), priceCents: 0 };
+    render(
+      <MemoryRouter>
+        <BuyBox p={p} a={a} inCartQty={0} cartSubtotal={0} onAddQty={none} onBuyNow={none} onViewCart={none} onToast={none} />
+      </MemoryRouter>,
+    );
+    return screen.getByRole("link", { name: "Ask for the price" }).getAttribute("href");
+  };
+
+  it("says to write when the button opens the contact form", () => {
+    expect(show(true)).toBe("/support?topic=other&product=item-1#contact");
+    expect(screen.getByText(/Write to us and we'll tell you the price/)).toBeTruthy();
+  });
+
+  it("says to email when the button opens the mail app", () => {
+    expect(show(false)).toMatch(/^mailto:/);
+    expect(screen.getByText(/Email us and we'll tell you the price/)).toBeTruthy();
   });
 });
