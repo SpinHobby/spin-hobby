@@ -235,6 +235,10 @@ const FEATURES = {
    *  order status page and products without a price lead to it. The server takes messages only while its own switch is on too
    *  (CONTACT_FORM). On staging for testing, not on the live site until the owner approves the words. */
   contactForm: { local: true, staging: true, production: false },
+  /** The events staff confirm in Admin > Homepage > Events also show to shoppers (the Events page, the home page, About and the page for
+   *  organizers, and the prebuilt pages), with the list in src/v3/events/data.ts as the history. Needs the server that has GET /events. On
+   *  staging for testing, not on the live site until the owner has looked through the events in Admin. */
+  eventsFromAdmin: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */

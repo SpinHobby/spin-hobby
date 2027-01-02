@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card } from "../../components";
 import { api } from "../../lib/api";
 import { isOn } from "../../features";
-import { EVENTS } from "../events/data";
+import { useEvents } from "../events/useEvents";
 import { photo } from "../photo";
 import { PhotoUploader } from "./Merch";
 
@@ -49,6 +49,7 @@ export function BoothPhotosCard({ flash }: { flash: (m: string) => void }) {
   const [photos, setPhotos] = useState<AdminBoothPhoto[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
+  const eventNames = [...new Set(useEvents().events.map((e) => e.name))];
 
   const load = useCallback(async () => {
     try {
@@ -159,8 +160,8 @@ export function BoothPhotosCard({ flash }: { flash: (m: string) => void }) {
         {list.length} of {MAX_PHOTOS}
       </div>
       <datalist id="booth-photo-events">
-        {EVENTS.map((e) => (
-          <option key={e.name} value={e.name} />
+        {eventNames.map((name) => (
+          <option key={name} value={name} />
         ))}
       </datalist>
       {photos && list.length === 0 && (

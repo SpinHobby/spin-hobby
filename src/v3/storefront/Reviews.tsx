@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { dateLabel } from "../format";
 import { useAuth } from "../hooks";
@@ -51,34 +51,63 @@ export function Reviews({ itemId, list }: { itemId: string; list: ReviewList | n
     setSent(false);
   }, [itemId]);
   const summary = list?.summary;
+  // Opening, cancelling and sending each take away the button that was pressed, so each says where focus goes once its change is drawn.
+  const section = useRef<HTMLElement>(null);
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    section.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
+    focusNext.current = null;
+  }, [writing, sent]);
+  const writeButton = (
+    <button
+      type="button"
+      className="sh-btn sh-btn--ghost"
+      data-write-review
+      onClick={() => {
+        focusNext.current = 'input[type="radio"]'; // the first star: its group's name ("Your rating") is read with it
+        setWriting(true);
+      }}
+    >
+      Write a review
+    </button>
+  );
+  const form = (
+    <ReviewForm
+      itemId={itemId}
+      onCancel={() => {
+        focusNext.current = "[data-write-review]";
+        setWriting(false);
+      }}
+      onSent={() => {
+        focusNext.current = "[data-focus-start]";
+        setWriting(false);
+        setSent(true);
+      }}
+    />
+  );
+  const thanks = (
+    <p className="sf-reviews__note" role="status" tabIndex={-1} data-focus-start="">
+      Thanks! Your review shows here once we've read it, usually within a day.
+    </p>
+  );
 
   // Most products are one of a kind, so most never get a review of their own: without any, the page shows no empty "Reviews"
   // block, only a one-line invite for a buyer to write one. The id stays because review-request emails link to #reviews.
   if (!list || !summary || summary.count === 0 || summary.average == null) {
     return (
-      <section className="sf-reviews sf-reviews--none" id="reviews" aria-label={list ? "Reviews" : undefined}>
+      <section ref={section} className="sf-reviews sf-reviews--none" id="reviews" aria-label={list ? "Reviews" : undefined}>
         {list === null ? null : sent ? (
-          <p className="sf-reviews__note" role="status">
-            Thanks! Your review shows here once we've read it, usually within a day.
-          </p>
+          thanks
         ) : writing ? (
           <>
             <h2 className="sh-display sf-reviews__write-title">Write a review</h2>
-            <ReviewForm
-              itemId={itemId}
-              onCancel={() => setWriting(false)}
-              onSent={() => {
-                setWriting(false);
-                setSent(true);
-              }}
-            />
+            {form}
           </>
         ) : (
           <div className="sf-reviews__invite">
             <p>Bought this one? Tell other collectors what you think.</p>
-            <button type="button" className="sh-btn sh-btn--ghost" onClick={() => setWriting(true)}>
-              Write a review
-            </button>
+            {writeButton}
           </div>
         )}
       </section>
@@ -86,33 +115,16 @@ export function Reviews({ itemId, list }: { itemId: string; list: ReviewList | n
   }
 
   return (
-    <section className="sf-reviews" id="reviews" aria-labelledby="reviews-title">
+    <section ref={section} className="sf-reviews" id="reviews" aria-labelledby="reviews-title">
       <div className="sf-section-head">
         <h2 id="reviews-title" className="sh-display">
           Reviews
         </h2>
-        {!writing && !sent && (
-          <button type="button" className="sh-btn sh-btn--ghost" onClick={() => setWriting(true)}>
-            Write a review
-          </button>
-        )}
+        {!writing && !sent && writeButton}
       </div>
 
-      {sent && (
-        <p className="sf-reviews__note" role="status">
-          Thanks! Your review shows here once we've read it, usually within a day.
-        </p>
-      )}
-      {writing && (
-        <ReviewForm
-          itemId={itemId}
-          onCancel={() => setWriting(false)}
-          onSent={() => {
-            setWriting(false);
-            setSent(true);
-          }}
-        />
-      )}
+      {sent && thanks}
+      {writing && form}
 
       <div className="sf-reviews__body">
         <div className="sf-reviews__summary">

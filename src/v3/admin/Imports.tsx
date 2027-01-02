@@ -583,7 +583,9 @@ function FullDraftCard({
   const errors: Record<string, string> = {};
   if (!title.trim()) errors.title = "Required";
   if (!price || !Number.isFinite(cents) || cents <= 0) errors.price = "Enter a price";
-  if (stockNum !== null && (!Number.isInteger(stockNum) || stockNum < 0)) errors.stock = "Whole number";
+  // never sent empty: to the shop that means "not counted", so always available
+  if (stockNum === null) errors.stock = "Type how many you have";
+  else if (!Number.isInteger(stockNum) || stockNum < 0) errors.stock = "Whole number";
   if (!currentPicks.some((p) => p.square && p.website)) errors.photos = "Pick at least one photo for the website";
 
   // adding takes 15-60 seconds (the photos are saved, the product is made in Square, its stock checked) in one request that says nothing until

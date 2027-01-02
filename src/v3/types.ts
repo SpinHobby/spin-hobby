@@ -63,6 +63,8 @@ export interface Product {
   replacedBy?: string | null;
   description?: string | null;
   alertsWaiting?: number;
+  /** Hand-entered products: units of paid pre-orders still to be sent, which the shop keeps back from the count. */
+  reservedPreorders?: number;
   // Admin catalog list (/admin/catalog) only.
   state?: AdminState;
   manufacturer?: string | null;
@@ -170,6 +172,9 @@ export interface HeroSlide {
 export interface StoreEvent {
   id: string;
   name: string;
+  /** Where it is held, and its own website (https); both absent until saved, and from a shop older than them. */
+  venue?: string | null;
+  link?: string | null;
   city: string | null;
   start_date: string | null;
   end_date: string | null;

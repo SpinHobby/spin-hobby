@@ -1,0 +1,5 @@
+// The short wait for the events from Admin (useEvents.ts): what moves when they arrive, and everything after it, keeps its place unseen.
+.ev-wait,
+.ev-wait ~ * {
+  visibility: hidden;
+}

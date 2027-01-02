@@ -1,9 +1,10 @@
-import { POSTAL_RE } from "./regions";
+import { POSTAL_RE, STATES } from "./regions";
+import { statesOfZip } from "./zipStates";
 
 /**
- * Does a Canadian postal code belong to the province chosen? Tax follows the address, so the server refuses an order whose postal
+ * Does a postal code belong to the province or state chosen? Tax follows the address, so the server refuses an order whose postal
  * code and province disagree (spin-hobby-server, checkout-address.ts); this tells the shopper as they type, before they get there.
- * Canada Post's first letters; X is shared by the Northwest Territories and Nunavut.
+ * Canada Post's first letters (US ZIP codes: ./zipStates.ts); X is shared by the Northwest Territories and Nunavut.
  */
 const SERVED: Record<string, string[]> = {
   A: ["NL"],
@@ -43,8 +44,20 @@ const NAME: Record<string, string> = {
   YT: "Yukon",
 };
 
+const stateName = (code: string) => (code === "DC" ? "the District of Columbia" : (STATES.find(([c]) => c === code)?.[1] ?? code));
+
+/** As below, for a US ZIP code. Nothing is said while no state is chosen, or of a ZIP code whose state isn't known. */
+function zipMismatch(zip: string, state: string) {
+  const states = state ? statesOfZip(zip) : undefined;
+  if (!states || states.includes(state)) return undefined;
+  return {
+    field: "Not in this state",
+    message: `${zip.slice(0, 5)} is in ${states.map(stateName).join(" or ")}, but the state chosen is ${stateName(state)}. Change the state, or check the ZIP code.`,
+  };
+}
+
 /**
- * What is wrong when a complete Canadian postal code doesn't belong to the province chosen: a short label for the field and a plain
+ * What is wrong when a complete postal code doesn't belong to the province or state chosen: a short label for the field and a plain
  * sentence for under it. Undefined when it does (or isn't complete yet).
  */
 export function regionMismatch(a: {
@@ -53,7 +66,8 @@ export function regionMismatch(a: {
   postalCode: string;
 }): { field: string; message: string } | undefined {
   const typed = a.postalCode.trim().toUpperCase();
-  if (a.country !== "CA" || !POSTAL_RE.CA.test(typed)) return undefined;
+  if (!POSTAL_RE[a.country].test(typed)) return undefined;
+  if (a.country === "US") return zipMismatch(typed, a.province);
   const bare = typed.replace(/[\s-]+/g, "");
   const postal = `${bare.slice(0, 3)} ${bare.slice(-3)}`; // as Canada Post writes it, however it was typed
   const letter = bare.charAt(0);

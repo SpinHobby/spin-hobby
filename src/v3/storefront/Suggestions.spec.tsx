@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { queryClient } from "../../lib/query";
 import type { Product } from "../types";
-import { FollowBox } from "./Suggestions";
+import { FollowBox, PreorderDigestBox } from "./Suggestions";
 
 vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import("../../lib/api")>()), api: vi.fn() }));
 
@@ -141,5 +141,62 @@ describe("FollowBox", () => {
     const { container } = show({ ...FIGURE, series: null, manufacturer: null, character: null });
     await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("an error in the email forms", () => {
+  const refuse = (message: string, status: number) =>
+    vi
+      .mocked(api)
+      .mockImplementation(((_path: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Promise.reject(Object.assign(new Error(message), { status }))
+          : Promise.resolve({ enabled: false })) as typeof api);
+  const email = () => screen.getByRole("textbox", { name: "Your email" });
+  const digest = () => render(<PreorderDigestBox email="fan@example.com" />);
+
+  it.each([
+    ["the product page's box", show],
+    ["the pre-order news box", digest],
+  ])("is announced and tied to the email box in %s", async (_, open) => {
+    refuse("Too many requests.", 429);
+    open();
+    expect(email().hasAttribute("aria-describedby")).toBe(false);
+    save();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Too many requests.");
+    expect(email().getAttribute("aria-describedby")).toBe(alert.id);
+    expect(email().hasAttribute("aria-invalid")).toBe(false);
+
+    await screen.findByRole("button", { name: "Email me" });
+    refuse("Enter a valid email address.", 400);
+    save();
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Enter a valid email address."));
+    expect(email().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("is tied to the tick boxes when nothing is ticked", async () => {
+    refuse("", 500);
+    show();
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    save();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Tick at least one.");
+    expect(screen.getByRole("group").getAttribute("aria-describedby")).toBe(alert.id);
+    expect(email().hasAttribute("aria-describedby")).toBe(false);
+    expect(email().hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("is a new alert each time the form is sent with nothing ticked, so it is read out again", () => {
+    refuse("", 500);
+    show();
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    save();
+    const first = screen.getByRole("alert");
+    save();
+    const second = screen.getByRole("alert");
+    expect(second === first).toBe(false);
+    expect(second.textContent).toBe("Tick at least one.");
+    expect(screen.getByRole("group").getAttribute("aria-describedby")).toBe(second.id);
   });
 });

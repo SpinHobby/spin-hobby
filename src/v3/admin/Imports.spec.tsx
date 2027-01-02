@@ -82,6 +82,25 @@ describe("a draft's price", () => {
   });
 });
 
+describe("a draft's stock", () => {
+  it("is asked for when the box is empty, never added as unlimited; 0 is a number", async () => {
+    await openDraft(TAGGED);
+    const stock = screen.getByLabelText(/^In stock/);
+    const added = () =>
+      vi
+        .mocked(api)
+        .mock.calls.filter(([path]) => path === "/admin/imports/draft-1/add")
+        .map(([, init]) => (JSON.parse(String(init?.body)) as { stockCount: number | null }).stockCount);
+    fireEvent.change(stock, { target: { value: " " } });
+    pressAdd();
+    expect(added()).toEqual([]);
+    expect(screen.getByText("Type how many you have")).toBeTruthy();
+    fireEvent.change(stock, { target: { value: "0" } });
+    pressAdd();
+    await waitFor(() => expect(added()).toEqual([0]));
+  });
+});
+
 describe("a draft's conditions", () => {
   const flag = (on: boolean) => vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "productCondition" && on);
   const item = () => screen.queryByLabelText(/^Condition/) as HTMLSelectElement | null;

@@ -4,6 +4,7 @@ import "./organizers.scss";
 import { Dialog } from "../../components/overlays/Dialog";
 import { shortName } from "../../components/shop/productName";
 import { eventDateLabel } from "../events/dates";
+import { useEvents } from "../events/useEvents";
 import { DISCORD_URL, INSTAGRAM_URL, SUPPORT_EMAIL } from "../links";
 import { MASCOTS } from "../mascots";
 import { monthLabel } from "../format";
@@ -197,7 +198,8 @@ export default function Organizers() {
       "Spin Hobby is a Calgary shop for authentic, officially licensed anime goods. See our range by product type, the events we have attended and how to reach us.",
     path: pathname,
   });
-  const year = yearEvents();
+  const { events, waiting } = useEvents({ wait: true });
+  const year = yearEvents(events);
   const { tiles, loading, sold: soldCount } = useRange();
   const { buyable, preorders } = useHomeFacts();
   const sold = useSoldPieces();
@@ -248,7 +250,7 @@ export default function Organizers() {
                   ))}
             </ul>
           )}
-          <div className="org-band__stats">
+          <div className={`org-band__stats ${waiting ? "ev-wait" : ""}`}>
             <dl className="org-facts">
               {year && year.done.events > 0 && (
                 <Fact value={year.done.events} one={`event attended in ${year.year}`} many={`events attended in ${year.year}`} />
@@ -311,7 +313,7 @@ export default function Organizers() {
       {booth.length > 0 && <Booth photos={booth} />}
 
       {year && (
-        <section className="org-sec org-sec--tint" aria-labelledby="org-events">
+        <section className={`org-sec org-sec--tint ${waiting ? "ev-wait" : ""}`} aria-labelledby="org-events">
           <div className="org-in">
             <h2 id="org-events" className="org-h2">
               Where we have been

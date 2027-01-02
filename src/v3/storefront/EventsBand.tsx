@@ -30,9 +30,7 @@ export function EventsBand({ past, when, next }: { past: number; when: string; n
         <p className="sf-meet__next">
           <span className="sf-meet__tag">Next event</span>
           <b>{next.name}</b>
-          <span>
-            {eventDateLabel(next.start, next.end)} · {next.city}
-          </span>
+          <span>{[eventDateLabel(next.start, next.end), next.city].filter(Boolean).join(" · ")}</span>
         </p>
       )}
       {photos.length > 0 && (

@@ -14,6 +14,7 @@ import {
   TextField,
   type Column,
 } from "../../components";
+import { dollarsToCents } from "./dollars";
 import type { Ctx } from "./Screens";
 import { shopDay, shopDayEndIso, shopDayStartIso } from "./shopTime";
 
@@ -195,12 +196,18 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const n = Number(value);
     const freeShipping = kind === "shipping";
-    if (!code.trim() || !(freeShipping || n > 0)) {
+    if (!code.trim() || !(freeShipping || value)) {
       setError(freeShipping ? "Enter a code." : "Enter a code and how much it takes off.");
       return;
     }
+    // neither can be changed once the code is made, so a mistyped one is never guessed at
+    const takesOff = kind === "percent" ? (/^\d+$/.test(value) ? Number(value) : null) : dollarsToCents(value);
+    if (kind === "percent" && (takesOff === null || takesOff < 1 || takesOff > 100))
+      return setError("The percentage must be a whole number from 1 to 100.");
+    if (kind === "amount" && !takesOff) return setError("Enter how much it takes off as an amount such as 5.00.");
+    const minSubtotalCents = min ? dollarsToCents(min) : 0;
+    if (minSubtotalCents === null) return setError("Enter the minimum as an amount such as 50.00, or leave it empty.");
     setSaving(true);
     try {
       const r = await api<{ code: DiscountCode }>("/admin/discounts", {
@@ -208,8 +215,8 @@ function NewCode({ onMade }: { onMade: (c: DiscountCode) => void }) {
         body: JSON.stringify({
           code: code.trim(),
           kind,
-          ...(freeShipping ? {} : { value: kind === "percent" ? Math.round(n) : Math.round(n * 100) }),
-          minSubtotalCents: min ? Math.round(Number(min) * 100) : 0,
+          ...(freeShipping ? {} : { value: takesOff }),
+          minSubtotalCents,
           startsAt: shopDayStartIso(starts),
           endsAt: shopDayEndIso(ends),
           maxUses: maxUses ? Number(maxUses) : null,

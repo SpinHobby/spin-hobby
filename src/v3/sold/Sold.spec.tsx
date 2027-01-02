@@ -92,6 +92,53 @@ describe("the sold pieces page", () => {
   });
 });
 
+describe("sold pieces that could not be read", () => {
+  /** The page while every request `fails` picks is refused. */
+  function openFailing(fails: (path: string) => boolean) {
+    vi.mocked(api).mockImplementation(((path: string) =>
+      fails(path)
+        ? Promise.reject(new Error("The server is busy."))
+        : Promise.resolve({ items: /q=hololive|group=figures/.test(path) ? PIECES : [] })) as typeof api);
+    vi.spyOn(features, "isOn").mockReturnValue(false);
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/sold"]}>
+          <Sold />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+  const answerAgain = () =>
+    vi
+      .mocked(api)
+      .mockImplementation(((path: string) =>
+        Promise.resolve({ items: /q=hololive|group=figures/.test(path) ? PIECES : [] })) as typeof api);
+
+  it("says so under the group's own heading, with a way to try again, and the other groups show theirs", async () => {
+    openFailing((path) => path.includes("q=hololive"));
+    const group = within(await screen.findByRole("region", { name: "Hololive and VTubers" }));
+    expect((await group.findByRole("status")).textContent).toBe("These pieces couldn't be loaded.");
+    await within(screen.getByRole("region", { name: "Figures" })).findAllByRole("link");
+    answerAgain();
+    fireEvent.click(group.getByRole("button", { name: "Try again: Hololive and VTubers" }));
+    expect(await group.findAllByRole("link")).toHaveLength(PIECES.length);
+    expect(group.queryByRole("status")).toBeNull();
+  });
+
+  it("says it once when no group could be read, and tries them all again", async () => {
+    const { container } = openFailing((path) => path.startsWith("/products?"));
+    const button = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["The sold pieces couldn't be loaded."]);
+    expect(container.querySelectorAll(".sold-item--wait")).toHaveLength(0);
+    vi.mocked(api).mockClear();
+    answerAgain();
+    fireEvent.click(button);
+    await within(await screen.findByRole("region", { name: "Hololive and VTubers" })).findAllByRole("link");
+    expect(vi.mocked(api).mock.calls.filter(([path]) => path.startsWith("/products?"))).toHaveLength(8);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
 describe("booth photos on the sold pieces page", () => {
   const booth = (id: string, caption: string | null, eventName: string | null) => ({
     id,
