@@ -133,3 +133,37 @@ test("a fresh link to /#events lands on the events block", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   await expect(title).toBeInViewport();
 });
+
+test("a link to /#events keeps its place when the rows above it arrive late", async ({ page }) => {
+  let arrive = () => {};
+  const held = new Promise<void>((done) => (arrive = done));
+  // the home page's rows come only once the events block has been on screen, still, for a while
+  await page.route("**/homepage", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/#events");
+  const title = page.locator("#events-title");
+  await expect(title).toBeInViewport();
+  const waiting = page.locator(".sf-home-wait");
+  await expect(waiting).toBeAttached();
+  // longer than the page keeps hold of a place when nothing changes (QUIET in placeHold.ts): the slow answer is what is tested here
+  await title.evaluate(
+    (el) =>
+      new Promise<void>((done) => {
+        let top = NaN;
+        let since = 0;
+        const look = (now: number) => {
+          const is = el.getBoundingClientRect().top;
+          if (is !== top) [top, since] = [is, now];
+          if (now - since > 2000) done();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+  arrive();
+  await expect(waiting).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  await expect(title).toBeInViewport();
+});

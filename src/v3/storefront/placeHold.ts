@@ -21,8 +21,9 @@ export interface Place {
 }
 
 /**
- * Let go once the page has not changed (no move, no new height, nothing still loading) for this long, in ms; never hold a place longer than LONGEST once it is
- * on the page, and stop looking for one that has not come after FIND (a slow phone may take seconds to bring the rows).
+ * Let go once the page has not changed (no move, no new height, nothing still loading) for this long, in ms; never hold a place longer
+ * than LONGEST once it is on the page, and stop looking for one that has not come after FIND (a slow phone may take seconds to bring the
+ * rows).
  */
 const QUIET = 1200;
 const LONGEST = 8000;
