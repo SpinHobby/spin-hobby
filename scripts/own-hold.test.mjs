@@ -13,12 +13,14 @@ globalThis.sessionStorage = storage(store); // the tab's own
 const browser = new Map();
 globalThis.localStorage = storage(browser); // every tab's
 const {
+  addKeptToken,
   alreadyTaken,
   chargedHere,
   forgetHold,
   holdAccount,
   holdProof,
   keepHold,
+  keptTokens,
   letGo,
   markChecked,
   markTaken,
@@ -314,4 +316,20 @@ test("anything that isn't a token is never kept or sent", () => {
   assert.equal(holdProof(), null);
   store.set("spin.checkoutHold", "tampered value");
   assert.equal(holdProof(), null);
+});
+
+test("the tokens of items kept for the shopper go with every quote and checkout, newest first, and outlive the checkout", () => {
+  const kept = (n) => String(n).padStart(43, "k");
+  assert.equal(withHold({ a: 1 }, null), '{"a":1}');
+  addKeptToken("not a token");
+  assert.deepEqual(keptTokens(), []);
+  addKeptToken(kept(1));
+  addKeptToken(kept(2));
+  addKeptToken(kept(1));
+  assert.deepEqual(JSON.parse(withHold({ a: 1 }, TOKEN)), { a: 1, holdToken: TOKEN, itemHolds: [kept(1), kept(2)] });
+  forgetHold();
+  assert.deepEqual(JSON.parse(withHold('{"a":1}', null)), { a: 1, itemHolds: [kept(1), kept(2)] });
+  for (let n = 3; n < 20; n++) addKeptToken(kept(n));
+  assert.equal(keptTokens().length, 10);
+  store.clear();
 });

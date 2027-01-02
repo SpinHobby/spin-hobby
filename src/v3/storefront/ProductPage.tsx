@@ -29,6 +29,7 @@ import { DrawnCheck } from "../../components/shop/ProductCards";
 import { pageHeading } from "../../components/shop/productName";
 import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
+import { shopWhen } from "../../shopTime";
 import { conditionRows, showsActualBox } from "../productConditions";
 import { SHOP_TRANSIT } from "../shopTransit";
 import { freeShippingLabel, offersFreeShipping } from "../storeConfig";
@@ -60,6 +61,7 @@ import { ReachRow } from "./ReachRow";
 import { ShippingEstimate } from "./ShippingEstimate";
 import { TrustLine } from "./TrustLine";
 import { ProductHeading } from "./ProductHeading";
+import { useKeptItem } from "./keptItem";
 import { Lightbox } from "./Lightbox";
 import { rememberViewed } from "./recentData";
 import { RatingLine, Reviews } from "./Reviews";
@@ -202,11 +204,13 @@ export function ProductPage({
   // before shows its saved answer at once and is still asked for again (data.ts productQuery): stock and price must be current.
   const loaded = useQuery(productQuery(id));
   const fromCard = sameId(initial, id) ? initial : null;
-  // the API leaves `model` out when a model is hidden or removed, so the fresh answer's model (or none) always wins
-  const p = useMemo<Product | null>(
-    () => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data, model: loaded.data.model } : fromCard),
+  // the API leaves `model` out when a model is hidden or removed, and `kept` when nothing is, so the fresh answer's (or none) always wins
+  const asSold = useMemo<Product | null>(
+    () => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data, model: loaded.data.model, kept: loaded.data.kept } : fromCard),
     [fromCard, loaded.data],
   );
+  // the piece the shop keeps for this very shopper is on sale to them (keptItem.ts)
+  const { product: p, until: keptUntil, asking } = useKeptItem(asSold);
   const failed = loaded.isError && !loaded.data;
   // only "not found" means the product isn't there; any other failure (the server busy or out of reach) says nothing about it
   const gone = failed && (loaded.error as { status?: number }).status === 404;
@@ -298,7 +302,8 @@ export function ProductPage({
       </div>
     );
   }
-  if (!p) return <ProductSkeleton />;
+  // never "sold out" for a moment to the shopper it is kept for
+  if (!p || (asking && p.kept)) return <ProductSkeleton />;
 
   const crumbs =
     p.categoryId && tree.byId.has(p.categoryId)
@@ -343,6 +348,7 @@ export function ProductPage({
           onToast={onToast}
           onCategory={p.categoryId && tree.byId.has(p.categoryId) ? () => onCategory(p.categoryId!) : undefined}
           reviews={reviews?.summary}
+          keptUntil={keptUntil}
         />
       </div>
 
@@ -701,6 +707,7 @@ export function BuyBox({
   onToast,
   onCategory,
   reviews,
+  keptUntil = null,
 }: {
   p: Product;
   a: CardActions;
@@ -712,6 +719,8 @@ export function BuyBox({
   onToast: (message: ToastInput) => void;
   onCategory?: () => void;
   reviews?: ReviewSummary;
+  /** Until when the shop keeps one for this shopper, who asked for it. */
+  keptUntil?: string | null;
 }) {
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
@@ -794,8 +803,10 @@ export function BuyBox({
   }, [hold, room]);
   const wished = a.wished(p);
   // the stock line under the price (and in the phone buy bar)
-  const stockText =
-    isOn("trustLine") && (s === "in" || s === "low")
+  const keptForOther = isOn("foundItemHolds") && !!p.kept;
+  const stockText = keptForOther
+    ? "Not available right now"
+    : isOn("trustLine") && (s === "in" || s === "low")
       ? p.stockCount === 1
         ? "Single piece"
         : p.stockCount
@@ -1001,6 +1012,15 @@ export function BuyBox({
         </div>
       )}
 
+      {keptUntil && s !== "out" && (
+        <div className="sf-pp__notice" role="status">
+          <p>
+            <b>Kept for you until {shopWhen(keptUntil)}.</b> You asked us to find this one. Check out in this tab before then. If you come
+            back later, open the link in our email again.
+          </p>
+        </div>
+      )}
+
       <div ref={buyRef}>
         {s !== "out" && noPrice(p) ? (
           <div className="sf-pp__notice">
@@ -1014,7 +1034,15 @@ export function BuyBox({
         ) : s === "out" ? (
           <div className="sf-pp__notice">
             <p>
-              <b>Sold out.</b> Get an email the moment it's restocked.
+              {keptForOther ? (
+                <>
+                  <b>Kept for a shopper who asked for it.</b> Get an email if it comes back.
+                </>
+              ) : (
+                <>
+                  <b>Sold out.</b> Get an email the moment it's restocked.
+                </>
+              )}
             </p>
             <button type="button" className="sf-buy sf-pp__cta" onClick={() => a.onNotify(p)}>
               Notify me when it's back

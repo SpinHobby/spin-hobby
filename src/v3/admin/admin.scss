@@ -4817,6 +4817,37 @@
   flex-direction: column;
   gap: 6px;
 }
+.ad-request__keep {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 14px;
+  p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+.ad-request__holds {
+  list-style: none;
+  margin: 0;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    font-size: 13.5px;
+    > span {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+.ad-request__broken {
+  color: var(--red);
+}
 .ad-request__picked {
   display: flex;
   align-items: baseline;
