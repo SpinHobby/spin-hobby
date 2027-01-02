@@ -1214,7 +1214,9 @@ export function Details({ p, currency }: { p: Product; currency: Currency }) {
         {p.description ? (
           <p>{p.description}</p>
         ) : (
-          <p className="sf-muted">No description yet. Email us if you'd like more photos or details.</p>
+          <p className="sf-muted">
+            No description yet. {isOn("contactForm") ? "Write to us" : "Email us"} if you'd like more photos or details.
+          </p>
         )}
       </div>
       <dl className="sf-pp__specs">

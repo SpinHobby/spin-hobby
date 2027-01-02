@@ -263,6 +263,18 @@ describe("an item without an online price", () => {
   });
 });
 
+describe("an item without a description", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it.each([
+    [true, "Write to us"],
+    [false, "Email us"],
+  ])("with the contact form %s, says: %s", (form, words) => {
+    vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "contactForm" && form);
+    render(<Details p={figure()} currency="CAD" />);
+    expect(screen.getByText(/^No description yet/).textContent).toBe(`No description yet. ${words} if you'd like more photos or details.`);
+  });
+});
+
 describe("keyboard focus after Add to cart", () => {
   function Page({ stockCount }: { stockCount: number }) {
     const [inCart, setInCart] = useState(0);
