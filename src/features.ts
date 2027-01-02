@@ -239,6 +239,10 @@ const FEATURES = {
    *  organizers, and the prebuilt pages), with the list in src/v3/events/data.ts as the history. Needs the server that has GET /events. On
    *  staging for testing, not on the live site until the owner has looked through the events in Admin. */
   eventsFromAdmin: { local: true, staging: true, production: false },
+  /** A found item kept for the shopper who asked for it: "Keep one for" when staff answer a request (Admin > Requests), the emailed link that
+   *  lets only that shopper buy it, and "Kept for you until" on its product page. Needs the server that has POST /cart/kept, with its own
+   *  switch on too (ITEM_HOLDS). On staging for testing, not on the live site until the owner says. */
+  foundItemHolds: { local: true, staging: true, production: false },
 } satisfies Record<string, Record<Environment, boolean>>;
 
 /** Whether a feature is on where this copy of the site is running. */
