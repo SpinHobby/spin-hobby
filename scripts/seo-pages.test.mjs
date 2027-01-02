@@ -1,7 +1,8 @@
 // Tests for what the prebuilt product pages (scripts/generate-seo.mjs) tell search engines, against the app's own sources.
 // Run with `npm run test:seo`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,13 +85,14 @@ test("index.html names <title> exactly once, so the prebuilt pages keep their sc
 
 /** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader.
  *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. `config` is the shop's settings (none: the API does
- *  not say). */
-async function buildSite(t, { products, categories = [], appEnv = "", config }) {
+ *  not say). `files` are more of the app's sources the build reads from its folder; `more` are more answers of the API. */
+async function buildSite(t, { products, categories = [], appEnv = "", config, files = [], more = {} }) {
   const answers = {
     "/products/feed": { items: products },
     "/products": { items: products },
     "/homepage": { categories },
     ...(config ? { "/checkout/config": config } : {}),
+    ...more,
   };
   const api = createServer((req, res) => {
     const answer = answers[req.url.split("?")[0]];
@@ -98,16 +100,19 @@ async function buildSite(t, { products, categories = [], appEnv = "", config }) 
   });
   await new Promise((done) => api.listen(0, "127.0.0.1", done));
   const folder = mkdtempSync(join(tmpdir(), "seo-pages-"));
-  t.after(() => {
+  t.after(async () => {
     api.close();
-    // on Windows a file just written can still be held for a moment (a virus scan)
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Windows can hold a just-written file for a moment (a virus scan, say), so try again instead of failing the test.
+    // Not rmSync: there, Node 24 on Windows gives up at once on "permission denied" whatever maxRetries says.
+    await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   mkdirSync(join(folder, "dist"));
   mkdirSync(join(folder, "src/seo"), { recursive: true });
+  mkdirSync(join(folder, "src/v3/events"), { recursive: true });
   for (const [from, to] of [
     ["../index.html", "dist/index.html"],
     ["../src/seo/sections.json", "src/seo/sections.json"],
+    ...files.map((file) => [`../${file}`, file]),
   ])
     writeFileSync(join(folder, to), readFileSync(new URL(from, import.meta.url)));
   const build = spawn(process.execPath, [fileURLToPath(new URL("./generate-seo.mjs", import.meta.url))], {
@@ -281,3 +286,31 @@ for (const { site, appEnv, on, address } of [
     assert.ok(app.includes(`title: "${title}"`));
     assert.ok(app.includes(`"${description}"`));
   });
+
+// Flag "eventsFromAdmin", read from src/features.ts like the one above.
+const eventsFlag = /eventsFromAdmin: \{ local: \w+, staging: (\w+), production: (\w+) \}/.exec(
+  readFileSync(new URL("../src/features.ts", import.meta.url), "utf8"),
+);
+const EVENT_FILES = ["src/v3/events/data.ts", "src/v3/events/dates.ts", "src/shopTime.js"];
+const CON = { name: "<b>New & Con</b>", venue: 'The "Hall"', city: "Calgary, AB", start: "2999-05-01", end: null, link: null };
+for (const { site, appEnv, on } of [
+  { site: "staging", appEnv: "staging", on: eventsFlag[1] === "true" },
+  { site: "live", appEnv: "", on: eventsFlag[2] === "true" },
+])
+  test(`${site} site, eventsFromAdmin ${on ? "on" : "off"}: the events page has the events from Admin, escaped, only while on`, async (t) => {
+    const page = await buildSite(t, {
+      products: [product],
+      appEnv,
+      files: EVENT_FILES,
+      more: { "/events": { success: true, events: [CON] } },
+    });
+    const row = "<li><strong>&lt;b&gt;New &amp; Con&lt;/b&gt;</strong> — May 1, 2999 · The &quot;Hall&quot; · Calgary, AB</li>";
+    for (const path of ["/events", "/about"]) assert.equal(page.html(path).includes(row), on, path);
+    assert.ok(!page.html("/events").includes("<b>New"));
+    assert.ok(page.html("/events").includes("<strong>Calgary Expo</strong>")); // the history stays
+  });
+
+test("an API without /events still builds, with the list in the code", async (t) => {
+  const page = await buildSite(t, { products: [product], appEnv: "staging", files: EVENT_FILES });
+  assert.ok(page.html("/events").includes("<strong>Calgary Expo</strong>"));
+});

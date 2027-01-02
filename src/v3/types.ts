@@ -172,6 +172,9 @@ export interface HeroSlide {
 export interface StoreEvent {
   id: string;
   name: string;
+  /** Where it is held, and its own website (https); both absent until saved, and from a shop older than them. */
+  venue?: string | null;
+  link?: string | null;
   city: string | null;
   start_date: string | null;
   end_date: string | null;

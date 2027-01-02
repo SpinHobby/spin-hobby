@@ -46,6 +46,7 @@ import {
   EMPTY_FILTERS,
   filterQuery,
   filtersFromShortcut,
+  shortcutProductId,
   addedLabel,
   loadPrefs,
   PAGE_SIZES,
@@ -83,6 +84,7 @@ import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
 import { useSavedForm } from "./mergeSaved";
 import { SettingsNotLoaded } from "./SettingsNotLoaded";
+import { PolicyReports } from "./PolicyReports";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -508,7 +510,7 @@ export function ProductsScreen({ ctx }: { ctx: Ctx }) {
   const [sort, setSort] = useState<Sort>(prefs.sort);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(prefs.pageSize);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => shortcutProductId(ctx.productFilter));
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set()); // kept across pages and filter changes
   const [bulkTarget, setBulkTarget] = useState("");
@@ -2704,7 +2706,11 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
               A courier prices by weight and box size. Each product uses its own size if set, else its category's (Admin &gt; Categories),
               else this default. Several items are stacked in one box.
             </p>
-            <PackedSizeCounts />
+            <PackedSizeCounts
+              onCategorySized={(id, size) =>
+                ctx.setData((d) => ({ ...d, categories: d.categories.map((c) => (c.id === id ? { ...c, ...size } : c)) }))
+              }
+            />
           </section>
           <section className="ad-card ad-pad">
             <div className="ad-h3">Storefront</div>
@@ -2759,6 +2765,7 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
           )}
         </div>
       </div>
+      {ctx.isOwner && <PolicyReports />}
     </>
   );
 }

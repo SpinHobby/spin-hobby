@@ -17,7 +17,7 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe("packed sizes in Settings", () => {
-  it("shows the three counts and opens the products with only the default", async () => {
+  it("shows the three counts, and from an older API the products with only the default as a plain list", async () => {
     vi.mocked(api).mockResolvedValue({
       total: 6,
       counts: { product: 1, category: 3, shop: 2 },
@@ -27,10 +27,12 @@ describe("packed sizes in Settings", () => {
       ],
     });
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "See products without a size" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fill in missing sizes" }));
     const dialog = screen.getByRole("dialog", { name: "Products without a packed size · 2" });
     within(dialog).getByText("Can Badge Set");
     within(dialog).getByText("No category");
+    within(dialog).getByText(/can't save many sizes at once yet/);
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
     screen.getByText("Of 6 products shoppers can see.");
   });
 

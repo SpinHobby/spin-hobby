@@ -1,13 +1,15 @@
-// The conventions and community events Spin Hobby attends. A fixed list for now: edit it here and redeploy.
-// Keep it in date order. Dates are YYYY-MM-DD; `end` is omitted for one-day events.
+// The conventions and community events Spin Hobby attends. New ones are added in Admin > Homepage > Events (flag "eventsFromAdmin"; see
+// useEvents.ts); this list stays as the history, and is what shoppers see when the shop cannot be asked. Keep it in date order. Dates are YYYY-MM-DD; `end` is omitted for one-day events.
 
 export interface EventInfo {
   name: string;
   venue?: string;
+  /** "" when staff have not typed one. */
   city: string;
   start: string;
   end?: string;
-  link: string;
+  /** The event's own website; one from Admin may have none. */
+  link?: string;
 }
 
 export const EVENTS: EventInfo[] = [
@@ -136,3 +138,36 @@ export const EVENTS: EventInfo[] = [
     link: "https://www.instagram.com/rakkucon/",
   },
 ];
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/** The events in the API's answer to GET /events. Anything that is not an event with a name and a day is left out. */
+export function eventsFromApi(body: unknown): EventInfo[] {
+  const list = (body as { events?: unknown } | null)?.events;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((raw: Record<string, unknown> | null) => {
+    const [name, start, end, venue, link] = [raw?.name, raw?.start, raw?.end, raw?.venue, raw?.link].map(words);
+    if (!name || !DAY.test(start)) return [];
+    return [
+      {
+        name,
+        city: words(raw?.city),
+        start,
+        ...(venue && { venue }),
+        ...(DAY.test(end) && end > start && { end }),
+        ...(link.startsWith("https://") && { link }),
+      },
+    ];
+  });
+}
+
+/** One event, however its name is typed: "Calgary Expo" and "calgary  expo" on the same first day are the same. */
+const sameEvent = (e: EventInfo) => `${e.start} ${e.name.toLowerCase().replace(/\s+/g, "")}`;
+
+/** Both lists as one, in date order. An event in both is the one from Admin: staff may have corrected it. */
+export function mergeEvents(fixed: EventInfo[], fromAdmin: EventInfo[]): EventInfo[] {
+  const byEvent = new Map(fixed.map((e) => [sameEvent(e), e]));
+  for (const e of fromAdmin) byEvent.set(sameEvent(e), e);
+  return [...byEvent.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
