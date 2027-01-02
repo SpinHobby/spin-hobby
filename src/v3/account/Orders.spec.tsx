@@ -69,3 +69,42 @@ describe("an order's totals in the account", () => {
     expect(plain.map(([label]) => label)).toEqual(["Subtotal", "Shipping (Standard)", "Tax", "Total"]);
   });
 });
+
+describe("a long list of orders", () => {
+  /** Opens the tab with this many orders, newest first, and gives the numbers listed (the phone's lines and the table list the same). */
+  async function openWith(count: number) {
+    const items = Array.from({ length: count }, (_, i) => ({ ...ORDER, id: 1000 - i }));
+    vi.mocked(api).mockImplementation((() => Promise.resolve({ items })) as typeof api);
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Orders />
+      </QueryClientProvider>,
+    );
+    await screen.findAllByText("#1000");
+    return () => [...container.querySelectorAll(".acct-orders__lines [data-order]")].map((el) => el.textContent);
+  }
+  const more = () => screen.queryByRole("button", { name: "Show more orders" });
+
+  it("shows 25 orders, and 25 more with each press until all are listed", async () => {
+    const listed = await openWith(60);
+    expect(listed()).toHaveLength(25);
+    fireEvent.click(more()!);
+    expect(listed()).toHaveLength(50);
+    fireEvent.click(more()!);
+    expect(listed()).toHaveLength(60);
+    expect(listed().at(-1)).toBe("#941");
+    expect(more()).toBeNull();
+  });
+
+  it("gives the keyboard focus to the first new order when the button goes", async () => {
+    await openWith(30);
+    more()!.focus();
+    fireEvent.click(more()!);
+    expect(document.activeElement?.textContent).toContain("#975");
+  });
+
+  it("has no button when every order is listed", async () => {
+    await openWith(25);
+    expect(more()).toBeNull();
+  });
+});

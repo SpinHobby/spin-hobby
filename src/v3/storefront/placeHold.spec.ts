@@ -51,6 +51,44 @@ describe("a held place", () => {
     expect(isHeld()).toBe(true);
   });
 
+  describe("as time passes", () => {
+    let now: number;
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      release = holdHash("events");
+    });
+    const after = (ms: number) => {
+      now += ms;
+      frame();
+    };
+
+    it("is let go once the page has been still for a moment", () => {
+      after(1300);
+      expect(isHeld()).toBe(false);
+    });
+
+    it("is held while part of the page is still loading, and follows what then arrives", () => {
+      document.querySelector("main")!.insertAdjacentHTML("afterbegin", '<div aria-busy="true"></div>');
+      after(1300);
+      after(1300);
+      expect(isHeld()).toBe(true);
+
+      document.querySelector("[aria-busy]")!.remove();
+      page = { height: 5600, top: 2600 };
+      after(100);
+      expect(y).toBe(2600);
+      after(1300);
+      expect(isHeld()).toBe(false);
+    });
+
+    it("is let go in the end, even if something never finishes loading", () => {
+      document.querySelector("main")!.insertAdjacentHTML("afterbegin", '<div aria-busy="true"></div>');
+      after(8100);
+      expect(isHeld()).toBe(false);
+    });
+  });
+
   it("is known to be over once the visitor touches the page", () => {
     expect(holding()).toBe(true);
     window.dispatchEvent(new Event("touchstart"));

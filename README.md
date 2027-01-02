@@ -27,6 +27,8 @@ In development the website calls the API at `http://localhost:8080`; set `VITE_A
 | `npm run format` / `npm run format:check` | Prettier: fix / check the formatting of every file |
 | `npm test` / `npm run test:watch` | Vitest: run the tests once, or rerun them as you edit |
 | `npm run preview` | Serve the built `dist/` locally |
+| `npm run test:browser:shop -- --api ../spin-hobby-server` | The buying path in real browsers, against a local shop it starts ([CONTRIBUTING.md](CONTRIBUTING.md), "Browser tests") |
+| `npm run check:release -- https://spinhobby.com` | After a release: what the live site now serves (below) |
 
 Before pushing: `npm run lint && npm run format:check && npx tsc --noEmit && npm test`.
 
@@ -56,6 +58,23 @@ product card's buttons (`src/components/shop/ProductCards.spec.tsx`).
 | `src/features.ts` | Features that are on locally, on staging, or on the live site |
 | `docs/SEO.md` | How the shop gets found on Google |
 | `docs/PRODUCT-3D.md` | A product's 3D model on its page and in AR (switch `product3d`) |
+
+The buying path also has tests in real browsers (`e2e/`): see "Browser tests" in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## After a release
+
+Once Netlify says the site is published, from the released commit:
+
+```sh
+npm run check:release -- https://spinhobby.com                      # or https://spin-hobby-staging.netlify.app
+```
+
+It prints PASS, FAIL or SKIP for each check and ends with exit code 1 when one failed: the main pages, a year's cache for built files and
+none for pages, a real 404 for a missing file, the security headers, Apple Pay's domain file, `robots.txt` (the live site open to search
+engines, staging closed), the sitemap, the Google Shopping feed, 20 product pages against the feed's prices, and the `.ca` addresses. It also
+names the commit the site was built from when the build says it. It only reads (no sign-in, no order), so it is safe against the live site. What failed
+is asked once more after 15 seconds, in case the release was still going out. A local copy is checked as open to search engines;
+`--closed` checks it as staging.
 
 ## Branches and deploys
 
