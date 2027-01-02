@@ -3,7 +3,7 @@ import { Card, CheckboxField, EmptyState } from "../../components";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import type { StoreEvent } from "../types";
-import { isSavedEvent } from "./savedEvent";
+import { isNewRow, isSavedEvent } from "./savedEvent";
 import type { Ctx } from "./Screens";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -64,12 +64,16 @@ function workOf({ setData, data }: Ctx): Work {
  * field being typed in stays as it is.
  */
 export function EventsCard({ ctx }: { ctx: Ctx }) {
-  const events = ctx.data.events;
+  const loaded = ctx.data.events;
   const work = workOf(ctx);
   const { ids, keys, saving, kept } = work;
+  // the admin's data read again knows nothing of a row added here and not made yet: it stays, with what is typed in it
+  const waiting = work.latest.filter((e) => isNewRow(e) && !loaded.some((x) => x.id === e.id));
+  const events = waiting.length ? [...loaded, ...waiting] : loaded;
   useLayoutEffect(() => {
     work.latest = events;
-  }, [work, events]);
+    if (events !== loaded) ctx.setData((d) => (d.events === loaded ? { ...d, events } : d));
+  });
   const update = (change: (list: StoreEvent[]) => StoreEvent[]) => {
     work.latest = change(work.latest);
     ctx.setData((d) => ({ ...d, events: change(d.events) }));
@@ -94,7 +98,13 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
         ids.set(key, res.event.id);
         keys.set(res.event.id, key);
-        update((list) => list.map((x) => (x.id === event.id ? { ...res.event, ...job.held } : x)));
+        const row = { ...res.event, ...job.held };
+        update((list) => {
+          // the list may have been read again meanwhile: without the row, or with the event just made
+          const others = list.filter((x) => x.id !== row.id);
+          if (job.removed) return others;
+          return others.some((x) => x.id === event.id) ? others.map((x) => (x.id === event.id ? row : x)) : [...others, row];
+        });
       }
       kept.set(key, { ...kept.get(key), ...pick(patch, changedOf(patch)) });
     } catch (e) {
