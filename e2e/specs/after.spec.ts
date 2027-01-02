@@ -52,8 +52,15 @@ test("staff open an order in Admin and mark it shipped", async ({ page, shop }) 
   await page.getByLabel("Password", { exact: true }).fill(LOCAL_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-  await page.getByLabel("Search orders").fill(email);
-  await page.getByText(`#${orderId}`, { exact: true }).click();
+  // one step at a time, as a person would: the list has loaded, the search is typed, its answer is shown. The order is already in the
+  // whole list, so a click before the answer can land while the rows are being replaced, and is lost.
+  const row = page.getByText(`#${orderId}`, { exact: true });
+  await expect(row).toBeVisible();
+  const search = page.getByLabel("Search orders");
+  await search.fill(email);
+  await expect(search).toHaveValue(email);
+  await expect(page.getByRole("button", { name: "All · 1", exact: true })).toBeVisible();
+  await row.click();
   const order = page.getByRole("dialog", { name: `Order #${orderId}` });
   await expect(order.getByText(email)).toBeVisible();
   await expectFits(page);
