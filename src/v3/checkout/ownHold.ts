@@ -38,6 +38,10 @@ const CHARGED_KEY = "spin.checkoutCharged";
 const CODE_KEY = "spin.checkoutCode";
 const OWNER_KEY = "spin.checkoutFor";
 const PLACED_KEY = "spin.checkoutPlaced";
+/** The tokens of items the shop keeps for this shopper (storefront/keptItem.ts), newest first: the tab's, whoever signs in or out. */
+const KEPT_KEY = "spin.keptItems";
+/** The most the server reads of them. */
+const KEPT_MAX = 10;
 const KEYS = [KEY, ORDER_KEY, CHARGED_KEY, CODE_KEY, OWNER_KEY];
 /**
  * How long a payment is waited on at most. The shop's check settles one in minutes and emails the buyer how it ended, and the server
@@ -462,8 +466,18 @@ export function proofFor(variationIds: string[]): string | null {
   return on?.holdToken ?? holdProof();
 }
 
-/** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with a proof added: this tab's, when it has one, by default. */
+/** The tokens of the items kept for this tab's shopper. */
+export function keptTokens(): string[] {
+  return (read(KEPT_KEY) ?? "").split(" ").filter((t) => SHAPE.test(t));
+}
+export function addKeptToken(token: string) {
+  if (SHAPE.test(token)) write(KEPT_KEY, [token, ...keptTokens().filter((t) => t !== token)].slice(0, KEPT_MAX).join(" "));
+}
+
+/** A /cart/quote or /checkout/intent body (an object, or the JSON of one) with a proof added (this tab's, when it has one, by default), and the
+ * tokens of items kept for this shopper. */
 export function withHold(body: string | Record<string, unknown>, holdToken = holdProof()): string {
   const fields = typeof body === "string" ? (JSON.parse(body) as Record<string, unknown>) : body;
-  return JSON.stringify(holdToken ? { ...fields, holdToken } : fields);
+  const itemHolds = keptTokens();
+  return JSON.stringify({ ...fields, ...(holdToken ? { holdToken } : {}), ...(itemHolds.length ? { itemHolds } : {}) });
 }

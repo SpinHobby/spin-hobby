@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as features from "../../features";
 import { api } from "../../lib/api";
 import { RequestsScreen } from "./Requests";
 import type { Ctx } from "./Screens";
@@ -113,6 +114,79 @@ describe("answering a request with another listing", () => {
     find("figure");
     await screen.findByText(/The search did not work/);
     expect(screen.queryByText("No listing in stock matches.")).toBeNull();
+  });
+});
+
+describe("keeping the item for one of the shoppers (ITEM_HOLDS on the server)", () => {
+  const people = [
+    { id: "r1", email: "ana@example.com", note: null, createdAt: "2026-12-01T18:00:00.000Z" },
+    { id: "r2", email: "ben@example.com", note: null, createdAt: "2026-12-02T18:00:00.000Z" },
+  ];
+  const hold = { id: "h1", productId: "new", name: "Ordinary figure", email: "ana@example.com", until: "2027-01-08T20:00:00.000Z" };
+  const open = async (holds: object[] | undefined, kept: object | null = { until: "2027-01-08T20:00:00.000Z" }) => {
+    vi.mocked(api).mockImplementation((async (_path: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? { sent: 2, failed: 0, unsure: 0, kept }
+        : { items: [{ ...asked, status: "in", requests: people }], ...(holds ? { holds } : {}) }) as typeof api);
+    const flash = vi.fn();
+    render(<RequestsScreen ctx={{ data: { products: [] }, flash } as unknown as Ctx} />);
+    await screen.findByText("Sold figure");
+    return flash;
+  };
+  const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const sent = () => JSON.parse(String(vi.mocked(api).mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body));
+
+  it("offers nothing with a server that keeps nothing, or with the feature off", async () => {
+    await open(undefined);
+    expect(screen.queryByLabelText("Keep one for")).toBeNull();
+    cleanup();
+    vi.spyOn(features, "isOn").mockReturnValue(false);
+    await open([{ ...hold, state: "kept" }]);
+    expect(screen.queryByLabelText("Keep one for")).toBeNull();
+    expect(screen.queryByText("Kept for a shopper")).toBeNull();
+  });
+
+  it("starts with nobody, asks for the days, and sends both", async () => {
+    const flash = await open([]);
+    expect(screen.getByLabelText<HTMLSelectElement>("Keep one for").value).toBe("");
+    expect(screen.queryByLabelText("For how long")).toBeNull();
+    pick("Keep one for", "r2");
+    expect(screen.getByLabelText<HTMLSelectElement>("For how long").value).toBe("");
+    expect(weHaveOne().disabled).toBe(true);
+    pick("For how long", "3");
+    fireEvent.click(weHaveOne());
+    await waitFor(() => expect(flash).toHaveBeenCalledOnce());
+    expect(window.confirm).toHaveBeenCalledWith("Email 2 shoppers that you have one? One is kept for ben@example.com for 3 days.");
+    expect(sent()).toEqual({ found: true, message: null, buyProductId: null, holdRequestId: "r2", holdDays: 3 });
+    expect(flash.mock.calls[0][0]).toMatch(/^Emailed 2 shoppers · kept until Jan 8/);
+  });
+
+  it("sends nothing new when nobody is picked, or when it was not found", async () => {
+    await open([]);
+    fireEvent.click(weHaveOne());
+    await waitFor(() => expect(sent()).toEqual({ found: true, message: null, buyProductId: null }));
+    cleanup();
+    vi.mocked(api).mockReset();
+    await open([]);
+    pick("Keep one for", "r1");
+    pick("For how long", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Could not find it" }));
+    await waitFor(() => expect(sent()).toEqual({ found: false, message: null, buyProductId: null }));
+  });
+
+  it("says when the email was refused, so nothing is kept", async () => {
+    const flash = await open([], null);
+    pick("Keep one for", "r1");
+    pick("For how long", "1");
+    fireEvent.click(weHaveOne());
+    await waitFor(() => expect(flash.mock.calls[0][0]).toContain("nothing is kept: that email was not sent"));
+  });
+
+  it("lists what is kept, says when it is broken, and can stop keeping it", async () => {
+    await open([{ ...hold, state: "broken" }]);
+    expect(screen.getByRole("alert").textContent).toContain("None left for this shopper");
+    fireEvent.click(screen.getByRole("button", { name: "Stop keeping it" }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/admin/requests/holds/h1/release", { method: "POST" }));
   });
 });
 

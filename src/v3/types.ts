@@ -33,6 +33,8 @@ export interface Product {
   currency: "CAD";
   status: ProductStatus | "closed" | string;
   stockCount: number | null;
+  /** Sold out for now because the last one is kept for a shopper who asked for it (the server leaves the key out otherwise). */
+  kept?: boolean;
   releaseMonth: string | null;
   orderByDate: string | null;
   rank: number | null;

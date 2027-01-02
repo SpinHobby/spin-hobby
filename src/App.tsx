@@ -9,6 +9,7 @@ import { isOn } from "./features";
 import { ShopMusicHost } from "./v3/storefront/ShopPlaylist";
 import { ShopTheme } from "./v3/storefront/ShopTheme";
 import { RouteAnnouncer } from "./components/navigation/RouteAnnouncer";
+import { takeKeptLink } from "./v3/storefront/keptItem";
 import { startStorefrontReads } from "./v3/storefront/prefetch";
 import { prefetchSignupTerms } from "./v3/email/signupTerms";
 
@@ -40,6 +41,9 @@ const UiKit = lazy(() => import("./components/showcase/ComponentsPage"));
 if (isRecoveryLink() && !window.location.pathname.startsWith("/reset-password")) {
   window.history.replaceState(null, "", `/reset-password${window.location.hash}`);
 }
+
+// the emailed link to an item kept for this shopper: its token leaves the address before anything reads it
+takeKeptLink();
 
 export default function App() {
   return (
