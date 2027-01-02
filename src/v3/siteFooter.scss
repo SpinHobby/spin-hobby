@@ -62,3 +62,11 @@
     font-size: 12px;
   }
 }
+
+// phones: the same places, each link 24 px or more to touch
+@media (max-width: 640px) {
+  .sh-footer__col a {
+    padding-block: 4px;
+    margin-block: -4px;
+  }
+}
