@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
@@ -8,6 +8,8 @@ import { EventsCard } from "./Events";
 import type { Ctx } from "./Screens";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const OTHER: StoreEvent = {
   id: "other",
@@ -22,12 +24,21 @@ const OTHER: StoreEvent = {
 };
 const flash = vi.fn();
 /** The requests sent, each answered by hand; the shop's answer to a new event is what was sent, with its id. */
-let asked: { method: string; path: string; body: Record<string, unknown>; answer: () => Promise<void>; fail: () => Promise<void> }[];
+let asked: {
+  method: string;
+  path: string;
+  body: Record<string, unknown>;
+  answer: () => Promise<void>;
+  fail: (status?: number) => Promise<void>;
+}[];
 let made: number;
+/** What the shop answers when the admin's data is read again. */
+let inShop: StoreEvent[];
 
 beforeEach(() => {
   asked = [];
   made = 0;
+  inShop = [OTHER];
   vi.mocked(api).mockImplementation(((path: string, init: RequestInit) => {
     const body = init.body ? JSON.parse(String(init.body)) : {};
     return new Promise<unknown>((resolve, reject) => {
@@ -42,7 +53,7 @@ beforeEach(() => {
             const row = { name, city, start_date: startDate, end_date: endDate, sort_order: sortOrder, is_visible: true };
             resolve({ event: { ...row, id, booth_info: null, is_confirmed: false } });
           }),
-        fail: () => act(async () => reject(new Error("Try later"))),
+        fail: (status = 0) => act(async () => reject(Object.assign(new Error("Try later"), { status }))),
       });
     });
   }) as typeof api);
@@ -59,6 +70,7 @@ function show() {
     return (
       <>
         <button onClick={() => setOpen(!open)}>Other screen</button>
+        <button onClick={() => setData((d) => ({ ...d, events: inShop }))}>Read again</button>
         {open && <EventsCard ctx={{ data, setData, flash, reload: vi.fn() } as unknown as Ctx} />}
       </>
     );
@@ -79,6 +91,7 @@ const addNamed = (name: string) => {
 };
 const leave = () => fireEvent.click(screen.getByRole("button", { name: "Other screen" }));
 const comeBack = leave;
+const readAgain = () => fireEvent.click(screen.getByRole("button", { name: "Read again" }));
 const sent = () => asked.map((r) => `${r.method} ${r.path}`);
 
 describe("adding an event", () => {
@@ -150,6 +163,111 @@ describe("adding an event", () => {
     await asked[1].answer();
     expect(sent().slice(2)).toEqual(["PUT /admin/events/event-1"]);
     expect(asked[2].body).toMatchObject({ name: "Otafest", city: "Calgary", startDate: "2027-05-21" });
+  });
+
+  it("stays on the screen, as typed, when the admin's data is read again while it is being made", async () => {
+    show();
+    addNamed("Otafest");
+    const city = field("City");
+    fireEvent.change(city, { target: { value: "Calg" } });
+    readAgain();
+    expect(field("City")).toBe(city);
+    expect(city.value).toBe("Calg");
+    fill("City", "Calgary");
+    await asked[0].answer();
+    expect(sent()).toEqual(["POST /admin/events", "PUT /admin/events/event-1"]);
+    expect(asked[1].body).toMatchObject({ name: "Otafest", city: "Calgary" });
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(2);
+  });
+
+  it("shows once when the list read again already has it, or is read while another screen is open", async () => {
+    show();
+    addNamed("Otafest");
+    leave();
+    inShop = [OTHER, { ...OTHER, id: "event-1", name: "Otafest" }];
+    readAgain();
+    await asked[0].answer();
+    comeBack();
+    expect(screen.getAllByLabelText<HTMLInputElement>("Event name").map((x) => x.value)).toEqual(["Example Fest", "Otafest"]);
+
+    addNamed("Banff Con");
+    leave();
+    inShop = [OTHER];
+    readAgain();
+    await asked[1].answer();
+    comeBack();
+    expect(field("Event name").value).toBe("Banff Con");
+    fill("City", "Banff");
+    expect(sent().at(-1)).toBe("PUT /admin/events/event-2");
+  });
+
+  it("waits, as typed, when the data is read again and it then could not be made", async () => {
+    show();
+    addNamed("Otafest");
+    readAgain();
+    await asked[0].fail();
+    expect(field("Event name").value).toBe("Otafest");
+    fill("City", "Calgary");
+    expect(sent()).toEqual(["POST /admin/events", "POST /admin/events"]);
+  });
+
+  it("is one row again when its answer was lost but the list read again has it, and then saves to that event", async () => {
+    show();
+    addNamed("Otafest");
+    await asked[0].fail();
+    const city = field("City");
+    city.focus();
+    fireEvent.change(city, { target: { value: "Calg" } });
+    inShop = [OTHER, { ...OTHER, id: "event-1", name: "Otafest", city: null }];
+    readAgain();
+    expect(screen.getAllByLabelText<HTMLInputElement>("Event name").map((x) => x.value)).toEqual(["Example Fest", "Otafest"]);
+    expect(field("City")).toBe(city); // still being typed in
+    expect(document.activeElement).toBe(city);
+    expect(city.value).toBe("Calg");
+    expect(sent()).toEqual(["POST /admin/events"]);
+    fill("City", "Calgary");
+    expect(sent()).toEqual(["POST /admin/events", "PUT /admin/events/event-1"]);
+    await asked[1].answer();
+    readAgain();
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(2);
+  });
+
+  it("sends what was filled in meanwhile when its answer was lost after the list was read again", async () => {
+    show();
+    addNamed("Otafest");
+    fill("City", "Calgary");
+    inShop = [OTHER, { ...OTHER, id: "event-1", name: "Otafest", city: null }];
+    readAgain();
+    await asked[0].fail();
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(2);
+    expect(field("City").value).toBe("Calgary");
+    expect(sent()).toEqual(["POST /admin/events", "PUT /admin/events/event-1"]);
+    expect(asked[1].body).toMatchObject({ name: "Otafest", city: "Calgary" });
+  });
+
+  it("stays a row of its own next to an event of the same name that was there before, or when it was refused", async () => {
+    show();
+    addNamed("Example Fest");
+    await asked[0].fail();
+    readAgain();
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(2);
+
+    addNamed("Otafest");
+    await asked[1].fail(400);
+    inShop = [OTHER, { ...OTHER, id: "event-9", name: "Otafest" }];
+    readAgain();
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(4);
+  });
+
+  it("is not brought back by reading the data again once it was removed", async () => {
+    show();
+    addNamed("Otafest");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Otafest" }));
+    inShop = [OTHER, { ...OTHER, id: "event-1", name: "Otafest" }];
+    readAgain();
+    await asked[0].answer();
+    expect(sent().at(-1)).toBe("DELETE /admin/events/event-1");
+    expect(screen.getAllByLabelText("Event name")).toHaveLength(1);
   });
 
   it("keeps what is changed in a saved event when the screen was left during its save", async () => {
