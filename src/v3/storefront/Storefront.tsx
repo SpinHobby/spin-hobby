@@ -52,7 +52,7 @@ import { RollNumber } from "../../components/RollNumber";
 import { RecentlySold } from "../../components/shop/RecentlySold";
 import { SeriesTiles } from "../../components/shop/SeriesTiles";
 import { bannerAds, type BannerAd } from "../../components/shop/adRules";
-import { freeShippingLabel, useStoreConfig } from "../storeConfig";
+import { freeShippingLabel, offersFreeShipping, useStoreConfig } from "../storeConfig";
 import { DEFAULT_LAYOUT, homeSections, layoutAttrs, type LayoutSection, type ProductView, type StorefrontLayout } from "./layout";
 import {
   ALL,
@@ -68,7 +68,9 @@ import {
   BUY_NOW_PATH,
   useCart,
   useProducts,
+  useSoldCount,
   isPlainHome,
+  NO_FILTERS,
   useStorefront,
   useWishlist,
   type Filters,
@@ -99,14 +101,14 @@ import { VarietyWall } from "./VarietyWall";
 import { EventsBand } from "./EventsBand";
 import { LazyBlock } from "./LazyBlock";
 import { gridGuess, revealLazyBlocks, waitAgain } from "./lazyBlocks";
-import { followHashJumps, holdHash, holdPlace, placeNow, type Place } from "./placeHold";
+import { followHashJumps, holdHash, holding, holdPlace, placeNow, type Place } from "./placeHold";
 import { hashTarget } from "./keepPlace.js";
 import { SearchEmpty } from "./SearchEmpty";
 import { useResultsNews } from "./resultsNews";
 import { useHeaderTuck, usePhoneHeader } from "./headerTuck";
 import { categoryTabs, tabPathOfCategory, type CategoryTab } from "./navTabs";
 import { ShopFacts } from "./ShopFacts";
-import { seriesOfSearch, startFilters } from "./startFilters";
+import { isWishlistSearch, seriesOfSearch, startFilters, WISHLIST_PATH } from "./startFilters";
 import { SearchField } from "./SearchField";
 import { rememberSearch } from "./searchSuggestData";
 import { PreorderDigestBox } from "./Suggestions";
@@ -186,7 +188,6 @@ export default function Storefront() {
   // How the shop lists products: cards, smaller cards (more per screen), or rows. The shop's default until the shopper picks one.
   const [pickedView, setView] = useLocalState<ProductView | null>("spinhobby-view-picked", null);
   const view = pickedView ?? layout.productView;
-  const [wishOnly, setWishOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [notify, setNotify] = useState<Product | null>(null);
@@ -356,6 +357,8 @@ export default function Storefront() {
   const keyChangedAt = useRef(0);
   const pageScrollAt = useRef(0);
   const landedKey = useRef<string | null>(null);
+  /** The last place on a product page that was held, and whether its hold was over when the address changed. */
+  const productHold = useRef<{ place: string; over: boolean } | null>(null);
 
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
@@ -401,6 +404,18 @@ export default function Storefront() {
     const sameEntry = landedKey.current === location.key;
     landedKey.current = location.key;
     if (productId) {
+      // a product opens at its top, unless the link names a place on it (#reviews, from the email that asks for one)
+      const target = hashTarget(location.hash);
+      if (target && location.hash === window.location.hash) {
+        const place = productId + location.hash;
+        // the address only got the product's own name (ProductPage.tsx): a visitor who has moved on since is left where they are
+        if (navType === "REPLACE" && productHold.current?.place === place && productHold.current.over) return;
+        const release = holdHash(target);
+        return () => {
+          productHold.current = { place, over: !holding() };
+          release();
+        };
+      }
       window.scrollTo(0, 0);
       return;
     }
@@ -414,7 +429,7 @@ export default function Storefront() {
     const target = hashTarget(location.hash);
     if (target && location.hash === window.location.hash) return holdHash(target);
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
-  }, [location.key, location.hash, productId, scrollMemory]);
+  }, [location.key, location.hash, productId, navType, scrollMemory]);
 
   const openProduct = useCallback(
     (p: Product) => {
@@ -436,11 +451,6 @@ export default function Storefront() {
     },
     [navigate, location.key, scrollMemory, productId],
   );
-  /** Header and footer controls act on the shop, so leave the product page first. */
-  const leaveProduct = () => {
-    if (!productId) return;
-    navigate("/");
-  };
   /** Go to a shop address (a section, category or series page), remembering where we were for Back. */
   const go = (path: string) => {
     // the same page with another search or price range is another list, not another page
@@ -460,13 +470,15 @@ export default function Storefront() {
   // The address decides which section, category or series the shop shows (each has its own page for search engines).
   const landing = useMemo(() => (productId ? null : landingFromPath(location.pathname)), [productId, location.pathname]);
   const landingCategory = landing?.kind === "category" ? categoryBySlug(tree, landing.slug) : null;
+  // The wishlist has its address too (/?wishlist=1), so the heart opens it from any page and Back and a reload keep it. It is the whole
+  // saved list: a search or price beside it in the address is not read.
+  const wishOnly = !productId && !landing && isWishlistSearch(location.search);
   // A search lives in the address (/?q=miku), so it can be shared, bookmarked and undone with Back.
-  const urlQuery = productId || landing ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
-  const urlSeries = productId || landing ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
-  const urlPrice = productId || landing ? null : priceOfAddress(new URLSearchParams(location.search));
+  const urlQuery = productId || landing || wishOnly ? "" : (new URLSearchParams(location.search).get("q") ?? "").trim().slice(0, 100);
+  const urlSeries = productId || landing || wishOnly ? null : seriesOfSearch(urlQuery, new URLSearchParams(location.search));
+  const urlPrice = productId || landing || wishOnly ? null : priceOfAddress(new URLSearchParams(location.search));
   useEffect(() => {
     if (productId) return;
-    setWishOnly(false);
     // a home page price entry is only on at its own address; a range picked in the sidebar stays, as before
     setFilters((f) => ({ ...f, price: urlPrice?.name ?? (priceEntryNamed(f.price) ? "Any" : f.price) }));
     if (landing?.kind === "section")
@@ -490,14 +502,41 @@ export default function Storefront() {
   }, [productId, landing, landingCategory, urlQuery, urlSeries, urlPrice]);
 
   const facets = store.facets;
-  const results = useProducts(filters, wishOnly ? wishlist.list : null);
+  // the wishlist shows every saved item, sold ones included, whatever the shop's filters are; only the chosen order applies
+  const wishFilters = useMemo<Filters>(() => ({ ...NO_FILTERS, sort: filters.sort }), [filters.sort]);
+  const results = useProducts(wishOnly ? wishFilters : filters, wishOnly ? wishlist.list : null);
+  /** The saved list itself is still on its way from the account (also when it is asked for again), so nothing can be said about it yet. */
+  const wishWaiting = wishOnly && (!wishlist.loaded || wishlist.loading);
+
+  // Nothing to buy here: the pieces may all have sold, which the shop hides unless asked. Not on the Sale and Pre-Orders pages, which say
+  // why they are empty, nor once the shopper has changed the availability boxes.
+  const sold = useSoldCount(
+    filters,
+    !productId &&
+      !wishOnly &&
+      !results.loading &&
+      !results.error &&
+      results.items.length === 0 &&
+      filters.nav !== "Sale" &&
+      filters.nav !== "Pre-Orders" &&
+      AVAIL.every((a) => filters.avail[a.name] === DEFAULT_AVAIL[a.name]),
+  );
+
   // a list the shopper asked for (a search, a filter, the sort, the wishlist) is said once it is there; a change of page is not said
   // here (RouteAnnouncer.tsx)
   const sayResults = useResultsNews({
-    question: JSON.stringify([wishOnly, filters]),
-    loading: results.loading || (wishOnly && !wishlist.loaded),
+    question: JSON.stringify([wishOnly, wishOnly ? wishFilters : filters]),
+    loading: results.loading || wishWaiting || sold.loading,
     hidden: !!productId,
-    news: { query: filters.query, wishOnly, total: results.total, closeMatches: results.closeMatches, failed: !!results.error },
+    news: {
+      query: filters.query,
+      wishOnly,
+      total: results.total,
+      closeMatches: results.closeMatches,
+      failed: !!results.error || (wishOnly && !results.items.length && !!wishlist.error),
+      sold: sold.count,
+      saved: wishlist.count,
+    },
     say,
   });
 
@@ -532,11 +571,17 @@ export default function Storefront() {
     ((!landing && !["/", "/shop", "/index"].includes(bare)) || (landing?.kind === "category" && tree.flat.length > 0 && !landingCategory));
   useDocumentHead({
     enabled: !productId,
-    title: notFound ? "Page not found | Spin Hobby" : urlQuery ? `Search: ${urlQuery} | Spin Hobby` : (page?.title ?? intro.title),
+    title: notFound
+      ? "Page not found | Spin Hobby"
+      : wishOnly
+        ? "Your wishlist | Spin Hobby"
+        : urlQuery
+          ? `Search: ${urlQuery} | Spin Hobby`
+          : (page?.title ?? intro.title),
     description: page?.description ?? intro.description,
     path: notFound ? bare : page ? (page.canonical ?? page.crumbs[page.crumbs.length - 1].path) : "/",
     jsonLd: page && !notFound ? breadcrumbJsonLd(page.crumbs) : null,
-    noindex: notFound || !!urlQuery || !!urlPrice, // search results and price ranges are for shoppers, not search engines
+    noindex: notFound || wishOnly || !!urlQuery || !!urlPrice, // the wishlist, searches and price ranges are for shoppers, not search engines
   });
 
   // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
@@ -560,14 +605,10 @@ export default function Storefront() {
   }, []);
 
   /** Open the page of a tab, or of a link to the same page. */
-  const openTab = (path: string) => {
-    setWishOnly(false);
-    go(path);
-  };
+  const openTab = (path: string) => go(path);
   const setNav = (nav: NavKey) => openTab(sectionPath(nav));
   /** value: ALL, "id:<shop category id>", or a Square category name (flat fallback). */
   const setCategory = (value: string) => {
-    setWishOnly(false);
     setFiltersOpen(false);
     const id = value.startsWith("id:") ? value.slice(3) : null;
     if (id) {
@@ -579,7 +620,7 @@ export default function Storefront() {
       return;
     }
     sayResults();
-    leaveProduct();
+    if (productId || wishOnly) go("/"); // a category without a page of its own is shown on the shop's page
     setFilters((f) => ({ ...f, category: value, categoryId: null, nav: "Category" }));
     scrollShop();
   };
@@ -591,6 +632,8 @@ export default function Storefront() {
     if (path !== location.pathname + location.search) {
       scrollMemory.set(location.key, placeNow());
       if (q || location.pathname === "/") sayResults();
+      // the wishlist has no search in its filters: put there now, the new list is asked for and said once, not after the whole shop's
+      if (wishOnly) setFilters((f) => ({ ...f, query: q, series: null }));
       navigate(path, { replace: !!urlQuery && !!q });
     }
     if (q) scrollShop();
@@ -601,7 +644,6 @@ export default function Storefront() {
   };
   const clearFilters = () => {
     if (location.pathname === "/") sayResults();
-    setWishOnly(false);
     setDraftQuery("");
     setFilters((f) => ({
       ...f,
@@ -756,7 +798,7 @@ export default function Storefront() {
   const wallOn = isOn("varietyWall") && isOn("mixedGrid") && isHome && filters.sort === "mixed" && isPlainHome(filters);
   const moreRef = useRef<HTMLDivElement>(null);
   const autoLoads = useRef(0);
-  const { cursor, loading: listLoading, loadingMore, error: listError, loadMore } = results;
+  const { cursor, loading: listLoading, loadingMore, error: listError, moreError, loadMore } = results;
   useEffect(() => {
     if (!wallOn) {
       autoLoads.current = 0;
@@ -764,7 +806,7 @@ export default function Storefront() {
     }
     const el = moreRef.current;
     const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (!el || saver || !cursor || listLoading || loadingMore || listError || autoLoads.current >= 2) return;
+    if (!el || saver || !cursor || listLoading || loadingMore || listError || moreError || autoLoads.current >= 2) return;
     if (typeof IntersectionObserver === "undefined") return;
     const watch = new IntersectionObserver(
       (seen) => {
@@ -777,7 +819,7 @@ export default function Storefront() {
     );
     watch.observe(el);
     return () => watch.disconnect();
-  }, [wallOn, cursor, listLoading, loadingMore, listError, loadMore]);
+  }, [wallOn, cursor, listLoading, loadingMore, listError, moreError, loadMore]);
   const shopTitle = wishOnly
     ? "Your wishlist"
     : filters.categoryId
@@ -1068,7 +1110,7 @@ export default function Storefront() {
               {page && !wishOnly ? `Shop ${page.h1.toLowerCase()}` : shopTitle}
             </span>{" "}
             <span key={results.loading ? "" : results.total} className="sf-count">
-              {results.loading || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
+              {results.loading || wishWaiting || mixedCount ? "" : `${results.total} item${results.total === 1 ? "" : "s"}`}
             </span>
           </h2>
           {!!filters.query.trim() && !!results.understood?.length && (
@@ -1118,14 +1160,16 @@ export default function Storefront() {
               />
             )}
           <div className="sf-shop__tools">
-            <button
-              type="button"
-              className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
-              onClick={() => setFiltersOpen(true)}
-            >
-              {FILTERS_LABEL}
-              {hasFilters ? " •" : ""}
-            </button>
+            {!wishOnly && (
+              <button
+                type="button"
+                className={`sf-filter-btn${isOn("denseHome") ? " sf-filter-btn--long" : ""}`}
+                onClick={() => setFiltersOpen(true)}
+              >
+                {FILTERS_LABEL}
+                {hasFilters ? " •" : ""}
+              </button>
+            )}
             <label className="sf-muted sf-sort-label" htmlFor="sf-sort">
               Sort
             </label>
@@ -1185,7 +1229,7 @@ export default function Storefront() {
           </p>
         )}
 
-        {(results.loading && !results.items.length) || (swapping && swap.phase === "slow") ? (
+        {((results.loading || wishWaiting || sold.loading) && !results.items.length) || (swapping && swap.phase === "slow") ? (
           <div
             className={`sf-grid ${view === "compact" ? "sf-grid--compact" : ""}`}
             aria-busy="true"
@@ -1220,6 +1264,24 @@ export default function Storefront() {
               Join the Discord
             </a>
           </div>
+        ) : sold.count > 0 ? (
+          <div className="sf-empty">
+            <strong>{sold.count === 1 ? "This piece has sold" : `All ${sold.count} pieces here have sold`}</strong>
+            <span>Most of our stock is one of a kind. You can still see them and ask to be told if one comes back.</span>
+            <button
+              type="button"
+              className="sh-btn"
+              onClick={() => {
+                sayResults();
+                setFilters((f) => ({ ...f, avail: { ...f.avail, "Sold out": true } }));
+              }}
+            >
+              Show sold pieces
+            </button>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
+              See the whole shop
+            </button>
+          </div>
         ) : results.items.length === 0 && filters.query.trim() && !wishOnly ? (
           <SearchEmpty
             query={filters.query.trim()}
@@ -1244,12 +1306,37 @@ export default function Storefront() {
               Shop what's in stock
             </button>
           </div>
+        ) : results.items.length === 0 && wishOnly && wishlist.error ? (
+          <div className="sf-empty">
+            <strong>We couldn't load your wishlist right now</strong>
+            <span>{wishlist.error}</span>
+            <button
+              type="button"
+              className="sh-btn"
+              onClick={() => {
+                sayResults(true);
+                wishlist.retry();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : results.items.length === 0 && wishOnly ? (
+          <div className="sf-empty">
+            <strong>{wishlist.count ? "Your saved items are no longer in the shop" : "Your wishlist is empty"}</strong>
+            <span>
+              {wishlist.count
+                ? "New stock is added weekly. Tap ♡ on any product to save it here."
+                : "Tap ♡ on any product to save it here."}
+            </span>
+            <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
+              Browse the shop
+            </button>
+          </div>
         ) : results.items.length === 0 ? (
           <div className="sf-empty">
-            <strong>{wishOnly ? "Your wishlist is empty" : "Nothing matches these filters"}</strong>
-            <span>
-              {wishOnly ? "Tap ♡ on any product to save it here." : "Try another category or clear filters. New stock is added weekly."}
-            </span>
+            <strong>Nothing matches these filters</strong>
+            <span>Try another category or clear filters. New stock is added weekly.</span>
             <button type="button" className="sh-btn sh-btn--ghost" onClick={clearFilters}>
               Clear filters
             </button>
@@ -1282,6 +1369,7 @@ export default function Storefront() {
             <span className="sf-muted">
               Showing {results.items.length} of {results.total}
             </span>
+            {results.moreError && <span role="status">More products couldn't be loaded.</span>}
             {/* flag on: the new cards' places show as skeletons in the grid, the button keeps its words and its focus (aria-disabled
                 instead of disabled, so the keyboard stays on it), and a screen reader is told in words */}
             <button
@@ -1292,7 +1380,7 @@ export default function Storefront() {
               aria-disabled={lively && results.loadingMore ? true : undefined}
               aria-busy={lively && results.loadingMore ? true : undefined}
             >
-              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : "Show more"}
+              {results.loadingMore && !(lively && view !== "list") ? "Loading…" : results.moreError ? "Try again" : "Show more"}
             </button>
             {lively && (
               <span className="sh-visually-hidden" role="status">
@@ -1470,7 +1558,11 @@ export default function Storefront() {
                 <ShopFacts />
               ) : (
                 <span className="sf-utility__ship" key={cart.count ? (gap ? "gap" : "free") : "none"}>
-                  {!cart.count ? (
+                  {!offersFreeShipping() ? (
+                    <>
+                      <span className="sf-gold">●</span> Tracked shipping · Canada &amp; US
+                    </>
+                  ) : !cart.count ? (
                     <>
                       <span className="sf-gold">●</span> Free shipping <span className="sf-utility__extra">on orders </span>over{" "}
                       {freeShippingLabel()} · Canada &amp; US
@@ -1563,9 +1655,8 @@ export default function Storefront() {
               className={`sf-head-link sf-wish ${wishOnly ? "is-on" : ""}`}
               aria-pressed={wishOnly}
               onClick={() => {
-                leaveProduct();
                 sayResults();
-                setWishOnly((w) => !w);
+                go(wishOnly ? "/" : WISHLIST_PATH);
                 scrollShop();
               }}
               aria-label={`Wishlist, ${wishlist.count} items`}
@@ -1686,43 +1777,46 @@ export default function Storefront() {
                   ))}
                 </div>
               )}
-              <div className="sf-panel sf-filters">
-                <div className="sh-eyebrow">Availability</div>
-                {AVAIL.map((a) => (
-                  <label key={a.name} className="sf-check">
-                    <input
-                      type="checkbox"
-                      checked={filters.avail[a.name]}
-                      onChange={() => {
-                        sayResults();
-                        setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }));
-                      }}
-                    />
-                    <span className="sf-dot" style={{ background: a.color }} />
-                    <span className="sf-check__name">{a.name}</span>
-                    <span className="sf-muted sf-small">{availCounts[a.name]}</span>
-                  </label>
-                ))}
-                <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
-                <div className="sf-pills">
-                  {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
-                    <button
-                      key={pr.name}
-                      type="button"
-                      className={filters.price === pr.name ? "is-active" : ""}
-                      aria-pressed={filters.price === pr.name}
-                      onClick={() => pickPrice(pr.name)}
-                    >
-                      {pr.name}
-                    </button>
+              {/* the wishlist is the whole saved list: these would change nothing there */}
+              {!wishOnly && (
+                <div className="sf-panel sf-filters">
+                  <div className="sh-eyebrow">Availability</div>
+                  {AVAIL.map((a) => (
+                    <label key={a.name} className="sf-check">
+                      <input
+                        type="checkbox"
+                        checked={filters.avail[a.name]}
+                        onChange={() => {
+                          sayResults();
+                          setFilters((f) => ({ ...f, avail: { ...f.avail, [a.name]: !f.avail[a.name] } }));
+                        }}
+                      />
+                      <span className="sf-dot" style={{ background: a.color }} />
+                      <span className="sf-check__name">{a.name}</span>
+                      <span className="sf-muted sf-small">{availCounts[a.name]}</span>
+                    </label>
                   ))}
+                  <div className="sh-eyebrow sf-filters__price">Price (CAD)</div>
+                  <div className="sf-pills">
+                    {[...PRICES, ...(priceEntry ? [priceEntry] : [])].map((pr) => (
+                      <button
+                        key={pr.name}
+                        type="button"
+                        className={filters.price === pr.name ? "is-active" : ""}
+                        aria-pressed={filters.price === pr.name}
+                        onClick={() => pickPrice(pr.name)}
+                      >
+                        {pr.name}
+                      </button>
+                    ))}
+                  </div>
+                  {hasFilters && (
+                    <button type="button" className="sf-clear" onClick={clearFilters}>
+                      Clear all filters
+                    </button>
+                  )}
                 </div>
-                {hasFilters && (
-                  <button type="button" className="sf-clear" onClick={clearFilters}>
-                    Clear all filters
-                  </button>
-                )}
-              </div>
+              )}
               {sidebarDiscord && (
                 <a className="sf-discord" href={DISCORD_URL} target="_blank" rel="noreferrer">
                   <img src={MASCOT} alt="" />
@@ -1944,7 +2038,11 @@ export function TrustStrip({ events, when }: { events: number; when: string }) {
         }
       : { icon: "booth", title: "Meet us in person", text: "Across Western Canada", to: "/events" },
     { icon: "genuine", title: "100% authentic", text: "Officially licensed goods only" },
-    { icon: "truck", title: `Free shipping over ${freeShippingLabel()}`, text: `Canada & US · ships in ${handlingLabel()}` },
+    {
+      icon: "truck",
+      title: offersFreeShipping() ? `Free shipping over ${freeShippingLabel()}` : "Tracked shipping",
+      text: `Canada & US · ships in ${handlingLabel()}`,
+    },
     ...(isOn("noDutiesLine")
       ? [{ icon: "box" as const, title: "No duties or brokerage within Canada", text: "Orders ship from Calgary", ownRow: true }]
       : []),

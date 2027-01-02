@@ -1,7 +1,7 @@
 // Tests for what the prebuilt product pages (scripts/generate-seo.mjs) tell search engines, against the app's own sources.
 // Run with `npm run test:seo`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +34,45 @@ test("a price over $999.99 has a comma where people read it, and none where a se
   assert.equal(productJsonLd({ ...product, priceCents: 123450 }).offers.price, "1234.50");
 });
 
+test("an item without an online price is offered at no price, and the pages say to ask for it", async (t) => {
+  const unpriced = { ...product, id: "ASK1", name: "Miku Figure", series: "Vocaloid", priceCents: 0, compareAtCents: 5000 };
+  const { offers, ...block } = productJsonLd(unpriced);
+  assert.equal(offers, undefined);
+  assert.equal(block["@type"], "Product");
+  assert.equal(block.name, "Miku Figure");
+
+  const page = await buildSite(t, { products: [unpriced, { ...product, series: "Vocaloid", compareAtCents: 4500 }] });
+  for (const path of ["/product/ask1/miku-figure", "/series/vocaloid"]) {
+    const html = page.html(path);
+    assert.match(html, /Ask for price/, path);
+    assert.ok(!html.includes("$0.00"), path);
+    assert.ok(!html.includes('"price":"0.00"'), path);
+  }
+  assert.ok(!page.html("/product/ask1/miku-figure").includes("(was"));
+  // a priced item reads as before
+  assert.ok(page.html("/series/vocaloid").includes("</a> — $39.00 CAD · In stock</li>"));
+  const priced = page.html("/product/prz1/figure-re-zero-rem");
+  assert.ok(priced.includes("<strong>$39.00 CAD</strong> (was $45.00) · In stock"));
+  assert.ok(priced.includes('"price":"39.00"'));
+});
+
+test("a prebuilt page's own data blocks say which page they describe, and the shop's two blocks carry no mark", async (t) => {
+  const page = await buildSite(t, { products: [product] });
+  const path = "/product/prz1/figure-re-zero-rem";
+  const blocks = (html) =>
+    [...html.matchAll(/<script type="application\/ld\+json"([^>]*)>([\s\S]*?)<\/script>/g)].map(([, mark, json]) => ({
+      mark: mark.trim(),
+      type: JSON.parse(json)["@type"],
+    }));
+  const shop = blocks(readFileSync(new URL("../index.html", import.meta.url), "utf8"));
+  assert.deepEqual(
+    shop.map((b) => b.mark),
+    ["", ""],
+  );
+  const mark = `data-seo="jsonld-static" data-path="${path}"`;
+  assert.deepEqual(blocks(page.html(path)), [...shop, { mark, type: "Product" }, { mark, type: "BreadcrumbList" }]);
+});
+
 // generate-seo.mjs swaps the page title by replacing from the first "<title>" in index.html to the next "</title>". A second
 // "<title>" earlier in the file, even inside a comment, makes it cut from there instead: the comment is never closed and
 // every prebuilt page loses its scripts (blank pages on staging, 2026-12-22).
@@ -44,12 +83,14 @@ test("index.html names <title> exactly once, so the prebuilt pages keep their sc
 });
 
 /** Runs the build step in a folder of its own, against a stand-in API giving these products and categories; returns a page reader.
- *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. */
-async function buildSite(t, { products, categories = [], appEnv = "" }) {
+ *  `appEnv` is VITE_APP_ENV: "staging" for the staging site's build, else the live site's. `config` is the shop's settings (none: the API does
+ *  not say). */
+async function buildSite(t, { products, categories = [], appEnv = "", config }) {
   const answers = {
     "/products/feed": { items: products },
     "/products": { items: products },
     "/homepage": { categories },
+    ...(config ? { "/checkout/config": config } : {}),
   };
   const api = createServer((req, res) => {
     const answer = answers[req.url.split("?")[0]];
@@ -59,7 +100,8 @@ async function buildSite(t, { products, categories = [], appEnv = "" }) {
   const folder = mkdtempSync(join(tmpdir(), "seo-pages-"));
   t.after(() => {
     api.close();
-    rmSync(folder, { recursive: true, force: true });
+    // on Windows a file just written can still be held for a moment (a virus scan)
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
   mkdirSync(join(folder, "dist"));
   mkdirSync(join(folder, "src/seo"), { recursive: true });
@@ -86,6 +128,11 @@ async function buildSite(t, { products, categories = [], appEnv = "" }) {
   };
   page.html = (path) => readFileSync(join(folder, "dist", `${path}.html`), "utf8");
   page.exists = (path) => existsSync(join(folder, "dist", `${path}.html`));
+  /** Every page built, by its file's name. */
+  page.all = () =>
+    readdirSync(join(folder, "dist"), { recursive: true })
+      .filter((name) => name.endsWith(".html"))
+      .map((name) => [name, readFileSync(join(folder, "dist", name), "utf8")]);
   page.sitemap = () => readFileSync(join(folder, "dist", "sitemap.xml"), "utf8");
   return page;
 }
@@ -127,6 +174,27 @@ test("an API that sends no Japanese names still builds, with the English copy", 
   });
 });
 
+test("with a free-shipping amount of 0 no page promises free shipping, and no product ships free", async (t) => {
+  const page = await buildSite(t, {
+    products: [{ ...product, series: "Vocaloid" }],
+    categories: [{ id: "mini", name: "Tiny Things", parentId: null }],
+    config: { shippingStandardCents: 899, shippingExpressCents: 1999, freeShippingThresholdCents: 0 },
+  });
+  const paths = ["/figures", "/about", "/support", "/series/vocaloid", "/category/tiny-things", "/product/prz1-figure-re-zero-rem"];
+  for (const path of paths.filter((p) => page.exists(p))) {
+    assert.doesNotMatch(page.html(path), /free shipping|ship free|shipping is free|\{freeShipping\}/i, path);
+    assert.match(page(path).description, /\.$/, path);
+  }
+  assert.ok(paths.filter((p) => page.exists(p)).length >= 5);
+  assert.match(page.html("/support"), /Standard shipping is \$8\.99 and express is \$19\.99\. All prices are in CAD\./);
+});
+
+test("the help page says nothing of free shipping when the shop's amounts could not be read", async (t) => {
+  const page = await buildSite(t, { products: [product] });
+  assert.match(page.html("/support"), /Shipping costs are shown in your cart before you pay\./);
+  assert.doesNotMatch(page.html("/support"), /ship free/i);
+});
+
 test("a category uses its own copy, any other the general pattern, and a section's twin points to the section", async (t) => {
   const { categories } = JSON.parse(readFileSync(new URL("../src/seo/sections.json", import.meta.url), "utf8"));
   const written = categories.find((c) => c.path === "/category/figures-scale-figures");
@@ -153,6 +221,31 @@ test("a category uses its own copy, any other the general pattern, and a section
       "Authentic, officially licensed tiny things from your favourite anime and games, priced in Canadian dollars and shipped with tracking across Canada and the US.",
   });
   assert.equal(page("/category/figures").canonical, "https://spinhobby.com/figures");
+});
+
+test("free shipping is promised with its amount, and on no page when the shop's amount is 0", async (t) => {
+  const categories = [
+    { id: "fig", name: "Figures", parentId: null },
+    { id: "scale", name: "Scale Figures", parentId: "fig" },
+    { id: "mini", name: "Tiny Things", parentId: "fig" },
+  ];
+  const site = { products: [{ ...product, series: "Vocaloid" }], categories };
+  const config = { shippingStandardCents: 899, shippingExpressCents: 1999 };
+  const described = ["/index", "/figures", "/category/figures-scale-figures", "/category/figures-tiny-things", "/series/vocaloid"];
+
+  const offers = await buildSite(t, { ...site, config: { ...config, freeShippingThresholdCents: 9900 } });
+  for (const path of described) assert.match(offers(path).description, /, free shipping over \$99\.$/, path);
+  assert.match(offers.html("/about"), /Every parcel is tracked, and shipping is free over \$99\.</);
+  assert.match(offers.html("/support"), / and express is \$19\.99\. Orders of \$99\.00 or more ship free\. All prices/);
+
+  const none = await buildSite(t, { ...site, config: { ...config, freeShippingThresholdCents: 0 } });
+  for (const path of described) assert.match(none(path).description, /\w\.$/, path);
+  assert.match(none.html("/about"), /Every parcel is tracked\.</);
+  assert.match(none.html("/support"), / and express is \$19\.99\. All prices/);
+  const pages = none.all();
+  assert.ok(pages.length > described.length);
+  for (const [name, html] of pages)
+    assert.doesNotMatch(html, /free shipping|ships? free|shipping is free|\{freeShipping\}|\$0\b(?!\.)/i, name);
 });
 
 // Flag "organizerPage": what each site's build should do is read from src/features.ts, so turning the flag on for the live site

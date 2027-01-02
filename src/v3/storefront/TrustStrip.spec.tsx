@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
+import { storeFormat } from "../format";
 import { TrustStrip } from "./Storefront";
 
 afterEach(() => {
@@ -24,6 +25,15 @@ describe("TrustStrip", () => {
     show(false);
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it("promises tracked, not free, shipping when the shop offers none free (an amount of 0)", () => {
+    const amount = storeFormat.freeShippingThresholdCents;
+    storeFormat.freeShippingThresholdCents = 0;
+    show(false);
+    storeFormat.freeShippingThresholdCents = amount;
+    screen.getByText("Tracked shipping");
+    expect(screen.queryByText(/free/i)).toBeNull();
   });
 
   it("adds the line last, on a row of its own, when it is on", () => {

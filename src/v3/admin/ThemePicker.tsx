@@ -4,6 +4,7 @@ import { Card } from "../../components";
 import type { StoreSettings } from "../types";
 import { DEFAULT_THEME, isUsableTheme, usableThemes, themeName, type ThemeId } from "../storefront/themes";
 import type { Ctx } from "./Screens";
+import { SettingsNotLoaded } from "./SettingsNotLoaded";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -32,6 +33,13 @@ export function ThemePicker({ ctx }: { ctx: Ctx }) {
       setSaving(null);
     }
   };
+
+  if (!ctx.data.settingsLoaded)
+    return (
+      <Card title="Theme" padded>
+        <SettingsNotLoaded ctx={ctx} />
+      </Card>
+    );
 
   return (
     <Card title="Theme" padded>

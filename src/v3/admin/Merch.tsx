@@ -18,6 +18,7 @@ import { PhotoFrameEditor } from "./PhotoFrameEditor";
 import { PhotoFocusEditor } from "./PhotoFocusEditor";
 import { usePhotoFrames } from "./photoFrames";
 import { madeSmallerNote, shopPhotoSide, WEBSITE_ONLY_SIDE } from "./photoSize";
+import { changedStock, newAdditionKey } from "./stockChange";
 import type { Ctx } from "./Screens";
 
 const PREVIEW: CardActions = {
@@ -515,14 +516,20 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
     };
   }, [code, d.inSquare]);
 
+  // names one addition: pressing again after an error sends the same name, so units the server did add are not added twice
+  const addition = useRef({ what: "", key: "" });
   const addToExisting = async () => {
     if (!existing) return;
+    const quantity = Math.max(1, d.stock ?? 1);
+    const what = `${existing.id} ${quantity}`;
+    if (addition.current.what !== what) addition.current = { what, key: newAdditionKey() };
     setSaving(true);
     try {
       const r = await api<{ stockCount: number }>(`/admin/products/${encodeURIComponent(existing.id)}/add-stock`, {
         method: "POST",
-        body: JSON.stringify({ quantity: Math.max(1, d.stock ?? 1) }),
+        body: JSON.stringify({ quantity, requestKey: addition.current.key }),
       });
+      addition.current = { what: "", key: "" };
       ctx.reload();
       ctx.flash(`${existing.name}: stock is now ${r.stockCount}`);
       setD({ ...EMPTY, categoryId: d.categoryId, inSquare: squareConnected });
@@ -931,7 +938,6 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
 export function InlineStock({ ctx, p, onChange }: { ctx: Ctx; p: Product; onChange?: (stockCount: number | null) => void }) {
   const [busy, setBusy] = useState(false);
   const change = async (delta: number) => {
-    const next = Math.max(0, (p.stockCount ?? 0) + delta);
     setBusy(true);
     const update = (stockCount: number | null) => {
       onChange?.(stockCount);
@@ -948,16 +954,28 @@ export function InlineStock({ ctx, p, onChange }: { ctx: Ctx; p: Product; onChan
         ),
       }));
     };
-    const previous = p.stockCount;
-    update(next);
-    try {
-      await api(`/admin/products/${encodeURIComponent(p.id)}/catalog`, { method: "PATCH", body: JSON.stringify({ stockCount: next }) });
-    } catch (e) {
-      update(previous);
-      ctx.flash(errMsg(e));
-    } finally {
-      setBusy(false);
+    let known = p.stockCount;
+    for (let first = true; ; first = false) {
+      const next = Math.max(0, (known ?? 0) + delta);
+      update(next);
+      try {
+        if (next !== known)
+          await api(`/admin/products/${encodeURIComponent(p.id)}/catalog`, {
+            method: "PATCH",
+            body: JSON.stringify({ stockCount: next, expectedStock: known }),
+          });
+        break;
+      } catch (e) {
+        // the count moved since this page loaded it (a sale): "one more" is then one more than there is now, tried once again
+        const changed = changedStock(e);
+        if (changed) known = changed.stockCount;
+        if (changed && known !== null && first) continue;
+        update(known);
+        ctx.flash(errMsg(e));
+        break;
+      }
     }
+    setBusy(false);
   };
   if (p.stockCount === null) return <span className="ad-strong">∞</span>;
   return (

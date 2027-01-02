@@ -31,7 +31,7 @@ import { SITE_URL, useDocumentHead } from "../seo";
 import { itemCondition } from "../../seo/condition.js";
 import { conditionRows, showsActualBox } from "../productConditions";
 import { SHOP_TRANSIT } from "../shopTransit";
-import { freeShippingLabel } from "../storeConfig";
+import { freeShippingLabel, offersFreeShipping } from "../storeConfig";
 import type { Product, ProductPage as ProductList } from "../types";
 import { livelyCalm } from "./motion";
 import { productPath, productQuery, purchaseCap, type CartLine } from "./data";
@@ -97,24 +97,29 @@ function productJsonLd(p: Product, categoryPathText: string | null, reviews?: Re
     ...(reviews?.count && reviews.average != null
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average, reviewCount: reviews.count } }
       : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: p.currency,
-      price: (p.priceCents / 100).toFixed(2),
-      availability,
-      // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
-      itemCondition: conditionOf(p, categoryPathText).schema,
-      url: `${SITE_URL}${productPath(p)}`,
-      seller: { "@type": "Organization", name: "Spin Hobby" },
-      shippingDetails: shippingJsonLd(p),
-      hasMerchantReturnPolicy: RETURN_POLICY,
-    },
+    // no online price (stored as 0, "Ask for price"): nothing is offered at a price
+    ...(!noPrice(p)
+      ? {
+          offers: {
+            "@type": "Offer",
+            priceCurrency: p.currency,
+            price: (p.priceCents / 100).toFixed(2),
+            availability,
+            // the prebuilt page's Product block says the same: a used, open-box or damaged piece is never told to Google as new
+            itemCondition: conditionOf(p, categoryPathText).schema,
+            url: `${SITE_URL}${productPath(p)}`,
+            seller: { "@type": "Organization", name: "Spin Hobby" },
+            shippingDetails: shippingJsonLd(p),
+            hasMerchantReturnPolicy: RETURN_POLICY,
+          },
+        }
+      : {}),
   };
 }
 
 /** Standard shipping to Canada and the US, as Google Shopping asks for it: free over the threshold, the shop's rate below. */
 function shippingJsonLd(p: Product) {
-  const free = p.priceCents >= storeFormat.freeShippingThresholdCents;
+  const free = offersFreeShipping() && p.priceCents >= storeFormat.freeShippingThresholdCents;
   const days = (min: number, max: number) => ({ "@type": "QuantitativeValue", minValue: min, maxValue: max, unitCode: "DAY" });
   return {
     "@type": "OfferShippingDetails",
@@ -202,7 +207,9 @@ export function ProductPage({
     () => (loaded.data ? { ...(fromCard ?? {}), ...loaded.data, model: loaded.data.model } : fromCard),
     [fromCard, loaded.data],
   );
-  const missing = loaded.isError && !loaded.data;
+  const failed = loaded.isError && !loaded.data;
+  // only "not found" means the product isn't there; any other failure (the server busy or out of reach) says nothing about it
+  const gone = failed && (loaded.error as { status?: number }).status === 404;
 
   // one anonymous "product viewed" per product opened (src/lib/analytics.ts)
   const viewedId = p?.id;
@@ -241,8 +248,8 @@ export function ProductPage({
   useEffect(() => {
     if (!p) return;
     const path = productPath(p);
-    if (location.pathname !== path) navigate(path + location.search, { replace: true, state: location.state });
-  }, [p, location.pathname, location.search, location.state, navigate]);
+    if (location.pathname !== path) navigate(path + location.search + location.hash, { replace: true, state: location.state });
+  }, [p, location.pathname, location.search, location.hash, location.state, navigate]);
 
   const crumbTrail =
     p?.categoryId && tree.byId.has(p.categoryId)
@@ -263,15 +270,29 @@ export function ProductPage({
       ? [productJsonLd(p, categoryPathText, reviews?.summary), breadcrumbJsonLd([...crumbTrail, { name: p.name, path: productPath(p) }])]
       : null,
     // a product that isn't there (removed, or a wrong link) is this site's 404: kept out of search results
-    noindex: missing && !p,
+    noindex: gone && !p,
   });
 
-  if (missing && !p) {
+  if (gone && !p) {
     return (
       <div className="sf-pp sf-pp--missing">
         <h1 className="sh-display">This product isn't available</h1>
         <p className="sf-muted">It may have sold out and been removed, or the link is wrong.</p>
         <button type="button" className="sh-btn" onClick={onHome}>
+          Back to the shop
+        </button>
+      </div>
+    );
+  }
+  if (failed && !p) {
+    return (
+      <div className="sf-pp sf-pp--missing">
+        <h1 className="sh-display">We couldn't load this product</h1>
+        <p className="sf-muted">This is a problem on our side, not with the item. Try again in a moment.</p>
+        <button type="button" className="sh-btn" onClick={() => void loaded.refetch()} disabled={loaded.isFetching}>
+          {loaded.isFetching ? "Loading…" : "Try again"}
+        </button>
+        <button type="button" className="sh-btn sh-btn--ghost" onClick={onHome}>
           Back to the shop
         </button>
       </div>
@@ -1050,10 +1071,15 @@ export function BuyBox({
       </div>
 
       <ul className="sf-pp__perks">
-        <li className={gapWith === 0 ? "is-good" : ""}>
+        <li className={offersFreeShipping() && gapWith === 0 ? "is-good" : ""}>
           <ShopIcon name="truck" size={20} />
           <div>
-            {gapWith === 0 ? (
+            {!offersFreeShipping() ? (
+              <>
+                <b>Tracked shipping</b>
+                <span>Across Canada & the US</span>
+              </>
+            ) : gapWith === 0 ? (
               <>
                 <b>{justAdded || room === 0 ? "Your order ships free" : "This order ships free"}</b>
                 <span>

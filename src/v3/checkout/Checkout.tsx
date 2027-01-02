@@ -11,6 +11,7 @@ import { countCheckoutView } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/query";
 import { price } from "../format";
+import { announce, useLineFocus } from "../../components/hooks";
 import { useAuth, useLocalState, useTheme } from "../hooks";
 import { SUPPORT_EMAIL } from "../links";
 import { useDocumentHead } from "../seo";
@@ -23,6 +24,7 @@ import { fieldId, goToField, type FieldProblem } from "./fields";
 import { formatPhone, formatPostal, localPhone, phoneWithCountry } from "./formatInput";
 import { POSTAL_RE, PROVINCES, STATES } from "./regions";
 import { regionMismatch, regionNoteId } from "./addressCheck";
+import { ADDRESS_KEY, EMAIL_KEY, keepOwner, keepReminder, keptReminder, openSavedDetails } from "./savedDetails";
 import { OrderConfirmation, RegionNote, UsDutiesNote } from "./CheckoutTruth";
 import { confirmedWords, useOrderConfirmation } from "./orderConfirmation";
 import { CartChanged, QuoteProblem } from "./QuoteProblem";
@@ -41,6 +43,7 @@ import {
   codeTakenOff,
   declinedBy,
   noCertainAnswer,
+  optionReplaced,
   refusedForCertain,
   totalsMovedBy,
   unconfirmedBy,
@@ -205,6 +208,9 @@ const optionTime = (o: ShippingOption) =>
         ? shopOptionTime("standard")
         : "Tracked";
 
+/** The API's words for an item that is no longer in the catalog (spin-hobby-server, quote.service.ts). */
+const NO_LONGER_LISTED = "An item in your cart is no longer available.";
+
 // Fallback when the server doesn't expose /checkout/config yet. Only PayPal can work without it,
 // and only if the client ID matches the server's PAYPAL_CLIENT_ID.
 const ENV_PAYPAL_ID: string | undefined = import.meta.env.VITE_PAYPAL_CLIENT_ID;
@@ -228,6 +234,7 @@ function addressErrors(a: Address) {
   if (!a.lastName.trim()) e.lastName = "Required";
   if (!a.address1.trim()) e.address1 = "Required";
   if (!a.city.trim()) e.city = "Required";
+  if (!a.province) e.province = "Required"; // a US address starts with no state chosen
   if (!POSTAL_RE[a.country].test(a.postalCode.trim())) e.postalCode = a.country === "CA" ? "Use A1A 1A1" : "Use 12345";
   // tax follows the address, so the server refuses a postal code that isn't in the province chosen; say so here first
   else if (regionMismatch(a)) e.postalCode = regionMismatch(a)?.field; // RegionNote, under the fields, says why
@@ -241,8 +248,10 @@ const CHECKED_FIELDS: [keyof Address, string][] = [
   ["lastName", "Last name"],
   ["address1", "Address"],
   ["city", "City"],
+  ["province", "Province"],
   ["postalCode", "Postal code"],
 ];
+const US_NAMES: Partial<Record<keyof Address, string>> = { province: "State", postalCode: "ZIP code" };
 
 /** The wrong fields of one address, named as on the page; a billing one says so, since both addresses may be listed together. */
 function addressProblems(
@@ -251,7 +260,7 @@ function addressProblems(
   country: Address["country"],
 ): FieldProblem[] {
   return CHECKED_FIELDS.filter(([k]) => errors[k]).map(([k, name]) => {
-    const label = k === "postalCode" && country === "US" ? "ZIP code" : name;
+    const label = (country === "US" && US_NAMES[k]) || name;
     return { id: fieldId(part, k), label: part === "billing" ? `${label} (billing address)` : label };
   });
 }
@@ -309,10 +318,15 @@ export default function Checkout() {
   useEffect(() => {
     if (hasItems) countCheckoutView(cartKey);
   }, [hasItems, cartKey]);
-  const [email, setEmail] = useLocalState("spinhobby-checkout-email", "");
-  const [ship, setShip] = useLocalState<Address>("spinhobby-checkout-address", EMPTY_ADDRESS);
-  // the courier option picked (an id from the quote's shippingOptions); null until the first quote picks the cheapest
-  const [option, setOption] = useState<string | null>(null);
+  // whose the email and address below are: an account, "" for a guest, null when an earlier version didn't note it (./savedDetails.ts)
+  const [detailsOwner, setDetailsOwner] = useState(() => openSavedDetails(account));
+  const [email, setEmail] = useLocalState(EMAIL_KEY, "");
+  const [ship, setShip] = useLocalState<Address>(ADDRESS_KEY, EMPTY_ADDRESS);
+  // the courier option the shopper chose themselves (an id from the quote's shippingOptions); null: each quote prices the cheapest one
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedName = useRef("");
+  // the option they chose and a fresh quote no longer offered: said until they choose again
+  const [lostOption, setLostOption] = useState<{ id: string; name: string } | null>(null);
   const [billingSame, setBillingSame] = useState(true);
   /** Apple Pay, Google Pay or Afterpay, when Square offers them to this shopper. */
   const [squareExtras, setSquareExtras] = useState<string[]>([]);
@@ -321,6 +335,24 @@ export default function Checkout() {
   // the boxes the last press of Pay stopped at, each until it is corrected: what the summary by the Pay button lists
   const [stoppedAt, setStoppedAt] = useState<string[]>([]);
   const [blurred, setBlurred] = useState<Set<string>>(new Set()); // boxes (by id) the shopper left, or a press of Pay stopped at: show their problems
+  // someone signed in while the page is open: what a guest typed is theirs, what another account left is forgotten before it is shown
+  // (signed out, the details stay as they are: the session may have ended by itself in the middle of checkout)
+  // (the address the cart reminder was saved for goes with them)
+  const remindedFor = useRef(keptReminder());
+  if (account && detailsOwner !== null && detailsOwner !== account) {
+    if (detailsOwner) {
+      remindedFor.current = "";
+      setEmail("");
+      setShip(EMPTY_ADDRESS);
+      setBill(EMPTY_ADDRESS);
+      setBillingSame(true);
+      setBlurred(new Set());
+    }
+    setDetailsOwner(account);
+  }
+  useEffect(() => {
+    if (detailsOwner !== null) keepOwner(detailsOwner);
+  }, [detailsOwner, email, ship]);
   const leave = (...ids: string[]) => setBlurred((b) => (ids.every((id) => b.has(id)) ? b : new Set([...b, ...ids])));
   const [payError, setPayError] = useState("");
   // late: the payment check recorded an earlier payment of this tab; left: the other lines still in the cart, still being checked
@@ -444,6 +476,7 @@ export default function Checkout() {
       cartEmptied();
       setAppliedCode("");
       setCodeOff(null);
+      setLostOption(null);
       refusedForPickup.current = null;
     }
   }, [hasItems, restoring, paying]);
@@ -481,18 +514,41 @@ export default function Checkout() {
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail);
   const remindLines = useMemo(() => cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })), [cart.lines]);
   const remindSent = useRef<string>("");
+  // one request at a time, so a late one can't put back what a later one removed
+  const reminding = useRef(Promise.resolve());
+  const [typingEmail, setTypingEmail] = useState(false);
   useEffect(() => {
-    if (!emailOk) return;
+    // an address still being typed is nobody's yet (the box may also have left the page with the keyboard in it)
+    if (typingEmail && document.activeElement?.id === fieldId("contact", "email")) return;
     const lines = remind ? remindLines : [];
     const key = `${buyerEmail}|${JSON.stringify(lines)}`;
+    const save = async (to: string, what: typeof remindLines) => {
+      const before = remindedFor.current;
+      const note = (saved: string) => keepReminder((remindedFor.current = saved));
+      if (what.length) note(to); // also when its answer is lost
+      try {
+        await api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: to, lines: what }) });
+        if (!what.length) note("");
+      } catch (e) {
+        if (refusedForCertain(e)) note(before);
+      }
+    };
+    /** Saved for an address the shopper has corrected since: that one is removed. */
+    const stale = () => !!remindedFor.current && remindedFor.current !== buyerEmail;
+    const wanted = emailOk && (remind || remindedFor.current === buyerEmail);
     // nothing to tell the server: unticked and never saved, or the same as last time
-    if (remindSent.current === key || (!remind && !remindSent.current)) return;
+    if (!stale() && (!wanted || remindSent.current === key)) return;
     const timer = window.setTimeout(() => {
-      remindSent.current = key;
-      void api("/checkout/cart-reminder", { method: "POST", body: JSON.stringify({ email: buyerEmail, lines }) }).catch(() => undefined);
+      reminding.current = reminding.current.then(async () => {
+        if (stale()) await save(remindedFor.current, []);
+        // (not removed: tried again at the next change, and no second one is saved beside it)
+        if (stale() || !wanted) return;
+        remindSent.current = key;
+        await save(buyerEmail, lines);
+      });
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [remind, emailOk, buyerEmail, remindLines]);
+  }, [remind, emailOk, buyerEmail, remindLines, typingEmail]);
 
   // The shop's payment settings, shared with the rest of the site (src/v3/storeConfig.ts): null when they can't be read.
   const settings = useStoreConfigState();
@@ -503,6 +559,9 @@ export default function Checkout() {
   const hasPreorder = cart.lines.some((l) => l.isPreorder);
   const pickup = !!offer && delivery === "pickup" && !hasPreorder;
 
+  // until a US state is chosen the cart is priced for a real one (the API takes no empty one), so its totals show; paying waits for
+  // the choice
+  const quotedProvince = ship.province || "WA";
   // the postal code goes with the quote once it looks complete: couriers price to it
   const postalReady = POSTAL_RE[ship.country].test(ship.postalCode.trim());
   // a code may be for one use per customer, so whose it is goes with it (never without one: typing an email then prices nothing again)
@@ -512,14 +571,14 @@ export default function Checkout() {
       items: cart.lines.map((l) => ({ variationId: l.variationId, quantity: l.quantity })),
       shippingMethod: "standard" as const,
       country: ship.country,
-      province: ship.province,
+      province: quotedProvince,
       ...(postalReady && !pickup ? { postalCode: ship.postalCode.trim(), city: ship.city.trim() } : {}),
-      ...(option && !pickup ? { shippingOption: option } : {}),
+      ...(picked && !pickup ? { shippingOption: picked } : {}),
       ...(appliedCode ? { discountCode: appliedCode } : {}),
       ...(codeEmail ? { email: codeEmail } : {}),
       ...(pickup ? { delivery: "pickup" as const } : {}),
     }),
-    [cart.lines, ship.country, ship.province, postalReady, ship.postalCode, ship.city, option, appliedCode, codeEmail, pickup],
+    [cart.lines, ship.country, quotedProvince, postalReady, ship.postalCode, ship.city, picked, appliedCode, codeEmail, pickup],
   );
 
   // The priced cart (GET-like: nothing is saved by asking). A short pause after each change, so typing a postal code
@@ -573,7 +632,12 @@ export default function Checkout() {
       Promise.all(
         toAsk.map(
           (on) =>
-            sameAccount(() => api<PaymentNews>("/cart/quote", { method: "POST", body: withHold(askAbout(on, ship), on.holdToken) }))
+            sameAccount(() =>
+              api<PaymentNews>("/cart/quote", {
+                method: "POST",
+                body: withHold(askAbout(on, { country: ship.country, province: quotedProvince }), on.holdToken),
+              }),
+            )
               .then((fresh) => ({ on, fresh }))
               .catch(() => null), // asked again in 30 seconds
         ),
@@ -594,9 +658,11 @@ export default function Checkout() {
   useEffect(() => {
     // (an answer about choices that changed since says nothing of the new ones: a code refused for the email typed before)
     if (!answer || askedKey !== quoteKey) return;
-    // the option picked isn't offered for this address (or none was picked yet): use the one the quote priced
-    const pricedOption = answer.shippingOption?.id ?? null;
-    if (pricedOption) setOption((cur) => (cur === pricedOption ? cur : pricedOption));
+    // the option they chose isn't offered any more: the quote priced the cheapest one, as when none is chosen, and the page says so
+    if (picked && answer.shippingOption && answer.shippingOption.id !== picked) {
+      setLostOption({ id: picked, name: pickedName.current });
+      setPicked(null);
+    }
     // a code that doesn't (or no longer) applies is dropped with its reason, so it never blocks paying
     if (answer.discountMessage) {
       setCodeMessage(answer.discountMessage);
@@ -608,7 +674,7 @@ export default function Checkout() {
       setCodeMessage("");
       codeApplied.current = true;
     }
-  }, [answer, askedKey, quoteKey, appliedCode, pickup]);
+  }, [answer, askedKey, quoteKey, appliedCode, pickup, picked]);
   // from pickup back to shipping: what was said of the code no longer holds, so it is asked for again (the server still decides)
   useEffect(() => {
     const refused = refusedForPickup.current;
@@ -677,8 +743,17 @@ export default function Checkout() {
   // What the buyer's own unsure payment holds may count as sold only because of that payment: it is never called so, nor taken out by
   // "Update my cart" (removing it stays their choice).
   const ownHeld = (id: string) => !!setAside?.includes(id) || pendingHere(waitingList(), [id]);
-  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId));
-  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff);
+  // an item that left the catalog has no name there any more: the cart still knows it
+  const named = (w: Quote["warnings"][number]) => {
+    const name = w.message === NO_LONGER_LISTED && cart.lines.find((l) => l.variationId === w.variationId)?.name;
+    return name ? { ...w, message: `${name} is no longer available.` } : w;
+  };
+  const warnings = (quote?.warnings ?? []).filter((w) => !ownHeld(w.variationId)).map(named);
+  const optionGone =
+    lostOption && quote?.shippingOption && !pickup
+      ? optionReplaced(lostOption.name, optionName(quote.shippingOption), !!quote.shippingOptions?.some((o) => o.id === lostOption.id))
+      : "";
+  const quoteProblem = !checking && !paying && charging === null && (warnings.length > 0 || !!quoteError || !!codeOff || !!optionGone);
 
   // what a pay button that is off is described by: the payment being checked, or what is still missing and what is wrong with the cart
   const payReason = checking
@@ -706,6 +781,28 @@ export default function Checkout() {
     const q = new Map(quote.lines.map((l) => [l.variationId, l.quantity]));
     for (const l of cart.lines) if (!ownHeld(l.variationId)) cart.setQty(l.variationId, q.get(l.variationId) ?? 0);
   };
+  // The shopper's own changes to the lines in the summary: the keyboard stays in the list when a line goes, and what changed is said once,
+  // with the new total, after the last of several quick presses. Changes from elsewhere (another tab, "Update my cart") say nothing.
+  const emptyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const takingOut = useLineFocus(".co-line", cartIds, () => emptyHeadingRef.current);
+  const changedLines = useRef(new Map<string, string>()); // names by variation id
+  const changeQty = (l: { variationId: string; name: string }, quantity: number) => {
+    // (without its one item a "Buy now" checkout gives way to the cart's, a page change that is announced as one)
+    if (quantity > 0 || !buyingNow) changedLines.current.set(l.variationId, l.name);
+    if (quantity <= 0 && !buyingNow) takingOut(l.variationId);
+    cart.setQty(l.variationId, quantity);
+  };
+  useEffect(() => {
+    if (quoting || done || !changedLines.current.size) return;
+    const said = [...changedLines.current].map(([id, name]) => {
+      const line = cart.lines.find((l) => l.variationId === id);
+      return line ? `Quantity of ${name}: ${line.quantity}.` : `${name} removed.`;
+    });
+    changedLines.current.clear();
+    if (quote?.lines.length) said.push(`Total ${price(quote.totalCents)}.`);
+    announce(said.join(" "));
+  }, [quoting, done, cart.lines, quote]);
+
   // The buttons above Pay go away once they have worked: the keyboard moves to the Payment heading instead of being lost.
   const updateByPay = () => {
     updateCart();
@@ -728,6 +825,27 @@ export default function Checkout() {
     phone: phoneWithCountry(a.phone),
   });
 
+  /** Who pays, for the bank's check of the card: the billing details the order is saved with (createIntent). */
+  const billingContact = () => {
+    const payer = toServerAddress(billingSame || pickup ? ship : bill);
+    const phone = pickup && payer.phone;
+    return {
+      givenName: payer.firstName,
+      familyName: payer.lastName,
+      email: email.trim(),
+      ...(phone ? { phone } : {}),
+      ...(pickup
+        ? {}
+        : {
+            countryCode: payer.country,
+            state: payer.province,
+            city: payer.city,
+            postalCode: payer.postalCode,
+            addressLines: [payer.address1, payer.address2].filter((line): line is string => !!line),
+          }),
+    };
+  };
+
   /**
    * The server's quote replaces the totals on screen. A code it no longer accepts is dropped with its reason, as when a fresh quote
    * says so (the next quote is then asked without it, the way the server priced this one).
@@ -739,6 +857,8 @@ export default function Checkout() {
       if (pickup) refusedForPickup.current = { code: appliedCode };
       setCodeMessage(fresh.discountMessage ?? "That code is no longer available.");
     }
+    // the sentence of the stopped payment says so already
+    if (picked && !fresh.paymentChecking && fresh.shippingOption && fresh.shippingOption.id !== picked) setPicked(null);
   };
 
   /** What a checkout of this cart holds. */
@@ -751,6 +871,9 @@ export default function Checkout() {
     // their earlier payment is still being checked: never a second one (the server refuses it too)
     if (checking) throw unconfirmed(checkingText);
     if (!canPay) throw new Error("Complete your details first.");
+    // the option on screen goes with the order, whoever chose it: one the totals didn't show is never charged unseen
+    const shown = pickup ? undefined : quote?.shippingOption?.id;
+    const asked = shown ? { ...quoteInput, shippingOption: shown } : quoteInput;
     clearPlacedOrder(); // a new payment: until it is placed, a page that breaks says the cart is saved, not that an order went through
     // The totals once more, just before the order is made: a price, a code or stock that moved since the page priced the cart is
     // shown and explained, never charged unseen. The fresh answer replaces the one on screen.
@@ -766,7 +889,7 @@ export default function Checkout() {
     // or it went through after this page last asked: its confirmation, never a second charge
     const paid = cartNews(fresh, { list: waitingList(), order: tabOrder(), unsure: "", about: heldNow() })?.paid;
     if (paid) throw new AlreadyPaid(paid);
-    const moved = changedReason(quoteInput, quote, fresh, price);
+    const moved = changedReason(asked, quote, fresh, price);
     if (moved) {
       takeServerQuote(fresh);
       throw new Error(moved);
@@ -791,7 +914,7 @@ export default function Checkout() {
       method: "POST",
       // the proof lets the server cancel this tab's own earlier unpaid checkout instead of counting it against this one
       body: withHold({
-        quote: quoteInput,
+        quote: asked,
         email: sent,
         shipping: pickup ? contact : toServerAddress(ship),
         billing: pickup ? contact : toServerAddress(billingSame ? ship : bill),
@@ -804,7 +927,7 @@ export default function Checkout() {
       const payload = (e as { payload?: { code?: string; quote?: Quote } }).payload;
       if (payload?.code !== "CART_CHANGED" || !payload.quote) throw e;
       takeServerQuote(payload.quote);
-      throw new Error(changedReason(quoteInput, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
+      throw new Error(changedReason(asked, quote, payload.quote, price) ?? "Your cart changed. Check the new total, then pay again.");
     });
     const made: MadeCheckout = {
       order: res.orderId,
@@ -833,7 +956,11 @@ export default function Checkout() {
     const { orderId, status } = paid;
     // A late one says nothing the page doesn't know about that order: the form may have changed while it waited (pickup chosen, the
     // address edited), so no address is saved from it and the confirmation asks the server whether it ships or is picked up.
-    if (!late && auth.email && saveForNext && !pickup) {
+    // Nor is one that may be someone else's saved to this account (kept by an earlier version under another email, or the account
+    // changed while the payment was under way).
+    const theirs = detailsOwner === account && accountRef.current === account;
+    if (!late && detailsOwner === null) setDetailsOwner(account); // an order was placed with them
+    if (!late && auth.email && saveForNext && !pickup && theirs) {
       const a = toServerAddress(ship);
       // best effort: the order is placed either way
       void api("/account/address", {
@@ -1189,6 +1316,7 @@ export default function Checkout() {
           setEndedElsewhere([]);
           setPayError("");
           setCodeOff(null);
+          setLostOption(null);
         }}
         orderId={done.orderId}
         preorder={done.status === "preorder_reserved"}
@@ -1224,6 +1352,7 @@ export default function Checkout() {
   const shipOk = Object.keys(shipErrors).length === 0;
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
   const threshold = config?.freeShippingThresholdCents ?? 7500;
+  const offersFree = threshold > 0; // 0: the shop offers no free shipping, so only a code gives it
   const subtotal = totals?.subtotalCents ?? cart.subtotal;
   const totalLabel = totals ? price(totals.totalCents) : "—";
 
@@ -1268,7 +1397,9 @@ export default function Checkout() {
         </header>
         <div className="co-empty">
           <img src={MASCOTS.clover} alt="" />
-          <h1 className="sh-display">{ordered ? "You've already ordered this item" : "Your cart is empty"}</h1>
+          <h1 className="sh-display" ref={emptyHeadingRef} tabIndex={-1} data-focus-start="">
+            {ordered ? "You've already ordered this item" : "Your cart is empty"}
+          </h1>
           <p>
             {ordered
               ? "There's nothing more to pay for it here. To buy another one, press Buy now on its page again."
@@ -1350,7 +1481,11 @@ export default function Checkout() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    onBlur={() => leave(fieldId("contact", "email"))}
+                    onFocus={() => setTypingEmail(true)}
+                    onBlur={() => {
+                      setTypingEmail(false);
+                      leave(fieldId("contact", "email"));
+                    }}
                     placeholder="you@example.com"
                   />
                 </Field>
@@ -1400,7 +1535,15 @@ export default function Checkout() {
                 <i>2</i>
                 {pickup ? "Pickup" : "Shipping"}
               </h2>
-              <DeliveryChoice offer={offer} delivery={delivery} onChange={setDelivery} hasPreorder={hasPreorder} />
+              <DeliveryChoice
+                offer={offer}
+                delivery={delivery}
+                onChange={(to) => {
+                  setDelivery(to);
+                  setLostOption(null);
+                }}
+                hasPreorder={hasPreorder}
+              />
               {pickup ? (
                 <PickupContact
                   value={ship}
@@ -1432,7 +1575,16 @@ export default function Checkout() {
                     const on = (chosen?.id ?? options[0]!.id) === o.id;
                     return (
                       <label key={o.id} className={`co-method ${on ? "is-active" : ""}`}>
-                        <input type="radio" name="method" checked={on} onChange={() => setOption(o.id)} />
+                        <input
+                          type="radio"
+                          name="method"
+                          checked={on}
+                          onChange={() => {
+                            pickedName.current = optionName(o);
+                            setPicked(o.id);
+                          }}
+                          onClick={() => setLostOption(null)} // also a press on the one already selected
+                        />
                         <span className="co-method__main">
                           <b>{optionName(o)}</b>
                           <span>{optionTime(o)}</span>
@@ -1448,6 +1600,7 @@ export default function Checkout() {
               ) : (
                 <p className="co-note">{quoting ? "Finding delivery options…" : "Delivery options show once your cart is priced."}</p>
               )}
+              {quoteProblem && optionGone && <p className="co-note">{optionGone}</p>}
               {!pickup && isOn("holidayNotice") && cart.lines.every((l) => !l.isPreorder) && (
                 <HolidayNotice where="checkout" choices={checkoutChoices(options, ship.country)} />
               )}
@@ -1455,7 +1608,7 @@ export default function Checkout() {
                 <p className="co-note">Enter your postal code to see couriers and delivery times for your address.</p>
               )}
               {!pickup && freeLeft > 0 && <p className="co-note">Add {price(freeLeft)} more for free shipping.</p>}
-              {!pickup && quote?.shippingLive && freeLeft === 0 && options.length > 1 && (
+              {!pickup && quote?.shippingLive && (freeByCode || (offersFree && freeLeft === 0)) && options.length > 1 && (
                 <p className="co-note">The cheapest courier is free on this order; faster ones cost only the difference.</p>
               )}
               <GiftFields value={gift} onChange={setGift} />
@@ -1489,6 +1642,7 @@ export default function Checkout() {
                   {quoteProblem && (
                     <QuoteProblem
                       id={`${reasonId}-quote`}
+                      optionGone={optionGone}
                       codeOff={codeOff ? codeTakenOff(codeOff.code, codeOff.why, totals ? totalLabel : "") : ""}
                       warnings={warnings}
                       error={quoteError}
@@ -1536,15 +1690,7 @@ export default function Checkout() {
                         onMethods={setSquareExtras}
                         pay={onSquarePay}
                         onError={setPayError}
-                        billing={{
-                          givenName: ship.firstName,
-                          familyName: ship.lastName,
-                          email,
-                          countryCode: ship.country,
-                          city: ship.city,
-                          postalCode: ship.postalCode,
-                          addressLines: [ship.address1, ship.address2].filter(Boolean),
-                        }}
+                        billing={billingContact()}
                       />
                     ) : (
                       <div className="co-alert">
@@ -1675,19 +1821,19 @@ export default function Checkout() {
                         <span className="co-line__name">{l.name}</span>
                         {l.isPreorder && <span className="co-pre">Pre-order</span>}
                         <div className="co-qty" aria-label={`Quantity for ${l.name}`}>
-                          <button type="button" onClick={() => cart.setQty(l.variationId, l.quantity - 1)} aria-label="Decrease">
+                          <button type="button" onClick={() => changeQty(l, l.quantity - 1)} aria-label="Decrease">
                             −
                           </button>
                           <span>{l.quantity}</span>
                           <button
                             type="button"
-                            onClick={() => cart.setQty(l.variationId, l.quantity + 1)}
+                            onClick={() => changeQty(l, l.quantity + 1)}
                             aria-label="Increase"
                             disabled={l.quantity >= lineCap(l)}
                           >
                             +
                           </button>
-                          <button type="button" className="co-qty__remove" onClick={() => cart.setQty(l.variationId, 0)}>
+                          <button type="button" className="co-qty__remove" onClick={() => changeQty(l, 0)}>
                             Remove
                           </button>
                         </div>
@@ -1703,22 +1849,24 @@ export default function Checkout() {
                 </div>
               )}
               {quoteError && <div className="co-alert co-alert--error">{quoteError}</div>}
-              <div className="co-meter" hidden={pickup}>
-                <span>
-                  {goods >= threshold ? (
-                    <b>You've unlocked free standard shipping 🎉</b>
-                  ) : freeByCode ? (
-                    <b>Your code gives you free standard shipping</b>
-                  ) : (
-                    <>
-                      Add <b>{price(threshold - goods)}</b> more for free standard shipping
-                    </>
-                  )}
-                </span>
-                <div className="co-meter__bar">
-                  <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
+              {(offersFree || freeByCode) && (
+                <div className="co-meter" hidden={pickup}>
+                  <span>
+                    {offersFree && goods >= threshold ? (
+                      <b>You've unlocked free standard shipping 🎉</b>
+                    ) : freeByCode ? (
+                      <b>Your code gives you free standard shipping</b>
+                    ) : (
+                      <>
+                        Add <b>{price(threshold - goods)}</b> more for free standard shipping
+                      </>
+                    )}
+                  </span>
+                  <div className="co-meter__bar">
+                    <i style={{ width: `${freeByCode ? 100 : Math.min(goods / threshold, 1) * 100}%` }} />
+                  </div>
                 </div>
-              </div>
+              )}
               {!buyingNow && <CheckoutAddOns itemIds={cart.lines.map((l) => l.itemId)} currency="CAD" onAdd={(p) => fullCart.add(p, 1)} />}
               <DiscountBox
                 applied={quote?.discount ?? null}
@@ -1856,6 +2004,27 @@ function DiscountBox({
   onApply: () => void;
   onRemove: () => void;
 }) {
+  // What the shopper just asked for: when the quote that answers it swaps this box, it is said, and the keyboard goes to the control
+  // that took the place of theirs (unless they moved on meanwhile). A code that comes or goes for another reason does neither.
+  const asked = useRef<{ to: "apply" } | { to: "remove"; code: string } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const appliedText = applied ? [`Code ${applied.code} applied: ${applied.label}.`, note].filter(Boolean).join(" ") : "";
+  const isApplied = !!applied;
+  useEffect(() => {
+    const act = asked.current;
+    if (!act || isApplied !== (act.to === "apply")) return;
+    asked.current = null;
+    announce(act.to === "apply" ? appliedText : `Code ${act.code} removed.`);
+    const at = document.activeElement;
+    if (!at || at === document.body) (isApplied ? removeButton : input).current?.focus({ preventScroll: true });
+    // the words are those of the quote that swapped the box
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isApplied]);
+  useEffect(() => {
+    if (message) asked.current = null; // refused: a later change of the code is not this press's
+  }, [message]);
+
   if (applied)
     return (
       <>
@@ -1863,7 +2032,16 @@ function DiscountBox({
           <span>
             ✓ <b>{applied.code}</b> · {applied.label}
           </span>
-          <button type="button" className="co-link" onClick={onRemove}>
+          <button
+            type="button"
+            className="co-link"
+            ref={removeButton}
+            aria-label={`Remove code ${applied.code}`}
+            onClick={() => {
+              asked.current = { to: "remove", code: applied.code };
+              onRemove();
+            }}
+          >
             Remove
           </button>
         </div>
@@ -1876,13 +2054,18 @@ function DiscountBox({
         className="co-code__row"
         onSubmit={(e) => {
           e.preventDefault();
+          if (value.trim()) asked.current = { to: "apply" };
           onApply();
         }}
       >
         <input
           className="sh-input"
+          ref={input}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            asked.current = null;
+            onChange(e.target.value);
+          }}
           placeholder="Discount code"
           aria-label="Discount code"
           autoCapitalize="characters"
@@ -1934,7 +2117,7 @@ function AddressForm({
     const shaped = k === "phone" ? formatPhone(typed) : k === "postalCode" ? formatPostal(typed, value.country) : typed;
     const next = { ...value, [k]: shaped } as Address;
     if (k === "country") {
-      next.province = typed === "CA" ? "AB" : "WA";
+      next.province = typed === "CA" ? "AB" : ""; // a state is never chosen for the shopper
       next.postalCode = formatPostal(value.postalCode, typed as Address["country"]);
     }
     onChange(next);
@@ -1983,8 +2166,25 @@ function AddressForm({
       <Field id={fieldId(prefix, "city")} label="City" className="co-c2" error={errors("city")} required>
         <input className="sh-input" value={value.city} onChange={set("city")} onBlur={left("city")} autoComplete={ac("address-level2")} />
       </Field>
-      <Field label={value.country === "CA" ? "Province" : "State"} className="co-c2">
-        <select className="sh-input" value={value.province} onChange={set("province")} autoComplete={ac("address-level1")}>
+      <Field
+        id={fieldId(prefix, "province")}
+        label={value.country === "CA" ? "Province" : "State"}
+        className="co-c2"
+        error={errors("province")}
+        required
+      >
+        <select
+          className="sh-input"
+          value={value.province}
+          onChange={set("province")}
+          onBlur={left("province")}
+          autoComplete={ac("address-level1")}
+        >
+          {value.country === "US" && (
+            <option value="" disabled>
+              Choose a state
+            </option>
+          )}
           {regions.map(([code, name]) => (
             <option key={code} value={code}>
               {name}

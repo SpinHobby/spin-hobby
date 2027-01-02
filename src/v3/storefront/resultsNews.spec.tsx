@@ -28,6 +28,10 @@ describe("resultsSentence", () => {
     [{ total: 0 }, "Nothing matches these filters."],
     [{ wishOnly: true, total: 3 }, "Wishlist: 3 items."],
     [{ wishOnly: true, total: 0 }, "Your wishlist is empty."],
+    [{ wishOnly: true, total: 0, saved: 2 }, "Your saved items are no longer in the shop."],
+    [{ wishOnly: true, total: 0, failed: true }, "We couldn't load your wishlist right now."],
+    [{ query: "nendoroid", total: 0, sold: 1 }, "This piece has sold."],
+    [{ total: 0, sold: 4 }, "All 4 pieces here have sold."],
     [{ failed: true, query: "nendoroid" }, "We couldn't load the shop right now."],
   ])("%o: %s", (now, sentence) => {
     expect(resultsSentence({ ...list, ...now })).toBe(sentence);
@@ -128,6 +132,19 @@ describe("the shop's list", () => {
     await hears("Nothing matches these filters.");
     fireEvent.click(screen.getByRole("button", { name: /^Wishlist/ }));
     await hears("Your wishlist is empty.");
+  });
+
+  it("is said for a wishlist opened from another page, and for a list whose pieces have all sold once that is known", async () => {
+    await open("/figures");
+    fireEvent.click(screen.getByRole("button", { name: /^Wishlist/ }));
+    await hears("Your wishlist is empty.");
+
+    totals = (q) => (!q.get("q") ? 34 : q.get("status") === "out,closed" ? 4 : 0);
+    search("nendoroid");
+    await hears("All 4 pieces here have sold.");
+    totals = () => 4;
+    fireEvent.click(screen.getByRole("button", { name: "Show sold pieces" }));
+    await hears("4 results for nendoroid.");
   });
 
   it("is not said for a page change, a press that changes nothing, typing, Show more or a quiet refresh", async () => {

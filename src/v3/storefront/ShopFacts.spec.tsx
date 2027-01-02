@@ -29,6 +29,12 @@ describe("ShopFacts", () => {
     ]);
   });
 
+  it("says nothing of free shipping when the shop offers none (an amount of 0)", () => {
+    storeFormat.freeShippingThresholdCents = 0;
+    show();
+    expect(screen.getAllByRole("listitem").map((fact) => fact.textContent)).toEqual(["100% authentic", "Ships from Calgary", "Events"]);
+  });
+
   it("leads to the events page", () => {
     show();
     expect(screen.getByRole("link", { name: "Events" }).getAttribute("href")).toBe("/events");

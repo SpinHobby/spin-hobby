@@ -83,6 +83,17 @@ export interface Filters {
 export const ALL = "All categories";
 // Sold-out items are hidden until a shopper ticks "Sold out": most of the catalog is out of stock, and the shop should lead with what can be bought.
 export const DEFAULT_AVAIL: Filters["avail"] = { "In stock": true, "Pre-order": true, "Sold out": false };
+/** No filter at all, sold-out items included: for a list someone chose by hand (the wishlist, a shared list), which nothing may shorten. */
+export const NO_FILTERS: Filters = {
+  nav: "Home",
+  category: ALL,
+  categoryId: null,
+  avail: { "In stock": true, "Pre-order": true, "Sold out": true },
+  price: "Any",
+  sort: "featured",
+  query: "",
+  series: null,
+};
 // 30, not 24: the shop page shows more before "Show more" (the owner, 2026-11-24), and 30 fills whole rows at 2, 3, 5 and 6 a row
 const PAGE = 30;
 
@@ -177,8 +188,10 @@ export const productQuery = (id: string) =>
     queryKey: ["product", id.toLowerCase()],
     queryFn: async () => {
       const load = (key: string) => api<{ item: Product }>(`/square/catalog/${encodeURIComponent(key)}`);
-      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case
-      const res = await load(id).catch((e) => (id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e)));
+      // links carry the id in lower case (the API finds it in any case); an older API needs Square's upper case, and answers "not found"
+      const res = await load(id).catch((e: { status?: number }) =>
+        e.status === 404 && id !== id.toUpperCase() ? load(id.toUpperCase()) : Promise.reject(e),
+      );
       return res.item;
     },
     // Stock and price must be current, so a product opened before is asked for again each time (0). The one exception is the answer
@@ -264,8 +277,11 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const retry = useCallback(() => void refetch(), [refetch]);
 
+  // the pages on screen answer these very filters (not the ones kept from before them), so a later request that fails takes none away:
+  // a failed next page is told beside "Show more", and a failed quiet refresh not at all
+  const own = !!list.data && !list.isPlaceholderData;
   // waiting for the debounce, the first answer, the answer to new filters, or a retry
-  const loading = active !== query || list.isPending || list.isPlaceholderData || (list.isError && list.isFetching && !isFetchingNextPage);
+  const loading = active !== query || list.isPending || list.isPlaceholderData || (!own && list.isError && list.isFetching);
   return {
     items: useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]),
     total: first?.total ?? 0,
@@ -277,10 +293,26 @@ export function useProducts(filters: Filters, wishlistIds: string[] | null) {
     seriesNames: first?.seriesNames,
     loading,
     loadingMore: isFetchingNextPage,
-    error: loading ? null : errorMessage(list.error),
+    error: loading || own ? null : errorMessage(list.error),
+    /** The next page could not be loaded; `loadMore` asks for it again. */
+    moreError: !loading && own && list.isFetchNextPageError && !isFetchingNextPage ? errorMessage(list.error) : null,
     loadMore,
     retry,
   };
+}
+
+/**
+ * For a list that came back empty with sold-out items hidden: how many pieces the same question finds among the sold ones, so the page can
+ * say they have sold. Asked only while `enabled`. Close spellings are not counted: a mistyped search needs its spelling help instead.
+ */
+export function useSoldCount(filters: Filters, enabled: boolean) {
+  const query = useMemo(() => {
+    const q = toQuery({ ...filters, avail: { "In stock": false, "Pre-order": false, "Sold out": true } }, null);
+    q.set("limit", "1");
+    return q.toString();
+  }, [filters]);
+  const sold = useQuery({ queryKey: ["products", "sold-count", query], queryFn: () => api<ProductPage>(`/products?${query}`), enabled });
+  return { count: enabled && sold.data && !sold.data.closeMatches ? sold.data.total : 0, loading: enabled && sold.isPending };
 }
 
 // ---------------------------------------------------------------- cart
@@ -429,7 +461,8 @@ const GUEST_WISHLIST_KEY = "spinhobby-wishlist-v3";
  * - **Guests**: kept in this browser, since there is no account to save it to.
  * - **Signed in**: the account's list on the server is the one truth. A heart shows at once and the server is told; if the
  *   server refuses, the heart goes back and the shopper is told why.
- * - **Signing in** moves the guest's hearts into the account, then forgets the browser copy, so they show on every device.
+ * - **Signing in** moves the guest's hearts into the account, then forgets the browser copy, so they show on every device. A heart the
+ *   account could not take yet (the server busy or out of reach) stays in the browser and is added on the next visit.
  * - **Signing out** clears what's shown and the browser copy, so the next person on a shared computer doesn't see them (the
  *   account keeps them for next time).
  */
@@ -455,17 +488,27 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
       const saved = (await api<{ items: Product[] }>("/wishlist")).items;
       // hearts made before signing in that the account doesn't have yet (a product that's gone is skipped)
       const toMove = guestNow.current.filter((id) => !saved.some((p) => p.id === id));
-      if (!toMove.length) return saved;
-      await Promise.all(
-        toMove.map((id) => api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) }).catch(() => {})),
-      );
-      return (await api<{ items: Product[] }>("/wishlist")).items;
+      if (!toMove.length) return { items: saved, left: [] };
+      const notYet: string[] = [];
+      // a few at a time: a long list sent all at once can itself be refused as too many requests
+      for (let i = 0; i < toMove.length; i += 4)
+        await Promise.all(
+          toMove.slice(i, i + 4).map((id) =>
+            api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: id }) }).catch((e: { status?: number }) => {
+              // 400 is the server's "not available" for a product that is gone; anything else may work next time
+              if (e.status !== 400 && e.status !== 404) notYet.push(id);
+            }),
+          ),
+        );
+      const items = (await api<{ items: Product[] }>("/wishlist")).items;
+      return { items, left: notYet.filter((id) => !items.some((p) => p.id === id)) };
     })()
-      .then((items) => {
+      .then(({ items, left }) => {
         if (!live) return;
         setAccount(items);
-        setGuest([]);
+        setGuest(left);
         setLoadedFor(userId);
+        if (left.length) onError("Some saved items couldn't be added to your account yet. We'll try again next time you visit.");
       })
       .catch((e: Error) => {
         if (!live) return;
@@ -503,11 +546,14 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
         setGuest((list) => (on ? list.filter((id) => id !== p.id) : [p.id, ...list]));
         return;
       }
+      // one still waiting in the browser to be added (see load) no longer waits once this press has settled it
+      const settle = () => setGuest((list) => (list.includes(p.id) ? list.filter((id) => id !== p.id) : list));
+      if (on) settle();
       setAccount((list) => (on ? list.filter((i) => i.id !== p.id) : [{ ...p, addedAt: new Date().toISOString() }, ...list]));
       const request = on
         ? api(`/wishlist/${encodeURIComponent(p.id)}`, { method: "DELETE" })
         : api("/wishlist", { method: "POST", body: JSON.stringify({ squareItemId: p.id }) });
-      request.catch((e: Error) => {
+      request.then(settle).catch((e: Error) => {
         // the server said no: show the heart as it really is
         setAccount((list) =>
           on ? [{ ...p, addedAt: new Date().toISOString() }, ...list.filter((i) => i.id !== p.id)] : list.filter((i) => i.id !== p.id),
@@ -525,7 +571,7 @@ export function useWishlist(userId: string | null, onError: (message: string) =>
     count: ids.length,
     items: userId ? account : [],
     loaded: !userId || loadedFor === userId,
-    loading,
+    loading: !!userId && loading,
     error,
     retry: load,
     toggle,

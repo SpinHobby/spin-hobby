@@ -28,6 +28,7 @@ import { useEscape } from "../hooks";
 import type { AdminState, Availability, HeroSlide, Order, Product, StoreEvent, StoreSettings } from "../types";
 import { BoxPhotosCheck, ConditionFields } from "./ConditionFields";
 import { AddProductDrawer, InlineStock, PhotoUploader, StockField } from "./Merch";
+import { changedStock } from "./stockChange";
 import { ProductFilters } from "./ProductFilters";
 import { ShopperFunnel } from "./ShopperFunnel";
 import { WeekByWeek } from "./WeekByWeek";
@@ -63,9 +64,12 @@ import { buildTree, indentLabel } from "../categoryTree";
 import { addressLine, customerName, type AdminData, type Screen } from "./data";
 import { ProductBackgroundSection } from "./ProductBackgrounds";
 import { photo } from "../photo";
-import { Card, CheckboxField, Drawer, EmptyState, Skeleton } from "../../components";
+import { Card, Drawer, EmptyState, Skeleton } from "../../components";
 import type { ToastInput } from "../../components/hooks";
 import { FrontRank, MoveArrows } from "./FrontPage";
+import { EventsCard } from "./Events";
+import { isSavedEvent } from "./savedEvent";
+import { FeaturedCard } from "./FeaturedCard";
 import { SquarePhotos } from "./SquarePhotos";
 import { ProductPoints } from "./ProductPoints";
 import { ProductShipping } from "./ShippingRange";
@@ -74,11 +78,16 @@ import { packedSizeColumns, packedSizeForm, readPackedSize } from "./packedSize"
 import { isOn } from "../../features";
 import { EbayListing } from "./EbayListing";
 import { ProductModel3D } from "./ProductModel3D";
+import { dollarsToCents } from "./dollars";
 import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
+import { useSavedForm } from "./mergeSaved";
+import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
+import { useProductSearch } from "./useProductSearch";
+import { useProductsById, type MissingProduct } from "./useProductsById";
 import { SeriesSelect } from "./SeriesSelect";
 import { ImprovePhotosDialog } from "./PhotoQueue";
 import { RedoDialog } from "./Redo";
@@ -87,6 +96,7 @@ import { useSeriesList } from "./seriesList";
 import { useCharacterSuggestions } from "./characterHealth";
 import { OrderPickupAndGift } from "./OrderPickup";
 import { OrderLabel } from "./OrderLabel";
+import { TrackingCorrection } from "./TrackingCorrection";
 import { unusedLabel, useShippingLabel, voidLabelWords } from "./shippingLabel";
 import { isPickupOrder, pickupLabel } from "./orderDelivery";
 import { OrderStageBadge } from "./OrderStageBadge";
@@ -160,10 +170,19 @@ function StorefrontPreview({ label, children, className = "" }: { label: string;
 }
 
 // ================================================================ Dashboard
+/** How many orders the "Orders to ship" card lists: the oldest, the most overdue. */
+const DASHBOARD_ORDERS = 6;
+
 export function DashboardScreen({ ctx }: { ctx: Ctx }) {
   const d = ctx.data.dashboard;
   const loading = ctx.data.loading;
-  const toShip = ctx.data.orders.filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o));
+  // the server sends only orders to ship; one shipped or refunded in the admin since then is left out of the list and the count
+  const toShip = ctx.data.orders
+    .filter((o) => (o.status === "paid" || o.status === "fulfilled") && !isPickupOrder(o))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+  const oldestToShip = toShip.slice(0, DASHBOARD_ORDERS);
+  const waiting = ctx.data.toShipTotal === null ? null : ctx.data.toShipTotal - (ctx.data.orders.length - toShip.length);
+  const moreToShip = Math.max((waiting ?? 0) - oldestToShip.length, 0);
   const ordersToday = d?.ordersToday ?? 0;
   const kpis = [
     {
@@ -226,10 +245,10 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
             </button>
           }
         >
-          {toShip.length === 0 ? (
-            <Empty>{loading ? "Loading…" : "Nothing waiting to ship. Nice."}</Empty>
+          {oldestToShip.length + moreToShip === 0 ? (
+            <Empty>{loading ? "Loading…" : waiting === null ? "The orders could not load." : "Nothing waiting to ship. Nice."}</Empty>
           ) : (
-            toShip.slice(0, 6).map((o) => (
+            oldestToShip.map((o) => (
               <button key={o.id} type="button" className="ad-line ad-line--btn" onClick={() => openOrder(o.id)}>
                 <span className="ad-line__id">#{o.id}</span>
                 <span className="ad-line__main">
@@ -239,6 +258,13 @@ export function DashboardScreen({ ctx }: { ctx: Ctx }) {
                 <span className="ad-line__total">{money(o.total_cents)}</span>
               </button>
             ))
+          )}
+          {moreToShip > 0 && (
+            <div className="ad-line">
+              <button type="button" className="ad-link" onClick={() => ctx.go("Orders", { orderTab: "To ship" })}>
+                {moreToShip} more to ship →
+              </button>
+            </div>
           )}
         </Card>
         <div className="ad-stack">
@@ -1128,6 +1154,8 @@ export function ProductDrawer({
   });
   const manual = p.source === "manual";
   const [catalog, setCatalog] = useState({ name: p.name, price: (p.priceCents / 100).toFixed(2), stock: p.stockCount, photos: p.images });
+  // the count the stock field started from: it is sent only when changed here, and refused if the count moved meanwhile (a sale)
+  const [openedStock, setOpenedStock] = useState(p.stockCount);
   // for each photo edited here, the one it replaces: it takes over that one's alt text
   const [replaces, setReplaces] = useState<Record<string, string>>({});
   const [size, setSize] = useState(() => packedSizeForm(p));
@@ -1166,6 +1194,7 @@ export function ProductDrawer({
       return;
     }
     setBusy(true);
+    const stock = catalog.stock === openedStock ? {} : { stockCount: catalog.stock, expectedStock: openedStock };
     try {
       if (manual) {
         await api(`/admin/products/${encodeURIComponent(p.id)}/catalog`, {
@@ -1173,13 +1202,21 @@ export function ProductDrawer({
           body: JSON.stringify({
             name: catalog.name.trim(),
             priceCents,
-            stockCount: catalog.stock,
+            ...stock,
             imageUrls: catalog.photos,
             photoReplaces: Object.fromEntries(Object.entries(replaces).filter(([url]) => catalog.photos.includes(url))),
           }),
         });
       }
-      if (manual) onSaved({ name: catalog.name.trim(), priceCents, stockCount: catalog.stock, images: catalog.photos });
+      if (manual) {
+        setOpenedStock(catalog.stock);
+        onSaved({
+          name: catalog.name.trim(),
+          priceCents,
+          images: catalog.photos,
+          ...("stockCount" in stock && { stockCount: catalog.stock }),
+        });
+      }
       await patchProduct(ctx, p.id, {
         availability: form.availability,
         release_month: form.release ? `${form.release}-01` : "",
@@ -1224,6 +1261,13 @@ export function ProductDrawer({
       onClose();
       ctx.reload(); // status is derived server-side
     } catch (e) {
+      // it changed while this was open: nothing was saved, so show the count as it is and keep the rest as typed
+      const changed = changedStock(e);
+      if (changed) {
+        setOpenedStock(changed.stockCount);
+        setCatalog((c) => ({ ...c, stock: changed.stockCount }));
+        onSaved({ stockCount: changed.stockCount });
+      }
       ctx.flash(errMsg(e));
     } finally {
       setBusy(false);
@@ -1312,6 +1356,12 @@ export function ProductDrawer({
               <div className="ad-field">
                 Stock
                 <StockField value={catalog.stock} onChange={(stock) => setCatalog((c) => ({ ...c, stock }))} />
+                {!!p.reservedPreorders && (
+                  <span className="ad-muted ad-sm">
+                    {p.reservedPreorders === 1 ? "1 paid pre-order unit is" : `${p.reservedPreorders} paid pre-order units are`} still to be
+                    sent. Enter every unit you have: the shop keeps {p.reservedPreorders} back.
+                  </span>
+                )}
               </div>
             </section>
           ) : (
@@ -1647,9 +1697,14 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
     }
     setBusy("ship");
     try {
-      await api(`/admin/orders/${o.id}/ship`, { method: "POST", body: JSON.stringify({ trackingNumber: tracking.trim(), carrier }) });
+      const res = await api<{ customerEmailed?: boolean }>(`/admin/orders/${o.id}/ship`, {
+        method: "POST",
+        body: JSON.stringify({ trackingNumber: tracking.trim(), carrier }),
+      });
       update({ status: "shipped", tracking_number: tracking.trim(), carrier, shipped_at: new Date().toISOString() });
-      ctx.flash(`Order #${o.id} marked shipped`);
+      ctx.flash(
+        `Order #${o.id} marked shipped${res.customerEmailed ? " · customer emailed" : " · no email sent (check the email settings)"}`,
+      );
       onClose();
     } catch (e) {
       ctx.flash(errMsg(e));
@@ -1828,12 +1883,8 @@ export function OrderDrawer({ ctx, o, onClose }: { ctx: Ctx; o: Order; onClose: 
         </div>
       )}
       {isOn("shippingLabels") && <OrderLabel o={o} isOwner={ctx.isOwner} flash={ctx.flash} onLabel={fillFromLabel} />}
-      {isPickupOrder(o) ? null : o.status === "shipped" && o.tracking_number ? (
-        <div className="ad-callout">
-          <span>
-            Shipped with <b>{o.carrier ?? "carrier"}</b> · {o.tracking_number}
-          </span>
-        </div>
+      {isPickupOrder(o) ? null : o.status === "shipped" ? (
+        <TrackingCorrection o={o} carriers={CARRIERS} flash={ctx.flash} update={update} />
       ) : canShip ? (
         <div className="ad-grid2 ad-grid2--track">
           <label className="ad-field">
@@ -1880,7 +1931,6 @@ const SLIDE_FIELDS: Record<string, string> = {
 export function HomepageScreen({ ctx }: { ctx: Ctx }) {
   const slides = ctx.data.slides;
   const setSlides = (next: HeroSlide[]) => ctx.setData((d) => ({ ...d, slides: next }));
-  const featured = ctx.data.products.filter((p) => p.isFeatured).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   // Only the fields that changed are sent, and the list is updated from its latest state. Two saves close together (leaving a text
   // field by clicking a button saves both) used to each send the whole ad as it was before the other, so one undid the other
@@ -1959,6 +2009,15 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
         .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))),
     [ctx.data.products],
   );
+  // the products picked for the ads can be any in the shop, not only the ones the admin starts with
+  const {
+    products,
+    missing,
+    add: addProduct,
+  } = useProductsById(
+    slides.flatMap((sl) => sl.product_ids ?? []),
+    ctx.data.products,
+  );
   // face points marked in this screen, by product, so the preview shows them at once (the shop sends them on the home page)
   const [faces, setFaces] = useState<Record<string, Record<string, PhotoFrame>>>({});
   const onFaces = useCallback(
@@ -1971,27 +2030,12 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
     const hero = liveSlides.length ? null : productsHero(framed([...welcome, ...recent]));
     if (hero) return [hero];
     const shown = liveSlides.length ? liveSlides : ctx.data.previewSlides;
-    const dealt = dealBackdrops(shown, ctx.data.products, recent);
+    const dealt = dealBackdrops(shown, products, recent);
     return shown.map((sl, i) => ({ ...sl, products: framed(dealt[i]) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slides, ctx.data.events, ctx.data.previewSlides, ctx.data.products, recent, faces]);
+  }, [slides, ctx.data.events, ctx.data.previewSlides, products, recent, faces]);
   const showsProductsHero = visibleSlides[0]?.id === PRODUCTS_HERO_ID;
   const { closingSoon, maxDiscountPct: maxOff } = ctx.data.promos;
-
-  const moveFeatured = async (i: number, dir: number) => {
-    const j = i + dir;
-    if (j < 0 || j >= featured.length) return;
-    const next = [...featured];
-    [next[i], next[j]] = [next[j], next[i]];
-    const order = new Map(next.map((p, k) => [p.id, k + 1]));
-    ctx.setData((d) => ({ ...d, products: d.products.map((p) => (order.has(p.id) ? { ...p, sortOrder: order.get(p.id) } : p)) }));
-    try {
-      await api("/admin/products/front-page-order", { method: "PUT", body: JSON.stringify({ ids: next.map((p) => p.id) }) });
-    } catch (e) {
-      ctx.flash(errMsg(e));
-      ctx.reload();
-    }
-  };
 
   return (
     <>
@@ -2053,7 +2097,9 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
               last={i === slides.length - 1}
               onMove={(d) => move(i, d)}
               events={savedEvents}
-              products={ctx.data.products}
+              products={products}
+              missing={missing}
+              onPick={addProduct}
               onFaces={onFaces}
               onSave={(patch) => saveSlide(s, patch)}
               onRemove={() => removeSlide(s)}
@@ -2061,51 +2107,7 @@ export function HomepageScreen({ ctx }: { ctx: Ctx }) {
           ))}
         </Card>
         <div className="ad-stack">
-          <Card
-            title={
-              <>
-                Featured products{" "}
-                <span className="ad-muted" style={{ fontWeight: 600, fontSize: 13 }}>
-                  · toggle in Products
-                </span>
-              </>
-            }
-          >
-            {featured.length === 0 ? (
-              <Empty>No featured products. Switch on “Featured” in Products.</Empty>
-            ) : (
-              featured.map((p, i) => (
-                <div key={p.id} className="ad-line">
-                  <span className="ad-slide__order ad-slide__order--row">
-                    <button type="button" onClick={() => moveFeatured(i, -1)} disabled={i === 0} aria-label={`Move ${p.name} up`}>
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveFeatured(i, 1)}
-                      disabled={i === featured.length - 1}
-                      aria-label={`Move ${p.name} down`}
-                    >
-                      ▼
-                    </button>
-                  </span>
-                  <span
-                    className="ad-muted"
-                    style={{ fontWeight: 800, width: 18 }}
-                    title={i < FRONT_PAGE_SLOTS ? undefined : `The homepage only shows the first ${FRONT_PAGE_SLOTS}`}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="ad-line__main">{p.name}</span>
-                  <span className="ad-strong">{money(p.priceCents)}</span>
-                </div>
-              ))
-            )}
-            <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-              The first {FRONT_PAGE_SLOTS} appear on the homepage in this order, and all of them come first when shoppers browse the
-              catalog. Arrange them in Products with the Featured filter, or here.
-            </div>
-          </Card>
+          <FeaturedCard flash={ctx.flash} />
           <EventsCard ctx={ctx} />
           {(isOn("eventsBand") || isOn("soldBoothPhotos") || isOn("organizerPage")) && <BoothPhotosCard flash={ctx.flash} />}
           <GlossaryCard flash={ctx.flash} />
@@ -2125,12 +2127,20 @@ const BACKDROPS: { value: AdBackdrop; label: string; help: string }[] = [
   { value: "chosen", label: "Products I pick", help: "Pick the products to show, to promote a series. Up to five show at once." },
 ];
 
+const MISSING_WORDS: Record<MissingProduct, string> = {
+  loading: "Loading…",
+  failed: "Could not load",
+  gone: "No longer in the shop",
+};
+
 export function SlideRow({
   s,
   first,
   last,
   events,
   products,
+  missing = () => "gone",
+  onPick,
   onFaces,
   onMove,
   onSave,
@@ -2140,7 +2150,12 @@ export function SlideRow({
   first: boolean;
   last: boolean;
   events: StoreEvent[];
+  /** The ones known so far, every picked one the shop has among them. */
   products: Product[];
+  /** Why a picked product is not in `products`. */
+  missing?: (id: string) => MissingProduct;
+  /** A product chosen from the search, just before the ad is saved with it. */
+  onPick?: (p: Product) => void;
   /** Tells the screen a product's face points (loaded, or just saved), for the preview. */
   onFaces: (productId: string, focus: Record<string, PhotoFrame>) => void;
   onMove: (d: number) => void;
@@ -2166,17 +2181,9 @@ export function SlideRow({
   const backdrop: AdBackdrop = s.backdrop ?? (s.image_url ? "photo" : "products");
   const picked = s.product_ids ?? [];
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const words = find.trim().toLowerCase();
-  const found = useMemo(
-    () =>
-      words.length < 2
-        ? []
-        : products
-            .filter((p) => !picked.includes(p.id) && `${p.name} ${p.series ?? ""} ${p.character ?? ""}`.toLowerCase().includes(words))
-            .slice(0, 8),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [words, products, picked.join("|")],
-  );
+  // the ones already on the ad are left out below, so as many more are asked for
+  const search = useProductSearch<Product>(find, `limit=${Math.min(8 + picked.length, 60)}`);
+  const found = (search.found ?? []).filter((p) => !picked.includes(p.id)).slice(0, 8);
   // the picked product whose face is being marked; the points already saved for the picked ones are loaded for the preview
   const [facing, setFacing] = useState<string | null>(null);
   // the ad's own photo while the point to keep in view is being marked on it
@@ -2346,7 +2353,7 @@ export function SlideRow({
                     return (
                       <li key={id} className={i >= BACKDROP_PHOTOS ? "is-extra" : ""}>
                         {p?.images[0] ? <img src={resized(p.images[0], 96)} alt="" /> : <i aria-hidden />}
-                        <span title={p?.name}>{p ? p.name : "No longer in the shop"}</span>
+                        <span title={p?.name}>{p ? p.name : MISSING_WORDS[missing(id)]}</span>
                         {p?.images[0] && (
                           <button
                             type="button"
@@ -2403,7 +2410,13 @@ export function SlideRow({
                     <ul className="ad-ads__found">
                       {found.map((p) => (
                         <li key={p.id}>
-                          <button type="button" onClick={() => onSave({ product_ids: [...picked, p.id] })}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onPick?.(p);
+                              onSave({ product_ids: [...picked, p.id] });
+                            }}
+                          >
                             {p.images[0] ? <img src={resized(p.images[0], 96)} alt="" /> : <i aria-hidden />}
                             <span>{p.name}</span>
                             {!p.images.length && <em>no photo</em>}
@@ -2412,7 +2425,15 @@ export function SlideRow({
                       ))}
                     </ul>
                   )}
-                  {words.length >= 2 && found.length === 0 && <span className="ad-muted ad-sm">No product matches.</span>}
+                  {search.searching ? (
+                    found.length === 0 && <span className="ad-muted ad-sm">Searching…</span>
+                  ) : search.failed ? (
+                    <span className="ad-muted ad-sm" role="alert">
+                      The search did not work. Change a letter to try again.
+                    </span>
+                  ) : (
+                    search.found && found.length === 0 && <span className="ad-muted ad-sm">No product matches.</span>
+                  )}
                 </>
               )}
             </div>
@@ -2434,158 +2455,30 @@ export function SlideRow({
   );
 }
 
-/** Whether the shop has the event: one just added has a made-up id until its name is saved. */
-const isSavedEvent = (e: StoreEvent) => !e.id.startsWith("default-") && !e.id.startsWith("new-");
-
-function EventsCard({ ctx }: { ctx: Ctx }) {
-  const events = ctx.data.events;
-  const setEvents = (next: StoreEvent[]) => ctx.setData((d) => ({ ...d, events: next }));
-
-  const save = async (e: StoreEvent, patch: Partial<StoreEvent>) => {
-    const next = { ...e, ...patch };
-    if (next.start_date && next.end_date && next.end_date < next.start_date) {
-      ctx.flash("End date must be after the start date");
-      return;
-    }
-    setEvents(events.map((x) => (x.id === e.id ? next : x)));
-    const body = JSON.stringify({
-      name: next.name,
-      city: next.city,
-      startDate: next.start_date,
-      endDate: next.end_date,
-      boothInfo: next.booth_info,
-      isVisible: next.is_visible,
-      sortOrder: next.sort_order,
-      // only when it was just ticked or unticked: left out, the shop keeps its mark, so two saves close together can't undo it
-      isConfirmed: patch.is_confirmed,
-    });
-    try {
-      if (!isSavedEvent(e)) {
-        const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
-        setEvents(events.map((x) => (x.id === e.id ? res.event : x)));
-      } else {
-        await api(`/admin/events/${e.id}`, { method: "PUT", body });
-      }
-      ctx.flash("Event saved");
-    } catch (err) {
-      ctx.flash(errMsg(err));
-      // same for the mark: the ads tied to the event read it
-      if (patch.is_confirmed !== undefined)
-        ctx.setData((d) => ({ ...d, events: d.events.map((x) => (x.id === e.id ? { ...x, is_confirmed: e.is_confirmed } : x)) }));
-    }
-  };
-
-  const remove = async (e: StoreEvent) => {
-    setEvents(events.filter((x) => x.id !== e.id));
-    if (!isSavedEvent(e)) return;
-    try {
-      await api(`/admin/events/${e.id}`, { method: "DELETE" });
-      ctx.flash("Event removed");
-    } catch (err) {
-      ctx.flash(errMsg(err));
-      ctx.reload();
-    }
-  };
-
-  const add = () =>
-    setEvents([
-      ...events,
-      {
-        id: `new-${Date.now()}`,
-        name: "",
-        city: null,
-        start_date: null,
-        end_date: null,
-        booth_info: null,
-        is_visible: true,
-        sort_order: events.length,
-      },
-    ]);
-
-  return (
-    <Card
-      title="Events"
-      action={
-        <button type="button" className="ad-link" onClick={add}>
-          + Add event
-        </button>
-      }
-    >
-      {events.length === 0 && <Empty>No events yet.</Empty>}
-      {events.map((e) => (
-        <EventRow key={e.id} e={e} onSave={(patch) => save(e, patch)} onRemove={() => remove(e)} />
-      ))}
-      <div className="ad-muted ad-sm" style={{ padding: "10px 18px" }}>
-        Tick “Confirmed” once an event is certain: a banner ad tied to it can then show, until the event's last day is over. The events
-        shoppers read about (the Events page and “Meet us at the con”) are a separate list in the website's code, which this one does not
-        change.
-      </div>
-    </Card>
-  );
-}
-
-function EventRow({ e, onSave, onRemove }: { e: StoreEvent; onSave: (patch: Partial<StoreEvent>) => void; onRemove: () => void }) {
-  const [name, setName] = useState(e.name);
-  const [city, setCity] = useState(e.city ?? "");
-  const named = name.trim();
-  return (
-    <div className="ad-event">
-      <input
-        className="ad-event__name"
-        value={name}
-        placeholder="Event name"
-        aria-label="Event name"
-        onChange={(x) => setName(x.target.value)}
-        onBlur={() => named && name !== e.name && onSave({ name: named })}
-      />
-      <input
-        className="ad-event__name ad-event__city"
-        value={city}
-        placeholder="City"
-        aria-label="City"
-        onChange={(x) => setCity(x.target.value)}
-        onBlur={() => named && city !== (e.city ?? "") && onSave({ name: named, city: city.trim() || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="Start date"
-        value={e.start_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, start_date: x.target.value || null })}
-      />
-      <input
-        className="sh-input ad-event__date"
-        type="date"
-        aria-label="End date"
-        value={e.end_date ?? ""}
-        onChange={(x) => named && onSave({ name: named, end_date: x.target.value || null })}
-      />
-      <button type="button" className="ad-x" onClick={onRemove} aria-label={`Remove ${e.name}`}>
-        ×
-      </button>
-      {e.is_confirmed !== undefined && (
-        <CheckboxField
-          label="Confirmed"
-          aria-label={`Confirmed: ${e.name}`}
-          checked={e.is_confirmed}
-          onChange={(x) => named && onSave({ name: named, is_confirmed: x.target.checked })}
-        />
-      )}
-    </div>
-  );
-}
-
 // ================================================================ Settings
 export function SettingsScreen({ ctx }: { ctx: Ctx }) {
+  return (
+    <>
+      {!ctx.isOwner && <div className="ad-banner">Settings are read-only for staff accounts.</div>}
+      <EbaySettings ctx={ctx} />
+      {ctx.data.settingsLoaded ? <ShopSettings ctx={ctx} /> : <SettingsNotLoaded ctx={ctx} />}
+    </>
+  );
+}
+
+function ShopSettings({ ctx }: { ctx: Ctx }) {
   const s = ctx.data.settings;
   const r = ctx.data.readiness;
-  const [form, setForm] = useState(() => toForm(s));
+  const saved = useMemo(() => toForm(s), [s]);
+  // maintenance mode, the payment provider and the photo size are saved at once: what is typed in the other fields stays
+  const { form, setForm, wasSent, dirty } = useSavedForm(saved);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setForm(toForm(s)), [s]);
-  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(s));
+  const [switching, setSwitching] = useState(false);
 
-  const put = async (patch: Partial<StoreSettings>) => {
+  /** `fields`: the ones of the form this saves, as they were typed. */
+  const put = async (patch: Partial<StoreSettings>, fields: Partial<typeof form> = {}) => {
     const res = await api<{ settings: StoreSettings }>("/admin/settings", { method: "PUT", body: JSON.stringify(patch) });
+    wasSent(fields);
     ctx.setData((d) => ({ ...d, settings: res.settings }));
   };
 
@@ -2594,11 +2487,23 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
       ctx.flash("Only the owner can change this");
       return;
     }
+    const turnOn = !s.maintenance_mode;
+    if (turnOn && !window.confirm("Turn maintenance mode on? The shop and its checkout go offline for shoppers until you turn it off."))
+      return;
+    // the message on screen is the one shoppers are to read, saved or not
+    const message = form.maintenanceMessage;
+    const withMessage = turnOn && message !== saved.maintenanceMessage;
+    setSwitching(true);
     try {
-      await put({ maintenance_mode: !s.maintenance_mode });
-      ctx.flash(s.maintenance_mode ? "Site is back online" : "Site is now showing the maintenance page");
+      await put(
+        { maintenance_mode: turnOn, ...(withMessage ? { maintenance_message: message.trim() || null } : {}) },
+        withMessage ? { maintenanceMessage: message } : {},
+      );
+      ctx.flash(turnOn ? "Site is now showing the maintenance page" : "Site is back online");
     } catch (e) {
       ctx.flash(errMsg(e));
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -2617,48 +2522,14 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
   };
 
   const save = async () => {
-    const cents = (v: string) => Math.round(Number(v) * 100);
-    const numeric = {
-      shipping_standard_cents: cents(form.standard),
-      shipping_express_cents: cents(form.express),
-      free_shipping_threshold_cents: cents(form.free),
-      low_stock_threshold: Number(form.low),
-      fx_cad_usd: Number(form.fx),
-      handling_days_min: Number(form.hMin),
-      handling_days_max: Number(form.hMax),
-    };
-    if (Object.values(numeric).some((v) => !Number.isFinite(v) || v < 0)) {
-      ctx.flash("Check the numbers. Values must be zero or more");
-      return;
-    }
-    if (numeric.handling_days_max < numeric.handling_days_min) {
-      ctx.flash("Handling max must be at least the min");
-      return;
-    }
-    const parcel = {
-      parcel_weight_g: Number(form.pWeight),
-      parcel_length_cm: Number(form.pLength),
-      parcel_width_cm: Number(form.pWidth),
-      parcel_height_cm: Number(form.pHeight),
-    };
-    if (Object.values(parcel).some((v) => !Number.isInteger(v) || v < 1) || !(Number(form.pack) >= 0)) {
-      ctx.flash("The parcel size needs whole numbers above 0");
-      return;
-    }
-    const patch: Partial<StoreSettings> = {
-      ...numeric,
-      ...parcel,
-      packaging_weight_g: Math.round(Number(form.pack)),
-      ship_from_postal: form.fromPostal.trim() || null,
-      ship_from_city: form.fromCity.trim() || null,
-      ship_from_province: form.fromProvince.trim() || null,
-      maintenance_message: form.maintenanceMessage.trim() || null,
-      // the API takes the playlist's address or id and keeps the id (blank turns the button off)
-      music_playlist_id: form.playlist.trim() || null,
-    };
+    const { values, problem } = readForm(form);
+    if (!values) return ctx.flash(problem);
+    // only what was changed here is sent, so a setting changed elsewhere meanwhile is left alone
+    const changed = (Object.keys(SETTING_OF) as (keyof typeof SETTING_OF)[]).filter((k) => form[k] !== saved[k]);
+    const patch = Object.fromEntries(changed.map((k) => [SETTING_OF[k], values[SETTING_OF[k]]])) as Partial<StoreSettings>;
     setSaving(true);
     try {
-      await put(patch);
+      await put(patch, Object.fromEntries(changed.map((k) => [k, form[k]])));
       ctx.flash("Settings saved");
     } catch (e) {
       ctx.flash(errMsg(e));
@@ -2684,8 +2555,6 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      {!ctx.isOwner && <div className="ad-banner">Settings are read-only for staff accounts.</div>}
-      <EbaySettings ctx={ctx} />
       <section className="ad-card ad-pad" style={{ marginBottom: 16, borderColor: s.maintenance_mode ? "var(--red)" : undefined }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
@@ -2700,7 +2569,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             type="button"
             className="sh-btn"
             style={s.maintenance_mode ? { background: "var(--red)" } : undefined}
-            disabled={!ctx.isOwner}
+            disabled={!ctx.isOwner || switching}
             onClick={toggleMaintenance}
           >
             {s.maintenance_mode ? "Turn maintenance mode off" : "Turn maintenance mode on"}
@@ -2791,7 +2660,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             </label>
             <p className="ad-muted ad-sm" style={{ margin: 0 }}>
               With live courier rates (below), these flat prices are only used when a courier can't be reached. Over the free-shipping
-              amount the cheapest courier is free and faster ones cost only the difference.
+              amount the cheapest courier is free and faster ones cost only the difference. An amount of 0 means no free shipping.
             </p>
           </section>
           <section className="ad-card ad-pad">
@@ -2880,7 +2749,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           {ctx.isOwner && (
             <div className="ad-save-bar">
               {dirty && <span className="ad-muted ad-sm">Unsaved changes</span>}
-              <button type="button" className="sh-btn sh-btn--ghost" disabled={!dirty || saving} onClick={() => setForm(toForm(s))}>
+              <button type="button" className="sh-btn sh-btn--ghost" disabled={!dirty || saving} onClick={() => setForm(saved)}>
                 Reset
               </button>
               <button type="button" className="sh-btn" disabled={!dirty || saving} onClick={save}>
@@ -2895,15 +2764,17 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 }
 
 function SettingsPreview({ form, liveFx }: { form: ReturnType<typeof toForm>; liveFx: number | null }) {
-  const free = Number(form.free);
+  const free = dollarsToCents(form.free);
   const fx = liveFx ?? Number(form.fx);
   const days = form.hMin === form.hMax ? form.hMin : `${form.hMin}–${form.hMax}`;
   const low = Number(form.low);
   return (
     <StorefrontPreview label="How shoppers see these settings">
       <div className="ad-preview__bar">
-        <span style={{ color: "var(--gold)" }}>●</span> Free shipping on orders over $
-        {Number.isFinite(free) ? (Number.isInteger(free) ? free : free.toFixed(2)) : "—"} CAD · Canada &amp; US
+        <span style={{ color: "var(--gold)" }}>●</span>{" "}
+        {free === 0
+          ? "Tracked shipping · Canada & US (no free shipping)"
+          : `Free shipping on orders over ${free === null ? "$—" : money(free).replace(/\.00$/, "")} CAD · Canada & US`}
       </div>
       <div className="ad-preview__lines">
         <span style={{ color: "var(--teal)" }}>In stock · ships in {days} days</span>
@@ -2920,6 +2791,75 @@ function SettingsPreview({ form, liveFx }: { form: ReturnType<typeof toForm>; li
       </div>
     </StorefrontPreview>
   );
+}
+
+/** The setting each field of the form is saved to. */
+const SETTING_OF = {
+  standard: "shipping_standard_cents",
+  express: "shipping_express_cents",
+  free: "free_shipping_threshold_cents",
+  low: "low_stock_threshold",
+  fx: "fx_cad_usd",
+  hMin: "handling_days_min",
+  hMax: "handling_days_max",
+  maintenanceMessage: "maintenance_message",
+  playlist: "music_playlist_id",
+  fromPostal: "ship_from_postal",
+  fromCity: "ship_from_city",
+  fromProvince: "ship_from_province",
+  pWeight: "parcel_weight_g",
+  pLength: "parcel_length_cm",
+  pWidth: "parcel_width_cm",
+  pHeight: "parcel_height_cm",
+  pack: "packaging_weight_g",
+} as const satisfies Record<keyof ReturnType<typeof toForm>, keyof StoreSettings>;
+
+/** The form's number fields: what each is called, and how its text is read. `zero`: what a 0 means, where it may be one. */
+const NUMBER_FIELDS: { key: keyof typeof SETTING_OF; name: string; kind: "dollars" | "whole" | "size" | "rate"; zero?: string }[] = [
+  { key: "standard", name: "Standard shipping", kind: "dollars", zero: "if it should be free" },
+  { key: "express", name: "Express shipping", kind: "dollars", zero: "if it should be free" },
+  { key: "free", name: "Free standard shipping over", kind: "dollars", zero: "for no free shipping" },
+  { key: "low", name: "Low-stock threshold", kind: "whole" },
+  { key: "fx", name: "Backup rate", kind: "rate" },
+  { key: "hMin", name: "Handling time: minimum days", kind: "whole" },
+  { key: "hMax", name: "Handling time: maximum days", kind: "whole" },
+  { key: "pWeight", name: "Default item: weight", kind: "size" },
+  { key: "pLength", name: "Default item: length", kind: "size" },
+  { key: "pWidth", name: "Default item: width", kind: "size" },
+  { key: "pHeight", name: "Default item: height", kind: "size" },
+  { key: "pack", name: "Packaging per order", kind: "whole" },
+];
+const NUMBER_RULES = {
+  dollars: { read: dollarsToCents, ask: "an amount such as 8.99" },
+  whole: { read: (t: string) => (/^\d+$/.test(t) ? Number(t) : null), ask: "a whole number, 0 or more" },
+  size: { read: (t: string) => (/^\d+$/.test(t) && Number(t) > 0 ? Number(t) : null), ask: "a whole number above 0" },
+  rate: { read: (t: string) => (/^\d*\.?\d+$/.test(t) && Number(t) > 0 ? Number(t) : null), ask: "a number above 0, such as 0.73" },
+};
+
+/** Every setting as the form has it, or what is wrong with the first field that can't be saved. A blank number is never taken for 0. */
+function readForm(
+  form: ReturnType<typeof toForm>,
+): { values: Partial<StoreSettings>; problem?: undefined } | { values?: undefined; problem: string } {
+  const numbers: Partial<Record<keyof StoreSettings, number>> = {};
+  for (const { key, name, kind, zero } of NUMBER_FIELDS) {
+    const text = form[key].trim();
+    if (!text) return { problem: `${name} is empty.${zero ? ` Type 0 ${zero}.` : ""}` };
+    const n = NUMBER_RULES[kind].read(text);
+    if (n === null) return { problem: `${name} must be ${NUMBER_RULES[kind].ask}` };
+    numbers[SETTING_OF[key]] = n;
+  }
+  if (numbers.handling_days_max! < numbers.handling_days_min!) return { problem: "Handling max must be at least the min" };
+  return {
+    values: {
+      ...(numbers as Partial<StoreSettings>),
+      ship_from_postal: form.fromPostal.trim() || null,
+      ship_from_city: form.fromCity.trim() || null,
+      ship_from_province: form.fromProvince.trim() || null,
+      maintenance_message: form.maintenanceMessage.trim() || null,
+      // the API takes the playlist's address or id and keeps the id (blank turns the button off)
+      music_playlist_id: form.playlist.trim() || null,
+    },
+  };
 }
 
 function toForm(s: StoreSettings) {
