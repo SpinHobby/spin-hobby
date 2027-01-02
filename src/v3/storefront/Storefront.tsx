@@ -357,6 +357,7 @@ export default function Storefront() {
   const keyChangedAt = useRef(0);
   const pageScrollAt = useRef(0);
   const landedKey = useRef<string | null>(null);
+  const landedProduct = useRef<string | null>(null);
   /** The last place on a product page that was held, and whether its hold was over when the address changed. */
   const productHold = useRef<{ place: string; over: boolean } | null>(null);
 
@@ -403,6 +404,11 @@ export default function Storefront() {
     hold.current = null;
     const sameEntry = landedKey.current === location.key;
     landedKey.current = location.key;
+    // The product page puts the product's full link in the address once it has loaded (ProductPage.tsx): still the same page, which the
+    // visitor may have scrolled by then, so it stays where it is.
+    const product = productId?.toLowerCase() ?? null;
+    const sameProduct = navType === "REPLACE" && landedProduct.current === product;
+    landedProduct.current = product;
     if (productId) {
       // a product opens at its top, unless the link names a place on it (#reviews, from the email that asks for one)
       const target = hashTarget(location.hash);
@@ -416,7 +422,7 @@ export default function Storefront() {
           release();
         };
       }
-      window.scrollTo(0, 0);
+      if (!sameProduct) window.scrollTo(0, 0);
       return;
     }
     // Back to where the visitor was, and a link to a place on the page (/#events, from another page or this one), are held there while

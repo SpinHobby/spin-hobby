@@ -937,3 +937,20 @@
     );
   }
 }
+
+// phones: small words at 12 px, and links with a taller place to touch (the margin takes the padding back, so nothing moves)
+@media (max-width: 640px) {
+  .co-accepted span,
+  .co-pre {
+    font-size: 12px;
+  }
+  .co-back,
+  .co-foot a {
+    display: inline-block;
+    padding-block: 5px;
+    margin-block: -5px;
+  }
+  .co-check {
+    min-height: 24px;
+  }
+}

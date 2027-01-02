@@ -3360,7 +3360,8 @@ h1.sf-hero__eyebrow {
 }
 // the shop assistant's button sits above the phone "Add to cart" bar instead of covering its button
 :root:has(.sf-pp__sticky) .sa {
-  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  // a bar with two lines of stock words (a pre-order on a small phone) is taller: --sf-bottom-room is the bar's own height
+  bottom: max(calc(86px + env(safe-area-inset-bottom, 0px)), calc(var(--sf-bottom-room, 0px) + 10px));
 }
 @keyframes sf-sticky-in {
   from {
@@ -4831,7 +4832,7 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   max-width: 560px;
 }
 
-// "Order today, arrives around …" under the price (in-stock items)
+// "Order today, arrives around …" under the price (in-stock items), or with the trust line under the buy buttons (--under)
 .sf-pp__arrival {
   margin: 0 0 12px;
   font-size: 14px;
@@ -4840,6 +4841,12 @@ $sf-music-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   .sf-muted {
     display: block;
     font-size: 12px;
+  }
+  &--under {
+    margin: 10px 0 0;
+    + .sf-trustline {
+      margin-top: -8px; // the box spaces its parts 14 px apart; these two lines read as one
+    }
   }
 }
 
@@ -8223,5 +8230,102 @@ html:not([data-shop-theme="manga"]) .sf[data-lively="on"] .sf-series__tile {
 @media (prefers-reduced-motion: no-preference) {
   .sf[data-lively="on"] .sf-wall {
     animation: lv-section-in var(--dur-moment) var(--ease-out) both;
+  }
+}
+
+// ---- phones: what the phone walk measures (scripts/phone-walk.mjs)
+// No text under 12 px, nothing to press under 24 px, and the two buttons used most at 44 px. Where a link only needed a taller place to
+// touch, the padding is taken back with a margin, so nothing moves.
+@media (max-width: 640px) {
+  .sf .sf-cart-btn,
+  .sf .sf-shop__tools .sf-filter-btn {
+    min-height: 44px;
+  }
+  .sf .sf-card__badge,
+  .sf .sf-card__off,
+  .sf .sf-card__chip,
+  .sf .sf-card__series,
+  .sf .sf-sold__tag,
+  .sf .sf-fresh__new,
+  .sf .sf-wall__price,
+  .sf .sf-prices__entry small,
+  .sf .sf-series__name small,
+  .sf .sf-series-pick__text small {
+    font-size: 12px;
+  }
+  // the currency stays the smaller of the two, but readable beside a small price too
+  .sf .sf-price__code,
+  .sf .sf-ads__price .sf-price__code {
+    font-size: max(0.62em, 12px);
+  }
+  .sf .sf-link,
+  .sf .sf-events__all,
+  .sf .sf-crumbs a,
+  .sf .sf-footer__col a {
+    padding-block: 5px;
+    margin-block: -5px;
+  }
+  .sf .sf-crumbs a,
+  .sf .sf-pp__eyebrow .sf-link {
+    display: inline-block;
+  }
+  .sf .sf-currency button {
+    min-height: 26px;
+  }
+  .sf .sf-follow__options label,
+  .sf .sf-together__list label {
+    min-height: 24px;
+  }
+  // the box around the assistant's round button takes no touch itself: with the button slid away it lay over the currency choice
+  .sa {
+    pointer-events: none;
+    > * {
+      pointer-events: auto;
+    }
+  }
+}
+// the smallest phones: a ranking row gives its name the room (it was down to one syllable): the currency goes under the amount
+@media (max-width: 374px) {
+  .sf .sf-pick__name {
+    -webkit-line-clamp: 3; // in the cart, beside its add button, two lines ended before the character's name
+  }
+  .sf .sf-duo .sf-mini {
+    gap: 8px;
+  }
+  .sf .sf-duo .sf-mini__rank {
+    width: 18px;
+  }
+  .sf .sf-duo .sf-mini .sh-thumb {
+    width: 40px !important; // over the size set on the element itself
+    height: 40px !important;
+  }
+  .sf .sf-duo .sf-mini__name {
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere; // a long first word (Evangelion:) goes on in the next line instead of being cut
+  }
+  // "CAD" goes under the amount
+  .sf .sf-duo :is(.sf-mini__price, .sf-mini__add) {
+    width: min-content;
+    white-space: normal;
+    text-align: right;
+  }
+  .sf .sf-duo .sf-mini__dot {
+    flex: none; // stays round
+  }
+}
+// what the keyboard moves to stops clear of the sticky header and of the product page's buy bar, not behind them
+@media (max-width: 900px) {
+  .sf :is(main, .sf-shop, .sf-footer) :is(a, button, input, select, textarea, summary) {
+    scroll-margin-block: var(--jump-top) calc(var(--sf-bottom-room, 76px) + 8px);
+  }
+}
+// the page's last line (the currency choice) can be scrolled clear of the phone buy bar
+@media (max-width: 900px) {
+  // (iOS brings a text field into view by the page's own margins, not the field's)
+  :root:has(.sf-pp__sticky) {
+    scroll-padding-bottom: calc(var(--sf-bottom-room, 76px) + 8px);
+  }
+  :root:has(.sf-pp__sticky) .sf-footer__bottom {
+    padding-bottom: calc(max(76px, var(--sf-bottom-room, 0px)) + 24px + env(safe-area-inset-bottom, 0px));
   }
 }

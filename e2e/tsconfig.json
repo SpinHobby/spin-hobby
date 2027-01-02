@@ -1,0 +1,7 @@
+{
+  // the browser tests run in Node (Playwright compiles them); checked by `npm run test:browser:types`
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["node"], "paths": {} },
+  "include": ["**/*.ts"],
+  "references": []
+}

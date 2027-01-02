@@ -21,6 +21,21 @@ function openMenu(onSelect = vi.fn()) {
 
 afterEach(cleanup);
 
+describe("PanelLayout's own class", () => {
+  it("is on the outermost element when a page gives one, and nothing is added without", () => {
+    const panel = (className?: string) => (
+      <PanelLayout tabs={TABS} active="orders" onSelect={vi.fn()} title="Orders" className={className}>
+        content
+      </PanelLayout>
+    );
+    const { container, rerender } = render(panel("acct-page"));
+    expect(container.firstElementChild?.className).toBe("sh ui-panel acct-page");
+
+    rerender(panel());
+    expect(container.firstElementChild?.className).toBe("sh ui-panel");
+  });
+});
+
 describe("PanelLayout's menu on a phone", () => {
   it("is a dialog only while it is open, and Escape gives focus back to the menu button", async () => {
     const { burger } = openMenu();
