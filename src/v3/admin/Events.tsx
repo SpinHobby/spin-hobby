@@ -3,7 +3,7 @@ import { Card, CheckboxField, EmptyState } from "../../components";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import type { StoreEvent } from "../types";
-import { isSavedEvent } from "./savedEvent";
+import { isNewRow, isSavedEvent } from "./savedEvent";
 import type { Ctx } from "./Screens";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -39,6 +39,19 @@ interface Saving {
   removed: boolean;
 }
 
+/** What a new event was first sent as when no clear answer came: the shop may have made it all the same. */
+interface Unanswered {
+  sent: StoreEvent;
+  /** The events there were before it was sent. */
+  before: Set<string>;
+}
+/** A refusal has a 4xx status; a lost connection has none, and an error of the server on the way does not say what was done. */
+const isUnanswered = (e: unknown) => {
+  const status = (e as { status?: number } | null)?.status ?? 0;
+  return status < 400 || status >= 500;
+};
+const TYPED = ["name", "city", "start_date", "end_date"] as const;
+
 /** The saves on their way, and what they need to finish. */
 interface Work {
   /** The list with every change so far, also those not drawn yet. */
@@ -49,12 +62,16 @@ interface Work {
   saving: Map<string, Saving>;
   /** What the shop has of the fields in SENT_WHEN_CHANGED, while a change of them is on its way. */
   kept: Map<string, SentWhenChanged>;
+  unanswered: Map<string, Unanswered>;
 }
 /** Kept with the admin's own data, not with the card: a save goes on when the screen is left, and the card opened next must know of it. */
 const works = new WeakMap<Ctx["setData"], Work>();
 function workOf({ setData, data }: Ctx): Work {
   let work = works.get(setData);
-  if (!work) works.set(setData, (work = { latest: data.events, ids: new Map(), keys: new Map(), saving: new Map(), kept: new Map() }));
+  if (!work) {
+    work = { latest: data.events, ids: new Map(), keys: new Map(), saving: new Map(), kept: new Map(), unanswered: new Map() };
+    works.set(setData, work);
+  }
   return work;
 }
 
@@ -64,15 +81,42 @@ function workOf({ setData, data }: Ctx): Work {
  * field being typed in stays as it is.
  */
 export function EventsCard({ ctx }: { ctx: Ctx }) {
-  const events = ctx.data.events;
+  const loaded = ctx.data.events;
   const work = workOf(ctx);
-  const { ids, keys, saving, kept } = work;
+  const { ids, keys, saving, kept, unanswered } = work;
+  // the admin's data read again knows nothing of a row added here and not made yet: it stays, with what is typed in it
+  const waiting = work.latest.filter((e) => isNewRow(e) && !ids.has(e.id) && !loaded.some((x) => x.id === e.id));
+  const events = waiting.length ? [...loaded, ...waiting] : loaded;
   useLayoutEffect(() => {
     work.latest = events;
-  }, [work, events]);
+    if (joinMade()) return;
+    if (events !== loaded) ctx.setData((d) => (d.events === loaded ? { ...d, events } : d));
+  });
   const update = (change: (list: StoreEvent[]) => StoreEvent[]) => {
     work.latest = change(work.latest);
     ctx.setData((d) => ({ ...d, events: change(d.events) }));
+  };
+
+  /** A new row whose save had no answer, and the event the shop made of it all the same: one row again, with what was typed since. */
+  const joinMade = () => {
+    for (const row of events) {
+      const lost = unanswered.get(row.id);
+      if (!lost || saving.has(row.id)) continue;
+      const made = events.find(
+        (x) => isSavedEvent(x) && !lost.before.has(x.id) && !keys.has(x.id) && (x.name === lost.sent.name || x.name === row.name),
+      );
+      if (!made) continue;
+      unanswered.delete(row.id);
+      ids.set(row.id, made.id);
+      keys.set(made.id, row.id);
+      const typed: Partial<StoreEvent> = Object.fromEntries(TYPED.filter((f) => row[f] !== lost.sent[f]).map((f) => [f, row[f]]));
+      const joined = events.filter((x) => x !== row).map((x) => (x === made ? { ...made, ...typed } : x));
+      work.latest = joined;
+      ctx.setData((d) => (d.events === loaded ? { ...d, events: joined } : d));
+      if (Object.keys(typed).length) void send(row.id, typed);
+      return true;
+    }
+    return false;
   };
 
   const find = (key: string) => {
@@ -87,14 +131,22 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
     const job: Saving = { held: later, removed: false };
     saving.set(key, job);
     const body = eventBody(event, patch);
+    const before = new Set(work.latest.map((x) => x.id));
     let failed: unknown = null;
     try {
       if (isSavedEvent(event)) await api(`/admin/events/${event.id}`, { method: "PUT", body });
       else {
         const res = await api<{ event: StoreEvent }>("/admin/events", { method: "POST", body });
+        unanswered.delete(key);
         ids.set(key, res.event.id);
         keys.set(res.event.id, key);
-        update((list) => list.map((x) => (x.id === event.id ? { ...res.event, ...job.held } : x)));
+        const row = { ...res.event, ...job.held };
+        update((list) => {
+          // the list may have been read again meanwhile: without the row, or with the event just made
+          const others = list.filter((x) => x.id !== row.id);
+          if (job.removed) return others;
+          return others.some((x) => x.id === event.id) ? others.map((x) => (x.id === event.id ? row : x)) : [...others, row];
+        });
       }
       kept.set(key, { ...kept.get(key), ...pick(patch, changedOf(patch)) });
     } catch (e) {
@@ -108,6 +160,10 @@ export function EventsCard({ ctx }: { ctx: Ctx }) {
       return;
     }
     if (failed) {
+      if (!isSavedEvent(event) && isUnanswered(failed)) {
+        if (!unanswered.has(key)) unanswered.set(key, { sent: event, before });
+        update((list) => [...list]); // the list may have been read again already, with the event in it
+      }
       ctx.flash(errMsg(failed));
       const refused = changedOf(patch).filter((field) => job.held?.[field] === undefined);
       if (refused.length) {

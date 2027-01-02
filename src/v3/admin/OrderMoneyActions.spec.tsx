@@ -154,3 +154,55 @@ describe("refunding or cancelling an order whose label is already bought", () =>
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+describe("items only a person can count", () => {
+  const GONE =
+    "Blue Figure is no longer in our own stock list, so trying again can't add it. Correct its count in Square or Admin > Products.";
+  const BY_HAND = "count by hand in Square or Admin > Products: Blue Figure";
+  const refund = async (answer: object) => {
+    open("Refund", {}, null);
+    vi.mocked(api).mockResolvedValue({ status: "refunded", customerEmailed: true, restocked: false, ...answer });
+    fireEvent.click(screen.getByRole("button", { name: "Refund $60.00" }));
+    await waitFor(() => expect(flash).toHaveBeenCalledOnce());
+    return flash.mock.calls[0][0] as string;
+  };
+  const putBack = async (answer: object) => {
+    const order = { id: 7, status: "refunded", total_cents: 6000, actions: ["restock"] } as unknown as Order;
+    render(<OrderMoneyActions order={order} isOwner disabled={false} flash={flash} update={update} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Put items back on sale" }));
+    vi.mocked(api).mockResolvedValue({ status: "refunded", restocked: false, ...answer });
+    fireEvent.click(screen.getByRole("button", { name: "Put back on sale" }));
+    await waitFor(() => expect(flash).toHaveBeenCalledOnce());
+    return flash.mock.calls[0][0] as string;
+  };
+
+  it("are named, and nobody is told to try again once the rest is back", async () => {
+    const answer = { restockError: GONE, handCount: { items: ["Blue Figure"], othersBack: true } };
+    expect(await refund(answer)).toBe(`Refund issued via Square · any other items are back on sale · ${BY_HAND} · customer emailed`);
+    cleanup();
+    flash.mockClear();
+    expect(await putBack(answer)).toBe(`Order #7: any other items are back on sale · ${BY_HAND}`);
+  });
+
+  it("are named beside Square's refusal, which can be tried again", async () => {
+    const error = `Square is down. ${GONE}`;
+    const answer = { restockError: error, handCount: { items: ["Blue Figure"], othersBack: false } };
+    expect(await refund(answer)).toBe(
+      `Refund issued via Square · our own stock is back, Square's count is NOT (${error}); press "Put items back on sale" to try Square again · ${BY_HAND} · customer emailed`,
+    );
+    cleanup();
+    flash.mockClear();
+    expect(await putBack(answer)).toBe(`Our own stock is back; Square's count is NOT (${error}). Try Square again later, and ${BY_HAND}`);
+  });
+
+  it("leave the words as they were when there are none", async () => {
+    expect(await refund({ restockError: "Square is down." })).toContain(
+      `our own stock is back, Square's count is NOT (Square is down.); press "Put items back on sale" to try again · customer emailed`,
+    );
+    cleanup();
+    flash.mockClear();
+    expect(await putBack({ restockError: "Square is down." })).toBe(
+      "Our own stock is back; Square's count is NOT (Square is down.). Try again later.",
+    );
+  });
+});

@@ -516,7 +516,8 @@ export function AddProductDrawer({ ctx, onClose }: { ctx: Ctx; onClose: () => vo
     };
   }, [code, d.inSquare]);
 
-  // names one addition: pressing again after an error sends the same name, so units the server did add are not added twice
+  // names one addition: pressing again after an error sends the same name, so units the server did add are not added twice.
+  // True only for products kept in Square, the only ones with this button: for a hand-entered one the server adds the units every time
   const addition = useRef({ what: "", key: "" });
   const addToExisting = async () => {
     if (!existing) return;

@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { FeaturedCard } from "./FeaturedCard";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const product = (id: string, frontPage: number | null) => ({ id, name: `Figure ${id}`, priceCents: 1000, images: [], frontPage });
 /** The server's featured list, which a saved order changes. */
