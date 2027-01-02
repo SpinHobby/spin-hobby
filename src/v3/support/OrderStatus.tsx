@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "../../components/styles/tokens.scss";
 import "./support.scss";
+import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { dateLabel, price } from "../format";
 import { SUPPORT_EMAIL } from "../links";
@@ -75,6 +76,7 @@ export default function OrderStatus() {
     }
   };
 
+  const digits = number.replace(/\D/g, "");
   return (
     <main className="sp-wrap">
       <Link to="/support" className="sp-back">
@@ -117,6 +119,15 @@ export default function OrderStatus() {
       </form>
 
       {order && <OrderCard order={order} />}
+      {isOn("contactForm") && (
+        <p className="sp-hint">
+          Question about your order?{" "}
+          <Link className="sp-write" to={`/support?${new URLSearchParams({ topic: "order", ...(digits && { order: digits }) })}#contact`}>
+            Write to us
+          </Link>
+          .
+        </p>
+      )}
     </main>
   );
 }

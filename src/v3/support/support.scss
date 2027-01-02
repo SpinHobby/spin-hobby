@@ -314,3 +314,78 @@
     background: color-mix(in srgb, var(--text) 7%, transparent);
   }
 }
+
+// ---------------------------------------------------------------- contact form (flag contactForm)
+button.sp-chip {
+  cursor: pointer;
+  &[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+}
+#contact:focus {
+  outline: 0; // focused by script only, so a screen reader follows "Write to us" up the page
+}
+.sp-write {
+  color: var(--blue);
+  font-size: inherit;
+  font-weight: 600;
+}
+.sp-contact {
+  margin-top: 20px;
+}
+.sp-contact,
+.sp-contact__form {
+  display: grid;
+  // minmax(0, ...): a very long word wraps instead of widening the card
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text2);
+    overflow-wrap: anywhere;
+  }
+  a {
+    color: var(--blue);
+    font-weight: 600;
+  }
+  textarea {
+    resize: vertical;
+    min-height: 120px;
+  }
+  .ui-field__top em {
+    overflow-wrap: anywhere;
+  }
+  .sh-btn {
+    justify-self: start;
+    min-height: 44px;
+  }
+}
+.sp-contact__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.sp-contact__trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sp-contact__result {
+  &:focus {
+    outline: 0;
+  }
+  &:empty {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .sp-contact__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

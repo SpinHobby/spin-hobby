@@ -1025,7 +1025,8 @@ export function BuyBox({
         {s !== "out" && noPrice(p) ? (
           <div className="sf-pp__notice">
             <p>
-              <b>No online price yet.</b> Email us and we'll tell you the price and hold it for you.
+              <b>No online price yet.</b> {isOn("contactForm") ? "Write to us" : "Email us"} and we'll tell you the price and hold it for
+              you.
             </p>
             <a className="sf-buy sf-pp__cta sf-center" href={askHref(p)}>
               Ask for the price
@@ -1244,7 +1245,9 @@ export function Details({ p, currency }: { p: Product; currency: Currency }) {
         {p.description ? (
           <p>{p.description}</p>
         ) : (
-          <p className="sf-muted">No description yet. Email us if you'd like more photos or details.</p>
+          <p className="sf-muted">
+            No description yet. {isOn("contactForm") ? "Write to us" : "Email us"} if you'd like more photos or details.
+          </p>
         )}
       </div>
       <dl className="sf-pp__specs">
