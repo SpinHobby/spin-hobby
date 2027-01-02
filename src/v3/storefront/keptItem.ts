@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { isOn } from "../../features";
 import { api } from "../../lib/api";
 import { addKeptToken, keptTokens } from "../checkout/ownHold";
@@ -20,13 +21,17 @@ export interface KeptItem {
   available: boolean;
 }
 
-/** Keeps the token of a link just opened and takes it out of the address. Called once, before the first page is drawn. */
-export function takeKeptLink() {
-  if (!isOn("foundItemHolds")) return;
+/**
+ * Keeps the token of a link just opened and takes it out of the address; true when there was one. Called before the first page is drawn,
+ * and by the product page when only the address's # changes (useKeptItem).
+ */
+export function takeKeptLink(): boolean {
+  if (!isOn("foundItemHolds")) return false;
   const token = /^#kept=([A-Za-z0-9_-]{43})$/.exec(window.location.hash)?.[1];
-  if (!token || !window.location.pathname.startsWith("/product/")) return;
+  if (!token || !window.location.pathname.startsWith("/product/")) return false;
   addKeptToken(token);
   window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  return true;
 }
 
 /** The product as this shopper can buy it: on sale, with the unit that is kept for them, when one is. */
@@ -42,9 +47,16 @@ export function asKept(p: Product, item: KeptItem | undefined): Product {
 
 /** A product page's product as this tab's shopper sees it, and until when one is kept for them (null when none is). */
 export function useKeptItem(p: Product | null): { product: Product | null; until: string | null; asking: boolean } {
+  // the emailed link opened in a tab that shows this product already: the page does not load again, only the # changes
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    // the router still has the address with the token: give it the one without (drawn again, this page then asks with the new token)
+    if (location.hash && takeKeptLink()) navigate(location.pathname + location.search, { replace: true, state: location.state });
+  }, [location, navigate]);
   const tokens = isOn("foundItemHolds") ? keptTokens() : [];
   const kept = useQuery({
-    queryKey: ["kept-items", tokens.length],
+    queryKey: ["kept-items", ...tokens],
     enabled: tokens.length > 0,
     queryFn: async () => (await api<{ items: KeptItem[] }>("/cart/kept", { method: "POST", body: JSON.stringify({ tokens }) })).items,
     staleTime: 0,

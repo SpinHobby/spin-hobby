@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { BrowserRouter, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { api } from "../../lib/api";
@@ -43,10 +44,10 @@ const item: KeptItem = { productId: "ABC", variationId: "abc-v", until: "2027-01
 let answer: () => Promise<{ items: KeptItem[] }>;
 const askedKept = () => vi.mocked(api).mock.calls.filter(([path]) => path === "/cart/kept");
 
-const open = () =>
+const open = (router = (page: ReactNode) => <MemoryRouter initialEntries={["/product/abc"]}>{page}</MemoryRouter>) =>
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/product/abc"]}>
+      {router(
         <ProductPage
           id="abc"
           initial={null}
@@ -61,8 +62,8 @@ const open = () =>
           onCategory={() => {}}
           onHome={() => {}}
           onToast={() => {}}
-        />
-      </MemoryRouter>
+        />,
+      )}
     </QueryClientProvider>,
   );
 const arriveBy = (link: string) => {
@@ -129,6 +130,24 @@ describe("the product page", () => {
     expect(screen.getByRole("button", { name: "Notify me when it's back" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Add to cart/ })).toBeNull();
     expect(askedKept()).toEqual([]);
+  });
+
+  it("takes a link opened in the tab that shows the product already, also a second one", async () => {
+    window.history.replaceState(null, "", "/product/abc/rem-figure");
+    open((page) => <BrowserRouter>{page}</BrowserRouter>);
+    await screen.findByText(/Kept for a shopper who asked for it/);
+    const follow = (token: string) =>
+      act(async () => {
+        window.history.pushState(null, "", `#kept=${token}`);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+    await follow(TOKEN);
+    await screen.findByText(/Kept for you until Jan 8/);
+    expect(window.location.pathname + window.location.hash).toBe("/product/abc/rem-figure");
+    const second = "m".repeat(43);
+    await follow(second);
+    expect(window.location.hash).toBe("");
+    expect(JSON.parse(String(askedKept().at(-1)![1]?.body))).toEqual({ tokens: [second, TOKEN] });
   });
 
   it("is sold out for that shopper too once the unit is gone", async () => {
