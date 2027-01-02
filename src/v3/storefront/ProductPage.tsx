@@ -1034,7 +1034,7 @@ export function BuyBox({
             <p>
               {keptForOther ? (
                 <>
-                  <b>Not available right now.</b> We are keeping it for a shopper who asked for it. Get an email if it comes back.
+                  <b>Kept for a shopper who asked for it.</b> Get an email if it comes back.
                 </>
               ) : (
                 <>

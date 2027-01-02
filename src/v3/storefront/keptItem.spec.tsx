@@ -125,7 +125,7 @@ describe("the product page", () => {
 
   it("says it is not available to everyone else, who can still ask to be told, and asks nothing more of the server", async () => {
     open();
-    await screen.findByText(/We are keeping it for a shopper who asked for it/);
+    await screen.findByText(/Kept for a shopper who asked for it/);
     expect(screen.getByRole("button", { name: "Notify me when it's back" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Add to cart/ })).toBeNull();
     expect(askedKept()).toEqual([]);
