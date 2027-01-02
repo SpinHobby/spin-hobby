@@ -232,8 +232,9 @@ async function walk(name, width) {
     for (let i = 0; i < 45; i++) {
       await page.keyboard.press("Tab");
       let bar = await page.evaluate(coveredFocus);
-      if (bar) {
-        await page.waitForTimeout(400); // the page may still be scrolling to it
+      // only what stays covered counts: the page may still be scrolling to it, and back at the top the header slides over the strip above it
+      for (let wait = 0; bar && wait < 3000; wait += 200) {
+        await page.waitForTimeout(200);
         bar = await page.evaluate(coveredFocus);
       }
       if (bar) {
