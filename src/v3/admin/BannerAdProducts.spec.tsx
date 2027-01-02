@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,8 @@ vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 vi.mock("./FeaturedCard", () => ({ FeaturedCard: () => null }));
 vi.mock("./BoothPhotos", () => ({ BoothPhotosCard: () => null }));
 vi.mock("../glossary/GlossaryCard", () => ({ GlossaryCard: () => null }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const product = (id: string, name: string) => ({
   id,

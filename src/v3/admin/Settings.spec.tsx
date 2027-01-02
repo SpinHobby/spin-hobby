@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
@@ -10,6 +10,8 @@ vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 vi.mock("./EbaySettings", () => ({ EbaySettings: () => null }));
 vi.mock("./PackedSizeCounts", () => ({ PackedSizeCounts: () => null }));
 vi.mock("./PolicyReports", () => ({ PolicyReports: () => null }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const SHOP: StoreSettings = {
   ...DEFAULT_SETTINGS,

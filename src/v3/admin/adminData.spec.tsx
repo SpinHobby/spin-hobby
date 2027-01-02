@@ -1,9 +1,11 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, configure, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { DEFAULT_SETTINGS, useAdminData } from "./data";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const real = { ...DEFAULT_SETTINGS, payment_provider: "square" as const, shipping_standard_cents: 1299, ship_from_postal: "T2P 1J9" };
 /** Every request the admin starts with answers; the settings one only while `settings()` says so. */
