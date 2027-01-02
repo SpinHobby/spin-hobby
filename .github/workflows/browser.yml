@@ -1,0 +1,84 @@
+# The buying path in real browsers (e2e/, CONTRIBUTING.md "Browser tests"): Chromium, Safari's engine and Firefox, against a whole shop
+# started here from both repositories, with an in-memory database and simulated payments. No secrets, and nothing live is asked.
+# Separate from ci.yml on purpose: it takes minutes, and the quick check must not wait for it.
+name: Browser tests
+
+on:
+  pull_request:
+    branches: [staging]
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  buying-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: web
+          persist-credentials: false
+      # The API as it is on staging (a public repository).
+      - uses: actions/checkout@v7
+        with:
+          repository: SpinHobby/spin-hobby-server
+          ref: staging
+          path: api
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            api/package-lock.json
+      # Same npm major as ci.yml.
+      - run: npm install -g npm@11
+      - run: npm ci
+        working-directory: web
+      - run: npm ci
+        working-directory: api
+
+      - run: npm run test:browser:types
+        working-directory: web
+
+      # Each Playwright version needs its own browsers, so its version names the cache.
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        working-directory: web
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium webkit firefox
+        working-directory: web
+      # The system libraries the browsers need are not in the cache.
+      - run: npx playwright install-deps chromium webkit firefox
+        working-directory: web
+
+      - run: npm run test:browser:shop -- --api ../api
+        working-directory: web
+
+      # What a failed test saw, step by step: download it and open trace.zip at https://trace.playwright.dev (the shop in it is made up).
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: |
+            web/e2e/.work/results
+            web/e2e/.work/report
+            web/e2e/.work/*.log
+          # the folder's name starts with a dot
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore

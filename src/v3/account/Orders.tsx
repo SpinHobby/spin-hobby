@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Banner, DataTable, Drawer, EmptyState, LineList, Skeleton, StatusBadge, type Column } from "@/components";
+import { Banner, Button, DataTable, Drawer, EmptyState, LineList, Skeleton, StatusBadge, type Column } from "@/components";
 import { api, getSession } from "@/lib/api";
 import { errorMessage } from "@/lib/query";
 import { dateLabel, price, shortDate } from "../format";
@@ -17,6 +17,15 @@ function statusBadge(order: Order) {
   const words = orderWords(order);
   return <StatusBadge tone={TONE[words.tone]}>{words.label}</StatusBadge>;
 }
+
+/** How many orders are listed at first, and how many more each press of "Show more orders" brings. */
+const STEP = 25;
+
+const orderNumber = (order: Order) => (
+  <span className="ui-strong" data-order={order.id}>
+    #{order.id}
+  </span>
+);
 
 /** The list's total, with what went back under it when only part of the order was refunded. */
 function listTotal(order: Order) {
@@ -35,10 +44,21 @@ const ordersKey = () => ["orders", "account", getSession()?.user.id ?? null];
 /** The signed-in shopper's orders: a list (newest first) and a drawer with one order's full detail. */
 export function Orders() {
   const [openId, setOpenId] = useState<number | null>(null);
+  const [shown, setShown] = useState(STEP);
+  const list = useRef<HTMLDivElement>(null);
+  // the last press takes the button away: keyboard focus then goes on to the first order it brought, not to the top of the page
+  const firstNew = useRef<number | null>(null);
+  useEffect(() => {
+    if (firstNew.current === null) return;
+    // the order is in both lists, the table and the phone's lines; the hidden one takes no focus
+    for (const el of list.current?.querySelectorAll(`[data-order="${firstNew.current}"]`) ?? [])
+      el.closest<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+    firstNew.current = null;
+  }, [shown]);
   const orders = useQuery({ queryKey: ordersKey(), queryFn: () => api<{ items: Order[] }>("/orders").then((r) => r.items) });
 
   const columns: Column<Order>[] = [
-    { key: "id", header: "Order", width: "90px", render: (o) => <span className="ui-strong">#{o.id}</span> },
+    { key: "id", header: "Order", width: "90px", render: (o) => orderNumber(o) },
     { key: "placed", header: "Date", width: "1fr", render: (o) => <span className="ui-text2">{shortDate(o.created_at)}</span> },
     { key: "total", header: "Total", width: "160px", align: "right", render: listTotal },
     { key: "status", header: "Status", width: "170px", render: (o) => statusBadge(o) },
@@ -66,14 +86,19 @@ export function Orders() {
     return <EmptyState title="No orders yet">Orders you place will show up here.</EmptyState>;
   }
   const open = rows.find((o) => o.id === openId) ?? null;
+  const listed = rows.slice(0, shown);
+  const showMore = () => {
+    if (shown + STEP >= rows.length) firstNew.current = rows[shown]?.id ?? null;
+    setShown(shown + STEP);
+  };
 
   return (
-    <>
+    <div ref={list}>
       <div className="acct-orders__table">
         <DataTable
           label="Orders"
           columns={columns}
-          rows={rows}
+          rows={listed}
           rowKey={(o) => o.id}
           onRowClick={(o) => setOpenId(o.id)}
           selectedKey={openId}
@@ -82,9 +107,9 @@ export function Orders() {
       </div>
       <div className="acct-orders__lines">
         <LineList
-          rows={rows}
+          rows={listed}
           rowKey={(o) => o.id}
-          id={(o) => `#${o.id}`}
+          id={(o) => <span data-order={o.id}>#{o.id}</span>}
           main={(o) => shortDate(o.created_at)}
           value={(o) => (
             <span className="acct-orders__line-value">
@@ -96,8 +121,13 @@ export function Orders() {
           empty="No orders yet."
         />
       </div>
+      {rows.length > shown && (
+        <div className="acct-orders__more">
+          <Button onClick={showMore}>Show more orders</Button>
+        </div>
+      )}
       {open && <OrderDrawer key={open.id} order={open} onClose={() => setOpenId(null)} />}
-    </>
+    </div>
   );
 }
 

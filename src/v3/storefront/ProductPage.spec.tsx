@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { productPhoto, type PhotoFrame } from "../photo";
 import type { Product } from "../types";
+import { arrivalLabel } from "../format";
+import { SHOP_TRANSIT } from "../shopTransit";
 import { BuyBox, Details, Gallery, Slide } from "./ProductPage";
 import type { CardActions } from "./ProductViews";
 
@@ -302,5 +304,53 @@ describe("keyboard focus after Add to cart", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the arrival estimate by the buy buttons", () => {
+  const { standard, express } = SHOP_TRANSIT;
+  const sentence = () =>
+    `Order today, arrives around ${arrivalLabel(standard.min, standard.max)} in Canada (express: ${arrivalLabel(express.min, express.max)}).`;
+  /** The buy box with only the trust line's flag on or off. */
+  function box(trustLine: boolean, over: Partial<Product>) {
+    vi.spyOn(features, "isOn").mockImplementation((feature) => feature === "trustLine" && trustLine);
+    const a = { currency: "CAD", onNotify: vi.fn(), onWish: vi.fn(), wished: () => false } as unknown as CardActions;
+    const p = { ...figure(), series: null, ...over };
+    const { container } = render(
+      <MemoryRouter>
+        <BuyBox p={p} a={a} inCartQty={0} cartSubtotal={0} onAddQty={vi.fn()} onBuyNow={vi.fn()} onViewCart={vi.fn()} onToast={vi.fn()} />
+      </MemoryRouter>,
+    );
+    return {
+      estimates: [...container.querySelectorAll(".sf-pp__arrival")],
+      trust: container.querySelector(".sf-trustline"),
+      buy: container.querySelector(".sf-pp__buyrow"),
+    };
+  }
+  const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("is under the buttons, right above the trust line, with the flag on", () => {
+    const { estimates, trust, buy } = box(true, { status: "in" });
+    expect(estimates.map((e) => e.textContent)).toEqual([sentence()]);
+    expect(follows(buy!, estimates[0]!)).toBe(true);
+    expect(estimates[0]!.nextElementSibling).toBe(trust);
+  });
+
+  it("is above the buttons, with no trust line, with the flag off", () => {
+    const { estimates, trust, buy } = box(false, { status: "low" });
+    expect(estimates.map((e) => e.textContent)).toEqual([sentence()]);
+    expect(estimates[0]!.className).toBe("sf-pp__arrival");
+    expect(follows(estimates[0]!, buy!)).toBe(true);
+    expect(trust).toBeNull();
+  });
+
+  it.each<[string, Partial<Product>]>([
+    ["a pre-order", { status: "pre" }],
+    ["a sold item", { status: "out" }],
+    ["an item without a price", { status: "in", priceCents: 0 }],
+  ])("is absent for %s, flag on or off", (_, over) => {
+    expect(box(true, over).estimates).toEqual([]);
+    cleanup();
+    expect(box(false, over).estimates).toEqual([]);
   });
 });

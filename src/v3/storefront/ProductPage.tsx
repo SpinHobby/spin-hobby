@@ -820,6 +820,14 @@ export function BuyBox({
 
   // the trust line replaces the "Ships in" and "100% authentic" rows, but only where it is shown
   const trustShown = isOn("trustLine") && s !== "out" && !noPrice(p);
+  // when it arrives, for in-stock items with a price: under the price, or beside the trust line under the buy buttons when that is shown.
+  // The same transit days checkout shows for the shop's Standard and Express shipping (SHOP_TRANSIT), plus handling.
+  const arrival = (s === "in" || s === "low") && !noPrice(p) && (
+    <p className={`sf-pp__arrival${trustShown ? " sf-pp__arrival--under" : ""}`}>
+      Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
+      <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
+    </p>
+  );
   // flag livelyMotion: for a moment the button says "Added" (same width: both words sit in one grid cell) and a polite note says so
   const lively = isOn("livelyMotion");
   const added = useFlash();
@@ -976,13 +984,7 @@ export function BuyBox({
 
       {isOn("rewards") && <ProductPointsLine productId={p.id} />}
 
-      {!isOn("trustLine") && (s === "in" || s === "low") && !noPrice(p) && (
-        // the same transit days checkout shows for the shop's Standard and Express shipping (SHOP_TRANSIT), plus handling
-        <p className="sf-pp__arrival">
-          Order today, arrives around <b>{arrivalLabel(STANDARD_TRANSIT.min, STANDARD_TRANSIT.max)}</b> in Canada (express:{" "}
-          <b>{arrivalLabel(EXPRESS_TRANSIT.min, EXPRESS_TRANSIT.max)}</b>).
-        </p>
-      )}
+      {!trustShown && arrival}
       {(s === "in" || s === "low") && !noPrice(p) && isOn("holidayNotice") && <HolidayNotice where="product" />}
 
       {s === "pre" && (
@@ -1066,6 +1068,7 @@ export function BuyBox({
         )}
       </div>
 
+      {trustShown && arrival}
       {trustShown && <TrustLine preorder={s === "pre"} />}
 
       {justAdded && !(zone && room === 0) && addedBox}

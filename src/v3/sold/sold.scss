@@ -194,3 +194,9 @@
     transition: none;
   }
 }
+
+@media (max-width: 640px) {
+  .sold-tag {
+    font-size: 12px;
+  }
+}

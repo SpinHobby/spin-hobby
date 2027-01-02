@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, configure, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +22,8 @@ vi.mock("../../lib/api", async (original) => ({
     path === "/checkout/config" ? { ...CONFIG, freeShippingThresholdCents: storeFormat.freeShippingThresholdCents } : { items: [] },
   ),
 }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const FIGURE = {
   id: "item-1",

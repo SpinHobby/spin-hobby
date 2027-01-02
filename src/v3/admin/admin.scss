@@ -5198,3 +5198,43 @@
     overflow-wrap: anywhere;
   }
 }
+
+// Settings, the server checklist: what to fix first, then the rest folded
+.ad-setup {
+  margin-bottom: 16px;
+  p {
+    margin: 0;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    padding: 6px 0;
+  }
+  ul {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+  }
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 0;
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+  }
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+  &__group {
+    margin-top: 10px;
+  }
+  @media (max-width: 640px) {
+    summary {
+      padding: 12px 0;
+    }
+    .ad-link {
+      min-height: 44px;
+    }
+  }
+}

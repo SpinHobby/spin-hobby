@@ -66,6 +66,34 @@ npm run lint && npm run format:check && npm run typecheck && npm test && npm run
 `npm run format` fixes formatting. Every file is already formatted, and VS Code formats a file when you save it (open
 this folder itself so `.vscode/` applies), so formatting only ever touches what you changed.
 
+### Browser tests
+
+`e2e/` runs the buying path (home, search, product, cart, checkout in Canada and the US, codes, an item that sells out, a declined payment, order
+status, sign-in, and staff marking an order shipped) in real browsers, with production's feature flags: Chromium at 1280 px and as a 360 px Android
+phone, WebKit (Safari's engine) as a 390 px iPhone, and Firefox. A smaller set (`@smoke`) also runs with staging's flags. Every test also fails on an
+uncaught page error and on a page wider than its screen.
+
+```sh
+npx playwright install chromium webkit firefox      # once, and after a Playwright update
+npm run test:browser:shop -- --api ../spin-hobby-server
+```
+
+That builds the website, starts the API from that folder (`npm ci` done there, and no `.env` in it: the tests place orders and change stock, so your
+keys and database must not be in reach) and stops both afterwards. Playwright's options go at the end:
+`--project iphone-webkit`, `-g "US order"`, `--headed`. Against a shop that is already running, give both addresses, on this computer only
+(any other is refused):
+
+```sh
+BROWSER_TEST_WEB=http://localhost:4173 BROWSER_TEST_API=http://localhost:8080 npm run test:browser
+```
+
+- **When one fails**, `npx playwright show-trace e2e/.work/results/<test>/trace.zip` replays it step by step. On GitHub the same files are under the
+  "Browser tests" run, as `browser-tests`. That workflow is separate from the quick check and takes minutes.
+- **Writing one:** make your own product and email (`shop.product()`, `uniqueEmail()`), so tests can run side by side, and wait for what the shopper
+  would see, never for a number of seconds.
+- **Not covered:** Square's card form, Apple Pay, Google Pay and PayPal (the local shop uses simulated payments; the declined one is
+  answered by the test itself), real emails, and real phones. WebKit here is Safari's engine, not Safari: try an iPhone before a big release.
+
 ## Building pages
 
 - **Build from the shared pieces** in `src/components` (buttons, fields, tables, drawers, dialogs, tabs…). See them live at

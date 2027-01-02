@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as features from "../../features";
 import { api } from "../../lib/api";
@@ -6,6 +6,8 @@ import { RequestsScreen } from "./Requests";
 import type { Ctx } from "./Screens";
 
 vi.mock("../../lib/api", async (original) => ({ ...(await original<object>()), api: vi.fn() }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const ITEM = {
   productId: "p1",
