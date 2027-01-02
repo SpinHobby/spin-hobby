@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, type UseQueryResult } from "@tanstack/react-query";
 import "../../components/styles/shop.scss";
 import "../events/events.scss";
 import "./sold.scss";
@@ -67,13 +67,16 @@ function Booth() {
   );
 }
 
-function Group({ g }: { g: (typeof GROUPS)[number] }) {
-  const [all, setAll] = useState(false);
-  const { data } = useQuery({
+const groupQuery = (g: (typeof GROUPS)[number]) =>
+  queryOptions({
     queryKey: ["products", "sold", g.id],
     queryFn: () => api<{ items: Product[] }>(`/products?status=out,closed&limit=60&${g.query}`),
     staleTime: 5 * 60_000,
   });
+
+function Group({ g, pieces }: { g: (typeof GROUPS)[number]; pieces: UseQueryResult<{ items: Product[] }> }) {
+  const [all, setAll] = useState(false);
+  const { data, isError, isFetching, refetch } = pieces;
   // a piece without a photo proves nothing, so it is left out
   const items = (data?.items ?? []).filter((p) => p.images.length > 0);
   if (data && items.length < FEWEST) return null;
@@ -83,7 +86,20 @@ function Group({ g }: { g: (typeof GROUPS)[number] }) {
       <h2 id={`sold-${g.id}`} className="ev-h2">
         {g.title}
       </h2>
-      {!data ? (
+      {!data && isError ? (
+        <>
+          <p role="status">These pieces couldn't be loaded.</p>
+          <button
+            type="button"
+            className="sold-more"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            aria-label={`Try again: ${g.title}`}
+          >
+            {isFetching ? "Loading…" : "Try again"}
+          </button>
+        </>
+      ) : !data ? (
         <ul className="sold-grid" aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i} className="sold-item sold-item--wait" />
@@ -118,6 +134,10 @@ function Group({ g }: { g: (typeof GROUPS)[number] }) {
 
 export default function Sold() {
   const { pathname } = useLocation();
+  const groups = useQueries({ queries: GROUPS.map(groupQuery) });
+  // the shop out of reach: said once for the page, not once for each group
+  const allFailed = groups.every((q) => q.isError && !q.data);
+  const retrying = groups.some((q) => q.isFetching);
 
   useDocumentHead({
     title: "Sold pieces | Spin Hobby",
@@ -138,9 +158,16 @@ export default function Sold() {
         {isOn("soldPageAsk") && " Missed one? Ask, and we'll look for another."}
       </p>
       {isOn("soldBoothPhotos") && <Booth />}
-      {GROUPS.map((g) => (
-        <Group key={g.id} g={g} />
-      ))}
+      {allFailed ? (
+        <section>
+          <p role="status">The sold pieces couldn't be loaded.</p>
+          <button type="button" className="sold-more" onClick={() => groups.forEach((q) => void q.refetch())} disabled={retrying}>
+            {retrying ? "Loading…" : "Try again"}
+          </button>
+        </section>
+      ) : (
+        GROUPS.map((g, i) => <Group key={g.id} g={g} pieces={groups[i]} />)
+      )}
     </main>
   );
 }

@@ -792,3 +792,25 @@ export function useFlash(ms = 1600) {
   };
   return { on, flash };
 }
+
+/**
+ * For a list whose lines can be taken out (the cart's): the pressed button goes with its line, so the keyboard moves to the first
+ * button of the line that takes its place (the one before it when it was the last), or to `whenEmpty` once no line is left. `lines`
+ * selects the lines on the page, in the order of `ids`. Call the returned function at the press that takes a line out; a line that
+ * goes for any other reason moves nothing.
+ */
+export function useLineFocus(lines: string, ids: string[], whenEmpty: () => HTMLElement | null | undefined) {
+  const leaving = useRef<{ id: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const left = leaving.current;
+    if (!left || ids.includes(left.id)) return;
+    leaving.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const line = document.querySelectorAll(lines)[Math.min(left.at, ids.length - 1)];
+    (line ? line.querySelector<HTMLElement>("button:not(:disabled)") : whenEmpty())?.focus({ preventScroll: true });
+  });
+  return (id: string) => {
+    const at = ids.indexOf(id);
+    leaving.current = document.querySelectorAll(lines)[at]?.contains(document.activeElement) ? { id, at } : null;
+  };
+}

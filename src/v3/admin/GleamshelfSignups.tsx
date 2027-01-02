@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Banner, Button, ConfirmDialog } from "../../components";
 import { api } from "../../lib/api";
 import { shopDate } from "./shopTime";
-import { SIGNUPS_KEY, computerName, type Signup } from "./tractionText";
+import { SIGNUPS_KEY, computerName, heardFromName, type Signup } from "./tractionText";
 
 const PAGE = 10;
 
@@ -53,6 +53,7 @@ export function SignupList({ signups }: { signups: Signup[] }) {
               </span>
               <span className="ad-muted ad-sm">
                 {shopDate(s.consentedAt)} · {s.news ? "wants news" : "no news"}
+                {s.heardFrom && ` · heard: ${heardFromName(s.heardFrom)}`}
               </span>
             </div>
             <div className="ad-row-gap">

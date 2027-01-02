@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import "../../components/styles/tokens.scss";
 import "../storefront/storefront.scss"; // previews render real storefront components
 // the shared panel styles load before the admin's own, which refine a few of them
@@ -107,6 +107,12 @@ export default function Admin() {
     window.history.replaceState(null, "", `#${next}`); // PanelLayout scrolls to the top and eases the new screen in
   }, []);
 
+  // the same object until something in it changes: a toast coming and going must not look like news to the screens
+  const ctx = useMemo<Ctx>(
+    () => ({ data, setData, reload, isOwner, flash, go, productFilter, setProductFilter, orderTab, setOrderTab }),
+    [data, setData, reload, isOwner, flash, go, productFilter, orderTab],
+  );
+
   // an order's address pasted into an admin already open: show Orders, which opens it (orderWatch.ts)
   useOrderLinkChanges(
     useCallback(() => {
@@ -165,7 +171,6 @@ export default function Admin() {
     }
   };
 
-  const ctx: Ctx = { data, setData, reload, isOwner, flash, go, productFilter, setProductFilter, orderTab, setOrderTab };
   const lastSync = data.readiness?.lastSyncAt;
   const connected = !!data.readiness?.appAndLocationConnected;
 
@@ -193,7 +198,13 @@ export default function Admin() {
           </PanelStatus>
           <PanelStatus color="var(--gold)">
             Payments:{" "}
-            {checkoutProvider === "test" ? "test payments (no money)" : data.settings.payment_provider === "square" ? "Square" : "PayPal"}
+            {checkoutProvider === "test"
+              ? "test payments (no money)"
+              : !data.settingsLoaded
+                ? "not known"
+                : data.settings.payment_provider === "square"
+                  ? "Square"
+                  : "PayPal"}
           </PanelStatus>
           <button type="button" className="ui-side__sync" onClick={syncNow} disabled={syncing}>
             {syncing ? "Syncing…" : "Sync with Square"}

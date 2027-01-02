@@ -106,6 +106,8 @@ export function followHashJumps(): () => void {
 
 /** The hold under way, if any: one at a time, a new one replaces it. */
 let current: (() => void) | null = null;
+/** Whether a place is being held now: not once the visitor has acted or the page has settled. */
+export const holding = () => current !== null;
 
 function hold(find: () => Element | null, offsetOf: (el: Element) => number, fallbackY: number | null): () => void {
   current?.();

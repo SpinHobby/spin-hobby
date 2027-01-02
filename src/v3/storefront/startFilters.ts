@@ -3,6 +3,10 @@ import { ALL, DEFAULT_AVAIL, productIdFromPath, type Filters } from "./data";
 import { landingFromPath } from "./landing";
 import { priceOfAddress } from "./priceRanges";
 
+/** The address of the shopper's saved items, and whether the query of a home page address asks for them. */
+export const WISHLIST_PATH = "/?wishlist=1";
+export const isWishlistSearch = (search: string) => new URLSearchParams(search).get("wishlist") === "1";
+
 /**
  * The filters a storefront page starts with. With mixedGrid on, they already follow the address (section, series, search, price), so the
  * first list asked for is the right one and not the whole shop's mixed order. Off: the plain home filters. Also used to ask for that
@@ -24,6 +28,7 @@ export function startFilters(): Filters {
   if (landing?.kind === "section") return { ...base, nav: landing.nav };
   if (landing?.kind === "series") return { ...base, series: landing.slug };
   if (landing) return base;
+  if (isWishlistSearch(window.location.search)) return base;
   const params = new URLSearchParams(window.location.search);
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   return { ...base, query, series: seriesOfSearch(query, params), price: priceOfAddress(params)?.name ?? "Any" };

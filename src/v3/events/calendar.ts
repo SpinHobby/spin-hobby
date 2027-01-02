@@ -67,8 +67,7 @@ export function eventIcs(e: EventInfo, now = new Date()) {
     `SUMMARY:${icsText(e.name)}`,
     `LOCATION:${icsText(where(e))}`,
     // the link twice: not every calendar shows the URL field
-    `DESCRIPTION:${icsText(e.link)}`,
-    `URL:${e.link}`,
+    ...(e.link ? [`DESCRIPTION:${icsText(e.link)}`, `URL:${e.link}`] : []),
     "END:VEVENT",
     "END:VCALENDAR",
   ];
@@ -83,7 +82,7 @@ export function googleCalendarUrl(e: EventInfo) {
     text: e.name,
     dates: `${from}/${until}`,
     location: where(e),
-    details: e.link,
+    ...(e.link && { details: e.link }),
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
