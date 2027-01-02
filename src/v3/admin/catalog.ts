@@ -117,8 +117,15 @@ export function activeFilterCount(f: CatalogFilters) {
   ].filter(Boolean).length;
 }
 
+/** A link to one product: `ctx.go("Products", { productFilter: productShortcut(id) })` lists it alone with its details open. */
+export const productShortcut = (id: string) => `id:${id}`;
+/** The product such a link names, or null for the other shortcuts. */
+export const shortcutProductId = (name: string) => (name.startsWith("id:") ? name.slice(3) : null);
+
 /** Maps the dashboard's old deep links ("Low / sold out") onto the new filters. */
 export function filtersFromShortcut(name: string): CatalogFilters | null {
+  const id = shortcutProductId(name);
+  if (id) return { ...EMPTY_FILTERS, q: id };
   switch (name) {
     case "In stock":
       return { ...EMPTY_FILTERS, status: ["in"] };

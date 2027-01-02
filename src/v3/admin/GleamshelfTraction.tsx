@@ -102,6 +102,11 @@ export function SignupsCard({ signups, error }: { signups: Signup[] | null; erro
           {s.byComputer.map((c) => (
             <Line key={c.label} label={c.label} value={c.n} />
           ))}
+          {s.heardFrom && (
+            <p className="ad-muted ad-sm" style={{ margin: "6px 0 0" }}>
+              How they heard about Gleamshelf: {s.heardFrom}
+            </p>
+          )}
           <SignupList signups={signups} />
         </>
       )}

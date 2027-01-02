@@ -6,6 +6,10 @@ import { shopDay } from "./shopTime";
 export type ProblemKey =
   "noPhoto" | "onePhoto" | "noDescription" | "noSeries" | "noCategory" | "noMenuSection" | "zeroPrice" | "misspelling";
 
+/** What keeps items from doing well on Google Shopping: `google.problems`, which an API released before them does not send. */
+export type GoogleProblemKey = "noBarcode" | "badBarcode" | "noMaker" | "valuableThin" | "conditionGuess";
+export type AnyProblemKey = ProblemKey | GoogleProblemKey;
+
 export type Confidence = "exact" | "starts" | "near";
 
 export interface HealthItem {
@@ -22,10 +26,18 @@ export interface HealthItem {
   nameSays?: string | null;
   suggestion?: { id: string; name: string; confidence: Confidence } | null;
   misspellings?: { field: "name" | "category"; word: string; suggestion: string; corrected: string }[];
+  /** badBarcode */
+  barcode?: string;
+  barcodeIssue?: "notBarcode" | "checkDigit";
+  /** valuableThin */
+  thin?: ("photos" | "description")[];
+  descriptionLength?: number;
+  /** conditionGuess: what Google is told, the words it comes from, and the field that settles it. */
+  conditionGuess?: { label: string; matched: string; field: "condition" | "boxCondition" };
 }
 
 export interface HealthProblem {
-  key: ProblemKey;
+  key: AnyProblemKey;
   /** `shop`: the shop's own data, fixed in the admin. `square`: Square owns it, so it is a to-do list for Square. */
   owner: "shop" | "square";
   count: number;
@@ -40,6 +52,18 @@ export interface CatalogHealth {
   units: number;
   valueCents: number;
   problems: HealthProblem[];
+  google?: GoogleHealth;
+}
+
+/** How the for-sale items do on Google Shopping. An item with neither a photo nor a price is in `noPhoto`, `noPrice` and `neither`. */
+export interface GoogleHealth {
+  reach: number;
+  leftOut: number;
+  noPhoto: number;
+  noPrice: number;
+  neither: number;
+  withoutBarcode: number;
+  problems: HealthProblem[];
 }
 
 export const CATALOG_HEALTH_KEY = ["admin", "catalog-health"];
@@ -50,7 +74,7 @@ export function useCatalogHealth() {
 }
 
 /** The name of each problem, and what it costs the shop, as staff read them. */
-export const PROBLEM_TEXT: Record<ProblemKey, { label: string; why: string }> = {
+export const PROBLEM_TEXT: Record<AnyProblemKey, { label: string; why: string }> = {
   noPhoto: {
     label: "No photo",
     why: "Shoppers rarely buy what they cannot see. Photograph the most valuable first: photos belong to Square, so add them there or in Photos.",
@@ -83,7 +107,58 @@ export const PROBLEM_TEXT: Record<ProblemKey, { label: string; why: string }> = 
     label: "One photo only",
     why: "One photo sells a figure less well than a few angles. Lower priority than items with none.",
   },
+  valuableThin: {
+    label: "Over $150, too little shown",
+    why: "Under 3 photos, or a description under 200 characters. Buyers of expensive pieces look closely, and Google shows fuller listings more. Both belong to Square: add them there, or in Photos and Descriptions.",
+  },
+  noBarcode: {
+    label: "No barcode",
+    why: "With a barcode (the JAN on the box) Google knows exactly which product it is and shows it to more people. Worth doing for the most valuable first. Handmade goods and kuji prizes have none, and that is fine: leave those. Type it in the product's JAN code.",
+  },
+  badBarcode: {
+    label: "Barcode not valid",
+    why: "A code is stored, but it is not a real barcode or its last digit does not add up, so Google is not sent it. Compare it with the box and correct the product's JAN code.",
+  },
+  noMaker: {
+    label: "No maker",
+    why: "Google uses the maker as the brand. Without one it is sent only when the product's name says it. Type the maker in the product's details.",
+  },
+  conditionGuess: {
+    label: "Condition only guessed",
+    why: "Google is told these are used because of words in the name, category or description; nobody has set the condition. Look at the piece and its box, then set them in the product's details.",
+  },
 };
+
+/** The problems this website has words for: one a newer API adds is left out of the screen until the website knows it. */
+export const knownProblems = (problems: HealthProblem[] | undefined) => (problems ?? []).filter((p) => p.key in PROBLEM_TEXT);
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
+
+/** "3 are left out: 2 have no photo, 2 no price (1 has neither)." */
+export function leftOutText(g: GoogleHealth) {
+  if (!g.leftOut) return "None is left out.";
+  const why = [
+    g.noPhoto && `${plural(g.noPhoto, "has", "have")} no photo`,
+    g.noPrice && `${plural(g.noPrice, "has", "have")} no price`,
+    g.neither && `${plural(g.neither, "of them has", "of them have")} neither`,
+  ].filter(Boolean);
+  return `${plural(g.leftOut, "is", "are")} left out: ${why.join(", ")}.`;
+}
+
+export const barcodeIssueText = (issue: HealthItem["barcodeIssue"]) =>
+  issue === "checkDigit" ? "Last digit does not add up" : issue === "notBarcode" ? "Not a barcode" : "";
+
+/** What a valuable item has too little of: "1 photo, 40 characters". */
+export const thinText = (i: HealthItem) =>
+  [
+    i.thin?.includes("photos") && plural(i.photos, "photo", "photos"),
+    i.thin?.includes("description") &&
+      (i.descriptionLength ? `description of ${plural(i.descriptionLength, "character", "characters")}` : "no description"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+export const guessField = (i: HealthItem) => (i.conditionGuess?.field === "boxCondition" ? "Box condition" : "Condition");
 
 export const CONFIDENCE_TEXT: Record<Confidence, { label: string; tone: "good" | "info" | "warn"; hint: string }> = {
   exact: { label: "Sure", tone: "good", hint: "The name says this series" },
@@ -105,10 +180,13 @@ const cell = (v: string | number | null | undefined) => {
 /** A problem's list as CSV, for whoever does the work (the photo list for whoever photographs, the price list for Square...). */
 export function problemCsv(problem: HealthProblem) {
   const head = ["Square item id", "Name", "Category", "Series", "Units", "Price", "Stock value", "Photos", "Added in"];
-  const extra: Partial<Record<ProblemKey, string[]>> = {
+  const extra: Partial<Record<AnyProblemKey, string[]>> = {
     noSeries: ["Name says", "Suggested series", "How sure"],
     noDescription: ["Description is"],
     misspelling: ["In", "Word", "Should be", "Corrected text"],
+    badBarcode: ["Barcode", "What is wrong"],
+    valuableThin: ["Too little of", "Description characters"],
+    conditionGuess: ["Google is told", "Because it says", "To set"],
   };
   const rows: (string | number | null)[][] = [[...head, ...(extra[problem.key] ?? [])]];
   for (const i of problem.items) {
@@ -128,6 +206,10 @@ export function problemCsv(problem: HealthProblem) {
     else if (problem.key === "noDescription") rows.push([...base, descriptionText(i.descriptionIssue)]);
     else if (problem.key === "misspelling")
       for (const m of i.misspellings ?? []) rows.push([...base, m.field, m.word, m.suggestion, m.corrected]);
+    else if (problem.key === "badBarcode") rows.push([...base, i.barcode ?? "", barcodeIssueText(i.barcodeIssue)]);
+    else if (problem.key === "valuableThin") rows.push([...base, (i.thin ?? []).join(" and "), i.descriptionLength ?? null]);
+    else if (problem.key === "conditionGuess")
+      rows.push([...base, i.conditionGuess?.label ?? "", i.conditionGuess?.matched ?? "", guessField(i)]);
     else rows.push(base);
   }
   return rows.map((r) => r.map(cell).join(",")).join("\n");

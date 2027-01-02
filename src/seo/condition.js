@@ -22,11 +22,13 @@ const BOX = String.raw`(?:outer\s+)?(?:box(?:es)?|packag\w*|case)`;
 const HARM = String.raw`(?<!\b(?:no|not|without)\s)(?:damage[ds]?|dent(?:ed|s)?|crush(?:ed)?|torn|tears?|scuff(?:ed|s)?|wear|worn|creas(?:ed|es?))`;
 const BOX_DAMAGE = new RegExp(String.raw`\b${BOX}\b[^.\n]{0,25}?\b${HARM}\b|\b${HARM}\s+(?:(?:on|to)\s+)?(?:the\s+|its\s+)?${BOX}\b`, "gi");
 
+// The API has a copy of these rules (spin-hobby-server: src/modules/catalog/item-condition.ts) for the admin's Catalog health report.
+// google-rules.json lists the patterns with example names and answers; it is in both repositories, and each side's tests read it.
 /**
  * @type {{ rule: string; label: string; schema: string; field: "condition" | "boxCondition"; stored: string[]; pattern: RegExp; text?: (fields: string) => string }[]}
  * First match wins: the most serious first. `stored`: the values of `field` that mean the same as the words in `pattern`.
  */
-const RULES = [
+export const CONDITION_RULES = [
   {
     rule: "junk or damaged",
     label: "Junk / damaged",
@@ -76,7 +78,7 @@ const RULES = [
 ];
 
 /** Whether staff chose a value that a rule names, so the text is not read for that field. */
-const settled = (field, value) => RULES.some((r) => r.field === field && r.stored.includes(value));
+const settled = (field, value) => CONDITION_RULES.some((r) => r.field === field && r.stored.includes(value));
 
 /**
  * The condition of a product, from what staff chose for it and its box, else from its name, shop category (and its full path) and description.
@@ -85,7 +87,7 @@ const settled = (field, value) => RULES.some((r) => r.field === field && r.store
  */
 export function itemCondition(p) {
   const fields = [p.name, p.category, p.categoryPath, p.description].filter(Boolean).join("\n");
-  for (const r of RULES) {
+  for (const r of CONDITION_RULES) {
     const value = p[r.field];
     const found = { condition: "used", isNew: false, label: r.label, rule: r.rule, schema: `https://schema.org/${r.schema}` };
     if (r.stored.includes(value)) return { ...found, matched: null };
