@@ -76,8 +76,8 @@ function statusText(p) {
   return s === "low" ? `Only ${p.stockCount ?? "a few"} left` : "In stock";
 }
 
-async function getJson(path) {
-  const res = await fetch(`${API_URL}${path}`);
+async function getJson(path, init) {
+  const res = await fetch(`${API_URL}${path}`, init);
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
   return res.json();
 }
@@ -772,12 +772,29 @@ async function main() {
 }
 
 // ---------------------------------------------------------------- help pages' text
+let adminEvents;
+/** The events staff confirmed in Admin, while this build's flag "eventsFromAdmin" is on (see src/v3/events/useEvents.ts); asked for once.
+ *  None when the flag is off or the API can't be asked: the build goes on with the list in the code. */
+function eventsFromAdmin(eventsFromApi) {
+  adminEvents ??= (async () => {
+    try {
+      if (!(await featureOn("eventsFromAdmin", { command: "build", mode: "production" }))) return [];
+      return eventsFromApi(await getJson("/events", { signal: AbortSignal.timeout(20_000) }));
+    } catch (error) {
+      console.warn(`[generate-seo] Could not ask the API for the events (${error.message}); the pages get the list in the code.`);
+      return [];
+    }
+  })();
+  return adminEvents;
+}
+
 /** /events: from the list the app shows (src/v3/events/data.ts, through Node's TypeScript support); empty if it can't be read. */
 async function eventsBody() {
   let EVENTS = [];
   let dates;
   try {
-    ({ EVENTS } = await import(pathToFileURL(join(process.cwd(), "src/v3/events/data.ts")).href));
+    const list = await import(pathToFileURL(join(process.cwd(), "src/v3/events/data.ts")).href);
+    EVENTS = list.mergeEvents(list.EVENTS, await eventsFromAdmin(list.eventsFromApi));
     dates = await import(pathToFileURL(join(process.cwd(), "src/v3/events/dates.ts")).href);
   } catch (error) {
     console.warn(`[generate-seo] Could not read the events list (${error.message}); /events gets its introduction only.`);

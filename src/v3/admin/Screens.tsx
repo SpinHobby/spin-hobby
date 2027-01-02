@@ -84,6 +84,7 @@ import { EbaySettings } from "./EbaySettings";
 import { PhotoSizeCard } from "./PhotoSizeCard";
 import { useSavedForm } from "./mergeSaved";
 import { SettingsNotLoaded } from "./SettingsNotLoaded";
+import { PolicyReports } from "./PolicyReports";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -2764,6 +2765,7 @@ function ShopSettings({ ctx }: { ctx: Ctx }) {
           )}
         </div>
       </div>
+      {ctx.isOwner && <PolicyReports />}
     </>
   );
 }

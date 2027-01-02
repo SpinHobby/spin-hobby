@@ -9,6 +9,7 @@ import { SettingsScreen, type Ctx } from "./Screens";
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 vi.mock("./EbaySettings", () => ({ EbaySettings: () => null }));
 vi.mock("./PackedSizeCounts", () => ({ PackedSizeCounts: () => null }));
+vi.mock("./PolicyReports", () => ({ PolicyReports: () => null }));
 
 const SHOP: StoreSettings = {
   ...DEFAULT_SETTINGS,

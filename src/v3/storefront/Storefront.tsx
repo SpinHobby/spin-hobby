@@ -18,8 +18,8 @@ import { Link, useLocation, useNavigate, useNavigationType } from "react-router-
 import "../../components/styles/tokens.scss";
 import "./storefront.scss";
 import { handlingLabel, price, normalizeStatus, storeFormat, type Currency } from "../format";
-import { EVENTS } from "../events/data";
 import { eventDateShort, isPastEvent, recentPastEvents } from "../events/dates";
+import { useEvents } from "../events/useEvents";
 import { useAuth, useLocalState, useTheme, useToast } from "../hooks";
 import {
   useContentSwap,
@@ -586,14 +586,15 @@ export default function Storefront() {
 
   // Same split as the Events page: what's coming up, then the events of the last twelve months (newest first), to show how many
   // cons we go to (user, 2026-11-20). `pastWhen` says when ("in 2026"), so the proof stays, and stays true, after New Year.
+  const { events } = useEvents();
   const { upcomingEvents, pastEvents, pastWhen } = useMemo(() => {
-    const recent = recentPastEvents(EVENTS);
+    const recent = recentPastEvents(events);
     return {
-      upcomingEvents: EVENTS.filter((e) => !isPastEvent(e)).slice(0, 8),
+      upcomingEvents: events.filter((e) => !isPastEvent(e)).slice(0, 8),
       pastEvents: recent.events,
       pastWhen: recent.label,
     };
-  }, []);
+  }, [events]);
   const scrollShop = useCallback(() => {
     pageScrollAt.current = Date.now();
     if (hold.current) hold.current.moved = true;
@@ -1456,9 +1457,7 @@ export default function Storefront() {
               <span key={e.name + e.start} className="sf-event">
                 <span className="sf-dot" style={{ background: EVENT_COLORS[i % EVENT_COLORS.length] }} />
                 {e.name}
-                <span className="sf-muted sf-event__date">
-                  {eventDateShort(e.start, e.end)} · {e.city}
-                </span>
+                <span className="sf-muted sf-event__date">{[eventDateShort(e.start, e.end), e.city].filter(Boolean).join(" · ")}</span>
               </span>
             ))}
           </div>
@@ -1479,9 +1478,7 @@ export default function Storefront() {
                 <span key={e.name + e.start} className="sf-event is-past">
                   <span className="sf-dot" style={{ background: EVENT_COLORS[i % EVENT_COLORS.length] }} />
                   {e.name}
-                  <span className="sf-muted sf-event__date">
-                    {eventDateShort(e.start, e.end)} · {e.city}
-                  </span>
+                  <span className="sf-muted sf-event__date">{[eventDateShort(e.start, e.end), e.city].filter(Boolean).join(" · ")}</span>
                 </span>
               ))}
             </div>

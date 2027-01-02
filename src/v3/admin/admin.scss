@@ -136,28 +136,6 @@
   border-bottom: 1px solid var(--border);
   font-size: 13.5px;
   flex-wrap: wrap;
-  &__name {
-    flex: 1 1 140px;
-    min-width: 0;
-    border: 1px solid transparent;
-    background: transparent;
-    border-radius: 8px;
-    padding: 6px 8px;
-    font-weight: 600;
-    outline: 0;
-    color: var(--text);
-    &:hover,
-    &:focus {
-      border-color: var(--border);
-      background: var(--surface);
-    }
-  }
-  &__date {
-    width: 140px;
-    padding: 6px 9px;
-    font-size: 13px;
-    border-radius: 8px;
-  }
 }
 .ad-x {
   border: 0;
@@ -590,25 +568,37 @@
     height: 22px;
   }
 }
-.ad-event {
+.ad-event--fields {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 0.9fr) 124px 124px 26px;
-  gap: 6px;
-  align-items: center;
-}
-.ad-event__city {
-  font-weight: 500 !important;
-}
-.ad-event__date {
-  width: 100% !important;
-}
-@media (max-width: 1180px) {
-  .ad-event {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 26px;
+  position: relative;
+  // two to a row, whatever the screen: the card is half the page wide on a computer
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-right: 50px;
+  .ad-x {
+    position: absolute;
+    top: 32px;
+    right: 14px;
   }
-  .ad-event__date {
-    grid-column: span 1;
+}
+// the label above its box
+.ad-event__field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  > span {
+    font-size: 12px;
+    color: var(--text2);
   }
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+}
+.ad-event__hint {
+  grid-column: 1 / -1;
 }
 @media (max-width: 860px) {
   .ad-slide__urls {

@@ -4,8 +4,9 @@ import { Menu } from "../../components/overlays/Menu";
 import { DISCORD_URL, INSTAGRAM_URL } from "../links";
 import { useDocumentHead } from "../seo";
 import { downloadIcs, googleCalendarUrl } from "./calendar";
-import { EVENTS, type EventInfo } from "./data";
+import type { EventInfo } from "./data";
 import { eventCounts, eventDateLabel, eventDateShort, eventPlace, isPastEvent } from "./dates";
+import { useEvents } from "./useEvents";
 
 /** The month and the day (or days) of an event, for the date block at the start of its row. */
 function dateBlock(e: EventInfo) {
@@ -16,22 +17,31 @@ function dateBlock(e: EventInfo) {
 function EventRow({ e, past }: { e: EventInfo; past?: boolean }) {
   const place = eventPlace(e);
   const d = dateBlock(e);
+  const row = (
+    <>
+      <time className="ev-day" dateTime={e.start} title={eventDateLabel(e.start, e.end)}>
+        <span className="ev-day__m">{d.month}</span>
+        <span className="ev-day__d">{d.days}</span>
+      </time>
+      <span className="ev-row__main">
+        <span className="ev-row__name">{e.name}</span>
+        {place && <span className="ev-row__place">{place}</span>}
+      </span>
+    </>
+  );
   return (
     <li>
       <div className={`ev-row ${past ? "is-past" : ""}`}>
-        <a className="ev-row__link" href={e.link} target="_blank" rel="noopener noreferrer">
-          <time className="ev-day" dateTime={e.start} title={eventDateLabel(e.start, e.end)}>
-            <span className="ev-day__m">{d.month}</span>
-            <span className="ev-day__d">{d.days}</span>
-          </time>
-          <span className="ev-row__main">
-            <span className="ev-row__name">{e.name}</span>
-            {place && <span className="ev-row__place">{place}</span>}
-          </span>
-          <span className="ev-row__go" aria-hidden>
-            ↗
-          </span>
-        </a>
+        {e.link ? (
+          <a className="ev-row__link" href={e.link} target="_blank" rel="noopener noreferrer">
+            {row}
+            <span className="ev-row__go" aria-hidden>
+              ↗
+            </span>
+          </a>
+        ) : (
+          <div className="ev-row__link">{row}</div>
+        )}
         {!past && (
           // beside the link, not in it: a button can't sit inside a link
           <div className="ev-row__cal">
@@ -50,8 +60,18 @@ function EventRow({ e, past }: { e: EventInfo; past?: boolean }) {
   );
 }
 
+/** eventCounts for a list that may hold events without a city, or with one typed without its province: neither counts as a place. */
+function placeCounts(events: EventInfo[]) {
+  return {
+    events: events.length,
+    cities: eventCounts(events.filter((e) => e.city)).cities,
+    provinces: eventCounts(events.filter((e) => e.city.includes(","))).provinces,
+  };
+}
+
 export default function Events() {
   const { pathname } = useLocation();
+  const { events, waiting } = useEvents({ wait: true });
 
   useDocumentHead({
     title: "Events | Spin Hobby",
@@ -59,9 +79,9 @@ export default function Events() {
     path: pathname,
   });
 
-  const upcoming = EVENTS.filter((e) => !isPastEvent(e));
-  const past = EVENTS.filter((e) => isPastEvent(e)).reverse(); // most recent first
-  const counts = eventCounts(past);
+  const upcoming = events.filter((e) => !isPastEvent(e));
+  const past = events.filter((e) => isPastEvent(e)).reverse(); // most recent first
+  const counts = placeCounts(past);
   // with nothing confirmed yet: the first show of the last year that had any, so a shopper knows roughly when the season starts
   const lastYear = past[0]?.start.slice(0, 4);
   const opener = lastYear ? past.filter((e) => e.start.startsWith(lastYear)).at(-1) : undefined;
@@ -76,7 +96,7 @@ export default function Events() {
         </p>
         {past.length > 0 && (
           // the numbers are counted from the list below, so they are never out of date
-          <dl className="ev-stats">
+          <dl className={`ev-stats ${waiting ? "ev-wait" : ""}`}>
             <div>
               <dt>{counts.events}</dt>
               <dd>events so far</dd>
@@ -93,7 +113,7 @@ export default function Events() {
         )}
       </header>
 
-      <section aria-labelledby="ev-upcoming">
+      <section className={waiting ? "ev-wait" : undefined} aria-labelledby="ev-upcoming">
         <h2 id="ev-upcoming" className="ev-h2">
           Coming up
         </h2>
