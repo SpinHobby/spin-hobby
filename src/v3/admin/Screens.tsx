@@ -85,6 +85,7 @@ import { PhotoSizeCard } from "./PhotoSizeCard";
 import { useSavedForm } from "./mergeSaved";
 import { SettingsNotLoaded } from "./SettingsNotLoaded";
 import { PolicyReports } from "./PolicyReports";
+import { SetupChecklist } from "./SetupChecklist";
 import { PageLayoutCard } from "./PageLayout";
 import { BoothPhotosCard } from "./BoothPhotos";
 import { ThemePicker } from "./ThemePicker";
@@ -2462,6 +2463,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
   return (
     <>
       {!ctx.isOwner && <div className="ad-banner">Settings are read-only for staff accounts.</div>}
+      {ctx.isOwner && <SetupChecklist />}
       <EbaySettings ctx={ctx} />
       {ctx.data.settingsLoaded ? <ShopSettings ctx={ctx} /> : <SettingsNotLoaded ctx={ctx} />}
     </>

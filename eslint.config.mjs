@@ -6,7 +6,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "vendor/**", "public/**"] },
+  { ignores: ["dist/**", "node_modules/**", "vendor/**", "public/**", "e2e/.work/**"] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -22,6 +22,6 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "warn",
     },
   },
-  // build scripts and config files run in Node
-  { files: ["scripts/**", "*.config.{js,mjs,ts}"], languageOptions: { globals: globals.node } },
+  // build scripts, config files and the browser tests' runner run in Node
+  { files: ["scripts/**", "*.config.{js,mjs,ts}", "e2e/*.mjs"], languageOptions: { globals: globals.node } },
 );

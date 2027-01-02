@@ -31,6 +31,7 @@ export function PanelLayout<K extends string>({
   topActions,
   banner,
   toast,
+  className,
   children,
 }: {
   tabs: PanelTab<K>[];
@@ -52,6 +53,8 @@ export function PanelLayout<K extends string>({
   banner?: ReactNode;
   /** A short message at the bottom of the screen (from useToast). */
   toast?: ReactNode;
+  /** A class of the page's own on the outermost element, for styles that are meant for this page and not for the admin. */
+  className?: string;
   children: ReactNode;
 }) {
   const [navOpen, setNavOpen] = useState(false);
@@ -82,7 +85,7 @@ export function PanelLayout<K extends string>({
     setNavOpen(false);
   };
   return (
-    <div className="sh ui-panel">
+    <div className={`sh ui-panel ${className ?? ""}`.trim()}>
       {navOpen && <div ref={backdrop} className="sh-overlay ui-nav-overlay" onClick={() => setNavOpen(false)} />}
       <aside
         ref={side}

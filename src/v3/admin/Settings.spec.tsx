@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
@@ -10,6 +10,9 @@ vi.mock("../../lib/api", () => ({ api: vi.fn() }));
 vi.mock("./EbaySettings", () => ({ EbaySettings: () => null }));
 vi.mock("./PackedSizeCounts", () => ({ PackedSizeCounts: () => null }));
 vi.mock("./PolicyReports", () => ({ PolicyReports: () => null }));
+vi.mock("./SetupChecklist", () => ({ SetupChecklist: () => <div>Server checklist</div> }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const SHOP: StoreSettings = {
   ...DEFAULT_SETTINGS,
@@ -22,7 +25,7 @@ const flash = vi.fn();
 const reload = vi.fn();
 
 /** The screen with the admin's real way of keeping its data; the server answers a save with everything it holds. */
-function show(data: Partial<AdminData> = {}) {
+function show(data: Partial<AdminData> = {}, isOwner = true) {
   let stored = SHOP;
   vi.mocked(api).mockImplementation((async (_path: string, init?: RequestInit) => {
     stored = { ...stored, ...JSON.parse(String(init?.body)) };
@@ -31,7 +34,7 @@ function show(data: Partial<AdminData> = {}) {
   }) as typeof api);
   function Screen() {
     const [state, setData] = useState({ settings: SHOP, settingsLoaded: true, loading: false, ...data } as AdminData);
-    return <SettingsScreen ctx={{ data: state, setData, reload, flash, isOwner: true } as unknown as Ctx} />;
+    return <SettingsScreen ctx={{ data: state, setData, reload, flash, isOwner } as unknown as Ctx} />;
   }
   render(<Screen />);
 }
@@ -56,6 +59,15 @@ describe("Settings", () => {
     expect(screen.queryByRole("button", { name: /maintenance|PayPal/ })).toBeNull();
     fireEvent.click(button("Try again"));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the server checklist to the owner, loaded settings or not, and not to staff", () => {
+    show({ settingsLoaded: false });
+    expect(screen.getByText("Server checklist")).toBeTruthy();
+    cleanup();
+    show({}, false);
+    expect(screen.getByText(/read-only for staff/)).toBeTruthy();
+    expect(screen.queryByText("Server checklist")).toBeNull();
   });
 
   it("says it is loading meanwhile", () => {

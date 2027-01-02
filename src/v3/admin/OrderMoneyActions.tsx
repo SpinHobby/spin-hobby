@@ -43,6 +43,8 @@ interface RefundAnswer {
   /** Some of its units went to paid orders that were waiting for them, and `onSale` of them on sale (an older server never says). */
   unitsWent?: { toOrders: { orderId: number; quantity: number }[]; onSale: number };
   restockError?: string;
+  /** The items only a person can count, so trying again never puts them back; `othersBack` once nothing else is left to try. */
+  handCount?: { items: string[]; othersBack: boolean };
   replayed?: boolean;
 }
 
@@ -99,6 +101,11 @@ function unitsWentParts({ unitsWent }: RefundAnswer) {
   return parts;
 }
 
+/** The items staff have to count themselves; null when there are none. */
+const countByHand = ({ handCount }: RefundAnswer) =>
+  handCount?.items.length ? `count by hand in Square or Admin > Products: ${handCount.items.join(", ")}` : null;
+const OTHERS_BACK = "any other items are back on sale";
+
 /** The flash after a refund or cancel: what happened to the money, the stock and the email. */
 function outcome(res: RefundAnswer, what: string, label: Label | null) {
   const parts = [what];
@@ -107,10 +114,14 @@ function outcome(res: RefundAnswer, what: string, label: Label | null) {
   const went = unitsWentParts(res);
   if (went) parts.push(...went);
   else if (res.restocked) parts.push("items back on sale");
-  if (res.restockError)
+  const byHand = countByHand(res);
+  if (byHand && res.handCount?.othersBack) {
+    if (!went) parts.push(OTHERS_BACK);
+  } else if (res.restockError)
     parts.push(
-      `${went ? "Square's count is NOT back" : "our own stock is back, Square's count is NOT"} (${res.restockError}); press "Put items back on sale" to try again`,
+      `${went ? "Square's count is NOT back" : "our own stock is back, Square's count is NOT"} (${res.restockError}); press "Put items back on sale" to try ${byHand ? "Square " : ""}again`,
     );
+  if (byHand) parts.push(byHand);
   if (!res.replayed) parts.push(res.customerEmailed ? "customer emailed" : "no email sent (check the email settings)");
   if (label) parts.push(voidLabelWords(label));
   return parts.join(" · ");
@@ -119,7 +130,9 @@ function outcome(res: RefundAnswer, what: string, label: Label | null) {
 /** The flash after Put items back on sale. */
 function restockOutcome(res: RefundAnswer, orderId: number) {
   const went = unitsWentParts(res);
-  const failed = `(${res.restockError ?? "unknown error"}). Try again later.`;
+  const byHand = countByHand(res);
+  if (byHand && res.handCount?.othersBack) return `Order #${orderId}: ${[...(went ?? [OTHERS_BACK]), byHand].join(" · ")}`;
+  const failed = `(${res.restockError ?? "unknown error"}). ${byHand ? `Try Square again later, and ${byHand}` : "Try again later."}`;
   if (!went) return res.restocked ? `Order #${orderId}'s items are back on sale` : `Our own stock is back; Square's count is NOT ${failed}`;
   if (!res.restocked) went.push(`Square's count is NOT back ${failed}`);
   return `Order #${orderId}: ${went.join(" · ")}`;

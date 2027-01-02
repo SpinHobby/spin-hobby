@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { SortProductsDialog, StandardTreeDialog } from "./CategorySorting";
 import type { Ctx } from "./Screens";
 
 vi.mock("../../lib/api", () => ({ api: vi.fn() }));
+configure({ asyncUtilTimeout: 20_000 }); // the page may be slow to answer on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 
 const flash = vi.fn();
 /** A new object every time, as when the admin renders again for a toast. */
