@@ -25,6 +25,7 @@ export default function Account() {
 
   return (
     <PanelLayout
+      className="acct-page"
       tag="ACCOUNT"
       tabs={TABS}
       active={selectedTab}
